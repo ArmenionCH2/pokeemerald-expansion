@@ -124,6 +124,7 @@ void AtlasGeo_Begin(u8 type)
     }
     sType=type;sPhase=0;sVisited=0;sDirection=0;sWork=0;
     gAtlasGeoStatus=type<ATLAS_GEO_COUNT && type!=ATLAS_GEO_RETURN?0:3;
+    if(type==ATLAS_GEO_PASS && AtlasWorld_Generation()<29)gAtlasGeoStatus=3;
     if(CascadeTarget() && AtlasWorld_Generation()<28)gAtlasGeoStatus=3;
     if((type==ATLAS_GEO_LOW_HILLS || type==ATLAS_GEO_WOODED_HILLS) && AtlasWorld_Generation()<27)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_DISTRIBUTARY && AtlasWorld_Generation()<26)gAtlasGeoStatus=3;
@@ -145,6 +146,7 @@ void AtlasGeo_Begin(u8 type)
 static bool8 Candidate(u16 id)
 {
     struct AtlasPlanNode *n=&gAtlasPlan[id];
+    if(sType==ATLAS_GEO_PASS)return n->height>=196 && !(n->basin&ATLAS_LAKE_FLAG) && n->runoff<240;
     if(CascadeTarget())return AtlasWater_Drop(id)==(sType==ATLAS_GEO_WATERFALL ? 2 : 1);
     if(HillsTarget())
     {
@@ -234,6 +236,66 @@ u8 AtlasGeo_Step(void)
     struct AtlasCell c;
     if(gAtlasGeoStatus)return gAtlasGeoStatus;
     if(++sWork>=ATLAS_GEO_SEARCH_STEPS){gAtlasGeoStatus=2;return 2;}
+    if (sPhase == 53)
+    {
+        // Inspect four nine-tile spans per axis. Reject level spans cheaply.
+        if (sTrial >= 64) { sPhase = 0; return 0; }
+        unsigned square = sTrial / 4;
+        s32 cx, cy;
+        sDX = AtlasMountain_PassAxis(Wrap(sCX + ((s32)(square % 4) - 2) * 64),
+                                     sCY + ((s32)(square / 4) - 2) * 64, &cx, &cy);
+        if (cy <= -ATLAS_WORLD_HALF_HEIGHT + 32 || cy >= ATLAS_WORLD_HALF_HEIGHT - 32) { sPhase = 0; return 0; }
+        sDY = 1 - sDX;
+        s32 offset = (s32)(sTrial % 4) * 8 - 12;
+        sLX = cx + offset * sDX;
+        sLY = cy + offset * sDY;
+        sTrial++;
+        sCheck = 0;
+        sPhase = 54;
+        return 0;
+    }
+    if (sPhase == 54)
+    {
+        s32 along = sCheck ? 4 : -4;
+        x = sLX + along * sDX;
+        y = sLY + along * sDY;
+        if (!Warm(x,y)) return 0;
+        AtlasTerrain_Sample(x,y,&c);
+        if (c.landform != ATLAS_MOUNTAIN || c.waterform || c.valley != 255)
+        {
+            sPhase = 53;
+            return 0;
+        }
+        u8 tier = AtlasMountain_Relief(x,y,&c) & 0x70;
+        if (!sCheck) { sSceneTarget = tier; sCheck++; return 0; }
+        sPhase = tier == sSceneTarget ? 53 : 55;
+        sSceneAt = sSceneWalls = 0;
+        return 0;
+    }
+    if (sPhase == 55)
+    {
+        // Require an open 3x9 strip and a real cliff on each flank.
+        // Probe the two walls first, then validate every walking tile.
+        static const s8 lanes[] = {-2, 2, 0, -1, 1};
+        s32 along = (s32)(sSceneAt % 9) - 4;
+        s32 across = lanes[sSceneAt / 9];
+        x = sLX + along * sDX + across * sDY;
+        y = sLY + along * sDY + across * sDX;
+        if (!ReadyPoint(x,y)) return 0;
+        u16 tile = AtlasTerrain_Tile(x,y);
+        if (sSceneAt < 18)
+        {
+            if (AtlasTiles_IsCliff(tile & 1023) && (tile & 0xC00)) sSceneWalls++;
+            if (along == 4)
+            {
+                if (!sSceneWalls) { sPhase = 53; return 0; }
+                sSceneWalls = 0;
+            }
+        }
+        else if (tile & 0xC00) { sPhase = 53; return 0; }
+        if (++sSceneAt == 45) sPhase = 9;
+        return 0;
+    }
     if (sPhase == 51)
     {
         // Look across the channel from either bank. Validate real rendered
@@ -493,6 +555,12 @@ u8 AtlasGeo_Step(void)
             if(!Candidate(sNode))continue;
             sCX=(u32)(sNode%ATLAS_PLAN_WIDTH)*ATLAS_WORLD_WIDTH/ATLAS_PLAN_WIDTH;
             sCY=(sNode/ATLAS_PLAN_WIDTH)*(2*ATLAS_WORLD_HALF_HEIGHT/(ATLAS_PLAN_HEIGHT-1))-ATLAS_WORLD_HALF_HEIGHT;
+            if (sType == ATLAS_GEO_PASS)
+            {
+                sTrial = 0;
+                sPhase = 53;
+                return 0;
+            }
             if (CascadeTarget())
             {
                 u16 height;

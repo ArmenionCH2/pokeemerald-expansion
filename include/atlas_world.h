@@ -4,7 +4,7 @@
 #define ATLAS_WORLD_WIDTH 40075000
 #define ATLAS_WORLD_HALF_HEIGHT 10001500
 #define ATLAS_WORLD_SIZE ATLAS_WORLD_WIDTH
-#define ATLAS_GENERATION_VERSION 28
+#define ATLAS_GENERATION_VERSION 29
 #define ATLAS_GENERATION_OCEAN_BALANCE 4
 #define ATLAS_GENERATION_LEGACY 3
 #define ATLAS_SAVE_MAGIC 0xA756
@@ -41,6 +41,7 @@ void AtlasStream_Reset(void);
 /* Read an already rendered ring entry; never generate, schedule or mark a visit. */
 bool8 AtlasStream_ReadSemantics(s32 x,s32 y,u16 *out);
 extern u32 gAtlasCacheHits, gAtlasCacheMisses;
+bool8 AtlasMountain_PassAxis(s32 x, s32 y, s32 *cx, s32 *cy);
 u8 AtlasMountain_Relief(s32 x, s32 y, const struct AtlasCell *cell);
 void AtlasMountain_Center(s32 x, s32 y, s32 *cx, s32 *cy);
 u8 AtlasTerrain_ReliefNoise(s32 x, s32 y, bool8 broad);

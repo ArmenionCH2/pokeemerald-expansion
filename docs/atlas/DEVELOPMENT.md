@@ -468,7 +468,18 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   with and without falls. Run `python3 dev_scripts/test_atlas_emulator.py
   --tour cascades` to check animation, collision and cold Continue at the
   sites found on a new world. The tour can skip absent landmarks.
-  Existing versions 3 through 27 retain their original
+  Generation 29 adds mountain crossings. A seeded axis in each 64-tile
+  square reserves a three-tile-wide strip through ordinary dry mountain
+  terraces outside river valleys. The existing pass bit opens cliff edges
+  without changing elevation or drainage. Original saddles remain in place.
+  Page eight's Mountain crossing search requires different endpoint tiers,
+  a walkable 3×9 strip and blocking cliffs on both flanks. It checks one
+  location per update. This guarantees a local crossing only.
+  Run `python3 dev_scripts/test_atlas.py --case passes` to compare the
+  crossings against generation 28 and check streaming across 64 seeds.
+  Run `python3 dev_scripts/test_atlas_emulator.py --tour passes` to walk
+  across the opening in both directions and verify a cold Continue.
+  Existing versions 3 through 28 retain their original
   algorithms, checksums and walkability. Never retag an existing world to add trees
   or upgrade terrain.
   Version 4 also labels connected ocean/sea components using a tagged existing

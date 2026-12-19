@@ -18,6 +18,23 @@ static s32 ReliefScore(s32 x,s32 y,u8 elevation)
     if(elevation<205)height=height*(elevation-155)/50;
     return height;
 }
+// Each 64-tile square reserves a short potential crossing, far enough from
+// its edges to keep both approaches in the same square. Only actual terrace
+// boundaries use it. TRUE means east-west, FALSE means north-south.
+bool8 AtlasMountain_PassAxis(s32 x, s32 y, s32 *cx, s32 *cy)
+{
+    s32 left = x & ~63, top = y & ~63;
+    u32 h = gAtlasWorldSeed ^ (u32)left * 0x9e3779b1u ^ (u32)top * 0x85ebca6bu;
+    h ^= h >> 16;
+    h *= 0x7feb352du;
+    h ^= h >> 15;
+    *cx = left + 24 + (h & 15);
+    // The last longitude square is only 56 tiles wide.
+    if (*cx > ATLAS_WORLD_WIDTH - 21) *cx = ATLAS_WORLD_WIDTH - 21;
+    *cy = top + 24 + ((h >> 4) & 15);
+    return (h >> 8) & 1;
+}
+
 u8 AtlasMountain_Relief(s32 x,s32 y,const struct AtlasCell *c)
 {
     s32 local,broad,height,d;
@@ -53,6 +70,15 @@ u8 AtlasMountain_Relief(s32 x,s32 y,const struct AtlasCell *c)
     if(tier>cap)tier=cap;
     if(c->valley<tier)tier=c->valley;
     pass=Abs(local-128)<=4 || d<=2;
+    if (!pass && tier && c->landform == ATLAS_MOUNTAIN && c->valley == 255 && AtlasWorld_Generation() >= 29)
+    {
+        s32 cx, cy;
+        if (x < 0) x += ATLAS_WORLD_WIDTH;
+        if (x >= ATLAS_WORLD_WIDTH) x -= ATLAS_WORLD_WIDTH;
+        bool8 horizontal = AtlasMountain_PassAxis(x, y, &cx, &cy);
+        pass = horizontal ? Abs(x - cx) <= 20 && Abs(y - cy) <= 1
+                          : Abs(y - cy) <= 20 && Abs(x - cx) <= 1;
+    }
     return (tier<<4)|(pass?0x80:0);
 }
 bool8 AtlasMountain_Probe(s32 x,s32 y,u8 kind)

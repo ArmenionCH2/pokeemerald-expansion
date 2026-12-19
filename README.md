@@ -50,7 +50,10 @@ finds no such bank, the original spawn search takes over. Existing saves
 keep their positions and terrain.
 Generation 28 adds animated waterfalls and rapids on downhill stretches of
 south-flowing rivers and tributaries. Their locations depend on the seed.
-Existing generation-3 through generation-27 worlds keep their original geography and walkability.
+Generation 29 opens three-tile-wide crossings through some mountain cliffs.
+On page eight of the terrain inspector, choose **Mountain crossing** to find
+a walkable stretch between two terraces with cliffs on both sides.
+Existing generation-3 through generation-28 worlds keep their original geography and walkability.
 This repository is the development home: **ArmenionCH2/pokeemerald-expansion**.
 The full game vision is [FULL_PLAN.md](docs/atlas/FULL_PLAN.md). It includes goals
 beyond the current implementation; a successful build does not mean that vision
@@ -84,7 +87,7 @@ dunes for checking actual sand relief. The fifth page locates rounded rock/grass
 and snow/grass ground borders, mesas, headwater creeks, sea cliffs and rounded rock/sand boundaries. The border artwork preserves terrain
 heights and walking collision. Mesas require generation 20 or newer; headwaters require 21 and sea cliffs 22. A sixth page finds karst sinkholes in generation 23 and rounded rock/snow boundaries. Its River canyon entry requires generation 24; Backswamp and Natural levee entries require generation 25.
 The sixth page also finds Coastal distributary channels in generation 26 or later worlds.
-A seventh page finds flowering clearings, including separate purple/gold targets, cold sea ice and diagonal sand/grass and rock/grass inner corners. Page eight finds snow/grass inner corners, lowland hills and wooded hills. Hills require generation 27 or later. Page eight also finds safe riverbank views of waterfalls and rapids in generation 28. L/R jumps between inspector pages.
+A seventh page finds flowering clearings, including separate purple/gold targets, cold sea ice and diagonal sand/grass and rock/grass inner corners. Page eight finds snow/grass inner corners, lowland hills and wooded hills. Hills require generation 27 or later. Page eight also finds safe riverbank views of waterfalls and rapids from generation 28 onward. L/R jumps between inspector pages.
 The volcano entry finds dormant cones in generation 13 worlds. Physical location breadcrumbs name the landmass,
 catchment and terrain. Rivers follow stable mainstem/tributary identities from the drainage graph.
 Connected equal-level lakes, individual mesas, sinkholes and volcanic cone/caldera complexes
