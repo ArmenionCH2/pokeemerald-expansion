@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_foliage.h"
 #include "atlas_plan.h"
 #include "atlas_tiles.h"
 #include <errno.h>
@@ -56,7 +57,7 @@ int main(int argc, char **argv)
 
     for (s32 row = 0; row < height; row++)
     {
-        u8 bytes[2 * MAX_SIDE];
+        u8 bytes[3 * MAX_SIDE];
         s32 worldY = (s32)y + row;
         for (s32 offset = 0; offset < width; offset += ROW_CHUNK)
         {
@@ -73,11 +74,12 @@ int main(int argc, char **argv)
                             (long)(worldX + i), (long)worldY, (unsigned)tiles[i], (unsigned)point);
                     return EXIT_FAILURE;
                 }
-                bytes[2 * (offset + i)] = tiles[i] & 255;
-                bytes[2 * (offset + i) + 1] = tiles[i] >> 8;
+                bytes[3 * (offset + i)] = tiles[i] & 255;
+                bytes[3 * (offset + i) + 1] = tiles[i] >> 8;
+                bytes[3 * (offset + i) + 2] = AtlasTerrain_WarmFoliage(worldX + i, worldY, tiles[i] & 1023);
             }
         }
-        if (fwrite(bytes, 2, (size_t)width, stdout) != (size_t)width)
+        if (fwrite(bytes, 3, (size_t)width, stdout) != (size_t)width)
         {
             perror("Writing Atlas samples");
             return EXIT_FAILURE;

@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_foliage.h"
 #include "atlas_plan.h"
 #include "atlas_vegetation.h"
 #include <assert.h>
@@ -41,6 +42,8 @@ static void CheckCrown(s32 crownX, s32 crownY, u16 first, s32 cx, s32 cy)
             s32 mapX = crownX + dx - cx * ATLAS_CHUNK_SIZE + 7;
             s32 mapY = crownY + dy - cy * ATLAS_CHUNK_SIZE + 7;
             assert(mapX >= 0 && mapX < 35 && mapY >= 0 && mapY < 34);
+            assert(AtlasStream_WarmFoliage(sMap, mapX, mapY, first + dy * 3 + dx)
+                == AtlasTerrain_WarmFoliage(crownX, crownY, first));
             assert(sMap[mapY * 35 + mapX] == CrownPart(first, dx, dy));
         }
     }
@@ -53,6 +56,13 @@ static void CrossSeam(s32 crownX, s32 crownY, u16 first, s32 direction)
     s32 cy = AtlasTerrain_FloorDiv(y, ATLAS_CHUNK_SIZE);
     AtlasStream_Reset();
     assert(AtlasStream_Load(sMap, cx, cy));
+    for (int row = 0; row < 34; row++)
+        for (int col = 0; col < 35; col++)
+        {
+            assert(AtlasStream_WarmFoliage(sMap, col, row, ATLAS_NATURE_GRASS_FIRST)
+                == AtlasTerrain_WarmFoliage(cx * 20 + col - 7, cy * 20 + row - 7, ATLAS_NATURE_GRASS_FIRST));
+            assert(!AtlasStream_WarmFoliage(sMap + 1, col, row, ATLAS_NATURE_GRASS_FIRST));
+        }
     CheckCrown(crownX, crownY, first, cx, cy);
     for (unsigned frame = 0; frame < 80; frame++)
         AtlasStream_Tick(cx, cy, x - cx * ATLAS_CHUNK_SIZE, y - cy * ATLAS_CHUNK_SIZE);

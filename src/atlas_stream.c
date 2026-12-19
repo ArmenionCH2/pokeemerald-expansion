@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_foliage.h"
 #include "atlas_tile_rules.h"
 
 /* One world-coordinate ring replaces three independently generated chunks.
@@ -77,6 +78,12 @@ static bool8 RestoreCrown(s32 x, s32 y, u16 ready)
     for (s32 i = 0; i < 9; i++)
         sMap[(y + i / 3) * 35 + x + i % 3] = PACK_ELEVATION(3) | PACK_COLLISION(1) | (first + i);
     return TRUE;
+}
+
+bool8 AtlasStream_WarmFoliage(const u16 *map, s32 x, s32 y, u16 id)
+{
+    return sActive && map && map == sMap && (u32)x < 35 && (u32)y < 34
+        && AtlasTerrain_WarmFoliage(sMapX + x, sMapY + y, id);
 }
 
 bool8 AtlasStream_RestoreArt(u16 *map, s32 x, s32 y)

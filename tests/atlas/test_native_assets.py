@@ -100,6 +100,14 @@ for table in (primary,metatiles):
 assert not any(w>>12==12 for w in metatiles)
 assert not any(w>>12==12 for i,w in enumerate(primary) if not 322*8<=i<367*8 and i//8 not in pair_roles)
 pals=array('gAtlasNaturePalettes')
+# Only Atlas uses bank zero for the alternate vegetation palette.
+assert all(w >> 12 or not (w & 1023) for w in primary + metatiles)
+assert {i for i in range(16) if pals[i] != pals[32+i]} == {1,2,3,4,12,14,15}
+for bank in range(1,6):
+    palette_path = R/f'data/tilesets/primary/general/palettes/{bank:02d}.pal'
+    for i, line in enumerate(palette_path.read_text().splitlines()[3:19]):
+        r,g,b = (int(v)//8 for v in line.split())
+        assert pals[bank*16+i] == r | (g << 5) | (b << 10)
 # Spare low entries must remain unreferenced by all pre-existing roles. New
 # blossoms change only the native petal/center colors; grass and leaves match.
 native_tiles=Image.open(R/'data/tilesets/primary/general/tiles.png')

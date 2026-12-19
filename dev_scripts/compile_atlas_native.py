@@ -536,6 +536,14 @@ lines.append(f'const u16 gAtlasFlowFirst = {flow_first};')
 array('u32','gAtlasFlowFrames',512,struct.unpack('<512I',b''.join(flow_frames)))
 packed=b''.join(raw);array('u32','gAtlasNatureTiles',4096,struct.unpack('<'+'I'*(len(packed)//4),packed))
 array('u32','gAtlasBloomAnimFrames',96,struct.unpack('<96I',b''.join(flower_frames)))
+# No nonblank Atlas graphic uses bank zero. Preserve the backdrop and
+# match the base turf color at every bank boundary. Vary blades and leaves.
+assert all(w >> 12 or not (w & 1023) for w in primary + definitions)
+palettes[0] = list(original[2])
+palettes[0][0] = original[0][0]
+palettes[0][1:5] = [(28,31,14),(21,26,9),(12,19,4),(8,11,0)]
+palettes[0][12] = (23,27,20)
+palettes[0][14:16] = [(11,22,13),(8,22,8)]
 lines.append('const u16 gAtlasNaturePalettes[16][16] = {')
 for pal in palettes:lines.append('    {'+', '.join(f'0x{r|(g<<5)|(b<<10):04X}' for r,g,b in pal)+'},')
 lines.append('};')

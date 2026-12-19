@@ -616,6 +616,23 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
                 unsigned px=core->busRead16(core,player)+7,py=core->busRead16(core,player+2)+7;
                 for(int dy=-4;dy<=4;dy++)for(int dx=-6;dx<=6;dx++)
                 {unsigned id=core->busRead16(core,map+(((int)py+dy)*35+(int)px+dx)*2)&1023;visibleUnderstory+=id>=367 && id<369;}
+                uint32_t palette = symbol("gPlttBufferUnfaded"), native = symbol("gAtlasNaturePalettes");
+                for (unsigned i = 1; i < 16; i++)
+                    assert(core->busRead16(core,palette+i*2)==core->busRead16(core,native+i*2));
+                unsigned warm=0, cool=0;
+                for (unsigned bg=1; bg<=3; bg++)
+                {
+                    uint32_t screen=core->busRead32(core,symbol(bg==1?"gOverworldTilemapBuffer_Bg1":
+                        bg==2?"gOverworldTilemapBuffer_Bg2":"gOverworldTilemapBuffer_Bg3"));
+                    for (unsigned i=0; i<1024; i++)
+                    {
+                        unsigned word=core->busRead16(core,screen+i*2);
+                        if (!(word&1023)) continue;
+                        warm+=(word>>12)==0;
+                        cool+=(word>>12)==2;
+                    }
+                }
+                printf("Foliage quadrants in forest buffers: %u warm, %u original\n",warm,cool);
                 if(visibleUnderstory)
                 {
                     uint32_t foreground=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg1"));
@@ -627,9 +644,9 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
                         unsigned match=0;
                         for(unsigned variant=0;variant<2;variant++)
                             for(unsigned q=4;q<8;q++)
-                                match |= word==core->busRead16(core,plants+variant*16+q*2);
+                                match |= (word|0x2000)==core->busRead16(core,plants+variant*16+q*2);
                         if(!match)continue;
-                        assert((core->busRead16(core,ground+at*2)>>12)==2);leaves++;
+                        assert((core->busRead16(core,ground+at*2)>>12)==(word>>12));leaves++;
                     }
                     assert(leaves);printf("PASS native land understory: %u foreground leaf quadrants over grass, no ocean background\n",leaves);
                 }

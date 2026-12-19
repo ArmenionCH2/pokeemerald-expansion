@@ -101,6 +101,28 @@ python3 dev_scripts/test_atlas_emulator.py --tour forests
 python3 dev_scripts/test_atlas_emulator.py --tour material-corners
 ```
 
+### Position-based foliage shades
+
+The surface camera selects the original green or a warmer yellow-green for
+tree crowns, undergrowth, grass and tall grass. All generations use this
+display rule. World seed and coordinates drive the four-tile interpolated
+field. Each crown samples its center. The stream binding supplies coordinates
+including the apron, so camera scrolling and rebasing leave the pattern fixed.
+
+The Atlas primary tileset reserves bank 0 for a variation on bank 2. Both
+share the background turf color. The native compiler checks that no nonblank
+source graphic needs bank 0. Keep the tile indices and flip bits unchanged
+when applying the alternate palette. Reeds, flowers, water, borders and
+sprite palettes retain their normal colors.
+
+Compare the same terrain with original colors on the left and shading on
+the right. The host preview uses the C sampler and static palettes.
+
+```sh
+python3 dev_scripts/atlas_preview.py 1324312490 9601242 1489493 --compare-foliage
+python3 dev_scripts/test_atlas.py --case foliage --case grove_seam
+```
+
 ### Live surface art restoration
 
 Before the camera reads a surface tile and its layer, `AtlasStream_RestoreArt`

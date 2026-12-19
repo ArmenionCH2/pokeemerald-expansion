@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_foliage.h"
 #include "berry.h"
 #include "bike.h"
 #include "field_camera.h"
@@ -227,9 +228,11 @@ void DrawDoorMetatileAt(int x, int y, u16 *tiles)
 static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x, int y)
 {
     // Read the ID and layer from the same restored entry.
-    if (AtlasWorld_IsActive() && gBackupMapLayout.width == 35 && gBackupMapLayout.height == 34)
+    bool8 surface = AtlasWorld_IsActive() && gBackupMapLayout.width == 35 && gBackupMapLayout.height == 34;
+    if (surface)
         AtlasStream_RestoreArt(gBackupMapLayout.map, x, y);
     u16 metatileId = MapGridGetMetatileIdAt(x, y);
+    bool8 warm = surface && AtlasStream_WarmFoliage(gBackupMapLayout.map, x, y, metatileId);
     const u16 *metatiles;
 
     if (metatileId > NUM_METATILES_TOTAL)
@@ -243,7 +246,15 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         metatiles = mapLayout->secondaryTileset->metatiles;
         metatileId -= GetNumMetatilesInPrimary(mapLayout);
     }
-    DrawMetatile(MapGridGetMetatileLayerTypeAt(x, y), metatiles + metatileId * NUM_TILES_PER_METATILE, offset);
+    metatiles += metatileId * NUM_TILES_PER_METATILE;
+    u16 shaded[NUM_TILES_PER_METATILE];
+    if (warm)
+    {
+        for (unsigned i = 0; i < NUM_TILES_PER_METATILE; i++)
+            shaded[i] = AtlasFoliage_WarmWord(metatiles[i]);
+        metatiles = shaded;
+    }
+    DrawMetatile(MapGridGetMetatileLayerTypeAt(x, y), metatiles, offset);
 }
 
 static void DrawMetatile(s32 metatileLayerType, const u16 *tiles, u16 offset)

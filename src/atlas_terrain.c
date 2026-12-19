@@ -1,7 +1,8 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_foliage.h"
 #include "atlas_plan.h"
-#include "atlas_tiles.h"
+#include "atlas_vegetation.h"
 #include "atlas_volcano.h"
 #include "atlas_dune.h"
 #include "atlas_mesa.h"
@@ -535,6 +536,25 @@ static u32 LocalCover(s32 x, s32 y, u32 salt)
     u32 bottom = (4-u) * (Hash(gx, gy+1, salt) >> 24)
                + u * (Hash(east, gy+1, salt) >> 24);
     return (4-v) * top + v * bottom;
+}
+
+bool8 AtlasTerrain_WarmFoliage(s32 x, s32 y, u16 id)
+{
+    if (AtlasVegetation_IsTree(id))
+    {
+        // All nine parts sample the center, even across the longitude seam.
+        unsigned part = AtlasVegetation_Part(id);
+        x += 1 - (s32)(part % 3);
+        y += 1 - (s32)(part / 3);
+    }
+    else if (id != METATILE_General_TallGrass
+          && (id < ATLAS_UNDERGROWTH_FIRST || id >= ATLAS_UNDERGROWTH_FIRST + ATLAS_UNDERGROWTH_COUNT)
+          && (id < ATLAS_NATURE_GRASS_FIRST || id >= ATLAS_NATURE_GRASS_FIRST + 4))
+        return FALSE;
+
+    // Smooth four-tile patches. No terrain queries or mutable noise cache.
+    if ((u32)x >= ATLAS_WORLD_WIDTH) x = Wrap(x);
+    return LocalCover(x, y, 0x4C454146u) > 16 * 135;
 }
 
 static bool8 MarshCover(s32 x, s32 y, u32 detail)
