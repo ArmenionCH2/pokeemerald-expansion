@@ -519,10 +519,12 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
                     if(id>=288 && id<=291){assert(tile&0xc00);roles|=1u<<(id-288);}
                 }
                 assert(type==45 ? (roles&7)==7 : (roles&8)==8);
-                unsigned char before[192],after[192];
-                bytes(0x06000000+496*32,before,sizeof(before));
+                unsigned char before[128],after[128];
+                uint32_t first=core->busRead16(core,symbol("gAtlasFlowFirst"));
+                uint32_t flow=0x06000000+(first+(type==45?4:12))*32;
+                bytes(flow,before,sizeof(before));
                 frames(0,17);
-                bytes(0x06000000+496*32,after,sizeof(after));
+                bytes(flow,after,sizeof(after));
                 assert(memcmp(before,after,sizeof(before)));
                 printf("PASS cascade inspection %u, animated water roles %u and dry landing\n",type,roles);
             }

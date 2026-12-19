@@ -117,23 +117,9 @@ for y in range(3):
  for x in range(3):
   top=[subtile(tree.crop((x*16+(q%2)*8,y*16+(q//2)*8,x*16+(q%2)*8+8,y*16+(q//2)*8+8)),2) for q in range(4)]
   add(f'tree_{x}_{y}',meta(1)[:4]+top,layer=LAYER_SPLIT,source='General 0x1D4/1D5/1E4/1E5; footprint-preserving nearest scaling')
-def mountain(mask,snow):
- words=[0]*8
- for q,(a,b,d) in enumerate(corners):
-  k=kind(mask,a,b,d)
-  if k==3:
-   # A concave corner exposes one native rounded wall quadrant. The old
-   # 0x94..0x97 selection mixed opaque rock bases and directional jump ledges.
-   src=meta(1);corner=meta(0x6E if q%2==0 else 0x6F)[7 if q%2==0 else 6]
-   src[q+4]=corner^1024^(2048 if q<2 else 0)
-  else:
-   n=1 if k==4 else [0x70,0x72,0x78,0x7A][q] if k==0 else (0x71 if q<2 else 0x79) if k==1 else (0x78 if q%2==0 else 0x7A)
-   src=meta(n)
-  src=remap(src,{2:6,3:9} if snow else {})
-  words[q]=src[q];words[q+4]=src[q+4]
- return words
+# Wall quarters are compiled after the bloom animation slots are allocated.
 for snow in range(2):
- for mask in masks:add(f'mountain_{snow}_{mask:02x}',mountain(mask,snow),source='General ordinary wall quarters 0x6E/0x6F and 0x70..0x7A')
+ for mask in masks:add(f'mountain_{snow}_{mask:02x}',[0]*8,source='Atlas beveled contour over General ground')
 # Reuse the original water-rock foreground as small walkable surface pebbles.
 # Mask its blue water fringe, then reduce it; never copy the water behavior.
 stone=render([0]*4+meta(0x13B)[4:])
@@ -176,23 +162,8 @@ primary_attrs=list(struct.unpack('<512H',(P/'metatile_attributes.bin').read_byte
 for variant in range(2):
  primary[(367+variant)*8:(368+variant)*8]=flip(meta(0x1EC),variant,False)
  primary_attrs[367+variant]=0x0000 # Native NORMAL layer: leaves cover the actor feet.
-def material_mountain(mask,ground,wall_bank):
- words=mountain(mask,False)
- # Rock walls carry opaque face texture in BOTH native layers. Only the
- # palette-2 grass base is a replaceable floor; preserve palette-3 wall bases.
- for q in range(4):
-  if words[q]>>12==2:words[q]=ground[q]
- return remap(words,{3:wall_bank})
-for i,mask in enumerate(masks):
- words=material_mountain(mask,rock_floor[0],8)
- primary[(384+i)*8:(385+i)*8]=words;primary_attrs[384+i]=0x1000
 for i,words in enumerate(rock_floor):
  primary[(431+i)*8:(432+i)*8]=words;primary_attrs[431+i]=0x1000
-# Walkable sand ridge faces reuse General wall quarters and native sand ground.
-# Their map collision remains clear; no original cliff behavior is imported.
-for i,mask in enumerate(masks):
- words=material_mountain(mask,meta(0x124),7)
- primary[(435+i)*8:(436+i)*8]=words;primary_attrs[435+i]=0x1021
 # Ground transitions preserve native rounded sand-edge geometry. Only the
 # material colors change; fully interior quarters keep the actual floor art.
 used={pixel(w,x,y)[0] for w in rock_floor[0][:4] for y in range(8) for x in range(8)}
@@ -338,28 +309,6 @@ for first,edge,full in [(192,482,rock_floor[0]),(224,497,remap(meta(1),{2:6}))]:
   for q,(a,b,d) in enumerate(corners):
    if kind(m,a,b,d)==3:words[q+4]=grass_notches[q]
   primary[(first+i)*8:(first+i+1)*8]=words;primary_attrs[first+i]=0x1000
-# Blocking lowland sand slopes reuse native sand ridge art in their own roles;
-# dune ridge behavior/IDs stay walkable and independent.
-for i in range(47):
- primary[(128+i)*8:(129+i)*8]=primary[(435+i)*8:(436+i)*8]
- primary_attrs[128+i]=0x1021
-# Preserve live waterfall tiles while keeping freshwater collision behavior.
-# Stagger the two animated crests across a rapid. Reuse straight pond bank
-# overlays on the ends of falls, including all four shore materials.
-falls=[meta(n) for n in (179,185,193)]
-rapid=[falls[1][2],falls[2][3],falls[2][2],falls[1][3]]+[0]*4
-cascades=falls+[rapid]
-for material in range(4):
- for mask in (0x37,0xCD): # west and east banks
-  for row in falls:
-   cascades.append(row[:4]+water(mask,False,material)[4:])
-# A one-tile pocket in a grass bank exposes two inside corners.
-for mask in (0x3F,0xCF):
- for row in falls:
-  cascades.append(row[:4]+water(mask,False,0)[4:])
-for i,words in enumerate(cascades):
- primary[(288+i)*8:(289+i)*8]=words
- primary_attrs[288+i]=0x1010
 # Keep cave doors under Atlas interaction control. Do not inherit native
 # warp scripts or ladder behavior. Use the existing General stone palette.
 cave_roles=[meta(0x1B1)]
@@ -369,12 +318,130 @@ for n in (0x23E,0x228,0x254,0x213,0x20B,0x202,0x203,0x211,0x201,0x21D):
 for i,words in enumerate(cave_roles):
  primary[(175+i)*8:(176+i)*8]=words
  primary_attrs[175+i]=0x1000
+# Each quadrant depends only on its two sides and shared diagonal. The
+# outward distance field gives adjacent tiles the same profile at the seam.
+def packed_tile(sample):
+ return bytes(sample(x,y) | sample(x+1,y)<<4 for y in range(8) for x in range(0,8,2))
+
+def wall_pixel(q,k,x,y):
+ u=7-x if q&1 else x
+ v=7-y if q&2 else y
+ # Keep a taller face on the sunward (south) side. Small chips on the
+ # lip taper to zero at each joint. Round the silhouette at convex ends.
+ col=x+8*(q&1)
+ row=y+8*(q>>1)
+ depth=(7 if q&2 else 4)-(col in (2,3,9,13,14))
+ width=5-(row in (3,4,10,14))
+ if k==3:
+  d=width*depth-u*depth-v*width
+  d//=max(width,depth)
+ elif k==2:d=width-u
+ elif k==1:d=depth-v
+ else:
+  if u+v<3:return 0
+  d=max(width-u,depth-v)
+ if d<0:return 0
+ # Sample the General stone face along the contour instead of stretching
+ # the lower half of a corner across straight runs.
+ side=k==2 or (k==0 and width-u>depth-v)
+ along=row if side else col
+ texture_y=min(15,d*2)
+ texture=meta(0x79)[(texture_y//8)*2+along//8]
+ shade=pixel(texture,along%8,texture_y%8)[0]
+ if d==0:return 10 if shade<=12 else 11
+ if d==1:return 13 if shade>=14 else 12
+ if k!=3 and (u==0 if side else v==0):return 8
+ return max(12,shade) if shade!=5 else 14
+
+wall_first=512+len(raw)
+for q in range(4):
+ for k in range(4):
+  raw.append(packed_tile(lambda x,y:wall_pixel(q,k,x,y)))
+
+def contour(mask,base,bank):
+ words=base[:4]
+ for q,corner in enumerate(corners):
+  k=kind(mask,*corner)
+  words.append(0 if k==4 else (bank<<12)|(wall_first+q*4+k))
+ return words
+
+for i,mask in enumerate(masks):
+ for start,ground,bank in [(924,meta(1),3),(971,remap(meta(1),{2:6}),9),
+                           (384,rock_floor[0],8),(435,meta(0x124),7),
+                           (128,meta(0x124),7),(64,cave_roles[2],3)]:
+  dest=definitions if start>=512 else primary
+  at=((start%512)+i)*8
+  dest[at:at+8]=contour(mask,ground,bank)
+  if start<512:primary_attrs[start+i]=0x1021 if bank==7 else 0x1000
+# Keep the original two-pixel perimeter on rock variants. Mirroring a
+# whole 0x228 tile breaks the interlocking stone outlines at the seams.
+def cave_detail(role,x,y):
+ if 114<=role<=116:
+  w=cave_roles[2][(y//8)*2+x//8]
+  shade=pixel(w,x%8,y%8)[0]
+  if 2<=x<14 and 2<=y<14 and shade==13:
+   if role==114 and y<8:return 14
+   if role==115 and x<8:return 12
+   if role==116 and x+y<19:return 14
+  return shade
+ # Sparse grit on the same clay as 0x211. No partial ledges on open cells.
+ grit=(x*53+y*37+x*y*11+role*19)%101
+ if role==185 and (x-9)**2+(y-7)**2<6:return 11 if y==8 else 13
+ return 11 if grit<3 else 13 if grit>96 else 12
+
+for role in (111,112,113,114,115,116,185):
+ for q in range(4):
+  primary[role*8+q]=(512+len(raw))|3<<12
+  raw.append(packed_tile(lambda x,y:cave_detail(role,x+(q%2)*8,y+(q//2)*8)))
+ primary[role*8+4:role*8+8]=[0]*4
+ primary_attrs[role]=0x1000
+
+# Four frames of flowing water. Index 9 is the exact surrounding pond
+# color. Vertical streaks travel downstream, breaking into foam at the foot.
+def flow(x,y,t):
+ phase=(1,1,0,4,5,6,9,9,8,2,3,3,7,6,1,0)[x]
+ if y>=48:
+  v=y-48
+  for cx,cy,r in [(3,6,3),(12,10,3),(9,4,2),(1,12,1)]:
+   dx=(x-cx+8)%16-8
+   dy=v-cy-((t+cx)%4)//2
+   if dx*dx+dy*dy<=r*r:
+    return 1 if dy<=-1 else 3 if dy==0 else 10
+  return 9
+ if y<7+phase//3:return 9
+ if y<10+phase//3:return 10
+ if y<32+(phase+t)%4:
+  band=(y-3*t+phase)%12
+  if x in (3,8,9,13):return 10 if band>3 else 4
+  if x in (5,6,11):return 1 if band<5 else 2
+  return 1 if band==0 else 2 if band<4 else 3
+ crest=36+(0,1,1,2,1,0,0,1,2,2,1,0,-1,-1,0,0)[(x+t*2)%16]
+ if y<crest+2:return 1
+ if y<crest+4:return 2
+ if y<crest+6:return 10
+ return 9
+
+flow_first=512+len(raw)
+flow_frames=[]
+for t in range(4):
+ for row in range(8):
+  for col in range(2):
+   flow_frames.append(packed_tile(lambda x,y:flow(x+8*col,y+8*row,t)))
+raw.extend(flow_frames[:16])
+for i in range(34):
+ row=i if i<4 else (i-4)%3
+ bank=water((0x37,0xCD)[((i-4)//3)%2],False,(i-4)//6)[4:] if 4<=i<28 else [0]*4
+ if i>=28:bank=water(0x3F if i<31 else 0xCF,False,0)[4:]
+ primary[(288+i)*8:(289+i)*8]=[0x1000|(flow_first+4*row+j) for j in range(4)]+bank
+ primary_attrs[288+i]=0x1010
 assert len(attrs)==512 and len(raw)<=512
 lines=['/* Generated by dev_scripts/compile_atlas_native.py from native Emerald assets. */','#include "global.h"','#include "atlas_tiles.h"']
 def array(t,n,size,values):
  lines.append(f'const {t} {n}[{size}] = {{')
  for i in range(0,len(values),12):lines.append('    '+', '.join(f'0x{x:X}' for x in values[i:i+12])+',')
  lines.append('};')
+lines.append(f'const u16 gAtlasFlowFirst = {flow_first};')
+array('u32','gAtlasFlowFrames',512,struct.unpack('<512I',b''.join(flow_frames)))
 packed=b''.join(raw);array('u32','gAtlasNatureTiles',4096,struct.unpack('<'+'I'*(len(packed)//4),packed))
 array('u32','gAtlasBloomAnimFrames',96,struct.unpack('<96I',b''.join(flower_frames)))
 lines.append('const u16 gAtlasNaturePalettes[16][16] = {')
@@ -398,9 +465,10 @@ families += [dict(first=369,count=9,role='primary_alternate_broadleaf',source='G
 families += [dict(first=378,count=4,role='primary_climate_blooms',source='General 0x004/flower animation; shared reindexed purple/gold glyph strip')]
 families += [dict(first=382,count=2,role='primary_surface_ice',source='General 0x13B silhouette, derived snow palette and native lake/sea water')]
 families += [dict(first=482,count=15,role='primary_rock_ground_edges'),dict(first=497,count=15,role='primary_snow_ground_edges')]
-families += [dict(first=288,count=len(cascades),role='primary_cascades',source='General 179,185,193 animated water and pond banks, freshwater behavior')]
+families += [dict(first=288,count=34,role='primary_cascades',source='Atlas flow animation and General pond banks')]
 families += [dict(first=175,count=len(cave_roles),role='primary_cave',source='General 0x1B1 mouth and Cave palette 06 terrain in General stone colors')]
-manifest=dict(source='Original Emerald assets in this Expansion checkout; not open-source artwork',inputs={str(p.relative_to(R)):hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs},raw_tiles=len(raw),metatiles=len(attrs),families=families,animations=dict(blooms=dict(first_tile=616,tiles=8,frames=3,sequence=[0,1,0,2],phase_offsets=[0,2],period_frames=16)))
+families += [dict(first=64,count=47,role='cave_contours'),dict(first=111,count=6,role='cave_floor_and_rock_variants')]
+manifest=dict(source='Original Emerald assets in this Expansion checkout; not open-source artwork',inputs={str(p.relative_to(R)):hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs},raw_tiles=len(raw),metatiles=len(attrs),families=families,animations=dict(flow=dict(first_tile=flow_first,tiles=16,frames=4,period_frames=8),blooms=dict(first_tile=616,tiles=8,frames=3,sequence=[0,1,0,2],phase_offsets=[0,2],period_frames=16)))
 (ASSETS/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 sheet=Image.new('RGB',(16*40,32*44),'#303238');draw=ImageDraw.Draw(sheet)
 for i in range(512):

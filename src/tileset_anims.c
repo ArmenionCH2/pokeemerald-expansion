@@ -661,7 +661,12 @@ static void QueueAnimTiles_General_Flower(u16 timer)
 static void TilesetAnim_AtlasGeneral(u16 timer)
 {
     static const u8 sequence[]={0,1,0,2};
+    extern const u16 gAtlasFlowFirst;
+    extern const u32 gAtlasFlowFrames[512];
     TilesetAnim_General(timer);
+    if (timer % 8 == 5)
+        AppendTilesetAnimToBuffer((const u16 *)(gAtlasFlowFrames + (timer / 8 % 4) * 128),
+            (u16 *)(BG_VRAM + TILE_OFFSET_4BPP(gAtlasFlowFirst)), 16 * TILE_SIZE_4BPP);
     if(timer%16==0)
     {
         for(unsigned strip=0;strip<2;strip++)

@@ -23,7 +23,11 @@ assert len(primary)==4096 and len(primary_attrs)==512
 assert all((w&1023)<512+manifest['raw_tiles'] and (w>>12)<13 for w in primary)
 native=struct.unpack('<4096H',(R/'data/tilesets/primary/general/metatiles.bin').read_bytes())
 native_attrs=struct.unpack('<512H',(R/'data/tilesets/primary/general/metatile_attributes.bin').read_bytes())
+flow=manifest['animations']['flow']['first_tile']
 for role in range(512):
+    if 64<=role<117:
+        assert primary_attrs[role]==0x1000
+        continue
     if 175<=role<186:
         words=primary[role*8:(role+1)*8]
         assert primary_attrs[role]==0x1000
@@ -32,13 +36,9 @@ for role in range(512):
         continue
     if 288<=role<322:
         words=primary[role*8:(role+1)*8]
-        if role==291:
-            assert words==[native[185*8+2],native[193*8+3],native[193*8+2],native[185*8+3]]+[0]*4
-        else:
-            row=role-288 if role<291 else (role-292)%3
-            start=[179,185,193][row]*8
-            assert words[:4]==list(native[start:start+4])
-            assert sum(bool(w) for w in words[4:])==(2 if role>=292 else 0)
+        row=role-288 if role<=291 else (role-292)%3
+        assert words[:4]==[0x1000+flow+row*4+i for i in range(4)]
+        assert sum(bool(w) for w in words[4:])==(2 if role>=292 else 0)
         assert primary_attrs[role]==0x1010
         continue
     if 128<=role<175 or 192<=role<223 or 224<=role<255 or 256<=role<287 or 322<=role<512:continue
@@ -65,34 +65,32 @@ for role,original,behavior in [(382,0xA1,0x1010),(383,0x170,0x1015)]:
     assert any((w&1023)>=624 for w in words[4:])
 assert all(primary[i*8:i*8+4]==list(native[8:12]) for i in range(369,378))
 assert any((w&1023)>=512+79 for w in primary[369*8:378*8])
-# Preserve opaque native wall faces on both layers. Replacing every bottom
-# quadrant with floor art used to erase these faces from rock/sand variants.
-preserved_wall_bases=0
-for i in range(47):
-    original_wall=metatiles[(924-512+i)*8:(925-512+i)*8]
-    for first,bank,floor_words in [(384,8,primary[431*8:432*8]),(435,7,list(native[0x124*8:0x125*8]))]:
-        words=primary[(first+i)*8:(first+i+1)*8]
-        for q,w in enumerate(original_wall):
-            expected=floor_words[q] if q<4 and w>>12==2 else (w&4095)|((bank if w>>12==3 else w>>12)<<12)
-            assert words[q]==expected
-            if q<4 and w>>12==3:preserved_wall_bases+=1
-assert preserved_wall_bases>0
-
 # The land and underwater plant share leaves, not their ground backgrounds.
 assert primary[367*8+4:368*8]==list(native[0x193*8+4:0x194*8])
 assert all(w>>12==2 for w in primary[367*8:367*8+4])
-# Ordinary concave wall quadrants, never the 0x95..0x97 jump-ledge variants.
-canonical_masks=sorted({(m&15)|sum((1<<(i+4)) if m&(1<<(i+4)) and m&(1<<a) and m&(1<<b) else 0 for i,(a,b) in enumerate([(0,1),(1,2),(2,3),(3,0)])) for m in range(256)})
-for index,mask in enumerate(canonical_masks):
-    for q,(a,b,d) in enumerate([(0,3,3),(0,1,0),(2,3,2),(2,1,1)]):
-        if not(mask&(1<<a) and mask&(1<<b)) or mask&(1<<(d+4)):continue
-        corner_source=(0x6E if q%2==0 else 0x6F)*8+(7 if q%2==0 else 6)
-        expected=native[corner_source]^1024^(2048 if q<2 else 0)
-        words=metatiles[(924-512+index)*8:(925-512+index)*8]
-        assert words[q]==native[8+q] and words[q+4]==expected
-        snow=metatiles[(971-512+index)*8:(972-512+index)*8]
-        assert snow[q]==(native[8+q]&4095)|6<<12
-        assert snow[q+4]==(expected&4095)|9<<12
+# All 256 neighbor configurations, including diagonal-only notches, must
+# select the same quarter shape on all six terrain families.
+indices=array('gAtlasNatureMaskIndex')
+assert len(indices)==256 and set(indices)==set(range(47))
+shapes=[{} for _ in range(4)]
+for mask,i in enumerate(indices):
+    for first,bank,base in [(64,3,177),(128,7,892),(384,8,431),(435,7,892),(924,3,888),(971,9,896)]:
+        table=metatiles if first>=512 else primary
+        start=(first%512+i)*8
+        words=table[start:start+8]
+        ground=metatiles if base>=512 else primary
+        assert words[:4]==ground[(base%512)*8:(base%512)*8+4]
+        for q,(a,b,d) in enumerate([(0,3,7),(0,1,4),(2,3,6),(2,1,5)]):
+            sides=(bool(mask&(1<<a)),bool(mask&(1<<b)))
+            key=sides+(all(sides) and bool(mask&(1<<d)),)
+            w=words[4+q]
+            if all(key):assert w==0
+            else:assert w>>12==bank and 624<=w%1024<flow
+            assert shapes[q].setdefault(key,w%1024)==w%1024
+assert all(len(set(v.values()))==5 for v in shapes)
+for table in (primary,metatiles):
+    for i,w in enumerate(table):
+        if flow<=w%1024<flow+16:assert table is primary and 288<=i//8<322
 
 # The only newly used palette belongs to rock/sand edges. Existing terrain and
 # native animation references retain all original palette words.
@@ -103,6 +101,15 @@ pals=array('gAtlasNaturePalettes')
 # blossoms change only the native petal/center colors; grass and leaves match.
 native_tiles=Image.open(R/'data/tilesets/primary/general/tiles.png')
 raw=b''.join(struct.pack('<I',n) for n in array('gAtlasNatureTiles'))
+motion=b''.join(struct.pack('<I',n) for n in array('gAtlasFlowFrames'))
+assert len(motion)==2048 and raw[(flow-512)*32:(flow-512)*32+512]==motion[:512]
+for role in range(4):
+    assert len({motion[i+role*128:i+role*128+128] for i in range(0,2048,512)})==4
+for i in range(0,2048,512):
+    for row in (0,47,48,63):
+        for col in range(2):
+            off=i+(row//8*2+col)*32+row%8*4
+            assert motion[off:off+4]==bytes([0x99])*4
 assert raw[:32]==bytes(32) # transparent quadrant shared by sparse overlays
 frames=b''.join(struct.pack('<I',n) for n in array('gAtlasBloomAnimFrames'))
 assert len(frames)==384 and frames[:128]==raw[104*32:108*32]==raw[108*32:112*32]
@@ -125,6 +132,14 @@ def index_at(w,x,y):
     tile=w&1023;x=7-x if w&1024 else x;y=7-y if w&2048 else y
     if tile<512:return native_tiles.getpixel(((tile%16)*8+x,(tile//16)*8+y))
     value=raw[(tile-512)*32+y*4+x//2];return (value>>(4*(x%2)))&15
+for role in [111,112,113,114,115,116,185]:
+    for y in range(16):
+        for x in range(16):
+            q=y//8*2+x//8
+            color=index_at(primary[role*8+q],x%8,y%8)
+            if role in [111,112,113,185]:assert color in (11,12,13)
+            elif min(x,y,15-x,15-y)<2:
+                assert color==index_at(primary[177*8+q],x%8,y%8)
 for role in range(512):
     if 378<=role<382:continue
     for w in primary[role*8:(role+1)*8]:

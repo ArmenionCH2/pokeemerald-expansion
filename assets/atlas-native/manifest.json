@@ -27,7 +27,7 @@
     "data/tilesets/primary/general/anim/flower/1.png": "3423723ca6d73e793c8c62bb6d500b21a22533dc5cadb769571f3aad8033c300",
     "data/tilesets/primary/general/anim/flower/2.png": "0bacd2807bd601c49a817090e40cef95ee0865b8be8c75712cc4422a8e194525"
   },
-  "raw_tiles": 166,
+  "raw_tiles": 226,
   "metatiles": 512,
   "families": [
     {
@@ -215,16 +215,32 @@
       "first": 288,
       "count": 34,
       "role": "primary_cascades",
-      "source": "General 179,185,193 animated water and pond banks, freshwater behavior"
+      "source": "Atlas flow animation and General pond banks"
     },
     {
       "first": 175,
       "count": 11,
       "role": "primary_cave",
       "source": "General 0x1B1 mouth and Cave palette 06 terrain in General stone colors"
+    },
+    {
+      "first": 64,
+      "count": 47,
+      "role": "cave_contours"
+    },
+    {
+      "first": 111,
+      "count": 6,
+      "role": "cave_floor_and_rock_variants"
     }
   ],
   "animations": {
+    "flow": {
+      "first_tile": 722,
+      "tiles": 16,
+      "frames": 4,
+      "period_frames": 8
+    },
     "blooms": {
       "first_tile": 616,
       "tiles": 8,

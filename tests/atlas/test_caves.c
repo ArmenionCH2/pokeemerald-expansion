@@ -49,6 +49,18 @@ static void CheckInterior(u32 seed, s32 x, s32 y)
                 assert(px == ATLAS_CAVE_ENTRY_X && py == ATLAS_CAVE_ENTRY_Y - 1 && !walk);
                 ladders++;
             }
+            else if (!walk)
+            {
+                // Verify the actual wall family and orientation, including
+                // diagonal-only inner corners at tunnel junctions.
+                unsigned mask = 0;
+                const int bits[9] = {128,1,16,8,0,2,64,4,32};
+                for (int n = 0; n < 9; n++)
+                    if (!AtlasCave_Open(&cave, px + n % 3 - 1, py + n / 3 - 1))
+                        mask |= bits[n];
+                if (mask != 255)
+                    assert((tile & 1023) == ATLAS_CAVE_WALL_FIRST + gAtlasNatureMaskIndex[mask]);
+            }
             if (walk)
             {
                 assert(seen[py * 20 + px]);

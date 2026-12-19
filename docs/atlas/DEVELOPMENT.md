@@ -613,7 +613,7 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   texture. The three green-facing materials share one 256-byte ROM topology
   lookup. Existing cardinal words, palettes and prior graphics remain intact.
   The Rock / grass inner corner target is on page seven; Snow / grass inner corner
-  is on the eighth partial page. Both require a visible corner and safe dry 3x3
+  is on page eight. Both require a visible corner and safe dry 3x3
   landing. A nearby corner is kept outside the player sprite footprint, with the
   shifted landing revalidated. Snow search can trace up to 128 tiles each way along a real boundary,
   yielding one point per update, and inspects a new camera only when it turns.
@@ -622,6 +622,26 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   cache or saved field is added. Native tours check both targets, page wrap,
   cached crossings and cold Continue. Complete colored-material pair cornering
   and three-material blending remain future work.
+
+- The Atlas renderer shares a contour stencil across grass, snow, rock,
+  sand, dunes and cave walls. Order the neighboring bits N, E, S, W, NE,
+  SE, SW, NW. Each quarter sees only the two adjacent sides and their
+  shared diagonal. The 256 possible neighborhoods reduce to 47 shapes.
+  The compiler sets the material underneath the beveled edge and samples
+  the General stone face along the rim. The taller south face gives
+  cliffs a consistent light direction. Movement remains a separate choice.
+  Cave wall roles 64–110 use solid neighbors as the inside of the contour.
+  Roles 111–116 vary clay and rock without mirroring the seams. The cave
+  bitmap, ladder position, seed and save format stay unchanged.
+- Waterfalls and rapids use a contiguous strip of 16 Atlas secondary
+  graphics. The compiler exports its first tile and four animation frames.
+  The primary callback queues one 512-byte update every eight frames on
+  a tick separate from the native water transfers. Keep static roles out
+  of this strip. Bank overlays and freshwater attributes remain independent.
+  Regenerate with `python3 dev_scripts/compile_atlas_native.py`. Run
+  `python3 tests/atlas/test_native_assets.py` for mask, animation and
+  palette checks, then `python3 dev_scripts/test_atlas_emulator.py --tour cascades`
+  to exercise the two animation strips in VRAM.
   Interior quarters retain the existing floor art; no graphic tile, height,
   collision or saved-state expansion is needed. Flat material floors wait for
   the already prepared ring stencil, with no terrain query during border rendering.

@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_cave.h"
+#include "atlas_tiles.h"
 
 // The only mutable generation state is a local 20-row bitmap. Map queries
 // never consume the engine RNG, including when the player resumes a save.
@@ -78,17 +79,28 @@ void AtlasCave_Fill(u16 *map, u32 seed, s32 x, s32 y)
             bool8 open = AtlasCave_Open(&cave, px, py);
             u16 id;
             if (open)
-                id = (roll & 7) < 2 ? ATLAS_CAVE_DUST + (roll & 1) : ATLAS_CAVE_FLOOR;
+            {
+                unsigned variant = (roll >> 4) & 3;
+                id = variant ? ATLAS_CAVE_FLOOR_VARIANT + variant - 1 : ATLAS_CAVE_FLOOR;
+                if (!(roll & 7)) id = ATLAS_CAVE_DUST + ((roll >> 3) & 1);
+            }
             else if (px == ATLAS_CAVE_ENTRY_X && py == ATLAS_CAVE_ENTRY_Y - 1)
                 id = ATLAS_CAVE_LADDER;
-            else if (AtlasCave_Open(&cave, px, py + 1))
-                id = ATLAS_CAVE_FACE;
-            else if (AtlasCave_Open(&cave, px, py - 1))
-                id = ATLAS_CAVE_RIM;
-            else if (AtlasCave_Open(&cave, px - 1, py) || AtlasCave_Open(&cave, px + 1, py))
-                id = ATLAS_CAVE_SIDE;
             else
-                id = (roll & 15) < 2 ? ATLAS_CAVE_BOULDER + (roll & 1) : ATLAS_CAVE_ROCK;
+            {
+                static const s8 dx[] = {0,1,0,-1,1,1,-1,-1};
+                static const s8 dy[] = {-1,0,1,0,-1,1,1,-1};
+                u8 mask = 0;
+                for (unsigned i = 0; i < 8; i++)
+                    if (!AtlasCave_Open(&cave, px + dx[i], py + dy[i])) mask |= 1 << i;
+                id = ATLAS_CAVE_WALL_FIRST + gAtlasNatureMaskIndex[mask];
+                if (mask == 255)
+                {
+                    unsigned variant = (roll >> 4) & 3;
+                    if (variant) id = ATLAS_CAVE_ROCK_VARIANT + variant - 1;
+                    if (!(roll & 15)) id = ATLAS_CAVE_BOULDER + ((roll >> 4) & 1);
+                }
+            }
             map[(py + 7) * 35 + px + 7] = PACK_METATILE(id) | PACK_COLLISION(!open) | PACK_ELEVATION(3);
         }
     }
