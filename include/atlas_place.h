@@ -2,6 +2,29 @@
 #define GUARD_ATLAS_PLACE_H
 #include "atlas_world.h"
 
+/* Named landforms take precedence over moist low ground. Callers also
+ * exclude volcano sites and nearby named shores using their local data. */
+static inline bool8 AtlasPlace_FloodplainGround(const struct AtlasCell *cell)
+{
+    if (cell->waterform || cell->valley || cell->elevation >= 155 || cell->moisture < 132)
+        return FALSE;
+    switch (cell->landform)
+    {
+    case ATLAS_COAST:
+    case ATLAS_CANYON:
+    case ATLAS_LEVEE:
+    case ATLAS_BACKSWAMP:
+    case ATLAS_SINKHOLE:
+    case ATLAS_ROCK_COAST:
+    case ATLAS_MESA:
+    case ATLAS_DUNE:
+    case ATLAS_DUNE_CREST:
+        return FALSE;
+    default:
+        return TRUE;
+    }
+}
+
 #define ATLAS_PLACE_NAME_BYTES 21
 enum AtlasPlaceKind { ATLAS_PLACE_OCEAN, ATLAS_PLACE_RIVER, ATLAS_PLACE_LAKE,
     ATLAS_PLACE_COAST, ATLAS_PLACE_MOUNTAINS, ATLAS_PLACE_FOOTHILLS,

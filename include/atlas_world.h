@@ -17,6 +17,7 @@ u8 AtlasTerrain_KnollRise(s32 x,s32 y,const struct AtlasPlanSample *plan,u8 grou
 void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell);
 u16 AtlasTerrain_Tile(s32 x, s32 y);
 bool8 AtlasTerrain_Fill(u16 *map, s32 width, s32 height, s32 chunkX, s32 chunkY);
+bool8 AtlasTerrain_FindNewGameSpawn(s32 *x,s32 *y);
 bool8 AtlasTerrain_FindSpawn(s32 *x, s32 *y);
 bool8 AtlasTerrain_RepairLanding(s32 *x,s32 *y);
 s32 AtlasTerrain_FloorDiv(s32 n, s32 d);

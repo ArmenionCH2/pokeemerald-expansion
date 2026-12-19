@@ -64,4 +64,18 @@ int main(void)
         assert(AtlasPlace_Name(&place,2,name) && !strcmp(name,"Floodplain"));
         printf("PASS generation17 seed=%u: %u lower and %u moister dry samples across %u river transect points; sampled water membership and macro geography/climate retained, named safe floodplain TP\n",seeds[seed],lower,moister,count);
     }
+
+    // This wet canyon formerly passed the inspector's floodplain filter.
+    Generate(1070840355u, 27);
+    struct AtlasCell site;
+    AtlasTerrain_Sample(23383455, 1702826, &site);
+    assert(site.landform == ATLAS_CANYON && !AtlasPlace_FloodplainGround(&site));
+    AtlasGeo_Begin(ATLAS_GEO_FLOODPLAIN);
+    for (unsigned step = 0; step < ATLAS_GEO_SEARCH_STEPS && !AtlasGeo_Step(); step++)
+        ;
+    assert(gAtlasGeoStatus == 1);
+    AtlasTerrain_Sample(gAtlasGeoResult.x, gAtlasGeoResult.y, &site);
+    assert(AtlasPlace_FloodplainGround(&site));
+    printf("PASS generation 27 excludes named canyon and finds floodplain at %d,%d\n",
+           gAtlasGeoResult.x, gAtlasGeoResult.y);
 }

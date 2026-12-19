@@ -381,6 +381,7 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
     for (unsigned visit=0;visit<sizeof(targets)/sizeof(targets[0]);visit++)
     {
         unsigned type=targets[visit];
+        if (focus==20 && type!=21) continue;
         if((focus==1 && type!=24 && type!=25) || (focus==2 && type!=26) || (focus==3 && type!=27) || (focus==4 && type!=28) || (focus==5 && type!=29) || (focus==6 && type!=30) || (focus==7 && type!=31) || (focus==8 && type!=5 && type!=26 && type!=30) || (focus==9 && type!=32) || (focus==10 && type!=33 && type!=34) || (focus==11 && type!=2) || (focus==12 && type!=35) || (focus==13 && type!=3 && type!=11 && type!=20) || (focus==14 && type!=17) || (focus==15 && (type<36 || type>38)) || (focus==16 && type!=39) || (focus==17 && type!=40) || (focus==18 && (type<41 || type>42)) || (focus==19 && (type<43 || type>44)))continue;
         unsigned isShore=(type>=2 && type<=4) || type==20 || type==11 || type==22 || type==27 || type==35;
         press(8);
@@ -656,9 +657,12 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
             printf("PASS native local feature %u atlas completes in %u frames and leaves journal unchanged\n",type,painted);
             cachedCrossing(savePointer);
         }
-        if (type==17 || type==18 || type==11 || type==22 || (type>=36 && type<=44)) cachedCrossing(savePointer);
+        if (type==17 || type==18 || type==22 || (type>=36 && type<=44)) cachedCrossing(savePointer);
         if(type==24 || type==25 || type==29 || type==31)cachedCrossing(savePointer);
         if(type==2 || type==3 || type==11 || type==17 || type==22 || type==23 || type==25 || type==26 || type==27 || type==28 || type==30 || type==31 || type==32 || type==33 || type==34 || type==35 || (type>=36 && type<=44))featureColdContinue(type);
+        // The crossing can take us beyond the three-tile bank detection range.
+        // Verify the named tributary at its landing before walking away.
+        if (type==11) cachedCrossing(savePointer);
     }
     assert(!focus || completed);
 }
@@ -768,6 +772,13 @@ int main(int argc,char **argv)
     printf("WORLD SEED %u\n",core->busRead32(core,symbol("gAtlasWorldSeed")));
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
+    if (argc==4 && !strcmp(argv[3],"--floodplains"))
+    {
+        assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))>=17);
+        shoreTour(sav1,20);
+        core->deinit(core);
+        return 0;
+    }
     if(argc==4 && (!strcmp(argv[3],"--materials") || !strcmp(argv[3],"--mesa") || !strcmp(argv[3],"--headwaters") || !strcmp(argv[3],"--coasts") || !strcmp(argv[3],"--rock-sand") || !strcmp(argv[3],"--karst") || !strcmp(argv[3],"--snowline") || !strcmp(argv[3],"--landmarks") || !strcmp(argv[3],"--canyons") || !strcmp(argv[3],"--wetlands") || !strcmp(argv[3],"--lakes") || !strcmp(argv[3],"--distributaries") || !strcmp(argv[3],"--rivers") || !strcmp(argv[3],"--forests") || !strcmp(argv[3],"--blooms") || !strcmp(argv[3],"--ice") || !strcmp(argv[3],"--corners") || !strcmp(argv[3],"--material-corners") || !strcmp(argv[3],"--hills")))
     {
         unsigned focus=!strcmp(argv[3],"--materials")?1:!strcmp(argv[3],"--mesa")?2:!strcmp(argv[3],"--headwaters")?3:!strcmp(argv[3],"--coasts")?4:!strcmp(argv[3],"--rock-sand")?5:!strcmp(argv[3],"--karst")?6:!strcmp(argv[3],"--snowline")?7:!strcmp(argv[3],"--landmarks")?8:!strcmp(argv[3],"--canyons")?9:!strcmp(argv[3],"--wetlands")?10:!strcmp(argv[3],"--lakes")?11:!strcmp(argv[3],"--distributaries")?12:!strcmp(argv[3],"--rivers")?13:!strcmp(argv[3],"--forests")?14:!strcmp(argv[3],"--blooms")?15:!strcmp(argv[3],"--ice")?16:!strcmp(argv[3],"--corners")?17:!strcmp(argv[3],"--material-corners")?18:19;

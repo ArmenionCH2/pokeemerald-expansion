@@ -2,6 +2,7 @@
 #include "atlas_world.h"
 #include "atlas_plan.h"
 #include "atlas_geo.h"
+#include "atlas_place.h"
 #include "atlas_tiles.h"
 #include "atlas_region.h"
 #include "atlas_vegetation.h"
@@ -886,7 +887,7 @@ u8 AtlasGeo_Step(void)
         {
             AtlasTerrain_Sample(sLX,sLY,&c);
             struct AtlasVolcano volcano;
-            if(c.valley==0 && c.elevation<155 && c.moisture>=132 && c.landform!=ATLAS_COAST
+            if(AtlasPlace_FloodplainGround(&c)
              && !AtlasVolcano_Sample(sLX,sLY,&volcano)){sSceneAt=0;sPhase=30;}
             else if(++sDirection<4)Direction();else sPhase=0;
             return 0;

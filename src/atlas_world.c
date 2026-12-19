@@ -149,7 +149,7 @@ bool8 AtlasWorld_RestoreGeneration(void)
 void AtlasWorld_FinishNewGame(void)
 {
     s32 x = 8, y = 8;
-    AtlasTerrain_FindSpawn(&x, &y);
+    AtlasTerrain_FindNewGameSpawn(&x, &y);
     WriteCoord(VAR_ATLAS_CHUNK_X_LOW, AtlasTerrain_FloorDiv(x, 20));
     WriteCoord(VAR_ATLAS_CHUNK_Y_LOW, AtlasTerrain_FloorDiv(y, 20));
     VarSet(VAR_ATLAS_MAGIC, ATLAS_SAVE_MAGIC);

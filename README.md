@@ -44,6 +44,10 @@ Generation 26 adds terrain-checked coastal distributary channels beside suitable
 lowland river mouths, retaining their parent channel and flared estuary.
 Generation 27 adds screen-scale lowland hills, shared physical height variation,
 native slopes with southern ramps, and complete trees on safe raised hilltops.
+New Generation 27 games now look for a walkable riverbank with water in view,
+a clear 9×9 starting area and a 25-tile path east. If the bounded search
+finds no such bank, the original spawn search takes over. Existing saves
+keep their positions and terrain.
 Existing generation-3 through generation-26 worlds keep their original geography and walkability.
 This repository is the development home: **ArmenionCH2/pokeemerald-expansion**.
 The full game vision is [FULL_PLAN.md](docs/atlas/FULL_PLAN.md). It includes goals

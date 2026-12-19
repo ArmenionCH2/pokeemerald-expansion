@@ -69,7 +69,7 @@ void AtlasLocation_Tick(void)
             else if(cell.landform==ATLAS_ROCK_COAST)sPlace.kind=ATLAS_PLACE_ROCK_COAST;
             else if(cell.landform==ATLAS_MESA)sPlace.kind=ATLAS_PLACE_MESA;
             else if(cell.landform==ATLAS_DUNE || cell.landform==ATLAS_DUNE_CREST)sPlace.kind=ATLAS_PLACE_DUNES;
-            else if(AtlasWorld_Generation()>=17 && cell.valley==0 && cell.elevation<155 && cell.moisture>=132)
+            else if(AtlasWorld_Generation()>=17 && AtlasPlace_FloodplainGround(&cell))
                 sPlace.kind=ATLAS_PLACE_FLOODPLAIN;
             else if(cell.landform==ATLAS_KNOLL)sPlace.kind=ATLAS_PLACE_LOW_HILLS;
             else if (region==ATLAS_REGION_PLATEAU) sPlace.kind=ATLAS_PLACE_PLATEAU;

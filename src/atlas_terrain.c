@@ -617,6 +617,94 @@ bool8 AtlasTerrain_Fill(u16 *map, s32 width, s32 height, s32 chunkX, s32 chunkY)
         AtlasTiles_FillRow(map + y * width, bx, by + y, width);
     return TRUE;
 }
+/* New games only. Follow the sampled channel to its actual eastern bank.
+ * Width estimates and chunk snapping can leave the water off screen. Keep
+ * the original landing search for old worlds, repairs and difficult seeds. */
+static bool8 TryRiverLanding(s32 center, s32 y, s32 *x)
+{
+    struct AtlasCell cell;
+    s32 wet = 0, dry = 16, dx, dy, shore;
+
+    if (y < -ATLAS_WORLD_HALF_HEIGHT + 5 || y >= ATLAS_WORLD_HALF_HEIGHT - 5)
+        return FALSE;
+    AtlasTerrain_Sample(center, y, &cell);
+    if (cell.waterform != ATLAS_RIVER || cell.temperature < 85)
+        return FALSE;
+
+    // Bracket a wet-to-dry transition, even on a diagonal or flared reach.
+    for (; dry <= 256; dry *= 2)
+    {
+        AtlasTerrain_Sample(Wrap(center + dry), y, &cell);
+        if (cell.waterform != ATLAS_RIVER)
+            break;
+        wet = dry;
+    }
+    if (dry > 256)
+        return FALSE;
+    while (dry - wet > 1)
+    {
+        s32 mid = (dry + wet) / 2;
+        AtlasTerrain_Sample(Wrap(center + mid), y, &cell);
+        if (cell.waterform == ATLAS_RIVER)
+            wet = mid;
+        else
+            dry = mid;
+    }
+
+    // Leave two columns of river in the 15-tile view. Reject thin slivers.
+    shore = Wrap(center + wet);
+    AtlasTerrain_Sample(Wrap(shore - 1), y, &cell);
+    if (cell.waterform != ATLAS_RIVER)
+        return FALSE;
+    center = Wrap(shore + 6);
+    AtlasTerrain_Sample(center, y, &cell);
+    if (cell.waterform != ATLAS_DRY || cell.temperature < 85 || cell.elevation > 185)
+        return FALSE;
+    // A clear path to the water, a full 9x9 clearing and an exit to the east.
+    for (dx = -5; dx <= 25; dx++)
+        if (AtlasTerrain_Tile(Wrap(center + dx), y) & 0x0C00)
+            return FALSE;
+    for (dy = -4; dy <= 4; dy++)
+    {
+        if (!dy)
+            continue;
+        for (dx = -4; dx <= 4; dx++)
+            if (AtlasTerrain_Tile(Wrap(center + dx), y + dy) & 0x0C00)
+                return FALSE;
+    }
+    *x = center;
+    return TRUE;
+}
+
+bool8 AtlasTerrain_FindNewGameSpawn(s32 *x, s32 *y)
+{
+    if (!x || !y)
+        return FALSE;
+    if (gAtlasPlanReady && AtlasWorld_Generation() >= 27)
+    {
+        u16 start = Hash(0, 0, 123) % ATLAS_PLAN_COUNT;
+        unsigned i, attempts = 0;
+        for (i = 0; i < ATLAS_PLAN_COUNT && attempts < 24; i++)
+        {
+            u16 node = (start + i) % ATLAS_PLAN_COUNT;
+            const struct AtlasPlanNode *p = &gAtlasPlan[node];
+            s32 wx, wy;
+            u16 level;
+            if (p->height < ATLAS_PLAN_SEA || p->runoff < 600 || p->runoff > 6000
+                || p->parent >= ATLAS_PLAN_COUNT || p->parent == node)
+                continue;
+            attempts++;
+            AtlasWater_Point(node, 2, &wx, &wy, &level);
+            if (TryRiverLanding(Wrap(wx), wy, x))
+            {
+                *y = wy;
+                return TRUE;
+            }
+        }
+    }
+    return AtlasTerrain_FindSpawn(x, y);
+}
+
 bool8 AtlasTerrain_FindSpawn(s32 *x, s32 *y)
 {
     s32 i, dx, dy, wx, wy;
