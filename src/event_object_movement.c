@@ -82,6 +82,8 @@ enum {
     MOVE_SPEED_FAST_2, // water current / acro bike
     MOVE_SPEED_FASTER, // mach bike's max speed
     MOVE_SPEED_FASTEST,
+    MOVE_SPEED_ATLAS_SWIM,
+    MOVE_SPEED_ATLAS_SWIM_FAST,
 };
 
 enum {
@@ -7180,6 +7182,12 @@ static void InitMovementNormal(struct ObjectEvent *objectEvent, struct Sprite *s
 
     memcpy(functions, sDirectionAnimFuncsBySpeed, sizeof sDirectionAnimFuncsBySpeed);
     InitNpcForMovement(objectEvent, sprite, direction, speed);
+    // Keep the native pose selector. Only the pixel schedule changes, and
+    // only for a full water stride. Latch it until the next tile boundary.
+    if (objectEvent->isPlayer && (speed == MOVE_SPEED_NORMAL || speed == MOVE_SPEED_FAST_1)
+        && AtlasSwim_CanEnter(objectEvent->previousCoords.x, objectEvent->previousCoords.y)
+        && AtlasSwim_CanEnter(objectEvent->currentCoords.x, objectEvent->currentCoords.y))
+        sprite->data[4] = speed == MOVE_SPEED_NORMAL ? MOVE_SPEED_ATLAS_SWIM : MOVE_SPEED_ATLAS_SWIM_FAST;
     SetStepAnimHandleAlternation(objectEvent, sprite, functions[speed](objectEvent->facingDirection));
 }
 
@@ -10806,12 +10814,32 @@ static const SpriteStepFunc sStep8Funcs[] = {
     Step8,
 };
 
+// Four evenly spaced glides or pulls per 16-pixel tile. Both schedules
+// reach the midpoint after exactly half of their movement updates.
+static void SwimGlide(struct Sprite *sprite, enum Direction direction)
+{
+}
+
+static const SpriteStepFunc sSwimSteps[] = {
+    Step1, Step1, SwimGlide, Step1, Step1,
+    Step1, Step1, SwimGlide, Step1, Step1,
+    Step1, Step1, SwimGlide, Step1, Step1,
+    Step1, Step1, SwimGlide, Step1, Step1,
+};
+
+static const SpriteStepFunc sFastSwimSteps[] = {
+    Step1, Step2, Step1, Step1, Step2, Step1,
+    Step1, Step2, Step1, Step1, Step2, Step1,
+};
+
 static const SpriteStepFunc *const sNpcStepFuncTables[] = {
     [MOVE_SPEED_NORMAL] = sStep1Funcs,
     [MOVE_SPEED_FAST_1] = sStep2Funcs,
     [MOVE_SPEED_FAST_2] = sStep3Funcs,
     [MOVE_SPEED_FASTER] = sStep4Funcs,
     [MOVE_SPEED_FASTEST] = sStep8Funcs,
+    [MOVE_SPEED_ATLAS_SWIM] = sSwimSteps,
+    [MOVE_SPEED_ATLAS_SWIM_FAST] = sFastSwimSteps,
 };
 
 static const s16 sStepTimes[] = {
@@ -10820,6 +10848,8 @@ static const s16 sStepTimes[] = {
     [MOVE_SPEED_FAST_2] = ARRAY_COUNT(sStep3Funcs),
     [MOVE_SPEED_FASTER] = ARRAY_COUNT(sStep4Funcs),
     [MOVE_SPEED_FASTEST] = ARRAY_COUNT(sStep8Funcs),
+    [MOVE_SPEED_ATLAS_SWIM] = ARRAY_COUNT(sSwimSteps),
+    [MOVE_SPEED_ATLAS_SWIM_FAST] = ARRAY_COUNT(sFastSwimSteps),
 };
 
 static bool8 NpcTakeStep(struct Sprite *sprite)

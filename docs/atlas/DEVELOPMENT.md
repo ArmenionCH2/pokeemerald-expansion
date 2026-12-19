@@ -168,7 +168,12 @@ checks still apply. Water remains blocked for dry spawn and navigation
 queries. Continue recognizes valid ordinary water separately from
 dry landing repair. No swim flag is serialized.
 
-The avatar uses normal 16-pixel steps across a bank. At the midpoint
+A full water tile takes 20 movement updates or 12 with B held and the
+running flag enabled. Pace is selected at the start of each tile, so
+pressing or releasing B mid-stroke takes effect on the next tile. The
+normal and fast schedules both travel 16 pixels and advance the stroke
+animation at rates of three and five ticks per movement update.
+A shoreline step takes 16 updates at either pace. At the midpoint
 the pose switches between walking and swimming. After sprite animation,
 the field tick queues one 256-byte OBJ frame for VBlank. Its facing
 frame supplies the head, with four phases of hand and foam art and
@@ -180,7 +185,7 @@ python3 dev_scripts/test_atlas.py --case swim --case landing_repair --case openi
 python3 dev_scripts/test_atlas_emulator.py --tour swim
 ```
 
-The tour needs a clear western river approach with room to paddle
+The tour checks both swim timers and needs a clear western river approach with room to paddle
 nine tiles west of spawn. It records frames in build/atlas-emulator,
 returns to shore, then repeats the swim with a save and cold Continue.
 A wandering actor may temporarily block this approach.

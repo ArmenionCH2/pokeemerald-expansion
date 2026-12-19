@@ -396,7 +396,21 @@ static void swimSteps(uint32_t save, unsigned key, int count)
         if (localPosition(save)==pos) fprintf(stderr,"Blocked at local %d key %u step %d\n",pos,key,i);
         assert(localPosition(save)!=pos);
     }
-    for (int f=0;f<28;f++) swimFrame(0);
+    // Release all keys as soon as the final destination is claimed.
+    // The selected stride must still complete at its original pace.
+    unsigned sprite=spritesAddr+0x44*core->busRead8(core,symbol("gPlayerAvatar")+4);
+    unsigned peak=0;
+    for (int f=0;f<32;f++)
+    {
+        swimFrame(0);
+        unsigned timer=core->busRead16(core,sprite+0x38);
+        if(timer>peak)peak=timer;
+    }
+    if (core->busRead8(core,symbol("sSwimming")))
+    {
+        printf("Swim stride key %u completed in %u movement updates\n",key,peak);
+        assert(peak==((key&2)?12:20));
+    }
 }
 
 static void swimTour(uint32_t save)
@@ -416,13 +430,13 @@ static void swimTour(uint32_t save)
     bytes(art,b,sizeof(b));
     assert(memcmp(a,b,sizeof(a)));
     for(int f=0;f<48;f++) swimFrame(0);
-    swimSteps(save,64,1);
+    swimSteps(save,64|2,1);
     assert(core->busRead8(core,swimming));
-    swimSteps(save,16,9);
+    swimSteps(save,16|2,9);
     assert(!core->busRead8(core,swimming) && localPosition(save)==start);
     shot("build/atlas-emulator/swim-return.ppm");
     frames(0,60);
-    swimSteps(save,32,9);
+    swimSteps(save,32|2,9);
     assert(core->busRead8(core,swimming));
     featureColdContinue(50);
     assert(core->busRead8(core,swimming));

@@ -920,9 +920,15 @@ static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
         const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
         s16 x = player->currentCoords.x, y = player->currentCoords.y;
         MoveCoords(direction, &x, &y);
-        if (AtlasSwim_CanEnter(x, y) || AtlasSwim_CanEnter(player->currentCoords.x, player->currentCoords.y))
+        bool8 wetFrom = AtlasSwim_CanEnter(player->currentCoords.x, player->currentCoords.y);
+        bool8 wetTo = AtlasSwim_CanEnter(x, y);
+        if (wetFrom || wetTo)
         {
-            PlayerWalkNormal(direction);
+            // Keep the shoreline step at walking speed, even when holding B.
+            if (wetFrom && wetTo && (heldKeys & B_BUTTON) && FlagGet(FLAG_SYS_B_DASH))
+                PlayerWalkFast(direction);
+            else
+                PlayerWalkNormal(direction);
             return;
         }
         if (AtlasStream_Grade(gBackupMapLayout.map, player->currentCoords.x, player->currentCoords.y, x, y))

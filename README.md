@@ -72,7 +72,8 @@ Existing generation-3 through generation-31 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.
-Use the D-pad to paddle and release it to tread water. Step onto a clear
+Use the D-pad to paddle, hold **B** to swim faster and release the D-pad
+to tread water. Entering or leaving water takes a walking step. Step onto a clear
 bank to walk again. Ice, rapids and waterfalls remain blocked. You can
 save while swimming and Continue in the water.
 

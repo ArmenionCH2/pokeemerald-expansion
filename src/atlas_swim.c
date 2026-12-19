@@ -51,7 +51,7 @@ void AtlasSwim_Update(void)
         || sprite->images[0].size != sizeof(sSwimFrame)) return;
     unsigned pose = player->facingDirection == DIR_SOUTH ? 0 : player->facingDirection == DIR_NORTH ? 1 : 2;
     // Movement claims the destination before the first pixel is drawn.
-    // For normal 16-pixel strides data[5] is NpcTakeStep's pixel counter.
+    // Only a shoreline stride changes the pose. It still takes 16 updates.
     const struct Coords16 *feet = &player->currentCoords;
     if (player->movementActionId >= MOVEMENT_ACTION_WALK_NORMAL_DOWN
         && player->movementActionId <= MOVEMENT_ACTION_WALK_NORMAL_RIGHT
@@ -68,7 +68,10 @@ void AtlasSwim_Update(void)
     sSwimming = TRUE;
     // Use the current avatar's own facing frame above the waterline.
     const u32 *head = (const u32 *)sprite->images[0].data + pose * 64;
-    sStrokeClock += gPlayerAvatar.tileTransitionState ? 3 : 1;
+    // Both paces advance the stroke clock by 60 ticks per full tile.
+    bool8 fast = player->movementActionId >= MOVEMENT_ACTION_WALK_FAST_DOWN
+              && player->movementActionId <= MOVEMENT_ACTION_WALK_FAST_RIGHT;
+    sStrokeClock += gPlayerAvatar.tileTransitionState ? (fast ? 5 : 3) : 1;
     unsigned phase = (sStrokeClock >> 4) & 3;
     const u32 (*stroke)[2] = pose == 2 ? sProfile[phase] : sStroke[phase];
     unsigned sink = phase == 1 || phase == 2 ? 4 : 3;
@@ -76,8 +79,8 @@ void AtlasSwim_Update(void)
     for (unsigned y = 8; y < 27; y++)
     {
         unsigned dst = Row(y), src = Row(y - sink);
-        sSwimFrame[dst] = y < sink ? 0 : head[src];
-        sSwimFrame[dst+8] = y < sink ? 0 : head[src+8];
+        sSwimFrame[dst] = head[src];
+        sSwimFrame[dst+8] = head[src+8];
     }
     for (unsigned y = 0; y < 5; y++)
     {
