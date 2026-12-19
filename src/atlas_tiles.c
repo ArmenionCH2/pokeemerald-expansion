@@ -58,7 +58,7 @@ u16 AtlasTiles_Render(u16 floor, const u16 *cells)
     static const u8 neighbors[8] = {1,5,7,3,2,8,6,0};
     u16 center = cells[4];
     u8 water = center & 3, tier = (center >> 4) & 7;
-    u8 i, mask = 0, material = 0, count[4] = {0};
+    u8 i, mask = 0;
     if (!water)
     {
         if (floor & PACK_COLLISION(2))
@@ -147,15 +147,7 @@ u16 AtlasTiles_Render(u16 floor, const u16 *cells)
             :ATLAS_NATURE_MOUNTAIN_FIRST+(((center>>2)&3)==3?47:0);
         return PACK_METATILE(first+gAtlasNatureMaskIndex[mask])|PACK_COLLISION(1)|PACK_ELEVATION(3);
     }
-    for (i = 0; i < 8; i++)
-        if (cells[neighbors[i]] & 3) mask |= 1 << i;
-        else
-        {
-            u16 next=cells[neighbors[i]];u8 bank=(next>>2)&3;
-            if(AtlasWorld_Generation()>=22 && ((next>>4)&7)==6 && bank!=3)bank=2;
-            count[bank]++;
-        }
-    for (i = 1; i < 4; i++) if (count[i] > count[material]) material = i;
+    u8 material = AtlasShore_Material(cells, AtlasWorld_Generation(), &mask);
     return PACK_METATILE(AtlasShore_Select(floor, water, mask, material))
         | PACK_COLLISION(1) | PACK_ELEVATION(3);
 }

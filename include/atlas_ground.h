@@ -3,6 +3,37 @@
 
 #include "atlas_tile_rules.h"
 
+static inline u8 AtlasGround_VisibleContacts(u8 same)
+{
+    // A diagonal can cut a notch only between two dry center-material sides.
+    same &= 15;
+    return 15 | ((same & ((same >> 1) | (same << 3))) << 4);
+}
+
+static inline unsigned AtlasGround_Border(unsigned center, u8 green, u8 sand, u8 rock, u8 snow)
+{
+    static const u8 counts[16] = {0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4};
+    u8 same;
+    switch (center)
+    {
+    case ATLAS_SAND: same = sand; sand = 0; snow = 0; break;
+    case ATLAS_ROCK: same = rock; break;
+    case ATLAS_SNOW: same = snow; snow = 0; break;
+    default: return ATLAS_NO_EDGE;
+    }
+
+    u8 visible = AtlasGround_VisibleContacts(same);
+    unsigned shift = ((green | sand | snow) & 15) ? 0 : 4;
+    unsigned greenCount = counts[((green & visible) >> shift) & 15];
+    unsigned sandCount = counts[((sand & visible) >> shift) & 15];
+    unsigned snowCount = counts[((snow & visible) >> shift) & 15];
+    if (greenCount && greenCount >= sandCount && greenCount >= snowCount)
+        return ATLAS_GREEN;
+    if (sandCount && sandCount >= snowCount)
+        return ATLAS_SAND;
+    return snowCount ? ATLAS_SNOW : ATLAS_NO_EDGE;
+}
+
 static inline u16 AtlasGround_Pair(u16 floor, u8 mask, unsigned first, unsigned pair)
 {
     u8 notch = gAtlasGroundNotchIndex[mask];
@@ -30,7 +61,21 @@ static inline u16 AtlasGround_Select(u16 floor, const u16 *cells)
         case 3: snow |= 1 << i; break;
         }
     }
-    switch (AtlasRules_Border(material, green, sand, rock, snow))
+    unsigned border;
+    if (AtlasWorld_Generation() >= 31)
+    {
+        border = AtlasGround_Border(material, green, sand, rock, snow);
+        u8 same = material == ATLAS_SAND ? sand : material == ATLAS_ROCK ? rock : snow;
+        u8 visible = AtlasGround_VisibleContacts(same);
+        green &= visible;
+        sand &= visible;
+        snow &= visible;
+    }
+    else
+    {
+        border = AtlasRules_Border(material, green, sand, rock, snow);
+    }
+    switch (border)
     {
     case ATLAS_SAND:
         if (material == ATLAS_ROCK)

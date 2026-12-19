@@ -52,11 +52,16 @@ build/atlas-tests/tile_rules --csv > build/atlas-rules.csv
   not every possible sprite overlap. Graphics animation means a reference
   into a scheduled VRAM strip, separate from field effects and palette changes.
   Update these ranges alongside `TilesetAnim_AtlasGeneral` and General callbacks.
-- `AtlasRules_Border` is the live dry-ground selector. All six distinct dry
+- `AtlasRules_Border` selects dry edges through generation 30. All six dry
   pairs have artwork. Sand owns green contacts, snow owns green and sand,
   rock owns green, sand and snow. Water owns its banks. Cardinal contacts
   take priority over isolated diagonals. One overlay cannot express every
   three-material junction. A deterministic choice can still need art review.
+- From generation 31, `AtlasGround_Border` selects the eligible material
+  touching the most sides. Ties favor green, then sand, then snow. A
+  diagonal can cut a notch only between two dry sides matching the center.
+  `AtlasShore_Material` counts dry sides first. A dry diagonal between two
+  wet sides can break a tie or supply a corner when no dry side is present.
 - `AtlasRules_CheckWindow` checks the center of a row-major 5×5 final outdoor
   window. Supply a real two-cell halo across chunk edges. Scan every center
   to check the entire region. It detects misplaced domains, flags, mixed or
@@ -72,6 +77,29 @@ The Atlas compiler fits each shrub pair into one stamp. The two Rustboro
 tree variants become distinct 3×3 crowns. Validate their compiled footprints
 instead of copying the source dimensions. Recheck premade examples, the
 asset compiler, the rule classification and negative fixtures when adding art.
+
+### Comparing surface generation
+
+From generation 31, tall grass uses a finer cover field within each regional
+patch. Ordinary tall grass may stand alone. Wetland reeds still need their
+root pieces. Groves shift together within each five-row band to keep 3×3
+crowns apart across the longitude seam. New river starts require three river
+cells in a column six tiles west of the player and five in the next column
+west, both centered on the player row. Rejected candidates leave the river intact.
+
+Run these from the repository root with a host C compiler and Pillow installed.
+The preview takes a seed and top-left world coordinates. It checks row output
+against direct tile samples and writes static PNG panels under
+`build/atlas-preview/` in generation order. Use the emulator to check actors,
+lighting, animation and field effects.
+
+```sh
+python3 dev_scripts/atlas_preview.py 913709608 4163154 2127953 --width 15 --height 10 --generations 30 31
+python3 dev_scripts/atlas_preview.py 0 -12 4469003
+python3 dev_scripts/test_atlas.py --case visible_banks --case ground_junctions --case grove_spacing --case grove_seam --case stream31 --case landing31 --case tall_cover
+python3 dev_scripts/test_atlas_emulator.py --tour forests
+python3 dev_scripts/test_atlas_emulator.py --tour material-corners
+```
 
 ### Live surface art restoration
 

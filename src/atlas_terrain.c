@@ -522,20 +522,43 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
         cell->landform=ATLAS_KNOLL;
 }
 
-/* Blend the four nearest reed samples on already wrapped longitude.
+/* Blend the four nearest cover samples on already wrapped longitude.
  * A four-tile interval lets the GBA use integer weights directly. The
  * existing large-scale noise cache would step 64 times per tile here. */
-static bool8 MarshCover(s32 x, s32 y, u32 detail)
+static u32 LocalCover(s32 x, s32 y, u32 salt)
 {
     s32 gx = x / 4, gy = AtlasTerrain_FloorDiv(y, 4);
     s32 east = gx + 1 == ATLAS_WORLD_WIDTH / 4 ? 0 : gx + 1;
     u32 u = x % 4, v = y - gy * 4;
-    u32 top = (4-u) * (Hash(gx, gy, 0x52454544u) >> 24)
-            + u * (Hash(east, gy, 0x52454544u) >> 24);
-    u32 bottom = (4-u) * (Hash(gx, gy+1, 0x52454544u) >> 24)
-               + u * (Hash(east, gy+1, 0x52454544u) >> 24);
+    u32 top = (4-u) * (Hash(gx, gy, salt) >> 24)
+            + u * (Hash(east, gy, salt) >> 24);
+    u32 bottom = (4-u) * (Hash(gx, gy+1, salt) >> 24)
+               + u * (Hash(east, gy+1, salt) >> 24);
+    return (4-v) * top + v * bottom;
+}
+
+static bool8 MarshCover(s32 x, s32 y, u32 detail)
+{
     // Keep about five eighths of flat marsh covered, with slight edge variation.
-    return (4-v) * top + v * bottom > 16 * (109 + ((detail >> 24) & 7));
+    return LocalCover(x, y, 0x52454544u) > 16 * (109 + ((detail >> 24) & 7));
+}
+
+static bool8 TallCover(s32 x, s32 y, s32 threshold, u32 detail)
+{
+    s32 regional = Noise(x, y, 6);
+    if (AtlasWorld_Generation() < 31)
+        return regional > threshold + (s32)((detail >> 4) & 31);
+
+    // Large habitat fields govern density. Only sparse areas can skip the
+    // second scale. A small fringe breaks up the contours without using
+    // the per-cell roll to scatter unrelated encounter tiles.
+    s32 margin = regional - threshold - 11;
+    if (margin < -72) return FALSE;
+    // Leave openings even in high-density areas.
+    if (margin > 9) margin = 9;
+    s32 local = (s32)LocalCover(x, y, 0x54414C4Cu) - 2048;
+    s32 fringe = (s32)((detail >> 4) & 15) - 8;
+    return (margin + fringe) * 32 + local > 0;
 }
 
 u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCover)
@@ -564,11 +587,20 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
      && c->landform!=ATLAS_COAST && c->landform!=ATLAS_ROCK_COAST && c->landform!=ATLAS_SINKHOLE && c->landform!=ATLAS_CANYON && c->landform!=ATLAS_BACKSWAMP && c->landform!=ATLAS_LEVEE
      && (c->biome==ATLAS_FOREST || c->biome==ATLAS_JUNGLE || c->biome==ATLAS_TAIGA))
     {
-        s32 cy=AtlasTerrain_FloorDiv(y,5),cx=x/5;
+        s32 cy = AtlasTerrain_FloorDiv(y, 5);
+        s32 groveX = x;
+        if (AtlasWorld_Generation() >= 31)
+        {
+            // Stagger each five-row band as a unit. Shifting individual
+            // trees would allow adjacent crowns to overlap at the seam.
+            groveX += (Hash(0, cy, 0x42414E44u) >> 16) % 5;
+            if (groveX >= ATLAS_WORLD_WIDTH) groveX -= ATLAS_WORLD_WIDTH;
+        }
+        s32 cx = groveX / 5;
         u32 grove=Hash(cx,cy,0x54524545u);
-        s32 ox=x-cx*5-(s32)(grove&1),oy=y-cy*5-(s32)((grove>>1)&1);
+        s32 ox=groveX-cx*5-(s32)(grove&1),oy=y-cy*5-(s32)((grove>>1)&1);
         unsigned density=c->biome==ATLAS_JUNGLE?75:c->biome==ATLAS_FOREST?55:40;
-        // Every fifth row/column stays free of groves. These remain natural
+        // Each band retains gaps between groves. These remain natural
         // ground/cover, not artificial roads. Offsets vary between clearings.
         if ((grove>>8)%100<density && ox>=0 && ox<3 && oy>=0 && oy<3)
             return PACK_METATILE(((grove>>17)&1?ATLAS_ALT_TREE_FIRST:ATLAS_NATURE_TREE_FIRST)+oy*3+ox)|PACK_ELEVATION(3);
@@ -580,10 +612,7 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
     else if (!clearCover && (c->biome == ATLAS_JUNGLE || c->biome == ATLAS_FOREST || c->biome == ATLAS_TAIGA || c->biome == ATLAS_GRASSLAND))
     {
         s32 threshold = c->biome == ATLAS_JUNGLE ? 125 : c->biome == ATLAS_TAIGA ? 165 : c->biome == ATLAS_FOREST ? 145 : 160;
-        /* Reuse the existing 96-tile cover field. Coordinate dither breaks
-         * solid rectangles inside a coherent patch, rather than filling a
-         * whole local ridge with native encounter-grass artwork. */
-        if (Noise(x, y, 6) > threshold + (s32)((detail >> 4) & 31)) id = METATILE_General_TallGrass;
+        if (TallCover(x, y, threshold, detail)) id = METATILE_General_TallGrass;
     }
     else if (!clearCover && c->biome == ATLAS_WETLAND && c->landform!=ATLAS_LEVEE)
     {
@@ -677,6 +706,23 @@ static bool8 TryRiverLanding(s32 center, s32 y, s32 *x)
     AtlasTerrain_Sample(Wrap(shore - 1), y, &cell);
     if (cell.waterform != ATLAS_RIVER)
         return FALSE;
+    // A rounded river endpoint may touch the landing row at a single
+    // one-tile inlet. Require a continuous bank in the starting view.
+    // Reject only this candidate, leaving the actual watercourse intact.
+    if (AtlasWorld_Generation() >= 31)
+    {
+        for (dy = -2; dy <= 2; dy++)
+        {
+            if (!dy) continue;
+            AtlasTerrain_Sample(Wrap(shore - 1), y + dy, &cell);
+            if (cell.waterform != ATLAS_RIVER) return FALSE;
+            if (dy == -1 || dy == 1)
+            {
+                AtlasTerrain_Sample(shore, y + dy, &cell);
+                if (cell.waterform != ATLAS_RIVER) return FALSE;
+            }
+        }
+    }
     center = Wrap(shore + 6);
     AtlasTerrain_Sample(center, y, &cell);
     if (cell.waterform != ATLAS_DRY || cell.temperature < 85 || cell.elevation > 185)

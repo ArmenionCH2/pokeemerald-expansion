@@ -997,9 +997,9 @@ int main(int argc,char **argv)
         printf("TERRAIN %08x\n",terrainHash);
         core->deinit(core);return 0;
     }
-    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==30);
+    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==31);
     assert(core->busRead16(core,symbol("gAtlasPlanStats")+8)==1345);
-    printf("PASS native generation 30 macro atlas: 1345/4608 land cells (29.19 percent)\n");
+    printf("PASS native generation 31 macro atlas: 1345/4608 land cells (29.19 percent)\n");
     fieldWeather();
     placeNames();
     nativeAnimations();

@@ -58,7 +58,10 @@ leads to a single 20×20 underground level with connected chambers. Stand
 directly below the opening, face up and press **A**. To leave, do the same
 below the ladder in the entry room. Saving underground preserves your
 position and the return point on the surface.
-Existing generation-3 through generation-29 worlds keep their original geography and walkability.
+Generation 31 groups tall grass into patches, staggers tree rows and favors
+river starts beside a continuous stretch of water. Ground transitions and
+riverbanks now favor the materials touching their visible edges.
+Existing generation-3 through generation-30 worlds keep their original geography and walkability.
 This repository is the development home: **ArmenionCH2/pokeemerald-expansion**.
 The full game vision is [FULL_PLAN.md](docs/atlas/FULL_PLAN.md). It includes goals
 beyond the current implementation; a successful build does not mean that vision
@@ -93,7 +96,7 @@ and snow/grass ground borders, mesas, headwater creeks, sea cliffs and rounded r
 heights and walking collision. Mesas require generation 20 or newer; headwaters require 21 and sea cliffs 22. A sixth page finds karst sinkholes in generation 23 and rounded rock/snow boundaries. Its River canyon entry requires generation 24; Backswamp and Natural levee entries require generation 25.
 The sixth page also finds Coastal distributary channels in generation 26 or later worlds.
 A seventh page finds flowering clearings, including separate purple/gold targets, cold sea ice and diagonal sand/grass and rock/grass inner corners. Page eight finds snow/grass inner corners, lowland hills and wooded hills. Hills require generation 27 or later. Page eight also finds safe riverbank views of waterfalls and rapids from generation 28 onward. L/R jumps between inspector pages.
-In a new Generation 30 world, open **GEO TP** and press **L** from the
+In a Generation 30 or later world, open **GEO TP** and press **L** from the
 first entry to reach **Cave mouth** on page nine. The inspector leaves
 you two tiles south of the opening. Walk one tile north and press **A**.
 World Map and GEO TP are available again after climbing out.
