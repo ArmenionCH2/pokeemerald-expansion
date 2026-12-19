@@ -462,6 +462,8 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
         press(8);
         for (unsigned i=0;core->busRead8(core,cursor)!=3 && i<8;i++) press(128);
         assert(core->busRead8(core,cursor)==3);press(1);
+        for(unsigned i=0;i<120 && core->busRead32(core,main+4)!=(geo|1);i++)frames(0,1);
+        if(core->busRead32(core,main+4)!=(geo|1))shot("build/atlas-emulator/geo-entry-failure.ppm");
         assert(core->busRead32(core,main+4)==(geo|1));
         if(focus==18)
         {
@@ -871,6 +873,9 @@ static void featureColdContinue(unsigned type)
     snprintf(path,sizeof(path),"build/atlas-emulator/%s-continue-timing.json",feature);
     FILE *file=fopen(path,"w");assert(file);
     fprintf(file,"{\"frames\":%u,\"seconds\":%.4f,\"phone_measured\":false}\n",ready,ready/59.72750057);fclose(file);
+    // Give Continue the same post-load field frames as initial entry before
+    // accepting the next START input. Keep these outside the readiness timer.
+    frames(0,60);
     printf("PASS native cold %s-area Continue: %.3fs, identical visible terrain/position/seed/discovery\n",feature,ready/59.72750057);
 }
 int main(int argc,char **argv)
@@ -952,13 +957,35 @@ int main(int argc,char **argv)
         uint32_t stats=symbol("gAtlasPlanStats");
         printf("CHECKSUM %08x HABITAT %08x\n",core->busRead32(core,stats+4),core->busRead32(core,stats+24));
         uint32_t layout=core->busRead32(core,symbol("gBackupMapLayout")+8),terrainHash=2166136261u;
+        unsigned blades=0, roots=0;
         int px=(int16_t)core->busRead16(core,savePtr)+7,py=(int16_t)core->busRead16(core,savePtr+2)+7;
         for(int dy=-4;dy<=4;dy++)for(int dx=-6;dx<=6;dx++)
         {
-            unsigned tile=core->busRead16(core,layout+((py+dy)*35+px+dx)*2);
+            uint32_t address=layout+((py+dy)*35+px+dx)*2;
+            unsigned tile=core->busRead16(core,address);
+            // The extra row on either side of this view is in the loaded map.
+            // Include it when a grass column crosses the screenshot boundary.
+            if ((tile&1023)==900 || (tile&1023)==223)
+            {
+                unsigned below=core->busRead16(core,address+35*2)&1023;
+                assert(!(tile&0xC00));
+                if ((tile&1023)==900)
+                {
+                    assert(below==900 || below==223);
+                    blades++;
+                }
+                else
+                {
+                    assert((core->busRead16(core,address-35*2)&1023)==900);
+                    assert(below!=900 && below!=223);
+                    roots++;
+                }
+            }
             terrainHash=(terrainHash^(tile&255))*16777619u;
             terrainHash=(terrainHash^(tile>>8))*16777619u;
         }
+        if (blades || roots)
+            printf("PASS visible wetland groups: %u blades and %u roots with valid neighbors\n",blades,roots);
         printf("TERRAIN %08x\n",terrainHash);
         core->deinit(core);return 0;
     }

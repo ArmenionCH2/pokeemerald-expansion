@@ -522,6 +522,22 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
         cell->landform=ATLAS_KNOLL;
 }
 
+/* Blend the four nearest reed samples on already wrapped longitude.
+ * A four-tile interval lets the GBA use integer weights directly. The
+ * existing large-scale noise cache would step 64 times per tile here. */
+static bool8 MarshCover(s32 x, s32 y, u32 detail)
+{
+    s32 gx = x / 4, gy = AtlasTerrain_FloorDiv(y, 4);
+    s32 east = gx + 1 == ATLAS_WORLD_WIDTH / 4 ? 0 : gx + 1;
+    u32 u = x % 4, v = y - gy * 4;
+    u32 top = (4-u) * (Hash(gx, gy, 0x52454544u) >> 24)
+            + u * (Hash(east, gy, 0x52454544u) >> 24);
+    u32 bottom = (4-u) * (Hash(gx, gy+1, 0x52454544u) >> 24)
+               + u * (Hash(east, gy+1, 0x52454544u) >> 24);
+    // Keep about five eighths of flat marsh covered, with slight edge variation.
+    return (4-v) * top + v * bottom > 16 * (109 + ((detail >> 24) & 7));
+}
+
 u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCover)
 {
     u16 id;
@@ -571,11 +587,8 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
     }
     else if (!clearCover && c->biome == ATLAS_WETLAND && c->landform!=ATLAS_LEVEE)
     {
-        /* Stagger adjacent patches and keep long blades in connected runs.
-         * The renderer reserves the southernmost eligible cell for roots. */
-        s32 band = AtlasTerrain_FloorDiv(y, 4);
-        s32 offset = Hash(0, band, 0x4D415253u) & 3;
-        if ((Hash(Wrap(x + offset) / 4, band, 0x52454544u) & 7) < 5)
+        // The renderer still reserves the last eligible cell for roots.
+        if (MarshCover(x, y, detail))
             id = ATLAS_NATURE_MARSH_GRASS;
     }
     else if (!clearCover && c->biome == ATLAS_SAVANNA && Noise(x, y, 6) < 85) id = ATLAS_NATURE_SAND_FIRST + variant;

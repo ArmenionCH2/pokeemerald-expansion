@@ -614,7 +614,13 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   blades. Immediately south are 1,046 more blades, 320 Fortree 0x208 roots
   and 15 secret-base bottoms (0x281–0x283). See also the repair logic in
   `src/fldeff_cut.c`. Ordinary tall grass (General 0x00D) is a separate role.
-  Atlas groups wetland candidates into staggered patches on flat ground.
+  Atlas samples reed density every four tiles and interpolates between
+  samples on flat wetlands. A small coordinate-based threshold variation
+  breaks up straight edges. Sample columns wrap at the longitude seam and
+  rows use floor division south and north of zero. Levees stay clear.
+  This affects cover in existing saves without changing the world seed,
+  wetland boundaries or collision. For shape references, the horizontal
+  grass runs on Routes 119 and 120 average about seven tiles including roots.
   Each vertical run reserves its last cell for a walkable Fortree root
   (Atlas 223). Isolated candidates become plain grass. The blade (Atlas 900)
   retains MB_SHORT_GRASS for running and cycling without random encounters.

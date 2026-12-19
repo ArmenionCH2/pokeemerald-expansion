@@ -6,6 +6,42 @@
 #include <stdio.h>
 #include "stream_walk.h"
 
+// Check unobstructed wetland separately from shoreline and relief clipping.
+// The old four-by-four proposal grid only changed rows at band boundaries.
+static void CheckPatchShape(u32 seed)
+{
+    struct AtlasCell c = {.landform=ATLAS_BACKSWAMP, .biome=ATLAS_WETLAND,
+                          .temperature=140, .moisture=220, .elevation=125, .valley=255};
+    unsigned covered = 0, starts = 0, transitions = 0, betweenBands = 0;
+    bool8 previousRow[128] = {0};
+    AtlasTerrain_SetSeed(seed);
+    for (s32 y = -64; y < 64; y++)
+    {
+        bool8 west = FALSE;
+        for (s32 x = -64; x < 64; x++)
+        {
+            u16 floor = AtlasTerrain_BaseTile(x,y,&c,FALSE);
+            assert(floor == AtlasTerrain_BaseTile(x+ATLAS_WORLD_WIDTH,y,&c,FALSE));
+            assert((floor & 0xFC00) == 0x3000);
+            bool8 reed = AtlasVegetation_IsMarsh(floor);
+            if (y > -64 && previousRow[x+64] != reed)
+            {
+                transitions++;
+                if (y % 4) betweenBands++;
+            }
+            previousRow[x+64] = reed;
+            covered += reed;
+            starts += reed && !west;
+            west = reed;
+        }
+    }
+    assert(covered > 8192 && covered < 12288);
+    assert(starts * 4 < covered && covered < starts * 14);
+    assert(transitions && betweenBands * 2 > transitions);
+    printf("marsh seed=%u: %u of 16384 covered, %u horizontal runs, %u of %u changes between bands\n",
+           seed, covered, starts, betweenBands, transitions);
+}
+
 int main(void)
 {
     // Every possible eight-cell column, resolved in either ring direction.
@@ -34,6 +70,9 @@ int main(void)
             }
         }
     }
+    CheckPatchShape(0);
+    CheckPatchShape(0xffffffffu);
+    CheckPatchShape(0x6821d2d2u);
     // Same wetland and chunk boundary as the emulator comparison.
     assert(AtlasWorld_SetGeneration(27));
     assert(AtlasPlan_Begin(0x6821d2d2u));
