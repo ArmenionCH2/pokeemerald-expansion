@@ -59,11 +59,9 @@ for i in range(47):
     assert primary[(128+i)*8:(129+i)*8]==primary[(435+i)*8:(436+i)*8]
     assert primary_attrs[128+i]==0x1021
 assert all(primary_attrs[i]==0x1000 for first in [192,224] for i in range(first,first+31))
-for variant in range(2):
-    words=list(native[8:12]+native[0x1EC*8+4:0x1ED*8]);h=variant;v=0
-    expected=[words[(i//4)*4+((i%4)^h^(v*2))]^(1024 if h else 0)^(2048 if v else 0) for i in range(8)]
-    assert primary[(367+variant)*8:(368+variant)*8]==expected
-    assert primary_attrs[367+variant]==native_attrs[0x1EC]==0x0000
+assert primary_attrs[367:369]==[0,0]
+assert primary[367*8:367*8+4]==list(native[8:12])
+assert primary[368*8:369*8]==[primary[367*8+(i^1)]^1024 for i in range(8)]
 assert all(primary_attrs[i]==0x2000 for i in range(369,378))
 assert all(primary_attrs[i]==0x1000 for i in range(378,382))
 for role,original,behavior in [(382,0xA1,0x1010),(383,0x170,0x1015)]:
@@ -73,10 +71,6 @@ for role,original,behavior in [(382,0xA1,0x1010),(383,0x170,0x1015)]:
     assert all(w>>12==6 and ((w&1023)==512 or (w&1023)>=624) for w in words[4:])
     assert any((w&1023)>=624 for w in words[4:])
 assert all(primary[i*8:i*8+4]==list(native[8:12]) for i in range(369,378))
-assert any((w&1023)>=512+79 for w in primary[369*8:378*8])
-# The land and underwater plant share leaves, not their ground backgrounds.
-assert primary[367*8+4:368*8]==list(native[0x193*8+4:0x194*8])
-assert all(w>>12==2 for w in primary[367*8:367*8+4])
 # All 256 neighbor configurations, including diagonal-only notches, must
 # select the same quarter shape on all six terrain families.
 indices=array('gAtlasNatureMaskIndex')
@@ -141,6 +135,36 @@ def index_at(w,x,y):
     tile=w&1023;x=7-x if w&1024 else x;y=7-y if w&2048 else y
     if tile<512:return native_tiles.getpixel(((tile%16)*8+x,(tile//16)*8+y))
     value=raw[(tile-512)*32+y*4+x//2];return (value>>(4*(x%2)))&15
+# Reconstruct each foreground from its compiled words, including hardware
+# flips. A complete plant has grass around its perimeter, a tapered crown,
+# a dark trunk at its foot and one continuous silhouette.
+for start,side in [(915,48),(369,48),(367,16),(368,16)]:
+    table=metatiles if start>=512 else primary
+    shape=set()
+    trunk=set()
+    for y in range(side):
+        for x in range(side):
+            role=start%512+y//16*(side//16)+x//16
+            q=(y%16//8)*2+x%16//8
+            w=table[role*8+4+q]
+            assert w>>12==2
+            color=index_at(w,x%8,y%8)
+            if color:
+                assert color in (1,2,3,4,6,8)
+                assert 0<x<side-1 and 0<y<side-1
+                shape.add((x,y))
+                if color in (6,8):trunk.add((x,y))
+    assert 0<sum(y==1 for x,y in shape)<side//2
+    assert any(y>=side*4//5 for x,y in trunk)
+    todo=[shape.pop()]
+    while todo:
+        x,y=todo.pop()
+        for point in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+            if point in shape:
+                shape.remove(point)
+                todo.append(point)
+    assert not shape, (start,shape)
+
 # Verify the complete root against the actual secondary tile indices,
 # including the primary palette and layer. No Fortree slot is live in Atlas.
 fortree=R/'data/tilesets/secondary/fortree'

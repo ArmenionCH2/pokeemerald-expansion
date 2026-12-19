@@ -183,13 +183,13 @@
       "first": 367,
       "count": 2,
       "role": "primary_leafy_undergrowth",
-      "source": "General 0x1EC foreground on 0x001 grass; hardware flips, native NORMAL foreground and walkable ground"
+      "source": "General 0x00E/016 complete miniature on 0x001 grass; hardware flips, native NORMAL foreground and walkable ground"
     },
     {
       "first": 369,
       "count": 9,
       "role": "primary_alternate_broadleaf",
-      "source": "General 0x1D6/1D7/1E6/1E7; existing 3x3 footprint and canopy layer"
+      "source": "General 0x1CE/1CF/1D6/1D7/1E6/1E7; existing 3x3 footprint and canopy layer"
     },
     {
       "first": 378,

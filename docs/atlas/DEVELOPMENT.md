@@ -13,10 +13,16 @@ Select the Emerald map in the layout gallery.
 ```sh
 python3 dev_scripts/atlas_tile_neighbors.py 0x015 0x1EC 0x00D
 python3 dev_scripts/atlas_tile_neighbors.py --tileset Fortree 0x208
+python3 dev_scripts/atlas_tile_neighbors.py --group-width 2 0x1ce 0x1cf 0x1d4 0x1d5 0x1e4 0x1e5
+python3 dev_scripts/atlas_tile_neighbors.py --group-width 2 0x1ce 0x1cf 0x1d6 0x1d7 0x1e6 0x1e7
+python3 dev_scripts/atlas_tile_neighbors.py --group-width 1 0xe 0x16
 ```
 
 The survey counts cardinal neighbors by tileset and reports map boundaries
-separately. Check diagonal relationships and the complete footprint in the
+separately. With `--group-width`, it searches for a complete rectangle in
+row order within one tileset and reports the first matching coordinates per
+layout. Compare these with [Rustboro City](https://bulbapedia.bulbagarden.net/wiki/Rustboro_City)
+in Emerald. Check diagonal relationships and the complete footprint in the
 layout before inferring a placement rule. Verify the result in the compiled
 game as well as through point, row and scrolling tests.
 
@@ -722,29 +728,25 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   global route through pre-existing cliffs/water. Direct and ring rendering share
   footprint rules. The ring reads prepared semantics and retries within a two-tile
   radius as cells arrive; it adds no terrain query while rendering a grove.
-  Groves now choose between two native broadleaf crowns using one bit of their
-  existing shared hash. The alternative uses General 0x1D6/1D7/1E6/1E7 in primary
-  roles 369–377, with the same 3x3 footprint, ground and canopy layer. Direct and
-  streaming renderers recognize both families, derive the correct anchor and
-  reject mixed-family footprints. Density, gaps, terrain suitability and collision
-  remain unchanged. Twenty-five subtiles append to the established 79 graphics
-  (104/512 used), without a new palette, runtime RAM or secondary metatile slot.
-  Existing generation-7-and-newer trees gain visual variety; older no-tree rules
-  remain intact. Six frozen-build forest snapshots check identical destinations,
-  normalized tile words and collision/elevation; `--tour forests` counts both
-  families and checks actual movement/save reload. This is a crown variation,
-  not new tree species, additional forest density or walk-under canopy collision.
-  Warm, moist forest/jungle clearings additionally use two horizontally mirrored
-  leafy understory roles. All 11 General 0x1EC placements on Routes 104 and
-  116 sit under tree crowns. Use only its leafy foreground on General 0x001
-  grass to avoid disconnected trunks. Primary Atlas-only roles 367–368
-  retain native graphic/palette references, normal walking behavior and the
-  native NORMAL foreground layer, so leaves correctly cover actor feet.
+  The two Atlas broadleaf families use complete 2×3 source groups from
+  Rustboro City at (6,55) and (26,26). Both start with General 0x1CE/1CF.
+  The first continues with 0x1D4/1D5 and 0x1E4/1E5, the second with
+  0x1D6/1D7 and 0x1E6/1E7. Assemble all six pieces before removing grass
+  and detached edge pixels and fitting each tree into its 3×3 Atlas footprint.
+  The compiler reserves graphic tiles 616–623 for flowers independently of
+  how many distinct tree graphics it produces.
+  Warm, moist forest/jungle clearings use a miniature of the complete narrow
+  tree at Route 111 (1,134), General 0x00E above 0x016. The foreground from
+  0x1EC alone leaves an unfinished crown. Fit the pair into one grass cell
+  for roles 367–368, preserving horizontal mirroring, normal walking behavior
+  and the NORMAL foreground layer. `tests/atlas/test_native_assets.py`
+  reconstructs both groves and both miniature variants to check the margins,
+  crown, trunk and connectivity after compilation.
   Coordinate hashing selects sparse clumps, with denser cover in the existing
   96-tile cover field; variant bits are independent of the density bits. Only
   plain grass floors qualify, preserving complete grove proposals, tall grass,
-  material edges and protected connectors. No terrain height, collision, save
-  fields, RAM or raw graphic tiles are added. This presentation update applies
+  material edges and protected connectors. This changes artwork without
+  changing terrain height, collision or save fields. This presentation update applies
   to supported existing saves. `--tour forests` checks actual visible plants,
   complete trees, cached movement and exact forest save/Continue terrain. Host
   checks cover biome/climate gates, hardware attributes, independent variants,

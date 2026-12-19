@@ -618,10 +618,15 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
                 {
                     uint32_t foreground=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg1"));
                     uint32_t ground=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg2"));unsigned leaves=0;
+                    uint32_t plants=symbol("gAtlasPrimaryMetatiles")+367*16;
                     for(unsigned at=0;at<1024;at++)
                     {
                         unsigned word=core->busRead16(core,foreground+at*2);
-                        if(word!=0x2006 && word!=0x2007 && word!=0x2016 && word!=0x2416)continue;
+                        unsigned match=0;
+                        for(unsigned variant=0;variant<2;variant++)
+                            for(unsigned q=4;q<8;q++)
+                                match |= word==core->busRead16(core,plants+variant*16+q*2);
+                        if(!match)continue;
                         assert((core->busRead16(core,ground+at*2)>>12)==2);leaves++;
                     }
                     assert(leaves);printf("PASS native land understory: %u foreground leaf quadrants over grass, no ocean background\n",leaves);

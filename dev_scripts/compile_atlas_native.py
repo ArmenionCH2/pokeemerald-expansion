@@ -83,25 +83,47 @@ for ground,n,changes,behavior in [('grass',1,{},0),('sand',0x124,{},0x21),('snow
  for variant in range(4):add(f'{ground}_{variant}',remap(flip(meta(n),variant&1,variant&2),changes),behavior,source=n)
 add('marsh_ground_cover',meta(0x15),behavior=7,source='General 0x15 long-grass art with MB_SHORT_GRASS; normal running/cycling, no tall-grass encounters')
 for mask in range(14):add(f'sand_ground_edge_{mask:01x}',sand_edge(mask),behavior=0x21,source='General 0x118..0x12A grass/sand quarters, cardinal topology')
-# Adapt one native two-column tree to Atlas's existing 3x3 collision footprint.
-# Ground colors become transparent so the unscaled native ground remains below.
-tree=Image.new('RGBA',(32,32))
-for y,row in enumerate([[0x1D4,0x1D5],[0x1E4,0x1E5]]):
- for x,n in enumerate(row):tree.paste(render(meta(n)),(x*16,y*16))
+# Assemble the entire native footprint before fitting the visible silhouette
+# to Atlas. Rustboro City (6,55) and (26,26) include a shared crown row.
 ground={color[:3] for color in pixels(render(meta(1))) if color[3]}
-tree.putdata([p if p[:3] not in ground else (0,0,0,0) for p in pixels(tree)])
-tree=tree.resize((48,48),Image.Resampling.NEAREST)
+# Palette 2 index 15 joins adjacent trees. Omit the fringe on isolated crowns.
+ground.add(rgb(original[2][15]))
+def plant(rows,side,inset):
+ im=Image.new('RGBA',(16*len(rows[0]),16*len(rows)))
+ for y,row in enumerate(rows):
+  for x,n in enumerate(row):im.paste(render(meta(n)),(16*x,16*y))
+ im.putdata([p if p[:3] not in ground else (0,0,0,0) for p in pixels(im)])
+ # Remove detached edge flecks left by the neighboring canopy.
+ todo=[(im.width//2,im.height//2)]
+ connected=set()
+ while todo:
+  x,y=todo.pop()
+  if (x,y) in connected or not (0<=x<im.width and 0<=y<im.height):continue
+  if not im.getpixel((x,y))[3]:continue
+  connected.add((x,y))
+  todo.extend([(x-1,y),(x+1,y),(x,y-1),(x,y+1)])
+ assert connected
+ im.putdata([p if (i%im.width,i//im.width) in connected else (0,0,0,0) for i,p in enumerate(pixels(im))])
+ im=im.crop(im.getbbox())
+ out=Image.new('RGBA',(side,side))
+ out.paste(im.resize((side-2*inset,side-2),Image.Resampling.NEAREST),(inset,1))
+ return out
+
+tree=plant([(0x1CE,0x1CF),(0x1D4,0x1D5),(0x1E4,0x1E5)],48,2)
 def subtile(im,bank):
  indices=[]
  for color in pixels(im):
   indices.append(0 if color[3]==0 else min(range(1,16),key=lambda i:sum((color[k]-rgb(palettes[bank][i])[k])**2 for k in range(3))))
  packed=bytes(indices[i]|indices[i+1]<<4 for i in range(0,64,2))
- if packed not in dedup:dedup[packed]=512+len(raw);raw.append(packed)
+ if packed not in dedup:
+  # Skip the two live flower strips regardless of the size of canopy art.
+  if len(raw)==104:raw.extend([bytes(32)]*8)
+  dedup[packed]=512+len(raw);raw.append(packed)
  return dedup[packed]|bank<<12
 for y in range(3):
  for x in range(3):
   top=[subtile(tree.crop((x*16+(q%2)*8,y*16+(q//2)*8,x*16+(q%2)*8+8,y*16+(q//2)*8+8)),2) for q in range(4)]
-  add(f'tree_{x}_{y}',meta(1)[:4]+top,layer=LAYER_SPLIT,source='General 0x1D4/1D5/1E4/1E5; footprint-preserving nearest scaling')
+  add(f'tree_{x}_{y}',meta(1)[:4]+top,layer=LAYER_SPLIT,source='General 0x1CE/1CF/1D4/1D5/1E4/1E5; footprint-preserving nearest scaling')
 # Wall quarters are compiled after the bloom animation slots are allocated.
 for snow in range(2):
  for mask in masks:add(f'mountain_{snow}_{mask:02x}',[0]*8,source='Atlas beveled contour over General ground')
@@ -142,11 +164,13 @@ for mirrored in range(4):
  rock_floor.append([subtile(im.crop(((q%2)*8,(q//2)*8,(q%2)*8+8,(q//2)*8+8)),8) for q in range(4)]+[0]*4)
 primary=list(native)
 primary_attrs=list(struct.unpack('<512H',(P/'metatile_attributes.bin').read_bytes()))
-# Routes 104 and 116 use 0x1EC beneath a canopy. Keep only the plant
-# foreground. Its tree base would leave an orphan trunk in clearings.
+# Route 111 (1,134) pairs the narrow crown with its lower half. Fit the
+# complete plant into one walkable detail tile with a clear grass margin.
+shrub=plant([(0x00E,),(0x016,)],16,2)
+leaves=[subtile(shrub.crop((x,y,x+8,y+8)),2) for y in (0,8) for x in (0,8)]
 for variant in range(2):
- primary[(367+variant)*8:(368+variant)*8]=flip(meta(1)[:4]+meta(0x1EC)[4:],variant,False)
- primary_attrs[367+variant]=0x0000 # Native NORMAL layer: leaves cover the actor feet.
+ primary[(367+variant)*8:(368+variant)*8]=flip(meta(1)[:4]+leaves,variant,False)
+ primary_attrs[367+variant]=0x0000
 for i,words in enumerate(rock_floor):
  primary[(431+i)*8:(432+i)*8]=words;primary_attrs[431+i]=0x1000
 # Ground transitions preserve native rounded sand-edge geometry. Only the
@@ -205,13 +229,7 @@ for mask in range(15):
  words += [0]*4
  primary[(322+mask)*8:(323+mask)*8]=words;primary_attrs[322+mask]=0x1000
 # A second native broadleaf crown shares the exact existing 3x3 footprint.
-# Append graphics after the established 79-tile bank so earlier indices stay
-# byte-identical. No new palette or secondary metatile slot is needed.
-alternate=Image.new('RGBA',(32,32))
-for y,row in enumerate([[0x1D6,0x1D7],[0x1E6,0x1E7]]):
- for x,n in enumerate(row):alternate.paste(render(meta(n)),(x*16,y*16))
-alternate.putdata([p if p[:3] not in ground else (0,0,0,0) for p in pixels(alternate)])
-alternate=alternate.resize((48,48),Image.Resampling.NEAREST)
+alternate=plant([(0x1CE,0x1CF),(0x1D6,0x1D7),(0x1E6,0x1E7)],48,2)
 for y in range(3):
  for x in range(3):
   top=[subtile(alternate.crop((x*16+(q%2)*8,y*16+(q//2)*8,x*16+(q%2)*8+8,y*16+(q//2)*8+8)),2) for q in range(4)]
@@ -224,20 +242,10 @@ for y in range(3):
 flower_indices=[2,3,4,9,11,12,13,14,15]
 for bank,center,petal in [(10,(27,20,31),(21,8,25)),(11,(31,29,14),(27,19,3))]:
  for i,index in enumerate(flower_indices,1):palettes[bank][i]=center if index==9 else petal if index==11 else original[2][index]
- im=render(meta(4))
- im.putdata([(*rgb(center if p[:3]==rgb(original[2][9]) else petal),p[3]) if p[:3] in [rgb(original[2][9]),rgb(original[2][11])] else p for p in pixels(im)])
- top=[subtile(im.crop(((q%2)*8,(q//2)*8,(q%2)*8+8,(q//2)*8+8)),bank) for q in range(4)]
  for mirrored in range(2):
   role=378+(bank-10)*2+mirrored
+  top=[(bank<<12)|(616+4*mirrored+q) for q in range(4)]
   primary[role*8:(role+1)*8]=flip(meta(1)[:4]+top,mirrored);primary_attrs[role]=0x1000
-# Two mutable strips share the frames; mirrored plants use the opposite phase.
-assert len(raw)==108
-assert [w&1023 for w in primary[378*8+4:379*8]]==list(range(616,620))
-raw.extend(raw[104:108])
-for role in [379,381]:
- for q in range(4,8):primary[role*8+q]+=4
-for data in raw[104:112]:
- if dedup.get(data) in range(616,620):del dedup[data]
 flower_frames=[]
 for frame in range(3):
  path=P/f'anim/flower/{frame}.png';inputs.append(path);im=Image.open(path)
@@ -248,7 +256,9 @@ for frame in range(3):
   indices=[mapping[im.getpixel(((q%2)*8+x,(q//2)*8+y))] for y in range(8) for x in range(8)]
   packed.extend(indices[i]|indices[i+1]<<4 for i in range(0,64,2))
  flower_frames.append(bytes(packed))
-assert flower_frames[0]==b''.join(raw[104:108])
+if len(raw)<=104:raw.extend([bytes(32)]*(112-len(raw)))
+assert len(raw)>=112 and not any(b''.join(raw[104:112]))
+raw[104:112]=[flower_frames[0][i:i+32] for i in range(0,128,32)]*2
 # Sparse surface fragments reuse the native rock silhouette with the existing
 # derived snow palette. Water beneath retains its native animation/behavior.
 ice=render([0]*4+meta(0x13B)[4:])
@@ -543,8 +553,8 @@ families += [dict(first=256,count=31,role='primary_sand_inner_edges',source='Gen
 families += [dict(first=322,count=15,role='primary_snow_sand_edges')]
 families += [dict(first=337,count=15,role='primary_rock_snow_edges')]
 families += [dict(first=352,count=15,role='primary_rock_sand_edges')]
-families += [dict(first=367,count=2,role='primary_leafy_undergrowth',source='General 0x1EC foreground on 0x001 grass; hardware flips, native NORMAL foreground and walkable ground')]
-families += [dict(first=369,count=9,role='primary_alternate_broadleaf',source='General 0x1D6/1D7/1E6/1E7; existing 3x3 footprint and canopy layer')]
+families += [dict(first=367,count=2,role='primary_leafy_undergrowth',source='General 0x00E/016 complete miniature on 0x001 grass; hardware flips, native NORMAL foreground and walkable ground')]
+families += [dict(first=369,count=9,role='primary_alternate_broadleaf',source='General 0x1CE/1CF/1D6/1D7/1E6/1E7; existing 3x3 footprint and canopy layer')]
 families += [dict(first=378,count=4,role='primary_climate_blooms',source='General 0x004/flower animation; shared reindexed purple/gold glyph strip')]
 families += [dict(first=382,count=2,role='primary_surface_ice',source='General 0x13B silhouette, derived snow palette and native lake/sea water')]
 families += [dict(first=482,count=15,role='primary_rock_ground_edges'),dict(first=497,count=15,role='primary_snow_ground_edges')]

@@ -34,11 +34,19 @@ static void TilesetAnim_General(u16);
 '''
 harness+='\n'.join(function(n) for n in ['InitTilesetAnim_General','TilesetAnim_General','TilesetAnim_AtlasGeneral','InitTilesetAnim_AtlasGeneral'])
 harness+=r'''
+extern const u16 gAtlasFlowFirst;
+extern const u32 gAtlasFlowFrames[512];
 int main(void){
+assert(gAtlasFlowFirst>=ATLAS_BLOOM_TILE_FIRST+8 && gAtlasFlowFirst+16<=1024);
 static const unsigned sequence[]={0,1,0,2};
 for(unsigned timer=0;timer<256;timer++){
  struct Event baseline[20];count=0;TilesetAnim_General(timer);unsigned old=count;memcpy(baseline,events,sizeof(events));
- count=0;TilesetAnim_AtlasGeneral(timer);assert(count==old+(timer%16==0?2:0));
+ count=0;TilesetAnim_AtlasGeneral(timer);assert(count==old+(timer%16==0?2:0)+(timer%8==5));
+ if(timer%8==5){
+  struct Event *e=&events[old];
+  assert(e->tag==9 && e->src==gAtlasFlowFrames+(timer/8%4)*128 && e->size==512);
+  assert((uintptr_t)e->dest==BG_VRAM+gAtlasFlowFirst*32u);
+ }
  for(unsigned i=0;i<old;i++)assert(events[i].tag==baseline[i].tag && events[i].timer==baseline[i].timer);
  if(timer%16==0)for(unsigned strip=0;strip<2;strip++){
   struct Event *e=&events[old+strip];unsigned frame=sequence[(timer/16+strip*2)%4];
@@ -49,7 +57,7 @@ for(unsigned timer=0;timer<256;timer++){
 sPrimaryTilesetAnimCounter=123;InitTilesetAnim_AtlasGeneral();assert(!sPrimaryTilesetAnimCounter && sPrimaryTilesetAnimCounterMax==256 && sPrimaryTilesetAnimCallback==TilesetAnim_AtlasGeneral);
 InitTilesetAnim_General();assert(!sPrimaryTilesetAnimCounter && sPrimaryTilesetAnimCounterMax==256 && sPrimaryTilesetAnimCallback==TilesetAnim_General);
 count=0;sPrimaryTilesetAnimCallback(0);assert(count==1 && events[0].tag==0);
-puts("PASS live bloom scheduler: full 256-frame native schedule preserved, two bounded 128-byte transfers, opposite phases and native callback restoration");
+puts("PASS live bloom scheduler: full 256-frame native schedule preserved, separate 512-byte flow and paired 128-byte flower transfers, opposite phases and native callback restoration");
 }
 '''
 with tempfile.TemporaryDirectory(prefix='bloom-schedule-',dir=R/'build') as tmp:

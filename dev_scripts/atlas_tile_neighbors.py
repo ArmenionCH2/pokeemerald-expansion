@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DIRECTIONS = {'N': (0, -1), 'E': (1, 0), 'S': (0, 1), 'W': (-1, 0)}
 
 
-def survey(target, tileset):
+def survey(target, tileset, group=None, width=1):
+    examples = {}
     layouts = json.loads((ROOT / 'data/layouts/layouts.json').read_text())['layouts']
     counts = Counter()
     neighbors = {direction: Counter() for direction in DIRECTIONS}
@@ -33,8 +34,18 @@ def survey(target, tileset):
         for index, tile in enumerate(ids):
             if tile != target:
                 continue
-            counts[layout['name'].removesuffix('_Layout')] += 1
             y, x = divmod(index, w)
+            name = layout['name'].removesuffix('_Layout')
+            if group:
+                if x + width > w or y + len(group)//width > h:
+                    continue
+                if any(ids[index + (i//width)*w + i%width] != tile_id
+                       for i, tile_id in enumerate(group)):
+                    continue
+                counts[name] += 1
+                examples.setdefault(name, (x, y))
+                continue
+            counts[name] += 1
             for direction, (dx, dy) in DIRECTIONS.items():
                 label = 'boundary'
                 if 0 <= x+dx < w and 0 <= y+dy < h:
@@ -42,6 +53,12 @@ def survey(target, tileset):
                     bank = primary if other < 512 else secondary
                     label = f'{bank}/0x{other:03X}'
                 neighbors[direction][label] += 1
+    if group:
+        print(f'{tileset} {width}x{len(group)//width}', ' '.join(f'0x{n:03X}' for n in group))
+        print(f'{sum(counts.values())} complete groups in {len(counts)} of {scanned} layouts')
+        for name, count in counts.most_common():
+            print(f'  {name} {count}  first at {examples[name]}')
+        return
     print(f'{tileset}/0x{target:03X}  {sum(counts.values())} placements in {len(counts)} of {scanned} layouts')
     for name, count in counts.most_common():
         print(f'  {name} {count}')
@@ -53,8 +70,17 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('ids', nargs='+', type=lambda value: int(value, 0))
     parser.add_argument('--tileset', default='General')
+    parser.add_argument('--group-width', type=int, help='Match one rectangular group of IDs in row order')
     args = parser.parse_args()
     for target in args.ids:
         if not 0 <= target < 1024:
             parser.error('Metatile IDs must fit in 10 bits')
-        survey(target, args.tileset)
+    if args.group_width is not None:
+        if args.group_width < 1 or len(args.ids) % args.group_width:
+            parser.error('Specify complete rows of positive width')
+        if len({n // 512 for n in args.ids}) != 1:
+            parser.error('Use one tileset per group')
+        survey(args.ids[0], args.tileset, args.ids, args.group_width)
+    else:
+        for target in args.ids:
+            survey(target, args.tileset)
