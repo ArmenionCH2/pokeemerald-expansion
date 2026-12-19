@@ -25,9 +25,11 @@
     "data/tilesets/secondary/cave/palettes/06.pal": "f0205efcdd74ead5efd49e4c6b3559cff92ade3010bce19a26882d0dd021867b",
     "data/tilesets/primary/general/anim/flower/0.png": "c033e523bb99488b27561957185cf0413a744ce4c994df9cec20f43367639143",
     "data/tilesets/primary/general/anim/flower/1.png": "3423723ca6d73e793c8c62bb6d500b21a22533dc5cadb769571f3aad8033c300",
-    "data/tilesets/primary/general/anim/flower/2.png": "0bacd2807bd601c49a817090e40cef95ee0865b8be8c75712cc4422a8e194525"
+    "data/tilesets/primary/general/anim/flower/2.png": "0bacd2807bd601c49a817090e40cef95ee0865b8be8c75712cc4422a8e194525",
+    "data/tilesets/secondary/fortree/metatiles.bin": "6b2cca5405514a7c69ad65575ead55ea69d2936bf6a9925ffad8db32c80e06b0",
+    "data/tilesets/secondary/fortree/tiles.png": "d366e2c756a226d916b010e2027f851ac912ed43d418e4e5efb419b7cf03fe15"
   },
-  "raw_tiles": 298,
+  "raw_tiles": 302,
   "metatiles": 512,
   "families": [
     {
@@ -181,7 +183,7 @@
       "first": 367,
       "count": 2,
       "role": "primary_leafy_undergrowth",
-      "source": "General 0x1EC land plant; hardware flips, native NORMAL foreground and walkable ground"
+      "source": "General 0x1EC foreground on 0x001 grass; hardware flips, native NORMAL foreground and walkable ground"
     },
     {
       "first": 369,
@@ -256,6 +258,12 @@
       "count": 6,
       "role": "primary_material_inner_edges",
       "source": "Two-pixel insets over rock and snow"
+    },
+    {
+      "first": 223,
+      "count": 1,
+      "role": "primary_marsh_root",
+      "source": "Fortree 0x208 below General 0x015, walkable"
     }
   ],
   "animations": {

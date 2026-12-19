@@ -40,6 +40,9 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor)
     }
     u8 material=Material(c);
     u16 id=*floor&1023;
+    // Only unprotected flat ground can participate in a complete run.
+    if (id == ATLAS_NATURE_MARSH_GRASS && relief)
+        *floor = (*floor & ~1023) | ATLAS_NATURE_GRASS_FIRST;
     if(AtlasWorld_Generation()>=27 && id>=ATLAS_NATURE_SAND_FIRST && id<ATLAS_NATURE_SAND_FIRST+4)material=1;
     if(c->biome!=ATLAS_TUNDRA && AtlasVolcano_Bare(x,y))material=2;
     return ((u16)c->elevation << 8) | relief | (material << 2) | c->waterform;
@@ -250,20 +253,31 @@ u16 AtlasTiles_At(s32 x, s32 y, const struct AtlasCell *center)
     s32 dx, dy;
     cells[4]=Describe(x,y,center,&floor);
     if (AtlasVegetation_IsTree(floor)) return Tree(x,y,floor);
+    if (AtlasVegetation_IsMarsh(floor))
+    {
+        u16 north, south;
+        AtlasTiles_Describe(x, y - 1, &north);
+        AtlasTiles_Describe(x, y + 1, &south);
+        return AtlasVegetation_Marsh(floor, north, south);
+    }
     for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++)
         if (dx || dy) cells[(dy + 1) * 3 + dx + 1] = AtlasTiles_Describe(x + dx, y + dy, &ignored);
     return AtlasTiles_Render(floor, cells);
 }
 void AtlasTiles_FillRow(u16 *dest, s32 x, s32 y, u16 width)
 {
-    u16 cells[3][37], floors[35], nine[9], ignored, col;
+    u16 cells[3][37], floors[3][37], nine[9], col;
     s32 dy, dx;
     if (!dest || !width || width > 35) return;
     for (dy = 0; dy < 3; dy++) for (col = 0; col < width + 2; col++)
-        cells[dy][col] = AtlasTiles_Describe(x + col - 1, y + dy - 1, dy == 1 && col && col <= width ? &floors[col - 1] : &ignored);
+        cells[dy][col] = AtlasTiles_Describe(x + col - 1, y + dy - 1, &floors[dy][col]);
     for (col = 0; col < width; col++)
     {
         for (dy = 0; dy < 3; dy++) for (dx = 0; dx < 3; dx++) nine[dy * 3 + dx] = cells[dy][col + dx];
-        dest[col] = AtlasVegetation_IsTree(floors[col])?Tree(x+col,y,floors[col]):AtlasTiles_Render(floors[col], nine);
+        u16 floor = floors[1][col+1];
+        if (AtlasVegetation_IsMarsh(floor))
+            dest[col] = AtlasVegetation_Marsh(floor, floors[0][col+1], floors[2][col+1]);
+        else
+            dest[col] = AtlasVegetation_IsTree(floor) ? Tree(x+col,y,floor) : AtlasTiles_Render(floor, nine);
     }
 }

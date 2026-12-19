@@ -1,6 +1,21 @@
 #ifndef GUARD_ATLAS_VEGETATION_H
 #define GUARD_ATLAS_VEGETATION_H
 #include "atlas_tiles.h"
+/* A vertical run ends in one Fortree root. Already-resolved roots still
+ * count as proposals in the streaming ring. An isolated proposal has no
+ * eligible neighbor, so discarding it cannot affect another run. */
+static inline bool8 AtlasVegetation_IsMarsh(u16 floor)
+{
+    u16 id = floor & 1023;
+    return id == ATLAS_NATURE_MARSH_GRASS || id == ATLAS_MARSH_ROOT;
+}
+
+static inline u16 AtlasVegetation_Marsh(u16 floor, u16 north, u16 south)
+{
+    if (AtlasVegetation_IsMarsh(south)) return floor;
+    return (floor & ~1023) | (AtlasVegetation_IsMarsh(north) ? ATLAS_MARSH_ROOT : ATLAS_NATURE_GRASS_FIRST);
+}
+
 /* A proposal is never exposed as a partial canopy. Both direct rendering and
  * the streaming ring validate the same complete 3x3 footprint first. */
 static inline bool8 AtlasVegetation_IsTree(u16 floor)

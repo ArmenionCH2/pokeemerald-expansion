@@ -571,7 +571,12 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
     }
     else if (!clearCover && c->biome == ATLAS_WETLAND && c->landform!=ATLAS_LEVEE)
     {
-        if ((detail & 7) < 5) id = ATLAS_NATURE_MARSH_GRASS;
+        /* Stagger adjacent patches and keep long blades in connected runs.
+         * The renderer reserves the southernmost eligible cell for roots. */
+        s32 band = AtlasTerrain_FloorDiv(y, 4);
+        s32 offset = Hash(0, band, 0x4D415253u) & 3;
+        if ((Hash(Wrap(x + offset) / 4, band, 0x52454544u) & 7) < 5)
+            id = ATLAS_NATURE_MARSH_GRASS;
     }
     else if (!clearCover && c->biome == ATLAS_SAVANNA && Noise(x, y, 6) < 85) id = ATLAS_NATURE_SAND_FIRST + variant;
 

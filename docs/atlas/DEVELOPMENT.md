@@ -1,5 +1,25 @@
 # Development
 
+## Checking premade tile groups
+
+Before assigning an Atlas terrain role, inspect a premade map at gameplay
+scale and check its layout data. Compare the metatile layers, palette, behavior
+and neighboring IDs. The same secondary ID can mean different things in two
+tilesets. Use the repository layouts for IDs and public route maps for visual
+context, for example [Route 119](https://bulbapedia.bulbagarden.net/wiki/Hoenn_Route_119)
+and [Route 104](https://bulbapedia.bulbagarden.net/wiki/Hoenn_Route_104).
+Select the Emerald map in the layout gallery.
+
+```sh
+python3 dev_scripts/atlas_tile_neighbors.py 0x015 0x1EC 0x00D
+python3 dev_scripts/atlas_tile_neighbors.py --tileset Fortree 0x208
+```
+
+The survey counts cardinal neighbors by tileset and reports map boundaries
+separately. Check diagonal relationships and the complete footprint in the
+layout before inferring a placement rule. Verify the result in the compiled
+game as well as through point, row and scrolling tests.
+
 ## Layout and authority
 
 Keep the Expansion build layout. `FULL_PLAN.md` is the owner's game vision,
@@ -584,8 +604,16 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   Ground presentation uses native floor details on high grass/snow and four
   sand variants. Sand behavior/layer matches the engine's original sand floor;
   these details preserve collision/elevation and require no new world version.
-  Wetland ground cover uses native long-grass artwork with MB_SHORT_GRASS (7),
-  avoiding tall-grass encounter/cut flags and long-grass movement restrictions, preserving running/bicycle rules rather than importing new restrictions.
+  Routes 119 and 120 and Faraway Island Interior use 1,381 General 0x015
+  blades. Immediately south are 1,046 more blades, 320 Fortree 0x208 roots
+  and 15 secret-base bottoms (0x281–0x283). See also the repair logic in
+  `src/fldeff_cut.c`. Ordinary tall grass (General 0x00D) is a separate role.
+  Atlas groups wetland candidates into staggered patches on flat ground.
+  Each vertical run reserves its last cell for a walkable Fortree root
+  (Atlas 223). Isolated candidates become plain grass. The blade (Atlas 900)
+  retains MB_SHORT_GRASS for running and cycling without random encounters.
+  Run `python3 dev_scripts/test_atlas.py --case marsh_groups` to check both
+  resolution orders and the Pelaval River save location.
   It takes priority over generic coast sand on dry wetland cells.
   Its prepared bank material is green as well, matching the ground floor.
   Sand/grass borders use eight-neighbor semantics and native sand quarters,
@@ -707,8 +735,9 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   families and checks actual movement/save reload. This is a crown variation,
   not new tree species, additional forest density or walk-under canopy collision.
   Warm, moist forest/jungle clearings additionally use two horizontally mirrored
-  leafy understory roles from General 0x1EC, the land variant of the previously
-  selected ocean-backed plant 0x193. Primary Atlas-only roles 367–368
+  leafy understory roles. All 11 General 0x1EC placements on Routes 104 and
+  116 sit under tree crowns. Use only its leafy foreground on General 0x001
+  grass to avoid disconnected trunks. Primary Atlas-only roles 367–368
   retain native graphic/palette references, normal walking behavior and the
   native NORMAL foreground layer, so leaves correctly cover actor feet.
   Coordinate hashing selects sparse clumps, with denser cover in the existing

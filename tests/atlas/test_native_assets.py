@@ -9,7 +9,7 @@ manifest=json.loads((R/'assets/atlas-native/manifest.json').read_text())
 assert not (R/'assets/punyworld').exists()
 assert not (R/'dev_scripts/compile_atlas_nature.py').exists()
 for path,digest in manifest['inputs'].items():
-    assert path.startswith(('data/tilesets/primary/general/','data/tilesets/secondary/cave/'))
+    assert path.startswith(('data/tilesets/primary/general/','data/tilesets/secondary/cave/','data/tilesets/secondary/fortree/'))
     assert hashlib.sha256((R/path).read_bytes()).hexdigest()==digest
 source=(R/'src/atlas_tiles_data.c').read_text()
 def array(name):
@@ -28,6 +28,9 @@ pair_roles=array('gAtlasPairNotch')
 assert len(pair_roles)==93
 assert set(pair_roles)==set(range(2,13))|set(range(14,64))|set(range(117,128))|set(range(186,192))
 for role in range(512):
+    if role==223:
+        assert primary_attrs[role]==0x1000
+        continue
     if role in pair_roles:
         assert primary_attrs[role]==0x1000
         continue
@@ -57,7 +60,7 @@ for i in range(47):
     assert primary_attrs[128+i]==0x1021
 assert all(primary_attrs[i]==0x1000 for first in [192,224] for i in range(first,first+31))
 for variant in range(2):
-    words=list(native[0x1EC*8:0x1ED*8]);h=variant;v=0
+    words=list(native[8:12]+native[0x1EC*8+4:0x1ED*8]);h=variant;v=0
     expected=[words[(i//4)*4+((i%4)^h^(v*2))]^(1024 if h else 0)^(2048 if v else 0) for i in range(8)]
     assert primary[(367+variant)*8:(368+variant)*8]==expected
     assert primary_attrs[367+variant]==native_attrs[0x1EC]==0x0000
@@ -138,6 +141,20 @@ def index_at(w,x,y):
     tile=w&1023;x=7-x if w&1024 else x;y=7-y if w&2048 else y
     if tile<512:return native_tiles.getpixel(((tile%16)*8+x,(tile//16)*8+y))
     value=raw[(tile-512)*32+y*4+x//2];return (value>>(4*(x%2)))&15
+# Verify the complete root against the actual secondary tile indices,
+# including the primary palette and layer. No Fortree slot is live in Atlas.
+fortree=R/'data/tilesets/secondary/fortree'
+root=struct.unpack_from('<8H',(fortree/'metatiles.bin').read_bytes(),8*16)
+source_tiles=Image.open(fortree/'tiles.png')
+assert not any(primary[223*8+4:224*8])
+for q,w in enumerate(root[:4]):
+    actual=primary[223*8+q]
+    assert actual>>12==w>>12==2
+    n=(w&1023)-512
+    for y in range(8):
+        for x in range(8):
+            assert index_at(actual,x,y)==source_tiles.getpixel((8*(n%16)+x,8*(n//16)+y))
+
 # All shore families keep the live bottom and share one contour per
 # orientation and topology. A fully open quadrant has no bank pixels.
 for material,bank in enumerate((7,7,8,9)):

@@ -68,6 +68,14 @@ static void Render(s32 x, s32 y)
     if(x<=sX || x>=sX+SIDE-1 || y<=sY || y>=sY+SIDE-1)return;
     entry=sEntries[index]&0x3FFF;
     center=sSemantics[index];
+    if (AtlasVegetation_IsMarsh(entry))
+    {
+        // The ring margin above guarantees both indices are in bounds.
+        s32 north = Index(x, y-1), south = Index(x, y+1);
+        if (!(sEntries[north] & SAMPLED) || !(sEntries[south] & SAMPLED)) return;
+        entry = AtlasVegetation_Marsh(entry, sEntries[north], sEntries[south]);
+        goto ready;
+    }
     if (AtlasVegetation_IsTree(entry))
     {
         u16 floors[9],semantics[9],part=AtlasVegetation_Part(entry);
