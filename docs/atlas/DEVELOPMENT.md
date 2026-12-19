@@ -101,12 +101,43 @@ python3 dev_scripts/test_atlas_emulator.py --tour forests
 python3 dev_scripts/test_atlas_emulator.py --tour material-corners
 ```
 
+### Walkable slopes
+
+Generation 32 adds a 20-tile noise field to unmodified inland lowlands.
+`RollingGround` moves eligible ground up or down by at most four ordinal
+units, tapering where knolls begin. The result stays within 128–155. The
+river fitter and final cell sampler apply the same rule before carving.
+Saved generations through 31 bypass the adjustment.
+
+For every surface generation, `AtlasStream_Slope` reads a sampled 3×3
+neighborhood without starting new work. `AtlasSlope_Select` uses four
+overlapping 2×2 patches. Each patch spans the centers of four metatiles.
+Its four bits mark the higher samples in NW, NE, SW, SE order. Within a
+terrace the bands are four height units apart. Across tiers the selector
+accepts southern lowland ramps and pass connections. Mixed materials and
+water skip the patch. Only plain grass, sand, stone and snow floors draw
+the resulting quarters. Cover and cliff graphics take precedence.
+
+The native compiler packs 168 extra 8×8 graphics into the existing secondary
+tile allocation (470/512 total). The surface camera uses the middle layer
+under the actor. No new map IDs, stored collision, actor offsets, movement
+speed changes or save fields are involved. The slope preview holds the
+terrain fixed and toggles only this art. Use the generations option to
+compare the actual geography with shading enabled on both sides.
+
+```sh
+python3 dev_scripts/atlas_preview.py 2 17115380 -1064041 --compare-slopes
+python3 dev_scripts/atlas_preview.py 0 32978383 2340747 --generations 31 32
+python3 dev_scripts/test_atlas.py --case slopes --case low_hills --case foliage
+python3 dev_scripts/test_atlas_emulator.py --tour hills
+```
+
 ### Position-based foliage shades
 
 The surface camera selects the original green or a warmer yellow-green for
 tree crowns, undergrowth, grass and tall grass. All generations use this
 display rule. World seed and coordinates drive the four-tile interpolated
-field. Each crown samples its center. The stream binding supplies coordinates
+field. Lower latitudes favor warmer greens. Each crown samples its center. The stream binding supplies coordinates
 including the apron, so camera scrolling and rebasing leave the pattern fixed.
 
 The Atlas primary tileset reserves bank 0 for a variation on bank 2. Both

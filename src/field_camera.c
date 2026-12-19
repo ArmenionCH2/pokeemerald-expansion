@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
+#include "atlas_slope.h"
 #include "berry.h"
 #include "bike.h"
 #include "field_camera.h"
@@ -233,6 +234,8 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         AtlasStream_RestoreArt(gBackupMapLayout.map, x, y);
     u16 metatileId = MapGridGetMetatileIdAt(x, y);
     bool8 warm = surface && AtlasStream_WarmFoliage(gBackupMapLayout.map, x, y, metatileId);
+    u16 slope[4];
+    bool8 graded = surface && AtlasStream_Slope(gBackupMapLayout.map, x, y, metatileId, slope);
     const u16 *metatiles;
 
     if (metatileId > NUM_METATILES_TOTAL)
@@ -248,10 +251,13 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
     }
     metatiles += metatileId * NUM_TILES_PER_METATILE;
     u16 shaded[NUM_TILES_PER_METATILE];
-    if (warm)
+    if (warm || graded)
     {
         for (unsigned i = 0; i < NUM_TILES_PER_METATILE; i++)
-            shaded[i] = AtlasFoliage_WarmWord(metatiles[i]);
+        {
+            u16 word = graded && i >= 4 && slope[i - 4] ? slope[i - 4] : metatiles[i];
+            shaded[i] = warm ? AtlasFoliage_WarmWord(word) : word;
+        }
         metatiles = shaded;
     }
     DrawMetatile(MapGridGetMetatileLayerTypeAt(x, y), metatiles, offset);

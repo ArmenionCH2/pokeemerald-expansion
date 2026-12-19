@@ -43,6 +43,14 @@ int main(void)
             }
         }
     }
+    unsigned tropical=0, polar=0;
+    for (int x=0; x<2048; x++)
+    {
+        tropical+=AtlasTerrain_WarmFoliage(x,0,METATILE_General_TallGrass);
+        polar+=AtlasTerrain_WarmFoliage(x,9000000,METATILE_General_TallGrass);
+    }
+    assert(tropical > polar && polar > 0 && tropical < 2048);
+    printf("PASS latitude bias: %u warm near equator, %u at high latitude of 2048 each\n",tropical,polar);
     assert(warm > total / 4 && warm < 3 * total / 4);
     assert(changes > total / 20 && changes < total / 4);
     printf("PASS foliage: %u warm of %u positions, %u horizontal changes, both crowns intact\n", warm, total, changes);

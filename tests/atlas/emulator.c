@@ -558,6 +558,18 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
                     hillTrees+=(((id>=915 && id<924) || (id>=369 && id<378)) && ((semantic>>4)&7)==1 && height<=164);
                 }
                 assert(walls>=3 && raised && high>low);
+                uint32_t slopeWords=symbol("gAtlasSlopeWords");
+                uint32_t mid=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg2"));
+                unsigned slopes=0;
+                unsigned char grade[1024]={0};
+                for(unsigned i=0;i<256;i++)
+                {
+                    unsigned w=core->busRead16(core,slopeWords+2*i);
+                    if(w)grade[w&1023]=1;
+                }
+                for(unsigned i=0;i<1024;i++)
+                    slopes+=grade[core->busRead16(core,mid+2*i)&1023];
+                printf("Walkable slope quadrants on middle layer: %u\n",slopes);
                 if(type==43)assert(core->busRead8(core,symbol("sAtlasPlaceTracker")+4)==30);
                 else assert(trees>=9);
                 printf("PASS native lowland hills: %u visible contour tiles, %u raised cells, geographic height %u..%u, %u tree tiles (%u on raised ground) and safe landing\n",walls,raised,low,high,trees,hillTrees);
@@ -1014,9 +1026,9 @@ int main(int argc,char **argv)
         printf("TERRAIN %08x\n",terrainHash);
         core->deinit(core);return 0;
     }
-    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==31);
+    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==32);
     assert(core->busRead16(core,symbol("gAtlasPlanStats")+8)==1345);
-    printf("PASS native generation 31 macro atlas: 1345/4608 land cells (29.19 percent)\n");
+    printf("PASS native generation 32 macro atlas: 1345/4608 land cells (29.19 percent)\n");
     fieldWeather();
     placeNames();
     nativeAnimations();

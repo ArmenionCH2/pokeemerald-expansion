@@ -143,6 +143,29 @@ def index_at(w,x,y):
     tile=w&1023;x=7-x if w&1024 else x;y=7-y if w&2048 else y
     if tile<512:return native_tiles.getpixel(((tile%16)*8+x,(tile//16)*8+y))
     value=raw[(tile-512)*32+y*4+x//2];return (value>>(4*(x%2)))&15
+# Slopes use graphics only, no new metatile IDs. All masks sharing two
+# endpoints must paint exactly the same pixels along their common edge.
+slope_words=array('gAtlasSlopeWords')
+assert len(slope_words)==256 and manifest['raw_tiles']<=512
+used_graphics={w&1023 for w in primary+metatiles}
+for material,bank in enumerate([2,7,8,9]):
+    edges={}
+    for mask in range(16):
+        first=material*64+mask*4
+        words=slope_words[first:first+4]
+        assert all(not w or (w>>12==bank and 512<=(w&1023)<512+manifest['raw_tiles']
+                             and w&1023 not in used_graphics) for w in words)
+        def at(x,y):
+            w=words[x//8+2*(y//8)]
+            return index_at(w,x%8,y%8) if w else 0
+        for a,b,axis,line in [(0,1,0,[at(i,0) for i in range(16)]),
+                              (2,3,0,[at(i,15) for i in range(16)]),
+                              (0,2,1,[at(0,i) for i in range(16)]),
+                              (1,3,1,[at(15,i) for i in range(16)])]:
+            key=(axis,(mask>>a)&1,(mask>>b)&1)
+            assert edges.setdefault(key,line)==line
+            assert any(line)==(key[1]!=key[2])
+
 # Reconstruct each foreground from its compiled words, including hardware
 # flips. A complete plant has grass around its perimeter, a tapered crown,
 # a dark trunk at its foot and one continuous silhouette.

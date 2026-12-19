@@ -2,7 +2,7 @@
 #include "atlas_world.h"
 #include "atlas_foliage.h"
 #include "atlas_plan.h"
-#include "atlas_tiles.h"
+#include "atlas_slope.h"
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -57,7 +57,7 @@ int main(int argc, char **argv)
 
     for (s32 row = 0; row < height; row++)
     {
-        u8 bytes[3 * MAX_SIDE];
+        u8 bytes[11 * MAX_SIDE];
         s32 worldY = (s32)y + row;
         for (s32 offset = 0; offset < width; offset += ROW_CHUNK)
         {
@@ -74,12 +74,26 @@ int main(int argc, char **argv)
                             (long)(worldX + i), (long)worldY, (unsigned)tiles[i], (unsigned)point);
                     return EXIT_FAILURE;
                 }
-                bytes[3 * (offset + i)] = tiles[i] & 255;
-                bytes[3 * (offset + i) + 1] = tiles[i] >> 8;
-                bytes[3 * (offset + i) + 2] = AtlasTerrain_WarmFoliage(worldX + i, worldY, tiles[i] & 1023);
+                bytes[11 * (offset + i)] = tiles[i] & 255;
+                bytes[11 * (offset + i) + 1] = tiles[i] >> 8;
+                bytes[11 * (offset + i) + 2] = AtlasTerrain_WarmFoliage(worldX + i, worldY, tiles[i] & 1023);
+                u16 slope[4] = {0};
+                unsigned material = AtlasSlope_Material(tiles[i] & 1023);
+                if (material < 4 && worldY > -ATLAS_WORLD_HALF_HEIGHT && worldY < ATLAS_WORLD_HALF_HEIGHT-1)
+                {
+                    u16 cells[9], ignored;
+                    for (int j = 0; j < 9; j++)
+                        cells[j] = AtlasTiles_Describe(worldX+i+j%3-1, worldY+j/3-1, &ignored);
+                    AtlasSlope_Select(material, cells, slope);
+                }
+                for (int q = 0; q < 4; q++)
+                {
+                    bytes[11 * (offset + i) + 3 + 2*q] = slope[q] & 255;
+                    bytes[11 * (offset + i) + 4 + 2*q] = slope[q] >> 8;
+                }
             }
         }
-        if (fwrite(bytes, 3, (size_t)width, stdout) != (size_t)width)
+        if (fwrite(bytes, 11, (size_t)width, stdout) != (size_t)width)
         {
             perror("Writing Atlas samples");
             return EXIT_FAILURE;

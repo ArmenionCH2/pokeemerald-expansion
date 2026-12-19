@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
+#include "atlas_slope.h"
 #include "atlas_tile_rules.h"
 
 /* One world-coordinate ring replaces three independently generated chunks.
@@ -78,6 +79,23 @@ static bool8 RestoreCrown(s32 x, s32 y, u16 ready)
     for (s32 i = 0; i < 9; i++)
         sMap[(y + i / 3) * 35 + x + i % 3] = PACK_ELEVATION(3) | PACK_COLLISION(1) | (first + i);
     return TRUE;
+}
+
+bool8 AtlasStream_Slope(const u16 *map, s32 x, s32 y, u16 id, u16 out[4])
+{
+    unsigned material = AtlasSlope_Material(id);
+    if (material >= 4 || !sActive || !map || map != sMap || (u32)x >= 35 || (u32)y >= 34)
+        return FALSE;
+    // Reuse sampled geography, including the apron. No waiting or new jobs.
+    u16 cells[9];
+    for (int j = 0; j < 3; j++)
+        for (int i = 0; i < 3; i++)
+        {
+            s32 index = Index(sMapX + x + i - 1, sMapY + y + j - 1);
+            if (index < 0 || !(sEntries[index] & SAMPLED)) return FALSE;
+            cells[3*j+i] = sSemantics[index];
+        }
+    return AtlasSlope_Select(material, cells, out);
 }
 
 bool8 AtlasStream_WarmFoliage(const u16 *map, s32 x, s32 y, u16 id)

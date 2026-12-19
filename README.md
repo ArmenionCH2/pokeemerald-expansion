@@ -61,7 +61,12 @@ position and the return point on the surface.
 Generation 31 groups tall grass into patches, staggers tree rows and favors
 river starts beside a continuous stretch of water. Ground transitions and
 riverbanks now favor the materials touching their visible edges.
-Existing generation-3 through generation-30 worlds keep their original geography and walkability.
+Generation 32 adds rolling lowlands. Walk across shaded slopes in grass,
+sand, rock and snow in either direction. The sharper cliff faces still block
+movement. Open **GEO TP** on page eight to visit lowland or wooded hills.
+Existing generation-3 through generation-31 worlds keep their original
+geography and walkability. They also show the new slope shading and the
+latitude-dependent mix of warm and cool foliage.
 This repository is the development home: **ArmenionCH2/pokeemerald-expansion**.
 The full game vision is [FULL_PLAN.md](docs/atlas/FULL_PLAN.md). It includes goals
 beyond the current implementation; a successful build does not mean that vision

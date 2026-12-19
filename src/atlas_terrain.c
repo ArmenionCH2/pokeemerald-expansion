@@ -18,7 +18,7 @@ struct NoiseCache {
     u16 a, b, c, d;
     bool8 valid;
 };
-EWRAM_DATA static struct NoiseCache sNoise[13] = {{0}};
+EWRAM_DATA static struct NoiseCache sNoise[14] = {{0}};
 static EWRAM_DATA struct {
     s32 x0,x1,y0,y1,cx,cy;
     u16 node,radius;
@@ -35,7 +35,7 @@ void AtlasTerrain_SetSeed(u32 seed)
     AtlasTiles_Reset();
     AtlasPlan_ResetSample();
 }
-static const s32 sScales[13] = {2000000, 350000, 160000, 14000, 600000, 1200, 96, 128, 1024, 256, 80000, 20000, 32};
+static const s32 sScales[14] = {2000000, 350000, 160000, 14000, 600000, 1200, 96, 128, 1024, 256, 80000, 20000, 32, 20};
 s32 AtlasTerrain_FloorDiv(s32 n, s32 d)
 {
     s32 q = n / d;
@@ -414,6 +414,22 @@ u8 AtlasTerrain_KnollRise(s32 x,s32 y,const struct AtlasPlanSample *plan,u8 grou
     if(rise>164u-ground)rise=164u-ground;
     return rise;
 }
+// Low swells stay within the walkable lowland band. Keep lake beds,
+// sculpted landforms, coastal ground and established hill tiers intact.
+// Both the river fitter and final terrain call this before carving water.
+static s32 RollingGround(s32 x, s32 y, const struct AtlasPlanSample *plan, s32 base, u8 knoll)
+{
+    if (AtlasWorld_Generation() < 32 || plan->lake || base <= 128 || base >= 155
+        || knoll >= 3 || base + knoll >= 155 || base != plan->height + (Noise(x,y,3)-128)/16)
+        return base + knoll;
+    s32 roll = (Noise(x,y,13) - 128) / 27;
+    // Fade the swells into hill shoulders rather than cutting them off.
+    if (knoll) roll = roll * (3 - knoll) / 3;
+    if (roll < 128 - base) roll = 128 - base;
+    if (roll > 155 - base - knoll) roll = 155 - base - knoll;
+    return base + knoll + roll;
+}
+
 u8 AtlasTerrain_GroundHeight(s32 x,s32 y,struct AtlasPlanSample *plan)
 {
     x=Wrap(x);
@@ -428,8 +444,7 @@ u8 AtlasTerrain_GroundHeight(s32 x,s32 y,struct AtlasPlanSample *plan)
     if(!plan->lake && AtlasWorld_Generation()>=22)height=Clamp(height+AtlasCoast_Rise(x,y,plan,height));
     if(!plan->lake)height=Clamp(height+AtlasDune_Rise(x,y,plan));
     if(!plan->lake && AtlasWorld_Generation()>=23)height-=KarstCut(x,y,height);
-    height+=AtlasTerrain_KnollRise(x,y,plan,height);
-    return height;
+    return RollingGround(x, y, plan, height, AtlasTerrain_KnollRise(x,y,plan,height));
 }
 void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
 {
@@ -461,7 +476,8 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
         unsigned duneWeight=AtlasDune_Envelope(x,y,&plan);dune=duneWeight>0;
         if(dune){duneRise=DuneScore(x,y)*6*duneWeight/(254*128);e=Clamp(e+duneRise);}
         if(!plan.lake && AtlasWorld_Generation()>=23){unsigned cut=KarstCut(x,y,e);karstGround=cut>0;e-=cut;}
-        knollRise=AtlasTerrain_KnollRise(x,y,&plan,e);e+=knollRise;
+        knollRise = AtlasTerrain_KnollRise(x, y, &plan, e);
+        e = RollingGround(x, y, &plan, e, knollRise);
         rain = Clamp(plan.rain + (Noise(x, y, 4) - 128) / 8); vapor = plan.humidity;
         if(AtlasWorld_Generation()>=9)
         {
@@ -554,7 +570,11 @@ bool8 AtlasTerrain_WarmFoliage(s32 x, s32 y, u16 id)
 
     // Smooth four-tile patches. No terrain queries or mutable noise cache.
     if ((u32)x >= ATLAS_WORLD_WIDTH) x = Wrap(x);
-    return LocalCover(x, y, 0x4C454146u) > 16 * 135;
+    // Keep warmer crowns more common at low latitudes. A crown samples
+    // latitude at the same center as its local field, even at a band edge.
+    unsigned latitude = (y < 0 ? -y : y);
+    unsigned threshold = 125 + (latitude >> 18);
+    return LocalCover(x, y, 0x4C454146u) > 16 * threshold;
 }
 
 static bool8 MarshCover(s32 x, s32 y, u32 detail)
