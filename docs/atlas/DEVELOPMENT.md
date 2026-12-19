@@ -1,5 +1,7 @@
 # Development
 
+[Independent implementation queue](INSTANT_QUEUE.md) covers isolated rules, file ownership and review gates.
+
 ## Checking premade tile groups
 
 Before assigning an Atlas terrain role, inspect a premade map at gameplay
