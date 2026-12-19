@@ -378,6 +378,59 @@ static int localPosition(uint32_t savePointer)
     return core->busRead16(core,save)+20*core->busRead16(core,save+2);
 }
 
+static void swimFrame(unsigned keys)
+{
+    static unsigned serial;
+    char path[96];
+    frames(keys,1);
+    snprintf(path,sizeof(path),"build/atlas-emulator/swim-%04u.ppm",serial++);
+    shot(path);
+}
+
+static void swimSteps(uint32_t save, unsigned key, int count)
+{
+    for (int i=0;i<count;i++)
+    {
+        int pos=localPosition(save);
+        for (int f=0;f<480 && localPosition(save)==pos;f++) swimFrame(key);
+        if (localPosition(save)==pos) fprintf(stderr,"Blocked at local %d key %u step %d\n",pos,key,i);
+        assert(localPosition(save)!=pos);
+    }
+    for (int f=0;f<28;f++) swimFrame(0);
+}
+
+static void swimTour(uint32_t save)
+{
+    uint32_t swimming=symbol("sSwimming"), art=symbol("sSwimFrame");
+    int start=localPosition(save);
+    frames(0,200);
+    assert(!core->busRead8(core,swimming));
+    swimSteps(save,32,9);
+    assert(core->busRead8(core,swimming));
+    swimSteps(save,128,1);
+    assert(core->busRead8(core,swimming));
+    shot("build/atlas-emulator/swimming.ppm");
+    unsigned char a[256],b[256];
+    bytes(art,a,sizeof(a));
+    for(int f=0;f<16;f++) swimFrame(0);
+    bytes(art,b,sizeof(b));
+    assert(memcmp(a,b,sizeof(a)));
+    for(int f=0;f<48;f++) swimFrame(0);
+    swimSteps(save,64,1);
+    assert(core->busRead8(core,swimming));
+    swimSteps(save,16,9);
+    assert(!core->busRead8(core,swimming) && localPosition(save)==start);
+    shot("build/atlas-emulator/swim-return.ppm");
+    frames(0,60);
+    swimSteps(save,32,9);
+    assert(core->busRead8(core,swimming));
+    featureColdContinue(50);
+    assert(core->busRead8(core,swimming));
+    swimSteps(save,16,9);
+    assert(!core->busRead8(core,swimming) && localPosition(save)==start);
+    printf("PASS native swim entry, four directions, idle animation, wet Continue and dry return\n");
+}
+
 static void openingTour(uint32_t savePointer)
 {
     uint32_t hits=symbol("gAtlasCacheHits"),miss=symbol("gAtlasCacheMisses"),wait=symbol("gAtlasStreamWaits");
@@ -1005,7 +1058,7 @@ static void cancelGeoSearch(uint32_t savePointer)
 }
 static void featureColdContinue(unsigned type)
 {
-    const char *feature=type==49?"taiga":type==48?"cave":type==47?"mountain-pass":type==46?"rapids":type==45?"waterfall":type==44?"wooded-hills":type==43?"low-hills":type==41?"rock-corners":type==42?"snow-corners":type==40?"sand-corners":type==39?"ice":type==37?"purple-blooms":type==38?"gold-blooms":type==36?"blooms":type==17?"forest":type==3?"river":type==11?"tributary":type==35?"distributary":type==2?"lake":type==22?"creek":type==23?"dune":type==25?"snow":type==27?"headwater":type==28?"coast":type==30?"karst":type==31?"snowline":type==32?"canyon":type==33?"backswamp":type==34?"levee":"mesa";
+    const char *feature=type==50?"swim":type==49?"taiga":type==48?"cave":type==47?"mountain-pass":type==46?"rapids":type==45?"waterfall":type==44?"wooded-hills":type==43?"low-hills":type==41?"rock-corners":type==42?"snow-corners":type==40?"sand-corners":type==39?"ice":type==37?"purple-blooms":type==38?"gold-blooms":type==36?"blooms":type==17?"forest":type==3?"river":type==11?"tributary":type==35?"distributary":type==2?"lake":type==22?"creek":type==23?"dune":type==25?"snow":type==27?"headwater":type==28?"coast":type==30?"karst":type==31?"snowline":type==32?"canyon":type==33?"backswamp":type==34?"levee":"mesa";
     char label[80],path[120];
     unsigned char before[1456],after[1456];uint16_t tiles[117];
     uint32_t savePointer=symbol("gSaveBlock1Ptr"),journalPointer=symbol("gSaveBlock3Ptr");
@@ -1095,6 +1148,12 @@ int main(int argc,char **argv)
     printf("WORLD SEED %u\n",core->busRead32(core,symbol("gAtlasWorldSeed")));
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
+    if (argc==4 && !strcmp(argv[3],"--swim"))
+    {
+        swimTour(sav1);
+        core->deinit(core);
+        return 0;
+    }
     if (argc==4 && !strcmp(argv[3],"--opening"))
     {
         openingTour(sav1);

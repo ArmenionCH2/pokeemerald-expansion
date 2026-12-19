@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_swim.h"
 #include "atlas_climb.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
@@ -58,6 +59,14 @@ static u16 ReadyEntry(s32 x, s32 y)
     s32 index = Index(sMapX + x, sMapY + y);
     if (index < 0 || !(sEntries[index] & READY)) return 0;
     return sEntries[index] & 0x3FFF;
+}
+
+bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y)
+{
+    if (!sActive || !map || map != sMap || (u32)x >= 35 || (u32)y >= 34)
+        return FALSE;
+    u16 entry = ReadyEntry(x, y);
+    return AtlasSwim_Water(entry) && map[y * 35 + x] == entry;
 }
 
 static bool8 RestoreCrown(s32 x, s32 y, u16 ready)

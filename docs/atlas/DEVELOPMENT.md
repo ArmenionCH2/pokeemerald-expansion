@@ -159,6 +159,32 @@ position. A seed without such a crossing in the prepared area
 cannot satisfy this fixture. The host `slopes` case also covers ramps,
 blocked and stale entries, grade reversal and the four floor materials.
 
+### Swimming
+
+The Atlas surface permits an on-foot player to cross ordinary water.
+The movement exception applies only to the grid collision check on a
+matching ready stream tile. Native actor, map, elevation and camera
+checks still apply. Water remains blocked for dry spawn and navigation
+queries. Continue recognizes valid ordinary water separately from
+dry landing repair. No swim flag is serialized.
+
+The avatar uses normal 16-pixel steps across a bank. At the midpoint
+the pose switches between walking and swimming. After sprite animation,
+the field tick queues one 256-byte OBJ frame for VBlank. Its facing
+frame supplies the head, with four phases of hand and foam art and
+a slower stroke when stationary. Keep the frame layout in sync with
+the normal 16×32 avatar and the normal step timer in NpcTakeStep.
+
+```sh
+python3 dev_scripts/test_atlas.py --case swim --case landing_repair --case opening
+python3 dev_scripts/test_atlas_emulator.py --tour swim
+```
+
+The tour needs a clear western river approach with room to paddle
+nine tiles west of spawn. It records frames in build/atlas-emulator,
+returns to shore, then repeats the swim with a save and cold Continue.
+A wandering actor may temporarily block this approach.
+
 ### Opening routes
 
 Generation 32 New Game checks at most three suitable riverbanks within

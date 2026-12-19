@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_swim.h"
 #include "atlas_world.h"
 #include "atlas_cave.h"
 #include "constants/weather.h"
@@ -136,6 +137,7 @@ void AtlasWorld_Tick(void)
             if (!ArePlayerFieldControlsLocked()) AtlasState_Tick(&gSaveBlock3Ptr->atlas);
             return;
         }
+        AtlasSwim_Update();
         AtlasStream_Tick(ReadCoord(VAR_ATLAS_CHUNK_X_LOW), ReadCoord(VAR_ATLAS_CHUNK_Y_LOW), gSaveBlock1Ptr->pos.x, gSaveBlock1Ptr->pos.y);
         AtlasWorld_GetPosition(&x, &y);
         if (!ArePlayerFieldControlsLocked())
@@ -281,6 +283,12 @@ void AtlasWorld_RepairLanding(void)
         // A damaged anchor must never trap the player below the surface.
         VarSet(VAR_ATLAS_CAVE_ANCHOR, 0);
     }
+    // Continue can resume in open water. Leave repair of invalid positions,
+    // hazardous tiles and broken cave anchors to the ordinary dry search.
+    else if ((u16)gSaveBlock1Ptr->pos.x < ATLAS_CHUNK_SIZE && (u16)gSaveBlock1Ptr->pos.y < ATLAS_CHUNK_SIZE
+             && x >= 0 && x < ATLAS_WORLD_WIDTH && y >= -ATLAS_WORLD_HALF_HEIGHT
+             && y < ATLAS_WORLD_HALF_HEIGHT && AtlasSwim_Water(AtlasTerrain_Tile(x, y)))
+        return;
     if(!AtlasTerrain_RepairLanding(&x,&y))return;
     /* A passable saved position may return unchanged with a negative or
      * out-of-world longitude. Keep saved chunk and local X canonical. */

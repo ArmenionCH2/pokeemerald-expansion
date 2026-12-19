@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_swim.h"
 #include "atlas_climb.h"
 #include "atlas_actor_runtime.h"
 #include "malloc.h"
@@ -6549,7 +6550,8 @@ static enum Collision GetVanillaCollision(struct ObjectEvent *objectEvent, s16 x
 {
     if (IsCoordOutsideObjectEventMovementRange(objectEvent, x, y))
         return COLLISION_OUTSIDE_RANGE;
-    else if (MapGridGetCollisionAt(x, y) || GetMapBorderIdAt(x, y) == CONNECTION_INVALID || IsMetatileDirectionallyImpassable(objectEvent, x, y, direction))
+    else if ((MapGridGetCollisionAt(x, y) && !(objectEvent->isPlayer && AtlasSwim_CanEnter(x, y)))
+          || GetMapBorderIdAt(x, y) == CONNECTION_INVALID || IsMetatileDirectionallyImpassable(objectEvent, x, y, direction))
         return COLLISION_IMPASSABLE;
     else if (objectEvent->trackedByCamera && !CanCameraMoveInDirection(direction))
         return COLLISION_IMPASSABLE;

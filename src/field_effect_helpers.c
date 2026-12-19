@@ -1,4 +1,6 @@
 #include "global.h"
+#include "atlas_swim.h"
+#include "atlas_world.h"
 #include "event_object_movement.h"
 #include "field_camera.h"
 #include "field_effect.h"
@@ -249,6 +251,14 @@ static void UpdateObjectReflectionSprite(struct Sprite *reflectionSprite)
     reflectionSprite->coordOffsetEnabled = mainSprite->coordOffsetEnabled;
 
     if (objectEvent->hideReflection == TRUE)
+        reflectionSprite->invisible = TRUE;
+
+    // A reflection spans both columns while crossing a vertical bank.
+    // Avoid projecting the swimmer onto turf during the crossing.
+    if (objectEvent->isPlayer && AtlasWorld_IsActive() && !AtlasWorld_InCave()
+        && objectEvent->previousCoords.x != objectEvent->currentCoords.x
+        && (!AtlasStream_Swimmable(gBackupMapLayout.map, objectEvent->previousCoords.x, objectEvent->previousCoords.y + 1)
+            || !AtlasStream_Swimmable(gBackupMapLayout.map, objectEvent->currentCoords.x, objectEvent->currentCoords.y + 1)))
         reflectionSprite->invisible = TRUE;
 
     // Support "virtual" sprites which can't be rotated via affines

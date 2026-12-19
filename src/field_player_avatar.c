@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_swim.h"
 #include "atlas_climb.h"
 #include "atlas_world.h"
 #include "main.h"
@@ -919,6 +920,11 @@ static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
         const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
         s16 x = player->currentCoords.x, y = player->currentCoords.y;
         MoveCoords(direction, &x, &y);
+        if (AtlasSwim_CanEnter(x, y) || AtlasSwim_CanEnter(player->currentCoords.x, player->currentCoords.y))
+        {
+            PlayerWalkNormal(direction);
+            return;
+        }
         if (AtlasStream_Grade(gBackupMapLayout.map, player->currentCoords.x, player->currentCoords.y, x, y))
         {
             PlayerWalkSlowStairs(direction);
