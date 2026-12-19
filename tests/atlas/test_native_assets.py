@@ -24,7 +24,13 @@ assert all((w&1023)<512+manifest['raw_tiles'] and (w>>12)<13 for w in primary)
 native=struct.unpack('<4096H',(R/'data/tilesets/primary/general/metatiles.bin').read_bytes())
 native_attrs=struct.unpack('<512H',(R/'data/tilesets/primary/general/metatile_attributes.bin').read_bytes())
 flow=manifest['animations']['flow']['first_tile']
+pair_roles=array('gAtlasPairNotch')
+assert len(pair_roles)==93
+assert set(pair_roles)==set(range(2,13))|set(range(14,64))|set(range(117,128))|set(range(186,192))
 for role in range(512):
+    if role in pair_roles:
+        assert primary_attrs[role]==0x1000
+        continue
     if 64<=role<117:
         assert primary_attrs[role]==0x1000
         continue
@@ -95,7 +101,7 @@ for table in (primary,metatiles):
 # The only newly used palette belongs to rock/sand edges. Existing terrain and
 # native animation references retain all original palette words.
 assert not any(w>>12==12 for w in metatiles)
-assert not any(w>>12==12 for i,w in enumerate(primary) if not 322*8<=i<367*8)
+assert not any(w>>12==12 for i,w in enumerate(primary) if not 322*8<=i<367*8 and i//8 not in pair_roles)
 pals=array('gAtlasNaturePalettes')
 # Spare low entries must remain unreferenced by all pre-existing roles. New
 # blossoms change only the native petal/center colors; grass and leaves match.
@@ -132,6 +138,30 @@ def index_at(w,x,y):
     tile=w&1023;x=7-x if w&1024 else x;y=7-y if w&2048 else y
     if tile<512:return native_tiles.getpixel(((tile%16)*8+x,(tile//16)*8+y))
     value=raw[(tile-512)*32+y*4+x//2];return (value>>(4*(x%2)))&15
+# All shore families keep the live bottom and share one contour per
+# orientation and topology. A fully open quadrant has no bank pixels.
+for material,bank in enumerate((7,7,8,9)):
+    quarters=[{} for _ in range(4)]
+    for mask,index in enumerate(indices):
+        for sea,base in enumerate((0xA1,0x170)):
+            role=(sea*4+material)*47+index
+            if role==375:continue
+            words=metatiles[role*8:role*8+8]
+            assert words[:4]==list(native[base*8:base*8+4])
+            assert attrs[role]==(0x1015 if sea else 0x1010)
+            for q,(a,b,d) in enumerate([(0,3,7),(0,1,4),(2,3,6),(2,1,5)]):
+                sides=(bool(mask&(1<<a)),bool(mask&(1<<b)))
+                key=sides+(all(sides) and bool(mask&(1<<d)),)
+                w=words[4+q]
+                assert quarters[q].setdefault(key,w)==w
+                if all(key):assert w==0
+                else:assert w>>12==bank and flow+16<=w%1024<flow+80
+    for quarter in quarters:
+        assert len(set(quarter.values()))==5
+        for w in set(quarter.values())-{0}:
+            colors={index_at(w,x,y) for y in range(8) for x in range(8)}
+            assert 0 in colors and 1 in colors and max(colors)>3
+
 for role in [111,112,113,114,115,116,185]:
     for y in range(16):
         for x in range(16):
@@ -205,6 +235,31 @@ for first,edge,floorrole in [(192,482,431),(224,497,896)]:
                     xx=(q%2)*8+x;yy=(q//2)*8+y
                     expected=pals[5*16+15] if missing and index_at(inner,x,y) else visible_color(oldwords,xx,yy)
                     assert visible_color(words,xx,yy)==expected
+
+# Each dry pair changes just the requested diagonal quadrants. When
+# three or four are missing, the two retained insets must be opposite.
+for pair,(base,edge,bank) in enumerate([(431,352,5),(431,337,6),(896,322,5)]):
+    for mask,index in enumerate(notch_lookup):
+        if index==255:continue
+        role=pair_roles[pair*31+index]
+        words=primary[role*8:role*8+8]
+        old=base if mask&15==15 else edge+(mask&15)
+        start=(old%512)*8
+        before=(metatiles if old>=512 else primary)[start:start+8]
+        assert before[:4]==words[:4]
+        cuts=set()
+        changed=set()
+        for q,(a,b,d) in enumerate([(0,3,7),(0,1,4),(2,3,6),(2,1,5)]):
+            if mask&(1<<a) and mask&(1<<b) and not mask&(1<<d):cuts.add(q)
+            if before[q+4]==words[q+4]:continue
+            changed.add(q)
+            assert words[q+4]>>12==bank
+            for y in range(8):
+                for x in range(8):
+                    distance=(7-x if q&1 else x)+(7-y if q&2 else y)
+                    assert (distance<2)==bool(index_at(words[q+4],x,y)), (pair,role,q,x,y,distance)
+        assert changed<=cuts and len(changed)==min(2,len(cuts))
+        if len(cuts)>2:assert changed in ({0,3},{1,2})
 
 assert pals[12*16+1:12*16+5]==pals[6*16+12:6*16+16]
 assert pals[12*16+5:12*16+9]==pals[5*16+11:5*16+15]

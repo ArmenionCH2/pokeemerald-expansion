@@ -50,45 +50,52 @@ u16 AtlasTiles_Describe(s32 x, s32 y, u16 *floor)
     AtlasTerrain_Sample(x, y, &c);
     return Describe(x, y, &c, floor);
 }
+static u16 PairEdge(u16 floor, u8 mask, unsigned first, unsigned pair)
+{
+    u8 notch = gAtlasGroundNotchIndex[mask];
+    if (notch != 255)
+        return (floor & ~1023) | gAtlasPairNotch[pair * ATLAS_GROUND_NOTCH_COUNT + notch];
+    if ((mask & 15) == 15) return floor;
+    return (floor & ~1023) | (first + (mask & 15));
+}
+
 static u16 Ground(u16 floor, const u16 *cells)
 {
-    static const u8 sides[4] = {1, 5, 7, 3}; /* N E S W */
-    u8 i, mask = 0, sandMask=0, snowMask=0, green=0, sand=0, snow=0, rock=0;
+    static const u8 neighbors[8] = {1, 5, 7, 3, 2, 8, 6, 0};
+    u8 material = (cells[4] >> 2) & 3;
+    u8 green = 0, sand = 0, snow = 0, rock = 0;
     if (!AtlasTiles_GroundEdge(floor, cells[4])) return floor;
-    for (i = 0; i < 4; i++)
+    for (unsigned i = 0; i < 8; i++)
     {
-        u16 neighbor = cells[sides[i]];
-        if ((neighbor & 3) || (neighbor & 12)) mask |= 1 << i;
-        if(!(neighbor&3) && ((neighbor>>2)&3)==1)sand=1;
-        else sandMask|=1<<i;
-        if(!(neighbor&3) && ((neighbor>>2)&3)==3)snow=1;
-        else snowMask|=1<<i;
-        if(!(neighbor&3) && ((neighbor>>2)&3)==2)rock=1;
-        if(!(neighbor&3) && !(neighbor&12))green=1;
-    }
-    u8 material=(cells[4]>>2)&3;
-    /* Preserve established green outlines and rock/sand priority at mixed
-     * junctions. Water continues the floor; dry two-material snowlines round. */
-    if(material==3 && sand && !rock && !green)
-        return (floor&~1023)|(ATLAS_SNOW_SAND_EDGE_FIRST+sandMask);
-    if(material==2 && snow && !sand && !green)
-        return (floor&~1023)|(ATLAS_ROCK_SNOW_EDGE_FIRST+snowMask);
-    if(material==2 && sand && !green)
-        return (floor&~1023)|(ATLAS_ROCK_SAND_EDGE_FIRST+sandMask);
-    {
-        /* All three green-facing floors share the same topology lookup. */
-        static const u8 diagonals[4]={2,8,6,0};
-        u8 full=mask;
-        for(i=0;i<4;i++)
+        u16 neighbor = cells[neighbors[i]];
+        if (neighbor & 3) continue; /* Water never cuts a dry corner. */
+        switch ((neighbor >> 2) & 3)
         {
-            u16 neighbor=cells[diagonals[i]];
-            if((neighbor&3) || (neighbor&12))full|=1<<(i+4);
+        case 0: green |= 1 << i; break;
+        case 1: sand |= 1 << i; break;
+        case 2: rock |= 1 << i; break;
+        case 3: snow |= 1 << i; break;
         }
-        u8 notch=gAtlasGroundNotchIndex[full];
-        unsigned first=material==1?ATLAS_SAND_NOTCH_FIRST:material==2?ATLAS_ROCK_NOTCH_FIRST:ATLAS_SNOW_NOTCH_FIRST;
-        if(notch!=255)return (floor&~1023)|(first+notch);
     }
-    if (mask == 15) return floor;
+    /* Preserve cardinal priority at junctions. Only let a diagonal choose
+     * the outer material when no cardinal edge already chose it. */
+    if (!(green & 15))
+    {
+        if (material == 2)
+        {
+            if ((sand & 15) || (!(snow & 15) && !green && sand))
+                return PairEdge(floor, (u8)~sand, ATLAS_ROCK_SAND_EDGE_FIRST, 0);
+            if ((snow & 15) || (!green && snow))
+                return PairEdge(floor, (u8)~snow, ATLAS_ROCK_SNOW_EDGE_FIRST, 1);
+        }
+        if (material == 3 && !(rock & 15) && ((sand & 15) || (!green && sand)))
+            return PairEdge(floor, (u8)~sand, ATLAS_SNOW_SAND_EDGE_FIRST, 2);
+    }
+    if (!green) return floor;
+    u8 notch = gAtlasGroundNotchIndex[(u8)~green];
+    unsigned first = material == 1 ? ATLAS_SAND_NOTCH_FIRST : material == 2 ? ATLAS_ROCK_NOTCH_FIRST : ATLAS_SNOW_NOTCH_FIRST;
+    if (notch != 255) return (floor & ~1023) | (first + notch);
+    u8 mask = ~green & 15;
     if(material>=2)return (floor&~1023)|((material==3?ATLAS_SNOW_GROUND_EDGE_FIRST:ATLAS_ROCK_GROUND_EDGE_FIRST)+mask);
     return (floor & ~1023) | (mask == 14 ? ATLAS_NATURE_SAND_EDGE_NORTH : ATLAS_NATURE_SAND_EDGE_FIRST + mask);
 }

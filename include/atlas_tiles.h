@@ -83,7 +83,7 @@ extern const u16 gAtlasPrimaryMetatiles[4096],gAtlasPrimaryAttributes[512];
 extern const u32 gAtlasNatureTiles[4096];
 extern const u16 gAtlasNaturePalettes[16][16];
 extern const u16 gAtlasNatureMetatiles[4096], gAtlasNatureAttributes[512];
-extern const u8 gAtlasNatureMaskIndex[256],gAtlasGroundNotchIndex[256];
+extern const u8 gAtlasNatureMaskIndex[256],gAtlasGroundNotchIndex[256],gAtlasPairNotch[93];
 u16 AtlasTiles_Water(u8 mask, u8 material, u8 waterform);
 u16 AtlasTiles_At(s32 x, s32 y, const struct AtlasCell *center);
 u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *cell, bool8 clearCover);

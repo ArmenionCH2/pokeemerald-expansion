@@ -66,21 +66,6 @@ def render(words):
 corners=[(0,3,3),(0,1,0),(2,3,2),(2,1,1)]
 def kind(mask,a,b,d):
  return 4 if mask&(1<<a) and mask&(1<<b) and mask&(1<<(d+4)) else 3 if mask&(1<<a) and mask&(1<<b) else 2 if mask&(1<<a) else 1 if mask&(1<<b) else 0
-def water(mask,sea,material):
- base=meta(0x170 if sea else 0xA1)[:4];top=[]
- for q,(a,b,d) in enumerate(corners):
-  k=kind(mask,a,b,d)
-  if k==4:top.append(0);continue
-  # Original Emerald pond banks. South corners/edges reuse hardware flips;
-  # water bottoms keep their original animated primary tile references.
-  if k==0:n=0xB0 if q%2==0 else 0xB2;sq=q%2;vertical=q>=2
-  elif k==3:n=0xC0 if q%2==0 else 0xC2;sq=q%2;vertical=q>=2
-  elif k==1:n=0xB1;sq=q%2;vertical=q>=2
-  else:n=0xB8 if q%2==0 else 0xBA;sq=q;vertical=False
-  w=meta(n)[4+sq]^(2048 if vertical else 0)
-  if material and w>>12==3:w=(w&4095)|([0,7,8,9][material]<<12)
-  top.append(w)
- return base+top
 def sand_edge(mask):
  words=[0]*8
  for q,(a,b,d) in enumerate(corners):
@@ -93,7 +78,7 @@ for sea in range(2):
   for mask in masks:
    if sea and material==3 and mask==255:
     add('sand_ground_edge_e',sand_edge(14),behavior=0x21,source='General 0x118..0x12A grass/sand quarters; reclaimed duplicate full-water role')
-   else:add(f'{"ocean" if sea else "freshwater"}_{material}_{mask:02x}',water(mask,sea,material),0x15 if sea else 0x10,source='General pond/ocean 0xA1/0x170 and 0xB0..0xC2 bank quarters')
+   else:add(f'{"ocean" if sea else "freshwater"}_{material}_{mask:02x}',meta(0x170 if sea else 0xA1)[:4]+[0]*4,0x15 if sea else 0x10,source='General pond/ocean 0xA1/0x170 with Atlas contour banks')
 for ground,n,changes,behavior in [('grass',1,{},0),('sand',0x124,{},0x21),('snow',1,{2:6},0)]:
  for variant in range(4):add(f'{ground}_{variant}',remap(flip(meta(n),variant&1,variant&2),changes),behavior,source=n)
 add('marsh_ground_cover',meta(0x15),behavior=7,source='General 0x15 long-grass art with MB_SHORT_GRASS; normal running/cycling, no tall-grass encounters')
@@ -428,12 +413,95 @@ for t in range(4):
   for col in range(2):
    flow_frames.append(packed_tile(lambda x,y:flow(x+8*col,y+8*row,t)))
 raw.extend(flow_frames[:16])
+# Give the shoreline a shallow shelf and broken reflections. Only spare
+# entries of the derived cliff palettes are used. Grass shares bank 7 with
+# sand, using its own turf and soil ramp. Leave animated water underneath.
+for bank in (7,8,9):
+ palettes[bank][1:4]=[(9,18,26),(17,26,30),(23,29,31)]
+palettes[7][4:8]=[original[2][13],original[2][14],original[3][11],original[3][13]]
+palettes[7][9]=original[3][14]
+palettes[7][15]=original[5][12]
+palettes[9][15]=palettes[6][13]
+
+def shore_pixel(material,q,k,x,y):
+ u=7-x if q&1 else x
+ v=7-y if q&2 else y
+ col=x+8*(q&1)
+ row=y+8*(q>>1)
+ # Signed distance in pixels from the wet edge. Both circular arcs
+ # meet the straight runs at the same offset on the quadrant boundary.
+ if k==0:d=round(((7-u)**2+(7-v)**2)**0.5)-3
+ elif k==3:d=4-round((u*u+v*v)**0.5)
+ elif k==1:d=4-v
+ else:d=4-u
+ side=k==2 or (k==0 and u<v) or (k==3 and u>v)
+ along=row if side else col
+ # Taper irregularities at the joints so adjacent cuts always meet.
+ if k in (1,2):d+=along in (3,4,5,11,12)
+ if d==-1:return 1
+ if d==-2 and along in (3,4,5,9,14):return 3 if along in (4,9) else 2
+ if d<0:return 0
+ chip=along in (2,3,7,12,13)
+ if material==0:
+  if d>=3 or (d==2 and chip):return 5 if along in (3,7,13) and d==2 else 4
+  return 9 if d==0 else 7 if d==1 or chip else 6
+ if d>=3 and material!=2:return 15
+ return (14,13,12,11,10)[min(4,d+int(chip and d>0))]
+
+shore_first=512+len(raw)
+for material in range(4):
+ for q in range(4):
+  for k in range(4):
+   raw.append(packed_tile(lambda x,y:shore_pixel(material,q,k,x,y)))
+
+def banks(mask,material):
+ bank=(7,7,8,9)[material]
+ return [0 if k==4 else (bank<<12)|(shore_first+16*material+4*q+k)
+         for q,corner in enumerate(corners) for k in [kind(mask,*corner)]]
+
+# The final ocean role is a reclaimed sand edge.
+for role in range(8*47-1):
+ definitions[role*8+4:role*8+8]=banks(masks[role%47],role//47%4)
 for i in range(34):
  row=i if i<4 else (i-4)%3
- bank=water((0x37,0xCD)[((i-4)//3)%2],False,(i-4)//6)[4:] if 4<=i<28 else [0]*4
- if i>=28:bank=water(0x3F if i<31 else 0xCF,False,0)[4:]
+ bank=banks((0x37,0xCD)[((i-4)//3)%2],(i-4)//6) if 4<=i<28 else [0]*4
+ if i>=28:bank=banks(0x3F if i<31 else 0xCF,0)
  primary[(288+i)*8:(289+i)*8]=[0x1000|(flow_first+4*row+j) for j in range(4)]+bank
  primary_attrs[288+i]=0x1010
+# Reuse unused slots in the Atlas primary clone, skipping tall grass.
+# A pair gets 26 roles, enough for every single and double inset.
+pair_ranges=[(2,11),(14,50),(117,11),(186,6)]
+pair_slots=iter(first+i for first,count in pair_ranges for i in range(count))
+pair_lookup=[]
+for edge,full,outside,bank in [(352,rock_floor[0],sand_ground,5),
+                               (337,rock_floor[0],snow_ground,6),
+                               (322,snow_full,sand_ground,5)]:
+ overlays=[]
+ for q in range(4):
+  im=Image.new('RGBA',(8,8))
+  for y in range(8):
+   for x in range(8):
+    # A two-pixel inset meets the thin dry border without a sharp spur.
+    if (7-x if q&1 else x)+(7-y if q&2 else y)<2:
+     im.putpixel((x,y),outside.getpixel((x+8*(q%2),y+8*(q//2))))
+  overlays.append(subtile(im,bank))
+ assigned={}
+ for m in notch_masks:
+  cuts=[q for q,corner in enumerate(corners) if kind(m,*corner)==3]
+  if len(cuts)>2:continue
+  role=next(pair_slots)
+  assigned[m]=role
+  cardinal=m&15
+  words=list(full) if cardinal==15 else primary[(edge+cardinal)*8:(edge+cardinal+1)*8]
+  for q in cuts:words[q+4]=overlays[q]
+  primary[role*8:role*8+8]=words
+  primary_attrs[role]=0x1000
+ assert len(assigned)==26
+ for m in notch_masks:
+  # Three or four diagonal cuts can only occur on a full interior.
+  # Retain the opposing pair that actually touches the outer material.
+  pair_lookup.append(assigned[m if m in assigned else (0xAF if not m&0x50 else 0x5F)])
+assert next(pair_slots,None) is None
 assert len(attrs)==512 and len(raw)<=512
 lines=['/* Generated by dev_scripts/compile_atlas_native.py from native Emerald assets. */','#include "global.h"','#include "atlas_tiles.h"']
 def array(t,n,size,values):
@@ -447,6 +515,7 @@ array('u32','gAtlasBloomAnimFrames',96,struct.unpack('<96I',b''.join(flower_fram
 lines.append('const u16 gAtlasNaturePalettes[16][16] = {')
 for pal in palettes:lines.append('    {'+', '.join(f'0x{r|(g<<5)|(b<<10):04X}' for r,g,b in pal)+'},')
 lines.append('};')
+array('u8','gAtlasPairNotch',93,pair_lookup)
 array('u16','gAtlasPrimaryMetatiles',4096,primary);array('u16','gAtlasPrimaryAttributes',512,primary_attrs)
 array('u16','gAtlasNatureMetatiles',4096,definitions);array('u16','gAtlasNatureAttributes',512,attrs);array('u8','gAtlasNatureMaskIndex',256,lookup);array('u8','gAtlasGroundNotchIndex',256,notch_lookup)
 (R/'src/atlas_tiles_data.c').write_text('\n'.join(lines)+'\n')
@@ -468,6 +537,7 @@ families += [dict(first=482,count=15,role='primary_rock_ground_edges'),dict(firs
 families += [dict(first=288,count=34,role='primary_cascades',source='Atlas flow animation and General pond banks')]
 families += [dict(first=175,count=len(cave_roles),role='primary_cave',source='General 0x1B1 mouth and Cave palette 06 terrain in General stone colors')]
 families += [dict(first=64,count=47,role='cave_contours'),dict(first=111,count=6,role='cave_floor_and_rock_variants')]
+families += [dict(first=first,count=count,role='primary_material_inner_edges',source='Two-pixel insets over rock and snow') for first,count in pair_ranges]
 manifest=dict(source='Original Emerald assets in this Expansion checkout; not open-source artwork',inputs={str(p.relative_to(R)):hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs},raw_tiles=len(raw),metatiles=len(attrs),families=families,animations=dict(flow=dict(first_tile=flow_first,tiles=16,frames=4,period_frames=8),blooms=dict(first_tile=616,tiles=8,frames=3,sequence=[0,1,0,2],phase_offsets=[0,2],period_frames=16)))
 (ASSETS/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 sheet=Image.new('RGB',(16*40,32*44),'#303238');draw=ImageDraw.Draw(sheet)
@@ -519,3 +589,23 @@ for first,name in [(192,'rock'),(224,'snow')]:
   im=render(primary[(first+i)*8:(first+i+1)*8]).resize((64,64),Image.Resampling.NEAREST);x=i%8*64;y=i//8*76
   sheet.paste(im,(x,y));draw.text((x,y+64),f'{m:02X}',fill='white')
  sheet.save(OUT/f'{name}-inner-corners.png')
+
+# Compare the previous cardinal rule (left) and the compiled corner lookup
+# (right) on identical two-material fixtures, independent of seed selection.
+fixture=['110001','110001','000011','001111']
+directions=[(0,-1),(1,0),(0,1),(-1,0),(1,-1),(1,1),(-1,1),(-1,-1)]
+def outer(x,y):
+ return fixture[max(0,min(y,3))][max(0,min(x,5))]=='1'
+comparison=Image.new('RGB',(196,200),'#182333')
+for pair,(edge,inside,outside) in enumerate([(352,431,892),(337,431,896),(322,896,892)]):
+ for y in range(4):
+  for x in range(6):
+   mask=sum(1<<i for i,(dx,dy) in enumerate(directions) if not outer(x+dx,y+dy))
+   role=outside if outer(x,y) else inside if mask&15==15 else edge+(mask&15)
+   for side in range(2):
+    if side and not outer(x,y) and notch_lookup[mask]!=255:
+     role=pair_lookup[31*pair+notch_lookup[mask]]
+    table=primary if role<512 else definitions
+    start=8*(role%512)
+    comparison.paste(render(table[start:start+8]),(100*side+16*x,68*pair+16*y))
+comparison.resize((784,800),Image.Resampling.NEAREST).save(OUT/'material-comparison.png')
