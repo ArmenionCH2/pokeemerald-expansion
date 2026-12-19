@@ -73,6 +73,23 @@ tree variants become distinct 3×3 crowns. Validate their compiled footprints
 instead of copying the source dimensions. Recheck premade examples, the
 asset compiler, the rule classification and negative fixtures when adding art.
 
+### Shoreline diagnostics
+
+Run `python3 dev_scripts/test_atlas.py --case shore --case tile_rules`.
+The live renderer chooses the bank material from the eight neighbors, then
+`AtlasShore_Select` returns a raw ID for the requested waterform, shape and
+material. The renderer packs that ID with collision and elevation.
+
+For a stale rendered bank, pass `AtlasRules_Shore` its packed entry, the
+original packed center floor, nine row-major semantics from
+`AtlasTiles_Describe` and a separate output halfword. Keep the same active
+generation. Only `ATLAS_BAD_BANK` supplies a changed entry. A dry center,
+invalid proposal, bad flags or conflicting native water behavior leaves the
+entry untouched. A final screenshot or wet/dry mask cannot identify hidden
+ice or flow intent. This diagnostic does not resample or write to the ring.
+It detects disagreements with the renderer, including stale bank material,
+but cannot judge how natural a valid river shape looks.
+
 ### Directional evidence and cave repairs
 
 ```sh

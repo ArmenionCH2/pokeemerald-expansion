@@ -216,6 +216,31 @@ static inline unsigned AtlasRules_CheckWindow(const u16 window[25])
     return ATLAS_TILE_OK;
 }
 
+/* A final water mask alone loses the bank material, waterform and any
+ * suppressed ice/flow proposal. Use the original 3x3 Describe stencil and
+ * center floor from the same generation. Do not infer these from artwork.
+ * Only a stale graphic within the same native water behavior is repairable. */
+static inline unsigned AtlasRules_Shore(u16 entry, u16 floor, const u16 cells[9], u16 *replacement)
+{
+    unsigned water = cells[4] & 3;
+    unsigned id = floor & 1023;
+    *replacement = entry;
+    if (!water || AtlasRules_Placement(entry) != ATLAS_WATER_SURFACE)
+        return ATLAS_WRONG_DOMAIN;
+    if ((entry & 0xFC00) != (PACK_ELEVATION(3) | PACK_COLLISION(1))
+        || (floor & 0xFC00) != (entry & 0xFC00)) return ATLAS_BAD_FLAGS;
+    if (id != AtlasTiles_Water(255, 0, water)
+        && !(water == ATLAS_RIVER && id >= ATLAS_FALL_FIRST && id <= ATLAS_RAPID_TILE)
+        && !(water == ATLAS_LAKE && id == ATLAS_ICE_LAKE)
+        && !(water == ATLAS_SEA && id == ATLAS_ICE_SEA)) return ATLAS_WRONG_DOMAIN;
+    u16 expected = AtlasTiles_Render(floor, cells);
+    if (entry == expected) return ATLAS_TILE_OK;
+    if (AtlasRules_Inspect(entry).behavior != AtlasRules_Inspect(expected).behavior)
+        return ATLAS_WRONG_DOMAIN;
+    *replacement = expected;
+    return ATLAS_BAD_BANK;
+}
+
 /* Optional second pass for world-backed windows. Use the direct oracle for
  * relief, bank material, cascade overlays, portal approach and mixed corners.
  * This may resample terrain. Keep it off the camera/streaming hot path. */

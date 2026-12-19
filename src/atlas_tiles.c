@@ -3,6 +3,7 @@
 #include "atlas_plan.h"
 #include "atlas_tiles.h"
 #include "atlas_tile_rules.h"
+#include "atlas_shore.h"
 #include "atlas_volcano.h"
 
 /* Compact semantics: geographic height, relief/pass, material and water type.
@@ -202,30 +203,8 @@ u16 AtlasTiles_Render(u16 floor, const u16 *cells)
             count[bank]++;
         }
     for (i = 1; i < 4; i++) if (count[i] > count[material]) material = i;
-    unsigned tile = floor & 1023;
-    if (water == ATLAS_RIVER && tile >= ATLAS_FALL_FIRST && tile <= ATLAS_RAPID_TILE)
-    {
-        // On straight banks keep the shore overlay above the moving water.
-        // Bends and junctions retain their ordinary corner graphics.
-        if (mask == 255)
-            return PACK_METATILE(tile) | PACK_COLLISION(1) | PACK_ELEVATION(3);
-        if (tile != ATLAS_RAPID_TILE)
-        {
-            // Diagonals behind a dry cardinal neighbor are irrelevant.
-            unsigned edge;
-            if ((mask & 0x3F) == 0x37 || (mask & 0xCF) == 0xCD)
-                edge = material * 6 + ((mask & 2) ? 0 : 3);
-            else if (material == 0 && (mask == 0x3F || mask == 0xCF))
-                edge = mask == 0x3F ? 24 : 27;
-            else
-                return PACK_METATILE(AtlasTiles_Water(mask, material, water)) | PACK_COLLISION(1) | PACK_ELEVATION(3);
-            tile = ATLAS_RAPID_TILE + 1 + edge + tile - ATLAS_FALL_FIRST;
-            return PACK_METATILE(tile) | PACK_COLLISION(1) | PACK_ELEVATION(3);
-        }
-    }
-    if (mask == 255 && ((water == ATLAS_SEA && tile == ATLAS_ICE_SEA) || (water == ATLAS_LAKE && tile == ATLAS_ICE_LAKE)))
-        return PACK_METATILE(tile) | PACK_COLLISION(1) | PACK_ELEVATION(3);
-    return PACK_METATILE(AtlasTiles_Water(mask, material, water)) | PACK_COLLISION(1) | PACK_ELEVATION(3);
+    return PACK_METATILE(AtlasShore_Select(floor, water, mask, material))
+        | PACK_COLLISION(1) | PACK_ELEVATION(3);
 }
 static u16 Tree(s32 x,s32 y,u16 floor)
 {
