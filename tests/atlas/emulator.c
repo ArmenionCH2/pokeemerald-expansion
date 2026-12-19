@@ -299,7 +299,7 @@ static void biomeTour(uint32_t savePointer)
         for (unsigned i=0;core->busRead8(core,cursor)!=3 && i<8;i++) press(128);
         assert(core->busRead8(core,cursor)==3);press(1);
         assert(core->busRead32(core,main+4)==(geo|1));
-        for (unsigned i=0;core->busRead8(core,choice)!=type && i<45;i++) press(128);
+        for (unsigned i=0;core->busRead8(core,choice)!=type && i<47;i++) press(128);
         assert(core->busRead8(core,choice)==type);
         if (type==12) shot("build/atlas-emulator/geo-biome-menu.ppm");
         press(1);
@@ -377,10 +377,11 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
     uint32_t main=symbol("gMain"),geo=symbol("GeoMenu_Run"),choice=symbol("sGeoChoice");
     uint32_t cursor=symbol("sStartMenuCursorPos"),status=symbol("gAtlasGeoStatus");
     unsigned completed=0;
-    static const unsigned targets[]={2,3,4,16,17,1,7,8,9,18,18,19,5,20,11,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44};
+    static const unsigned targets[]={2,3,4,16,17,1,7,8,9,18,18,19,5,20,11,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46};
     for (unsigned visit=0;visit<sizeof(targets)/sizeof(targets[0]);visit++)
     {
         unsigned type=targets[visit];
+        if (focus==21 && type<45) continue;
         if (focus==20 && type!=21) continue;
         if((focus==1 && type!=24 && type!=25) || (focus==2 && type!=26) || (focus==3 && type!=27) || (focus==4 && type!=28) || (focus==5 && type!=29) || (focus==6 && type!=30) || (focus==7 && type!=31) || (focus==8 && type!=5 && type!=26 && type!=30) || (focus==9 && type!=32) || (focus==10 && type!=33 && type!=34) || (focus==11 && type!=2) || (focus==12 && type!=35) || (focus==13 && type!=3 && type!=11 && type!=20) || (focus==14 && type!=17) || (focus==15 && (type<36 || type>38)) || (focus==16 && type!=39) || (focus==17 && type!=40) || (focus==18 && (type<41 || type>42)) || (focus==19 && (type<43 || type>44)))continue;
         unsigned isShore=(type>=2 && type<=4) || type==20 || type==11 || type==22 || type==27 || type==35;
@@ -402,7 +403,7 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
             printf("PASS native inspector L/R page wrap reaches flowering clearing directly\n");
             shot("build/atlas-emulator/blooms-inspector.ppm");
         }
-        for (unsigned i=0;core->busRead8(core,choice)!=type && i<45;i++) press(128);
+        for (unsigned i=0;core->busRead8(core,choice)!=type && i<47;i++) press(128);
         assert(core->busRead8(core,choice)==type);press(1);
         unsigned waited=0;
         for(unsigned retry=0;retry<3;retry++)
@@ -428,7 +429,28 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
         frames(0,300);actors();fieldWeather();
         if (reached)
         {
-            if(type>=36 && type<=38)
+            if (type==45 || type==46)
+            {
+                uint32_t map=core->busRead32(core,symbol("gBackupMapLayout")+8);
+                uint32_t player=core->busRead32(core,savePointer);
+                int px=core->busRead16(core,player)+7, py=core->busRead16(core,player+2)+7;
+                unsigned roles=0;
+                for(int dy=-4;dy<=4;dy++)for(int dx=-6;dx<=6;dx++)
+                {
+                    unsigned tile=core->busRead16(core,map+((py+dy)*35+px+dx)*2);
+                    unsigned id=tile&1023;
+                    if(abs(dx)<=1 && abs(dy)<=1)assert(!(tile&0xc00));
+                    if(id>=288 && id<=291){assert(tile&0xc00);roles|=1u<<(id-288);}
+                }
+                assert(type==45 ? (roles&7)==7 : (roles&8)==8);
+                unsigned char before[192],after[192];
+                bytes(0x06000000+496*32,before,sizeof(before));
+                frames(0,17);
+                bytes(0x06000000+496*32,after,sizeof(after));
+                assert(memcmp(before,after,sizeof(before)));
+                printf("PASS cascade inspection %u, animated water roles %u and dry landing\n",type,roles);
+            }
+            else if(type>=36 && type<=38)
             {
                 uint32_t map=core->busRead32(core,symbol("gBackupMapLayout")+8),player=core->busRead32(core,savePointer);
                 unsigned px=core->busRead16(core,player)+7,py=core->busRead16(core,player+2)+7,blooms=0;
@@ -632,7 +654,7 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
             /* Native popup waits31 frames before printing, then slides in. */
             assert(named);frames(0,64);
         }
-        if(type==41 || type==42 || type==43 || type==44)frames(0,720); // Let geographic announcements finish before milestone capture.
+        if(type==41 || type==42 || type==43 || type==44 || type==45 || type==46)frames(0,720); // Let geographic announcements finish before milestone capture.
         char path[80];snprintf(path,sizeof(path),"build/atlas-emulator/shore-%u.ppm",type);shot(path);
         if(type==5 || type==20 || type==21 || type==23 || type==26 || type==27 || type==28 || type==30 || type==32 || type==33 || type==34 || type==35)
         {
@@ -659,7 +681,7 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
         }
         if (type==17 || type==18 || type==22 || (type>=36 && type<=44)) cachedCrossing(savePointer);
         if(type==24 || type==25 || type==29 || type==31)cachedCrossing(savePointer);
-        if(type==2 || type==3 || type==11 || type==17 || type==22 || type==23 || type==25 || type==26 || type==27 || type==28 || type==30 || type==31 || type==32 || type==33 || type==34 || type==35 || (type>=36 && type<=44))featureColdContinue(type);
+        if(type==2 || type==3 || type==11 || type==17 || type==22 || type==23 || type==25 || type==26 || type==27 || type==28 || type==30 || type==31 || type==32 || type==33 || type==34 || type==35 || (type>=36 && type<=46))featureColdContinue(type);
         // The crossing can take us beyond the three-tile bank detection range.
         // Verify the named tributary at its landing before walking away.
         if (type==11) cachedCrossing(savePointer);
@@ -674,7 +696,7 @@ static void cancelGeoSearch(uint32_t savePointer)
     press(8);
     for (unsigned i=0;core->busRead8(core,cursor)!=3 && i<8;i++) press(128);
     assert(core->busRead8(core,cursor)==3);press(1);
-    for (unsigned i=0;core->busRead8(core,choice)!=17 && i<45;i++) press(128);
+    for (unsigned i=0;core->busRead8(core,choice)!=17 && i<47;i++) press(128);
     assert(core->busRead8(core,choice)==17);press(1);
     if (core->busRead32(core,main+4)!=(geo|1)) {settle();printf("NOTE grove search completed before cancellation\n");return;}
     press(2);frames(0,30);
@@ -685,7 +707,7 @@ static void cancelGeoSearch(uint32_t savePointer)
 }
 static void featureColdContinue(unsigned type)
 {
-    const char *feature=type==44?"wooded-hills":type==43?"low-hills":type==41?"rock-corners":type==42?"snow-corners":type==40?"sand-corners":type==39?"ice":type==37?"purple-blooms":type==38?"gold-blooms":type==36?"blooms":type==17?"forest":type==3?"river":type==11?"tributary":type==35?"distributary":type==2?"lake":type==22?"creek":type==23?"dune":type==25?"snow":type==27?"headwater":type==28?"coast":type==30?"karst":type==31?"snowline":type==32?"canyon":type==33?"backswamp":type==34?"levee":"mesa";
+    const char *feature=type==46?"rapids":type==45?"waterfall":type==44?"wooded-hills":type==43?"low-hills":type==41?"rock-corners":type==42?"snow-corners":type==40?"sand-corners":type==39?"ice":type==37?"purple-blooms":type==38?"gold-blooms":type==36?"blooms":type==17?"forest":type==3?"river":type==11?"tributary":type==35?"distributary":type==2?"lake":type==22?"creek":type==23?"dune":type==25?"snow":type==27?"headwater":type==28?"coast":type==30?"karst":type==31?"snowline":type==32?"canyon":type==33?"backswamp":type==34?"levee":"mesa";
     char label[80],path[120];
     unsigned char before[1456],after[1456];uint16_t tiles[117];
     uint32_t savePointer=symbol("gSaveBlock1Ptr"),journalPointer=symbol("gSaveBlock3Ptr");
@@ -772,6 +794,13 @@ int main(int argc,char **argv)
     printf("WORLD SEED %u\n",core->busRead32(core,symbol("gAtlasWorldSeed")));
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
+    if (argc==4 && !strcmp(argv[3],"--cascades"))
+    {
+        assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))>=28);
+        shoreTour(sav1,21);
+        core->deinit(core);
+        return 0;
+    }
     if (argc==4 && !strcmp(argv[3],"--floodplains"))
     {
         assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))>=17);
@@ -805,9 +834,9 @@ int main(int argc,char **argv)
         printf("TERRAIN %08x\n",terrainHash);
         core->deinit(core);return 0;
     }
-    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==27);
+    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==28);
     assert(core->busRead16(core,symbol("gAtlasPlanStats")+8)==1345);
-    printf("PASS native generation 26 macro atlas: 1345/4608 land cells (29.19 percent)\n");
+    printf("PASS native generation 28 macro atlas: 1345/4608 land cells (29.19 percent)\n");
     fieldWeather();
     placeNames();
     nativeAnimations();

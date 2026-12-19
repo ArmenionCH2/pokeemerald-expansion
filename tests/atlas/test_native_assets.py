@@ -24,6 +24,17 @@ assert all((w&1023)<512+manifest['raw_tiles'] and (w>>12)<13 for w in primary)
 native=struct.unpack('<4096H',(R/'data/tilesets/primary/general/metatiles.bin').read_bytes())
 native_attrs=struct.unpack('<512H',(R/'data/tilesets/primary/general/metatile_attributes.bin').read_bytes())
 for role in range(512):
+    if 288<=role<322:
+        words=primary[role*8:(role+1)*8]
+        if role==291:
+            assert words==[native[185*8+2],native[193*8+3],native[193*8+2],native[185*8+3]]+[0]*4
+        else:
+            row=role-288 if role<291 else (role-292)%3
+            start=[179,185,193][row]*8
+            assert words[:4]==list(native[start:start+4])
+            assert sum(bool(w) for w in words[4:])==(2 if role>=292 else 0)
+        assert primary_attrs[role]==0x1010
+        continue
     if 128<=role<175 or 192<=role<223 or 224<=role<255 or 256<=role<287 or 322<=role<512:continue
     assert primary[role*8:(role+1)*8]==list(native[role*8:(role+1)*8])
     assert primary_attrs[role]==native_attrs[role]

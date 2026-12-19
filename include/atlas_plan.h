@@ -16,7 +16,7 @@ struct AtlasPlanStats { u32 seed, checksum; u16 land, continents, rivers, lakes,
 struct AtlasPlanSample { u8 height, rain, humidity, water, lake; };
 struct AtlasHabitat { u8 temperature, humidity, moisture, seasonalRange; };
 enum AtlasFloodplainShape {ATLAS_BANK_NONE,ATLAS_BANK_LEVEE,ATLAS_BANK_BACKSWAMP};
-struct AtlasBankProfile { u8 height, wetness, canyon, flood; };
+struct AtlasBankProfile { u8 height, wetness, canyon, flood, cascade; };
 #ifdef __arm__
 #include "malloc.h"
 #define ATLAS_RUNTIME_HEAP_SIZE (HEAP_SIZE - ATLAS_PLAN_BYTES)
@@ -74,6 +74,7 @@ bool8 AtlasWater_IsTributary(u16 node);
 u8 AtlasWater_Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *plan, u8 *surface, u8 *valley);
 u8 AtlasWater_SampleBank(s32 x,s32 y,u8 terrainHeight,const struct AtlasPlanSample *plan,u8 *surface,u8 *valley,struct AtlasBankProfile *bank);
 u8 AtlasWater_MouthStep(u16 node,s32 *x,s32 *y,s32 *dx,s32 *dy);
+u8 AtlasWater_Drop(u16 node);
 void AtlasWater_Point(u16 node, u8 part, s32 *x, s32 *y, u16 *height);
 void AtlasTerrain_SetSeed(u32 seed);
 void CB2_AtlasCreateWorld(void);

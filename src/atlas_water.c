@@ -64,6 +64,23 @@ static u8 ChannelLevel(u16 node)
     }
     return level;
 }
+// The native waterfall animation flows south. Keep other directions, deltas,
+// lakes, small creeks and level channels on their original profiles.
+u8 AtlasWater_Drop(u16 node)
+{
+    if (AtlasWorld_Generation() < 28 || !gAtlasPlanReady || node >= ATLAS_PLAN_COUNT - ATLAS_PLAN_WIDTH)
+        return 0;
+    const struct AtlasPlanNode *n = &gAtlasPlan[node];
+    if (n->parent != node + ATLAS_PLAN_WIDTH || (n->runoff < 600 && !AtlasWater_IsSmallRiver(node))
+        || n->height < ATLAS_PLAN_SEA || gAtlasPlan[n->parent].height < ATLAS_PLAN_SEA
+        || ((n->basin | gAtlasPlan[n->parent].basin) & ATLAS_LAKE_FLAG))
+        return 0;
+    int high = ChannelLevel(node), low = ChannelLevel(n->parent);
+    if (low <= ATLAS_PLAN_SEA || high < low + 2)
+        return 0;
+    return high >= low + 6 ? 2 : 1;
+}
+
 void AtlasWater_Point(u16 node, u8 part, s32 *x, s32 *y, u16 *height)
 {
     u16 parent = gAtlasPlan[node].parent;
@@ -632,11 +649,50 @@ static s32 BankReach(s32 width)
     s32 reach=width*16;
     return reach<80?80:reach>1600?1600:reach;
 }
+// Reserve one or two existing contour intervals for a transverse ledge.
+// Use world Y and the original reach owner, never clipped bucket endpoints.
+// Dry bank fitting and channel queries must see the same bed level.
+static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature)
+{
+    const struct RiverPiece *piece = &sPieces[index];
+    u8 level = PieceHeight(piece, dot, length);
+    if (piece->widthB || AtlasWorld_Generation() < 28)
+        return level;
+    unsigned slot = (sOwnerSlots[sActive][index / 2] >> ((index & 1) * 4)) & 15;
+    const struct WaterBucket *b = &sBuckets[sActive];
+    s32 row = b->row + slot / 4 - 1, col = b->col + slot % 4 - 1;
+    if (row < 0 || row >= ATLAS_PLAN_HEIGHT - 1)
+        return level;
+    if (col < 0) col += ATLAS_PLAN_WIDTH;
+    if (col >= ATLAS_PLAN_WIDTH) col -= ATLAS_PLAN_WIDTH;
+    u16 node = row * ATLAS_PLAN_WIDTH + col;
+    u8 drop = AtlasWater_Drop(node);
+    if (!drop)
+        return level;
+
+    const s32 pitch = 2 * ATLAS_WORLD_HALF_HEIGHT / (ATLAS_PLAN_HEIGHT - 1);
+    s32 offset = y + ATLAS_WORLD_HALF_HEIGHT - row * pitch - pitch / 2;
+    int top = (ChannelLevel(node) + ChannelLevel(gAtlasPlan[node].parent) + drop) / 2;
+    int bottom = top - drop;
+    if (feature)
+    {
+        if (drop == 2 && offset >= -1 && offset <= 1)
+            *feature = ATLAS_FALL_FACE + offset;
+        else if (drop == 1 && offset == 0)
+            *feature = ATLAS_RAPID;
+    }
+    if (offset < 0)
+        return level < top ? top : level;
+    if (!offset)
+        return top - 1;
+    return level > bottom ? bottom : level;
+}
+
 static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *plan, u8 *surface, u8 *valley,struct AtlasBankProfile *bank)
 {
     s32 localX, localY; u8 i;
     *valley=255;
-    if(bank){bank->height=terrainHeight;bank->wetness=bank->canyon=bank->flood=0;}
+    if(bank){bank->height=terrainHeight;bank->wetness=bank->canyon=bank->flood=bank->cascade=0;}
     UseBucket(x, y);
     if (!sBuckets[sActive].ready) Prepare(x,y);
     localX = x - sBucketX * WATER_BUCKET; localY = y - sBucketY * WATER_BUCKET;
@@ -692,7 +748,7 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
                     s32 radius=width+reach*band/8;
                     if(metric<=(s64)radius*radius*unit)
                     {
-                        unsigned bed=PieceHeight(p,dot,length),target=terrainHeight;
+                        unsigned bed=BedHeight(i,y,dot,length,NULL),target=terrainHeight;
                         bool8 canyon=AtlasWorld_Generation()>=24 && !(p->widthB&CREEK_FLAG)
                             && width>=16 && width<=96 && terrainHeight>=145
                             && bed>=ATLAS_PLAN_SEA+8 && terrainHeight>=bed+16;
@@ -738,7 +794,7 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
         /* Every interpolated value remains between these endpoints. If
          * both occupy one output-height bin, the byte result is constant:
          * avoid the software 64-bit divide without changing its rounding. */
-        *surface=PieceHeight(p,dot,length);
+        *surface=BedHeight(i,y,dot,length,bank ? &bank->cascade : NULL);
         /* A receiving plane owns the junction once the river has reached
          * that level. Never force an upstream channel down to a noisy sea
          * pocket: that can make the following river tile flow uphill. */

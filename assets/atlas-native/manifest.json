@@ -210,6 +210,12 @@
       "first": 497,
       "count": 15,
       "role": "primary_snow_ground_edges"
+    },
+    {
+      "first": 288,
+      "count": 34,
+      "role": "primary_cascades",
+      "source": "General 179,185,193 animated water and pond banks, freshwater behavior"
     }
   ],
   "animations": {

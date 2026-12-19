@@ -458,7 +458,17 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   walking patches plus actual visible contours; the wooded target also requires
   native trees in the camera. Both retain bounded yielding, Retry and cancel.
   Only a new world uses these physical changes. Never retag a saved world.
-  Existing versions 3 through 26 retain their original
+  Generation 28 reserves two height steps for a waterfall when a southbound
+  river reach descends at least six units. Drops of two through five units
+  get a single rapid step. The upstream and downstream nodes must both be
+  outside lakes and the lower channel must remain above sea level. The
+  original river network, save format and freshwater movement rules remain.
+  Page eight checks both banks for a dry 3×3 landing with the drop in view.
+  Run `python3 dev_scripts/test_atlas.py --case cascades` for fixed seeds
+  with and without falls. Run `python3 dev_scripts/test_atlas_emulator.py
+  --tour cascades` to check animation, collision and cold Continue at the
+  sites found on a new world. The tour can skip absent landmarks.
+  Existing versions 3 through 27 retain their original
   algorithms, checksums and walkability. Never retag an existing world to add trees
   or upgrade terrain.
   Version 4 also labels connected ocean/sea components using a tagged existing

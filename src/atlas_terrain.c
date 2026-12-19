@@ -495,6 +495,7 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
     cell->elevation = e; cell->temperature = t; cell->moisture = m;
     cell->humidity = habitat.humidity; cell->seasonalRange = habitat.seasonalRange; cell->waterform = water;
     cell->landform = coastalGround && e < 128 && e >= 121 ? ATLAS_COAST : e > 185 ? ATLAS_MOUNTAIN : e > 155 ? ATLAS_HILL : ATLAS_PLAIN;
+    if (water == ATLAS_RIVER && bank.cascade) cell->landform = bank.cascade;
     if (water == ATLAS_SEA) cell->biome = ATLAS_OCEAN;
     else if (water != ATLAS_DRY) cell->biome = ATLAS_WETLAND;
     else if (t < 45) cell->biome = ATLAS_TUNDRA;
@@ -529,6 +530,8 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
     if (c->waterform != ATLAS_DRY)
     {
         unsigned water=AtlasTiles_Water(255,0,c->waterform);
+        if (c->waterform == ATLAS_RIVER && c->landform >= ATLAS_FALL_LIP && c->landform <= ATLAS_RAPID)
+            water = ATLAS_FALL_FIRST + c->landform - ATLAS_FALL_LIP;
         if(c->temperature<65 && (c->waterform==ATLAS_SEA || c->waterform==ATLAS_LAKE)
          && (Hash(Wrap(x),y,0x49434546u)&31)==0)
             water=c->waterform==ATLAS_SEA?ATLAS_ICE_SEA:ATLAS_ICE_LAKE;

@@ -25,6 +25,7 @@ EWRAM_DATA static bool8 sInitialized = 0;
 EWRAM_DATA static u8 sSceneAt = 0, sSceneWalls = 0, sSceneTarget = 0;
 static s32 Abs(s32 n){return n<0?-n:n;}
 static s32 Wrap(s32 x){x%=ATLAS_WORLD_WIDTH;return x<0?x+ATLAS_WORLD_WIDTH:x;}
+static bool8 CascadeTarget(void){return sType==ATLAS_GEO_WATERFALL || sType==ATLAS_GEO_RAPIDS;}
 static bool8 HillsTarget(void){return sType==ATLAS_GEO_LOW_HILLS || sType==ATLAS_GEO_WOODED_HILLS;}
 static bool8 BloomTarget(void){return sType>=ATLAS_GEO_BLOOMS && sType<=ATLAS_GEO_GOLD_BLOOMS;}
 static bool8 WetPlain(void){return sType==ATLAS_GEO_BACKSWAMP || sType==ATLAS_GEO_LEVEE;}
@@ -123,6 +124,7 @@ void AtlasGeo_Begin(u8 type)
     }
     sType=type;sPhase=0;sVisited=0;sDirection=0;sWork=0;
     gAtlasGeoStatus=type<ATLAS_GEO_COUNT && type!=ATLAS_GEO_RETURN?0:3;
+    if(CascadeTarget() && AtlasWorld_Generation()<28)gAtlasGeoStatus=3;
     if((type==ATLAS_GEO_LOW_HILLS || type==ATLAS_GEO_WOODED_HILLS) && AtlasWorld_Generation()<27)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_DISTRIBUTARY && AtlasWorld_Generation()<26)gAtlasGeoStatus=3;
     if(WetPlain() && AtlasWorld_Generation()<25)gAtlasGeoStatus=3;
@@ -143,6 +145,7 @@ void AtlasGeo_Begin(u8 type)
 static bool8 Candidate(u16 id)
 {
     struct AtlasPlanNode *n=&gAtlasPlan[id];
+    if(CascadeTarget())return AtlasWater_Drop(id)==(sType==ATLAS_GEO_WATERFALL ? 2 : 1);
     if(HillsTarget())
     {
         struct AtlasHabitat h;
@@ -231,6 +234,32 @@ u8 AtlasGeo_Step(void)
     struct AtlasCell c;
     if(gAtlasGeoStatus)return gAtlasGeoStatus;
     if(++sWork>=ATLAS_GEO_SEARCH_STEPS){gAtlasGeoStatus=2;return 2;}
+    if (sPhase == 51)
+    {
+        // Look across the channel from either bank. Validate real rendered
+        // tiles below, since bends and junctions can obscure the drop.
+        u16 runoff = gAtlasPlan[sNode].runoff;
+        s32 width = runoff < 600 ? 8 + runoff / 32 : 24 + runoff / 128;
+        if (width > 400) width = 400;
+        sLX = sCX + (sDirection ? -1 : 1) * (width + 3);
+        sLY = sCY;
+        sCheck = 0;
+        sPhase = 4;
+        return 0;
+    }
+    if (sPhase == 52)
+    {
+        s32 offset = sType == ATLAS_GEO_RAPIDS ? 0 : (s32)sSceneAt - 1;
+        u16 expected = sType == ATLAS_GEO_RAPIDS ? ATLAS_RAPID_TILE : ATLAS_FALL_FIRST + sSceneAt;
+        x = sLX + (sDirection ? 6 : -6);
+        y = sLY + offset;
+        if (!ReadyPoint(x,y)) return 0;
+        if ((AtlasTerrain_Tile(x,y) & 1023) != expected)
+            sPhase = ++sDirection < 2 ? 51 : 0;
+        else if (sType == ATLAS_GEO_RAPIDS || ++sSceneAt == 3)
+            sPhase = 9;
+        return 0;
+    }
     /* Bisect a dry material/receiving-ground interval, yielding after each prepared point.
      * A water interruption rejects the ray rather than treating an aquatic
      * bank as a ground transition. The final normal 3x3 collision gate still applies. */
@@ -464,6 +493,14 @@ u8 AtlasGeo_Step(void)
             if(!Candidate(sNode))continue;
             sCX=(u32)(sNode%ATLAS_PLAN_WIDTH)*ATLAS_WORLD_WIDTH/ATLAS_PLAN_WIDTH;
             sCY=(sNode/ATLAS_PLAN_WIDTH)*(2*ATLAS_WORLD_HALF_HEIGHT/(ATLAS_PLAN_HEIGHT-1))-ATLAS_WORLD_HALF_HEIGHT;
+            if (CascadeTarget())
+            {
+                u16 height;
+                AtlasWater_Point(sNode,2,&sCX,&sCY,&height);
+                sDirection=0;
+                sPhase=51;
+                return 0;
+            }
             if(sType==ATLAS_GEO_VOLCANO)
             {
                 struct AtlasVolcano v;
@@ -808,6 +845,7 @@ u8 AtlasGeo_Step(void)
     if(!ReadyPoint(x,y))return 0;
     if(y<=-ATLAS_WORLD_HALF_HEIGHT+12 || y>=ATLAS_WORLD_HALF_HEIGHT-12 || (AtlasTerrain_Tile(x,y)&0xC00))
     {
+        if(CascadeTarget()){sPhase=++sDirection<2?51:0;return 0;}
         if(HillsTarget()){sPhase=49;return 0;}
         if(sType==ATLAS_GEO_DISTRIBUTARY){if(++sDirection<4)Direction();else sPhase=0;return 0;}
         if(WetPlain()){sPhase=40;return 0;}
@@ -831,6 +869,7 @@ u8 AtlasGeo_Step(void)
     }
     if(++sCheck==9)
     {
+        if(CascadeTarget()){sSceneAt=0;sPhase=52;return 0;}
         if(HillsTarget()){sSceneAt=sSceneWalls=sSceneTarget=0;sPhase=50;return 0;}
         if(CornerTarget()){sSceneAt=0;sPhase=46;return 0;}
         if(sType==ATLAS_GEO_ICE_SHORE){sSceneAt=0;sPhase=45;return 0;}
