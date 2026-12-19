@@ -1,5 +1,8 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_cave.h"
+#include "constants/weather.h"
+#include "constants/map_types.h"
 #include "atlas_plan.h"
 #include "random.h"
 #include "main.h"
@@ -46,6 +49,20 @@ bool8 AtlasWorld_IsActive(void)
     return gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_ATLAS_WORLD)
         && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_ATLAS_WORLD);
 }
+bool8 AtlasWorld_InCave(void)
+{
+    return AtlasWorld_Generation() >= 30 && VarGet(VAR_ATLAS_CAVE_ANCHOR) != 0;
+}
+
+// While underground the saved chunk still identifies the surface entrance.
+// The local player coordinates belong exclusively to the cave.
+static void SurfaceAnchor(s32 *x, s32 *y)
+{
+    unsigned local = VarGet(VAR_ATLAS_CAVE_ANCHOR) - 1;
+    *x = ReadCoord(VAR_ATLAS_CHUNK_X_LOW) * 20 + (s32)(local % 20);
+    *y = ReadCoord(VAR_ATLAS_CHUNK_Y_LOW) * 20 + (s32)(local / 20);
+}
+
 const struct MapHeader *AtlasWorld_Header(const struct MapHeader *base)
 {
     sHeader = *base;
@@ -54,7 +71,12 @@ const struct MapHeader *AtlasWorld_Header(const struct MapHeader *base)
     sHeader.connections = &sConnectionHeader;
     sHeader.showMapName = FALSE;
     sHeader.allowRunning = TRUE;
-    if (gAtlasPlanReady)
+    if (AtlasWorld_InCave())
+    {
+        sHeader.mapType = MAP_TYPE_UNDERGROUND;
+        sHeader.weather = WEATHER_NONE;
+    }
+    else if (gAtlasPlanReady)
     {
         s32 x,y;
         AtlasWorld_GetPosition(&x,&y);
@@ -72,6 +94,14 @@ void AtlasWorld_Fill(void)
         WriteCoord(VAR_ATLAS_CHUNK_Y_LOW, 0);
         VarSet(VAR_ATLAS_MAGIC, ATLAS_SAVE_MAGIC);
     }
+    if (AtlasWorld_InCave())
+    {
+        s32 x, y;
+        SurfaceAnchor(&x, &y);
+        AtlasStream_Reset();
+        AtlasCave_Fill(map, gAtlasWorldSeed, x, y);
+        return;
+    }
     if (!AtlasStream_Load(map, ReadCoord(VAR_ATLAS_CHUNK_X_LOW), ReadCoord(VAR_ATLAS_CHUNK_Y_LOW)))
     {
         /* A rejected saved chunk must not expose stale terrain or retain an
@@ -84,6 +114,13 @@ void AtlasWorld_Fill(void)
 }
 bool8 AtlasWorld_SaveValid(void)
 {
+    if (VarGet(VAR_ATLAS_GENERATION) >= 30 && VarGet(VAR_ATLAS_CAVE_ANCHOR))
+    {
+        s32 cx = ReadCoord(VAR_ATLAS_CHUNK_X_LOW), cy = ReadCoord(VAR_ATLAS_CHUNK_Y_LOW);
+        if (VarGet(VAR_ATLAS_CAVE_ANCHOR) > 400 || cx < 0 || cx >= ATLAS_WORLD_WIDTH / 20
+            || cy < -ATLAS_WORLD_HALF_HEIGHT / 20 || cy >= ATLAS_WORLD_HALF_HEIGHT / 20)
+            return FALSE;
+    }
     return AtlasWorld_IsActive() && VarGet(VAR_ATLAS_MAGIC) == ATLAS_SAVE_MAGIC
         && VarGet(VAR_ATLAS_GENERATION) >= ATLAS_GENERATION_LEGACY
         && VarGet(VAR_ATLAS_GENERATION) <= ATLAS_GENERATION_VERSION
@@ -94,6 +131,11 @@ void AtlasWorld_Tick(void)
     if (AtlasWorld_IsActive())
     {
         s32 x, y;
+        if (AtlasWorld_InCave())
+        {
+            if (!ArePlayerFieldControlsLocked()) AtlasState_Tick(&gSaveBlock3Ptr->atlas);
+            return;
+        }
         AtlasStream_Tick(ReadCoord(VAR_ATLAS_CHUNK_X_LOW), ReadCoord(VAR_ATLAS_CHUNK_Y_LOW), gSaveBlock1Ptr->pos.x, gSaveBlock1Ptr->pos.y);
         AtlasWorld_GetPosition(&x, &y);
         if (!ArePlayerFieldControlsLocked())
@@ -129,6 +171,7 @@ void AtlasWorld_NewGame(void)
 {
     u32 seed = ((u32)Random() << 16) ^ Random() ^ gMain.vblankCounter1;
     AtlasStream_Reset();
+    VarSet(VAR_ATLAS_CAVE_ANCHOR, 0);
     WriteCoord(VAR_ATLAS_SEED_LOW, seed);
     AtlasState_Init(&gSaveBlock3Ptr->atlas, seed);
     VarSet(VAR_ATLAS_GENERATION, ATLAS_GENERATION_VERSION);
@@ -176,6 +219,35 @@ void AtlasWorld_GetPosition(s32 *x, s32 *y)
     *x = (s32)worldX;
     *y = (s32)worldY;
 }
+static void ReloadAt(s32 localX, s32 localY)
+{
+    AtlasStream_Reset();
+    SetWarpDestination(MAP_GROUP(MAP_ATLAS_WORLD), MAP_NUM(MAP_ATLAS_WORLD), WARP_ID_NONE, localX, localY);
+    WarpIntoMap();
+    gFieldCallback = FieldCB_WarpExitFadeFromBlack;
+    SetMainCallback2(CB2_LoadMap);
+}
+
+bool8 AtlasWorld_TryCave(void)
+{
+    if (!AtlasWorld_IsActive() || AtlasWorld_Generation() < 30) return FALSE;
+    s32 x, y;
+    if (AtlasWorld_InCave())
+    {
+        if (gSaveBlock1Ptr->pos.x != ATLAS_CAVE_ENTRY_X || gSaveBlock1Ptr->pos.y != ATLAS_CAVE_ENTRY_Y)
+            return FALSE;
+        SurfaceAnchor(&x, &y);
+        VarSet(VAR_ATLAS_CAVE_ANCHOR, 0);
+        AtlasWorld_Teleport(x, y);
+        return TRUE;
+    }
+    AtlasWorld_GetPosition(&x, &y);
+    if ((AtlasTerrain_Tile(x, y - 1) & 1023) != ATLAS_CAVE_MOUTH) return FALSE;
+    VarSet(VAR_ATLAS_CAVE_ANCHOR, 1 + gSaveBlock1Ptr->pos.x + 20 * gSaveBlock1Ptr->pos.y);
+    ReloadAt(ATLAS_CAVE_ENTRY_X, ATLAS_CAVE_ENTRY_Y);
+    return TRUE;
+}
+
 void AtlasWorld_Teleport(s32 x, s32 y)
 {
     s32 cx,cy;
@@ -186,16 +258,29 @@ void AtlasWorld_Teleport(s32 x, s32 y)
     x %= ATLAS_WORLD_WIDTH; if(x<0)x+=ATLAS_WORLD_WIDTH;
     cx = x/20; cy = AtlasTerrain_FloorDiv(y,20);
     WriteCoord(VAR_ATLAS_CHUNK_X_LOW,cx);WriteCoord(VAR_ATLAS_CHUNK_Y_LOW,cy);
-    AtlasStream_Reset();
-    SetWarpDestination(MAP_GROUP(MAP_ATLAS_WORLD),MAP_NUM(MAP_ATLAS_WORLD),WARP_ID_NONE,x-cx*20,y-cy*20);
-    WarpIntoMap();
-    gFieldCallback = FieldCB_WarpExitFadeFromBlack;
-    SetMainCallback2(CB2_LoadMap);
+    ReloadAt(x - cx * 20, y - cy * 20);
 }
 void AtlasWorld_RepairLanding(void)
 {
     s32 x,y,cx,cy;
     AtlasWorld_GetPosition(&x,&y);
+    if (AtlasWorld_InCave())
+    {
+        SurfaceAnchor(&x, &y);
+        if ((AtlasTerrain_Tile(x, y - 1) & 1023) == ATLAS_CAVE_MOUTH && !(AtlasTerrain_Tile(x,y) & 0xC00))
+        {
+            struct AtlasCave cave;
+            AtlasCave_Generate(&cave, gAtlasWorldSeed, x, y);
+            if (!AtlasCave_Open(&cave, gSaveBlock1Ptr->pos.x, gSaveBlock1Ptr->pos.y))
+            {
+                gSaveBlock1Ptr->pos.x = ATLAS_CAVE_ENTRY_X;
+                gSaveBlock1Ptr->pos.y = ATLAS_CAVE_ENTRY_Y;
+            }
+            return;
+        }
+        // A damaged anchor must never trap the player below the surface.
+        VarSet(VAR_ATLAS_CAVE_ANCHOR, 0);
+    }
     if(!AtlasTerrain_RepairLanding(&x,&y))return;
     /* A passable saved position may return unchanged with a negative or
      * out-of-world longitude. Keep saved chunk and local X canonical. */

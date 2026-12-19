@@ -337,11 +337,11 @@ static void BuildNormalStartMenu(void)
 {
     if (AtlasWorld_IsActive())
     {
-        AddStartMenuAction(MENU_ACTION_ATLAS_MAP);
+        if (!AtlasWorld_InCave()) AddStartMenuAction(MENU_ACTION_ATLAS_MAP);
         AddStartMenuAction(MENU_ACTION_SAVE);
         AddStartMenuAction(MENU_ACTION_OPTION);
 #ifndef NDEBUG
-        AddStartMenuAction(MENU_ACTION_GEO);
+        if (!AtlasWorld_InCave()) AddStartMenuAction(MENU_ACTION_GEO);
 #endif
         AddStartMenuAction(MENU_ACTION_EXIT);
         return;

@@ -479,7 +479,29 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   crossings against generation 28 and check streaming across 64 seeds.
   Run `python3 dev_scripts/test_atlas_emulator.py --tour passes` to walk
   across the opening in both directions and verify a cold Continue.
-  Existing versions 3 through 28 retain their original
+  Generation 30 places cave mouths on dry, south-facing mountain cliffs.
+  Candidate columns depend on the seed. The shared renderer checks the
+  loaded neighborhood for a lower approach before replacing a blocking
+  cliff. Page nine of GEO TP checks the final tile and a clear 3×3 landing.
+  The player faces north and presses A one tile below the mouth or ladder.
+  Each cave fills one enclosed 20×20 map, including a blocked camera apron.
+  The generator joins the entrance and four outer chambers to a central hub
+  using cardinal tunnels. Chambers can merge. Each cave has one ladder back
+  to its own surface entrance and no links to other caves.
+  `VAR_ATLAS_CAVE_ANCHOR` (previously unused 0x40F7) holds zero on the
+  surface or one plus the row-major entrance approach index (1–400).
+  Surface chunk coordinates remain unchanged underground. The saved local
+  coordinates track the player inside. Continue checks the entrance against
+  the regenerated terrain and restores a blocked interior position to the
+  ladder landing. Older generations ignore the variable. No new save sector
+  is involved. The clock advances underground while surface discovery,
+  weather, wildlife, World Map and GEO TP are suspended.
+  Run `python3 dev_scripts/test_atlas.py --case caves` for deterministic
+  layouts, flood-fill coverage, surface searches and streamed tile checks.
+  Run `python3 dev_scripts/test_atlas_emulator.py --tour caves` on a fresh
+  game to walk to the farthest open tile, save, cold Continue, walk back,
+  climb the ladder and compare the returned surface chunk.
+  Existing versions 3 through 29 retain their original
   algorithms, checksums and walkability. Never retag an existing world to add trees
   or upgrade terrain.
   Version 4 also labels connected ocean/sea components using a tagged existing

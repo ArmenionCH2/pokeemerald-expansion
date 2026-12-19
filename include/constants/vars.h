@@ -266,7 +266,7 @@
 #define VAR_ROXANNE_CALL_STEP_COUNTER                    0x40F4
 #define VAR_SCOTT_BF_CALL_STEP_COUNTER                   0x40F5
 #define VAR_RIVAL_RAYQUAZA_CALL_STEP_COUNTER             0x40F6
-#define VAR_UNUSED_0x40F7                                0x40F7 // Unused Var
+#define VAR_ATLAS_CAVE_ANCHOR                             0x40F7 // Zero on surface, 1..400 for local return tile
 #define VAR_ATLAS_SEED_LOW                                0x40F8 // Atlas world identity/position; reserved
 #define VAR_ATLAS_SEED_HIGH                                0x40F9 // Atlas world identity/position; reserved
 #define VAR_ATLAS_GENERATION                                0x40FA // Atlas world identity/position; reserved

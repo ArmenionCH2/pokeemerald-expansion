@@ -28,7 +28,7 @@ void AtlasWildlife_Tick(void)
     s32 x,y,dx,dy;
     u16 freeObjects=0,freeSprites=0;
     u32 i, slot;
-    if (!AtlasWorld_IsActive() || !gAtlasPlanReady || ArePlayerFieldControlsLocked()
+    if (!AtlasWorld_IsActive() || AtlasWorld_InCave() || !gAtlasPlanReady || ArePlayerFieldControlsLocked()
      || gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT
      || !gObjectEvents[gPlayerAvatar.objectEventId].active) return;
     roster=AtlasActorRuntime_GetRoster();

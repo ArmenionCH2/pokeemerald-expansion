@@ -2,6 +2,7 @@
 #include "atlas_world.h"
 #include "atlas_plan.h"
 #include "atlas_geo.h"
+#include "atlas_cave.h"
 #include "atlas_place.h"
 #include "atlas_tiles.h"
 #include "atlas_region.h"
@@ -124,6 +125,7 @@ void AtlasGeo_Begin(u8 type)
     }
     sType=type;sPhase=0;sVisited=0;sDirection=0;sWork=0;
     gAtlasGeoStatus=type<ATLAS_GEO_COUNT && type!=ATLAS_GEO_RETURN?0:3;
+    if(type==ATLAS_GEO_CAVE && AtlasWorld_Generation()<30)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_PASS && AtlasWorld_Generation()<29)gAtlasGeoStatus=3;
     if(CascadeTarget() && AtlasWorld_Generation()<28)gAtlasGeoStatus=3;
     if((type==ATLAS_GEO_LOW_HILLS || type==ATLAS_GEO_WOODED_HILLS) && AtlasWorld_Generation()<27)gAtlasGeoStatus=3;
@@ -146,7 +148,7 @@ void AtlasGeo_Begin(u8 type)
 static bool8 Candidate(u16 id)
 {
     struct AtlasPlanNode *n=&gAtlasPlan[id];
-    if(sType==ATLAS_GEO_PASS)return n->height>=196 && !(n->basin&ATLAS_LAKE_FLAG) && n->runoff<240;
+    if(sType==ATLAS_GEO_PASS || sType==ATLAS_GEO_CAVE)return n->height>=196 && !(n->basin&ATLAS_LAKE_FLAG) && n->runoff<240;
     if(CascadeTarget())return AtlasWater_Drop(id)==(sType==ATLAS_GEO_WATERFALL ? 2 : 1);
     if(HillsTarget())
     {
@@ -236,6 +238,32 @@ u8 AtlasGeo_Step(void)
     struct AtlasCell c;
     if(gAtlasGeoStatus)return gAtlasGeoStatus;
     if(++sWork>=ATLAS_GEO_SEARCH_STEPS){gAtlasGeoStatus=2;return 2;}
+    if (sPhase == 56)
+    {
+        // Visit only columns where the renderer can place mouths.
+        if (sTrial == 512) { sPhase = 0; return 0; }
+        x = AtlasCave_Column(Wrap(sCX + ((s32)(sTrial / 64) - 4) * 16), gAtlasWorldSeed);
+        y = sCY + (s32)(sTrial % 64) - 32;
+        if (y <= -ATLAS_WORLD_HALF_HEIGHT + 12 || y >= ATLAS_WORLD_HALF_HEIGHT - 14)
+        { sPhase = 0; return 0; }
+        if (x >= ATLAS_WORLD_WIDTH) { sTrial++; return 0; }
+        if (!Warm(x,y)) return 0;
+        // A center-only check avoids building the full stencil on level
+        // ground. Do not sample the neighbors until their buckets are ready.
+        u16 floor;
+        AtlasTiles_Describe(x,y,&floor);
+        if (!(floor & PACK_COLLISION(2))) { sTrial++; return 0; }
+        if (!ReadyPoint(x,y)) return 0;
+        sTrial++;
+        if ((AtlasTerrain_Tile(x,y) & 1023) == ATLAS_CAVE_MOUTH)
+        {
+            sLX = x;
+            sLY = y + 2;
+            sCheck = 0;
+            sPhase = 4;
+        }
+        return 0;
+    }
     if (sPhase == 53)
     {
         // Inspect four nine-tile spans per axis. Reject level spans cheaply.
@@ -555,6 +583,12 @@ u8 AtlasGeo_Step(void)
             if(!Candidate(sNode))continue;
             sCX=(u32)(sNode%ATLAS_PLAN_WIDTH)*ATLAS_WORLD_WIDTH/ATLAS_PLAN_WIDTH;
             sCY=(sNode/ATLAS_PLAN_WIDTH)*(2*ATLAS_WORLD_HALF_HEIGHT/(ATLAS_PLAN_HEIGHT-1))-ATLAS_WORLD_HALF_HEIGHT;
+            if (sType == ATLAS_GEO_CAVE)
+            {
+                sTrial = 0;
+                sPhase = 56;
+                return 0;
+            }
             if (sType == ATLAS_GEO_PASS)
             {
                 sTrial = 0;
@@ -913,6 +947,7 @@ u8 AtlasGeo_Step(void)
     if(!ReadyPoint(x,y))return 0;
     if(y<=-ATLAS_WORLD_HALF_HEIGHT+12 || y>=ATLAS_WORLD_HALF_HEIGHT-12 || (AtlasTerrain_Tile(x,y)&0xC00))
     {
+        if(sType==ATLAS_GEO_CAVE){sPhase=56;return 0;}
         if(CascadeTarget()){sPhase=++sDirection<2?51:0;return 0;}
         if(HillsTarget()){sPhase=49;return 0;}
         if(sType==ATLAS_GEO_DISTRIBUTARY){if(++sDirection<4)Direction();else sPhase=0;return 0;}
@@ -937,6 +972,7 @@ u8 AtlasGeo_Step(void)
     }
     if(++sCheck==9)
     {
+        if(sType==ATLAS_GEO_CAVE){sPhase=9;return 0;}
         if(CascadeTarget()){sSceneAt=0;sPhase=52;return 0;}
         if(HillsTarget()){sSceneAt=sSceneWalls=sSceneTarget=0;sPhase=50;return 0;}
         if(CornerTarget()){sSceneAt=0;sPhase=46;return 0;}

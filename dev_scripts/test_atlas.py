@@ -11,6 +11,7 @@ OUT = R / 'build/atlas-tests'
 OUT.mkdir(parents=True, exist_ok=True)
 world = ['terrain','mountain','tiles','tiles_data','stream','plan','climate','region','habitat','water','geo','ocean']
 groups = {
+    ' '.join(world)+' cave': ['caves'],
     'climate': ['climate'],
     'region': ['region'],
     'place': ['place'],

@@ -1,5 +1,8 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_cave.h"
+#include "fieldmap.h"
+#include "string_util.h"
 #include "atlas_plan.h"
 #include "atlas_place.h"
 #include "atlas_region.h"
@@ -12,12 +15,16 @@ static EWRAM_DATA struct AtlasPlaceTracker sAtlasPlaceTracker = {0};
 static EWRAM_DATA struct AtlasPlace sPlace = {0};
 static EWRAM_DATA s32 sX = 0, sY = 0;
 static EWRAM_DATA u8 sCadence = 0, sPending = 0;
+static EWRAM_DATA u16 sLastDoor = 0;
+static const u8 sEnter[] = _("Face up, A to enter");
+static const u8 sClimb[] = _("Face up, A to climb");
 static EWRAM_DATA bool8 sPositionValid = FALSE;
 static EWRAM_DATA u8 sAtlasLocationPopup[ATLAS_PLACE_NAME_BYTES] = {0};
 
 void AtlasLocation_Reset(void)
 {
     memset(&sAtlasPlaceTracker, 0, sizeof(sAtlasPlaceTracker));
+    sLastDoor = 0;
     sPositionValid = FALSE; sCadence = sPending = 0; sAtlasLocationPopup[0] = EOS;
 }
 
@@ -47,6 +54,25 @@ void AtlasLocation_Tick(void)
     if (!AtlasWorld_IsActive() || !gAtlasPlanReady || ArePlayerFieldControlsLocked()) return;
     if (++sCadence < 12) return;
     sCadence = 0;
+    if (AtlasWorld_Generation() >= 30)
+    {
+        bool8 cave = AtlasWorld_InCave();
+        u16 door = MapGridGetMetatileIdAt(gSaveBlock1Ptr->pos.x + MAP_OFFSET,
+                                         gSaveBlock1Ptr->pos.y + MAP_OFFSET - 1);
+        if (door == (cave ? ATLAS_CAVE_LADDER : ATLAS_CAVE_MOUTH))
+        {
+            if (sLastDoor != door)
+            {
+                if (IsMapNamePopupActive()) { HideMapNamePopUpWindow(); return; }
+                StringCopy(sAtlasLocationPopup, cave ? sClimb : sEnter);
+                ShowMapNamePopup();
+                sLastDoor = door;
+            }
+            return;
+        }
+        sLastDoor = 0;
+        if (cave) return;
+    }
     AtlasWorld_GetPosition(&x, &y);
     if (!sPositionValid || x != sX || y != sY)
     {

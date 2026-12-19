@@ -1,5 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_plan.h"
+#include "atlas_cave.h"
 #include "atlas_tiles.h"
 #include "atlas_vegetation.h"
 #include "atlas_volcano.h"
@@ -27,6 +29,15 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor)
 {
     u8 relief = AtlasMountain_Relief(x, y, c);
     *floor = AtlasTerrain_BaseTile(x, y, c, !!(relief & 0x80));
+    // A temporary collision bit tags prospective mouths until we have
+    // the full neighbor stencil. Only dry, raised, non-pass cells qualify.
+    if (c->landform == ATLAS_MOUNTAIN && c->valley == 255 && relief >= 0x10 && relief <= 0x30
+        && AtlasWorld_Generation() >= 30 && y > -ATLAS_WORLD_HALF_HEIGHT + 3 && y < ATLAS_WORLD_HALF_HEIGHT - 4)
+    {
+        x %= ATLAS_WORLD_WIDTH;
+        if (x < 0) x += ATLAS_WORLD_WIDTH;
+        if (x == AtlasCave_Column(x, gAtlasWorldSeed)) *floor |= PACK_COLLISION(2);
+    }
     u8 material=Material(c);
     u16 id=*floor&1023;
     if(AtlasWorld_Generation()>=27 && id>=ATLAS_NATURE_SAND_FIRST && id<ATLAS_NATURE_SAND_FIRST+4)material=1;
@@ -90,6 +101,17 @@ u16 AtlasTiles_Render(u16 floor, const u16 *cells)
     u8 i, mask = 0, material = 0, count[4] = {0};
     if (!water)
     {
+        if (floor & PACK_COLLISION(2))
+        {
+            floor &= ~PACK_COLLISION(2);
+            // A south-facing cliff with a lower, dry approach. No water,
+            // existing connector or walkable floor is replaced.
+            u16 approach = cells[7] & 0x70;
+            u16 adjacent = cells[0] | cells[1] | cells[2] | cells[3] | cells[5] | cells[6] | cells[7] | cells[8];
+            if ((cells[1] & 0x70) >= (center & 0x70) && !(adjacent & 3)
+                && approach < (center & 0x70) && approach <= (cells[6] & 0x70) && approach <= (cells[8] & 0x70))
+                return PACK_METATILE(ATLAS_CAVE_MOUTH) | PACK_COLLISION(1) | PACK_ELEVATION(3);
+        }
         if(AtlasWorld_Generation()>=23 && tier==7)
         {
             if(center&0x80)return Ground(floor,cells);

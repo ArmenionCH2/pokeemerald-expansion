@@ -4,7 +4,7 @@
 #define ATLAS_WORLD_WIDTH 40075000
 #define ATLAS_WORLD_HALF_HEIGHT 10001500
 #define ATLAS_WORLD_SIZE ATLAS_WORLD_WIDTH
-#define ATLAS_GENERATION_VERSION 29
+#define ATLAS_GENERATION_VERSION 30
 #define ATLAS_GENERATION_OCEAN_BALANCE 4
 #define ATLAS_GENERATION_LEGACY 3
 #define ATLAS_SAVE_MAGIC 0xA756
@@ -21,11 +21,13 @@ bool8 AtlasTerrain_FindNewGameSpawn(s32 *x,s32 *y);
 bool8 AtlasTerrain_FindSpawn(s32 *x, s32 *y);
 bool8 AtlasTerrain_RepairLanding(s32 *x,s32 *y);
 s32 AtlasTerrain_FloorDiv(s32 n, s32 d);
+bool8 AtlasWorld_InCave(void);
+bool8 AtlasWorld_TryCave(void);
 bool8 AtlasWorld_IsActive(void);
 bool8 AtlasWorld_SaveValid(void);
 u16 AtlasWorld_Generation(void);
 /* Select only before AtlasPlan_Begin, never during live traversal. Fresh
- * worlds use version 28; saved versions 3 through 27 retain their terrain rules. */
+ * worlds use version 30; saved versions 3 through 29 retain their terrain rules. */
 bool8 AtlasWorld_SetGeneration(u16 version);
 bool8 AtlasWorld_RestoreGeneration(void);
 const struct MapHeader *AtlasWorld_Header(const struct MapHeader *base);

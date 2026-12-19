@@ -1,4 +1,6 @@
 #include "global.h"
+#include "atlas_world.h"
+#include "atlas_cave.h"
 #include "battle_setup.h"
 #include "bike.h"
 #include "coord_event_weather.h"
@@ -212,6 +214,13 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
 
     if (input->heldDirection && (input->dpadDirection == playerDirection) && (TrySetUpWalkIntoSignpostScript(&position, metatileBehavior, playerDirection) == TRUE))
         return TRUE;
+
+    if (input->pressedAButton && playerDirection == DIR_NORTH && AtlasWorld_IsActive())
+    {
+        u16 tile = MapGridGetMetatileIdAt(position.x, position.y);
+        if ((tile == ATLAS_CAVE_MOUTH || tile == ATLAS_CAVE_LADDER) && AtlasWorld_TryCave())
+            return TRUE;
+    }
 
     if (input->pressedAButton && TryStartInteractionScript(&position, metatileBehavior, playerDirection) == TRUE)
         return TRUE;
