@@ -444,6 +444,79 @@ static void caveTour(uint32_t savePointer)
     printf("PASS climbed back to original position and matching surface terrain\n");
 }
 
+// Walk to the nearest accessible height-band crossing around the player.
+// The search uses prepared terrain in the live ring, never writes to the ROM.
+static void climbTour(uint32_t savePointer)
+{
+    enum { SIDE=45, COUNT=SIDE*SIDE, CENTER=COUNT/2 };
+    static const int delta[]={-1,1,-SIDE,SIDE}, keys[]={32,16,64,128};
+    int parent[COUNT], queue[COUNT], path[COUNT], head=0,tail=1,length=0,ascending=0;
+    unsigned terrain[COUNT], height[COUNT], start=localPosition(savePointer);
+    uint32_t entries=symbol("sEntries");
+    uint32_t sem=symbol("sSemantics"), avatar=symbol("gPlayerAvatar");
+    unsigned rx=core->busRead8(core,symbol("sPX")), ry=core->busRead8(core,symbol("sPY"));
+    for(int i=0;i<COUNT;i++)
+    {
+        int dx=i%SIDE-SIDE/2,dy=i/SIDE-SIDE/2;
+        unsigned at=((ry+24+dy)%49)*49+(rx+24+dx)%49;
+        unsigned ready=core->busRead16(core,entries+2*at);
+        terrain[i]=(ready&0x8000)?ready:0xC00;
+        height[i]=core->busRead16(core,sem+2*at);
+        parent[i]=-1;
+    }
+    queue[0]=CENTER;
+    parent[CENTER]=CENTER;
+    while(head<tail && !length)
+    {
+        int at=queue[head++];
+        for(int d=0;d<4;d++)
+        {
+            int next=at+delta[d];
+            if(next<0 || next>=COUNT || abs(next%SIDE-at%SIDE)>1 || (terrain[next]&0xC00))continue;
+            unsigned a=terrain[at]&1023,b=terrain[next]&1023;
+            if(a>=888 && a<900 && b>=888 && b<900 && a/4==b/4
+                && (height[at]&255)==(height[next]&255) && (height[at]>>10)!=(height[next]>>10))
+            {
+                ascending=height[next]>height[at];
+                path[length++]=d;
+                for(int i=at;i!=CENTER;i=parent[i])
+                    for(int k=0;k<4;k++)
+                        if(i-parent[i]==delta[k])path[length++]=k;
+                printf("Climb route: %d steps to height %u from %u\n",length,height[next]>>8,height[at]>>8);
+                break;
+            }
+            if(parent[next]<0){parent[next]=at;queue[tail++]=next;}
+        }
+    }
+    assert(length);
+    for(int i=0;i<2*length;i++)
+    {
+        int d=i<length ? path[length-1-i] : (path[i-length]^1);
+        int pos=localPosition(savePointer);
+        int x=(pos%20+20+(d==1)-(d==0))%20,y=(pos/20+20+(d==3)-(d==2))%20;
+        unsigned sprite=spritesAddr+0x44*core->busRead8(core,avatar+4);
+        int min=0,max=0;
+        for(int f=0;f<90;f++)
+        {
+            frames(localPosition(savePointer)==pos ? keys[d] : 0,1);
+            int offset=(int16_t)core->busRead16(core,sprite+0x26);
+            if(offset<min)min=offset;
+            if(offset>max)max=offset;
+            if(f>=50 && localPosition(savePointer)!=pos && !offset)break;
+        }
+        assert(localPosition(savePointer)==20*y+x);
+        assert(!core->busRead16(core,sprite+0x26));
+        if(i==length-1 || i==length)
+        {
+            int uphill=(i==length-1)==ascending;
+            printf("Native %s displacement: %d..%d pixels\n",uphill?"uphill":"downhill",min,max);
+            assert(uphill ? (min==-4 && max==1) : (min==-1 && max==3));
+        }
+    }
+    assert(localPosition(savePointer)==start);
+    printf("PASS native uphill lift, downhill landing, neutral sprite and exact return\n");
+}
+
 static void shoreTour(uint32_t savePointer,unsigned focus)
 {
     uint32_t main=symbol("gMain"),geo=symbol("GeoMenu_Run"),choice=symbol("sGeoChoice");
@@ -453,6 +526,7 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
     for (unsigned visit=0;visit<sizeof(targets)/sizeof(targets[0]);visit++)
     {
         unsigned type=targets[visit];
+        if (focus==24 && type!=43) continue;
         if (focus==23 && type!=48) continue;
         if (focus==22 && type!=47) continue;
         if (focus==21 && (type<45 || type>46)) continue;
@@ -832,6 +906,7 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
             printf("PASS native local feature %u atlas completes in %u frames and leaves journal unchanged\n",type,painted);
             cachedCrossing(savePointer);
         }
+        if (focus==24) {climbTour(savePointer);return;}
         if (type==17 || type==18 || type==22 || (type>=36 && type<=44)) cachedCrossing(savePointer);
         if(type==24 || type==25 || type==29 || type==31)cachedCrossing(savePointer);
         if(type==2 || type==3 || type==11 || type==17 || type==22 || type==23 || type==25 || type==26 || type==27 || type==28 || type==30 || type==31 || type==32 || type==33 || type==34 || type==35 || (type>=36 && type<=47))featureColdContinue(type);
@@ -968,6 +1043,12 @@ int main(int argc,char **argv)
     {
         assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))>=28);
         shoreTour(sav1,21);
+        core->deinit(core);
+        return 0;
+    }
+    if (argc==4 && !strcmp(argv[3],"--climb"))
+    {
+        shoreTour(sav1,24);
         core->deinit(core);
         return 0;
     }

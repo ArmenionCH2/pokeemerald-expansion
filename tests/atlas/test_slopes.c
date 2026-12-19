@@ -1,7 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_plan.h"
-#include "atlas_slope.h"
+#include "atlas_climb.h"
 #include <stdio.h>
 #include <assert.h>
 
@@ -59,6 +59,40 @@ static void Prepare(unsigned generation)
     AtlasStream_Reset();
 }
 
+static void CheckClimb(void)
+{
+    const u16 floor[] = {888,892,431,896};
+    for (unsigned m=0; m<4; m++)
+    {
+        u16 a = (147<<8) | (m<<2), b = a+256, tile = floor[m];
+        assert(AtlasClimb_Grade(tile,tile+1,a,b,0)==1);
+        assert(AtlasClimb_Grade(tile+1,tile,b,a,0)==-1);
+        assert(!AtlasClimb_Grade(tile,tile,a,a,1));
+        assert(!AtlasClimb_Grade(tile,tile,a,a-256,1));
+        assert(AtlasClimb_Grade(tile,tile,a,a|16,-1)==1);
+        assert(AtlasClimb_Grade(tile,tile,a|16,a,1)==-1);
+        assert(!AtlasClimb_Grade(tile,tile,a,a|16,0));
+        assert(!AtlasClimb_Grade(tile,tile|PACK_COLLISION(1),a,b,-1));
+        assert(!AtlasClimb_Grade(tile,tile,a,b|ATLAS_RIVER,-1));
+        assert(!AtlasClimb_Grade(tile,ATLAS_NATURE_MARSH_GRASS,a,b,1));
+        assert(!AtlasClimb_Grade(tile,ATLAS_NATURE_TREE_FIRST,a,b,1));
+        assert(!AtlasClimb_Grade(tile,floor[(m+1)%4],a,b,1));
+    }
+    for (int grade=-1; grade<=1; grade++)
+    {
+        int offset=5;
+        for (unsigned i=1; i<=16; i++)
+        {
+            int delta=AtlasClimb_Offset(grade,i)-AtlasClimb_Offset(grade,i-1);
+            assert(delta>=-1 && delta<=1);
+            offset+=delta;
+            assert(offset-AtlasClimb_Offset(grade,i)==5);
+        }
+        assert(offset==5);
+    }
+    assert(AtlasClimb_Offset(1,8)==-4 && AtlasClimb_Offset(-1,9)==3);
+}
+
 int main(void)
 {
     Prepare(31);
@@ -68,7 +102,8 @@ int main(void)
         before[i]=AtlasTerrain_GroundHeight(10000+i%64,i/64,&plan);
     Prepare(32);
     CheckQuarters();
-    unsigned up=0, down=0, visible=0;
+    CheckClimb();
+    unsigned up=0, down=0, visible=0, crossings=0;
     for (int i=0;i<4096;i++)
     {
         int x=10000+i%64, y=i/64;
@@ -104,10 +139,23 @@ int main(void)
                     assert(!AtlasStream_Slope(map+1,i,j,id,actual));
                     visible++;
                 }
+                int step=AtlasStream_Grade(map,i,j,i+1,j);
+                assert(step==-AtlasStream_Grade(map,i+1,j,i,j));
+                assert(!AtlasStream_Grade(map,i,j,i+1,j+1));
+                if (step)
+                {
+                    assert(!AtlasStream_Grade(map+1,i,j,i+1,j));
+                    map[j*35+i] |= PACK_COLLISION(1);
+                    assert(!AtlasStream_Grade(map,i,j,i+1,j));
+                    map[j*35+i]=entry;
+                    crossings++;
+                }
                 assert(map[j*35+i]==entry);
             }
         AtlasStream_Reset();
     }
-    assert(visible);
+    assert(visible && crossings);
+    assert(!AtlasStream_Grade(map,7,7,8,7));
+    printf("PASS %u reversible live slope steps and additive lift/landing offsets\n",crossings);
     printf("PASS generation 32 controlled lowlands: %u higher and %u lower of 4096, %u walkable shaded tiles across three chunks\n",up,down,visible);
 }

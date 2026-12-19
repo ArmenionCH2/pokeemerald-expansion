@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_climb.h"
 #include "atlas_actor_runtime.h"
 #include "malloc.h"
 #include "battle_anim.h"
@@ -6267,8 +6268,22 @@ bool8 MovementType_Invisible_Step2(struct ObjectEvent *objectEvent, struct Sprit
     return FALSE;
 }
 
+// The player stair action owns data[7] for its duration. Undo just the
+// additive displacement if a script cancels the step before touchdown.
+static void ClearClimbOffset(struct ObjectEvent *objectEvent, struct Sprite *sprite)
+{
+    if (objectEvent->isPlayer && sprite->sActionFuncId == 1
+        && objectEvent->movementActionId >= MOVEMENT_ACTION_WALK_SLOW_STAIRS_DOWN
+        && objectEvent->movementActionId <= MOVEMENT_ACTION_WALK_SLOW_STAIRS_RIGHT)
+    {
+        sprite->y2 -= AtlasClimb_Offset(sprite->data[7], sprite->data[5]);
+        sprite->data[7] = 0;
+    }
+}
+
 void ClearObjectEventMovement(struct ObjectEvent *objectEvent, struct Sprite *sprite)
 {
+    ClearClimbOffset(objectEvent, sprite);
     objectEvent->singleMovementActive = FALSE;
     objectEvent->heldMovementActive = FALSE;
     objectEvent->heldMovementFinished = FALSE;
@@ -6926,6 +6941,7 @@ void ObjectEventClearHeldMovementIfActive(struct ObjectEvent *objectEvent)
 
 void ObjectEventClearHeldMovement(struct ObjectEvent *objectEvent)
 {
+    ClearClimbOffset(objectEvent, &gSprites[objectEvent->spriteId]);
     objectEvent->movementActionId = MOVEMENT_ACTION_NONE;
     objectEvent->heldMovementActive = FALSE;
     objectEvent->heldMovementFinished = FALSE;
@@ -11619,8 +11635,31 @@ bool8 MovementActionFunc_RunSlow_Step1(struct ObjectEvent *objectEvent, struct S
 
 static bool8 UpdateWalkSlowStairs(struct ObjectEvent *objectEvent, struct Sprite *sprite)
 {
-    if (UpdateWalkSlowStairsAnim(sprite))
+    unsigned before = sprite->data[5];
+    int grade = 0;
+    if (objectEvent->isPlayer)
     {
+        if (before == 0)
+            sprite->data[7] = AtlasStream_Grade(gBackupMapLayout.map,
+                objectEvent->previousCoords.x, objectEvent->previousCoords.y,
+                objectEvent->currentCoords.x, objectEvent->currentCoords.y);
+        grade = sprite->data[7];
+    }
+    // Uphill uses the native two-pixels-in-three-frames stair cadence.
+    // Descents keep walking speed with a short landing compression.
+    bool8 done;
+    if (grade < 0)
+    {
+        Step1(sprite, sprite->sDirection);
+        done = ++sprite->data[5] == 16;
+    }
+    else
+        done = UpdateWalkSlowStairsAnim(sprite);
+    if (grade)
+        sprite->y2 += AtlasClimb_Offset(grade, sprite->data[5]) - AtlasClimb_Offset(grade, before);
+    if (done)
+    {
+        if (grade) sprite->data[7] = 0;
         ShiftStillObjectEventCoords(objectEvent);
         objectEvent->triggerGroundEffectsOnStop = TRUE;
         sprite->animPaused = TRUE;

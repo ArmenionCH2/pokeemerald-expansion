@@ -62,8 +62,9 @@ Generation 31 groups tall grass into patches, staggers tree rows and favors
 river starts beside a continuous stretch of water. Ground transitions and
 riverbanks now favor the materials touching their visible edges.
 Generation 32 adds rolling lowlands. Walk across shaded slopes in grass,
-sand, rock and snow in either direction. The sharper cliff faces still block
-movement. Open **GEO TP** on page eight to visit lowland or wooded hills.
+sand, rock and snow in either direction. Hold the D-pad on foot to cross a
+slope. The player automatically takes a slower step uphill and dips on
+landing downhill. The sharper cliff faces still block movement. Open **GEO TP** on page eight to visit lowland or wooded hills.
 Existing generation-3 through generation-31 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_climb.h"
 #include "atlas_world.h"
 #include "main.h"
 #include "bike.h"
@@ -908,6 +909,21 @@ static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
             PlayerWalkFast(direction);
         }
         return;
+    }
+
+    // Collision and stream readiness have already been checked. Keep
+    // deliberate creeping, bikes, surfing and underwater movement intact.
+    if (AtlasWorld_IsActive() && !(gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_UNDERWATER)
+        && !((heldKeys & A_BUTTON) && FlagGet(DN_FLAG_SEARCHING)))
+    {
+        const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
+        s16 x = player->currentCoords.x, y = player->currentCoords.y;
+        MoveCoords(direction, &x, &y);
+        if (AtlasStream_Grade(gBackupMapLayout.map, player->currentCoords.x, player->currentCoords.y, x, y))
+        {
+            PlayerWalkSlowStairs(direction);
+            return;
+        }
     }
 
     if (!(gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_UNDERWATER)

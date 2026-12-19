@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_climb.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
 #include "atlas_slope.h"
@@ -79,6 +80,20 @@ static bool8 RestoreCrown(s32 x, s32 y, u16 ready)
     for (s32 i = 0; i < 9; i++)
         sMap[(y + i / 3) * 35 + x + i % 3] = PACK_ELEVATION(3) | PACK_COLLISION(1) | (first + i);
     return TRUE;
+}
+
+s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nextX, s32 nextY)
+{
+    if (!sActive || !map || map != sMap || (u32)x >= 35 || (u32)y >= 34
+        || (u32)nextX >= 35 || (u32)nextY >= 34)
+        return 0;
+    int dx = nextX - x, dy = nextY - y;
+    if (dx * dx + dy * dy != 1) return 0;
+    u16 from = ReadyEntry(x, y), to = ReadyEntry(nextX, nextY);
+    if (!from || !to || map[y * 35 + x] != from || map[nextY * 35 + nextX] != to)
+        return 0;
+    return AtlasClimb_Grade(from, to, sSemantics[Index(sMapX+x, sMapY+y)],
+                            sSemantics[Index(sMapX+nextX, sMapY+nextY)], dy);
 }
 
 bool8 AtlasStream_Slope(const u16 *map, s32 x, s32 y, u16 id, u16 out[4])

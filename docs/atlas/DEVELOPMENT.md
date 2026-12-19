@@ -120,8 +120,7 @@ the resulting quarters. Cover and cliff graphics take precedence.
 
 The native compiler packs 168 extra 8×8 graphics into the existing secondary
 tile allocation (470/512 total). The surface camera uses the middle layer
-under the actor. No new map IDs, stored collision, actor offsets, movement
-speed changes or save fields are involved. The slope preview holds the
+under the actor. The art preserves map IDs, collision and save fields. The slope preview holds the
 terrain fixed and toggles only this art. Use the generations option to
 compare the actual geography with shading enabled on both sides.
 
@@ -131,6 +130,30 @@ python3 dev_scripts/atlas_preview.py 0 32978383 2340747 --generations 31 32
 python3 dev_scripts/test_atlas.py --case slopes --case low_hills --case foliage
 python3 dev_scripts/test_atlas_emulator.py --tour hills
 ```
+
+### Automatic slope traversal
+
+After the ordinary collision check, on-foot movement consults
+`AtlasStream_Grade` for a single cardinal step. Both map entries must match
+the ready ring. Plain matching materials qualify at a four-unit band
+crossing, a southern lowland ramp or a pass tier change. Cliff collision,
+water, cover, stale cells, caves and mixed materials never trigger this
+action. The slope step takes priority over dashing. Deliberate creeping,
+bikes and surf keep their native movement.
+
+The player stair action stores the signed grade in sprite data[7] for one
+step. Ascent uses the native stair cadence and a four-pixel lift. Descent
+uses the normal walking cadence and a three-pixel landing dip. Both
+apply changes to y2 relative to the previous pixel of travel. Finishing
+or clearing the held action removes the displacement. Map coordinates,
+camera tracking and movement permission stay under engine control.
+
+Run `python3 dev_scripts/test_atlas_emulator.py --tour climb` for a real-key
+round trip. The test searches the prepared lowland area for a reachable
+plain-floor height band, verifies both displacement curves and checks the
+return position. A seed without such a crossing in the prepared area
+cannot satisfy this fixture. The host `slopes` case also covers ramps,
+blocked and stale entries, grade reversal and the four floor materials.
 
 ### Position-based foliage shades
 
