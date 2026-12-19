@@ -11645,10 +11645,19 @@ static bool8 UpdateWalkSlowStairs(struct ObjectEvent *objectEvent, struct Sprite
                 objectEvent->currentCoords.x, objectEvent->currentCoords.y);
         grade = sprite->data[7];
     }
-    // Uphill uses the native two-pixels-in-three-frames stair cadence.
+    // Only Atlas ascents use the longer stride. Keep the lift tied to distance.
     // Descents keep walking speed with a short landing compression.
     bool8 done;
-    if (grade < 0)
+    if (grade > 0)
+    {
+        if (AtlasClimb_Advance(sprite->data[4]++))
+        {
+            Step1(sprite, sprite->sDirection);
+            sprite->data[5]++;
+        }
+        done = sprite->data[5] == 16;
+    }
+    else if (grade < 0)
     {
         Step1(sprite, sprite->sDirection);
         done = ++sprite->data[5] == 16;

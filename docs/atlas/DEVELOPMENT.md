@@ -142,16 +142,20 @@ action. The slope step takes priority over dashing. Deliberate creeping,
 bikes and surf keep their native movement.
 
 The player stair action stores the signed grade in sprite data[7] for one
-step. Ascent uses the native stair cadence and a four-pixel lift. Descent
-uses the normal walking cadence and a three-pixel landing dip. Both
+step. Ascent uses 27 movement updates per 16-pixel tile and a four-pixel
+lift. `AtlasClimb_Advance` spaces the holds so the first and last updates
+move and no two holds are consecutive. Descent uses 16 movement updates
+and a three-pixel landing dip. Ordinary stairs keep their native cadence. Both
+Atlas directions
 apply changes to y2 relative to the previous pixel of travel. Finishing
 or clearing the held action removes the displacement. Map coordinates,
 camera tracking and movement permission stay under engine control.
 
 Run `python3 dev_scripts/test_atlas_emulator.py --tour climb` for a real-key
 round trip. The test searches the prepared lowland area for a reachable
-plain-floor height band, verifies both displacement curves and checks the
-return position. A seed without such a crossing in the prepared area
+height band, terrace ramp or pass across matching floors. It checks the
+ascent timer at touchdown, both displacement curves and the return
+position. A seed without such a crossing in the prepared area
 cannot satisfy this fixture. The host `slopes` case also covers ramps,
 blocked and stale entries, grade reversal and the four floor materials.
 

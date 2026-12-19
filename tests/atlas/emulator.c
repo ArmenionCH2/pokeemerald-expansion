@@ -444,8 +444,25 @@ static void caveTour(uint32_t savePointer)
     printf("PASS climbed back to original position and matching surface terrain\n");
 }
 
-// Walk to the nearest accessible height-band crossing around the player.
-// The search uses prepared terrain in the live ring, never writes to the ROM.
+// Predict the signed step independently from the ROM's ready tiles and semantics.
+static int climbGrade(unsigned from, unsigned to, unsigned a, unsigned b, int dy)
+{
+    static const unsigned first[]={888,892,431,896}; // grass, sand, rock, snow
+    unsigned floor=first[(a>>2)&3];
+    if(((from|to)&0xC00) || ((a|b)&3) || ((a^b)&12)
+        || (from&1023)-floor>=4 || (to&1023)-floor>=4)
+        return 0;
+    unsigned src=(a>>4)&7,dst=(b>>4)&7;
+    if(src==dst)
+        return ((b>>10)>(a>>10))-((b>>10)<(a>>10));
+    if((a|b)&0x80) return dst>src ? 1 : -1;
+    // A low hill opens only to the south. Other terrace edges are cliffs.
+    if(dy==-1 && src==0 && dst==1 && (b>>8)<=164) return 1;
+    if(dy==1 && src==1 && dst==0 && (a>>8)<=164) return -1;
+    return 0;
+}
+
+// Find a reachable grade in the prepared ring and walk it in both directions.
 static void climbTour(uint32_t savePointer)
 {
     enum { SIDE=45, COUNT=SIDE*SIDE, CENTER=COUNT/2 };
@@ -473,16 +490,17 @@ static void climbTour(uint32_t savePointer)
         {
             int next=at+delta[d];
             if(next<0 || next>=COUNT || abs(next%SIDE-at%SIDE)>1 || (terrain[next]&0xC00))continue;
-            unsigned a=terrain[at]&1023,b=terrain[next]&1023;
-            if(a>=888 && a<900 && b>=888 && b<900 && a/4==b/4
-                && (height[at]&255)==(height[next]&255) && (height[at]>>10)!=(height[next]>>10))
+            int grade=climbGrade(terrain[at],terrain[next],height[at],height[next],delta[d]/SIDE);
+            if(grade)
             {
-                ascending=height[next]>height[at];
+                ascending=grade>0;
                 path[length++]=d;
                 for(int i=at;i!=CENTER;i=parent[i])
                     for(int k=0;k<4;k++)
                         if(i-parent[i]==delta[k])path[length++]=k;
-                printf("Climb route: %d steps to height %u from %u\n",length,height[next]>>8,height[at]>>8);
+                printf("Climb route: %d steps, tiles %u -> %u, tiers %u -> %u, heights %u -> %u\n",
+                       length,terrain[at]&1023,terrain[next]&1023,(height[at]>>4)&7,
+                       (height[next]>>4)&7,height[at]>>8,height[next]>>8);
                 break;
             }
             if(parent[next]<0){parent[next]=at;queue[tail++]=next;}
@@ -495,11 +513,15 @@ static void climbTour(uint32_t savePointer)
         int pos=localPosition(savePointer);
         int x=(pos%20+20+(d==1)-(d==0))%20,y=(pos/20+20+(d==3)-(d==2))%20;
         unsigned sprite=spritesAddr+0x44*core->busRead8(core,avatar+4);
-        int min=0,max=0;
+        int min=0,max=0,landed=0;
         for(int f=0;f<90;f++)
         {
             frames(localPosition(savePointer)==pos ? keys[d] : 0,1);
             int offset=(int16_t)core->busRead16(core,sprite+0x26);
+            // Sprite data[4] is the ascent timer and data[5] counts pixels.
+            if(localPosition(savePointer)!=pos && core->busRead16(core,sprite+0x38)==16
+                && core->busRead16(core,sprite+0x36)==27)
+                landed=1;
             if(offset<min)min=offset;
             if(offset>max)max=offset;
             if(f>=50 && localPosition(savePointer)!=pos && !offset)break;
@@ -510,6 +532,7 @@ static void climbTour(uint32_t savePointer)
         {
             int uphill=(i==length-1)==ascending;
             printf("Native %s displacement: %d..%d pixels\n",uphill?"uphill":"downhill",min,max);
+            assert(landed==uphill);
             assert(uphill ? (min==-4 && max==1) : (min==-1 && max==3));
         }
     }

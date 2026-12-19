@@ -81,14 +81,21 @@ static void CheckClimb(void)
     for (int grade=-1; grade<=1; grade++)
     {
         int offset=5;
-        for (unsigned i=1; i<=16; i++)
+        unsigned distance=0, ticks=grade>0 ? 27 : 16;
+        bool8 held=FALSE;
+        for (unsigned tick=0; tick<ticks; tick++)
         {
-            int delta=AtlasClimb_Offset(grade,i)-AtlasClimb_Offset(grade,i-1);
+            bool8 advance=grade<=0 || AtlasClimb_Advance(tick);
+            if (!advance)
+                assert(tick>0 && tick+1<ticks && !held);
+            held=!advance;
+            int delta=AtlasClimb_Offset(grade,distance+advance)-AtlasClimb_Offset(grade,distance);
+            distance+=advance;
             assert(delta>=-1 && delta<=1);
             offset+=delta;
-            assert(offset-AtlasClimb_Offset(grade,i)==5);
+            assert(offset-AtlasClimb_Offset(grade,distance)==5);
         }
-        assert(offset==5);
+        assert(distance==16 && offset==5);
     }
     assert(AtlasClimb_Offset(1,8)==-4 && AtlasClimb_Offset(-1,9)==3);
 }

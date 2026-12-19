@@ -23,6 +23,18 @@ static inline s8 AtlasClimb_Grade(u16 from, u16 to, u16 a, u16 b, int dy)
     return 0;
 }
 
+// Move 16 pixels over 27 motion ticks. Start and finish on a moving
+// tick and spread the pauses across both halves of the stride.
+static inline bool8 AtlasClimb_Advance(unsigned tick)
+{
+    static const u8 advance[] = {
+        1,0,1,0,1,1,0,1,0,
+        1,1,0,1,0,1,0,1,1,
+        0,1,0,1,1,0,1,0,1,
+    };
+    return tick < sizeof(advance) && advance[tick];
+}
+
 // Pixel displacement relative to the walking sprite, indexed by distance
 // travelled. Plant the foot before lifting and settle on the last pixel.
 static inline s8 AtlasClimb_Offset(int grade, unsigned distance)
