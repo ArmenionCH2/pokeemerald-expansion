@@ -1,11 +1,9 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_plan.h"
-#include "atlas_cave.h"
 #include "atlas_tiles.h"
-#include "atlas_vegetation.h"
+#include "atlas_tile_rules.h"
 #include "atlas_volcano.h"
-#include "constants/metatile_labels.h"
 
 /* Compact semantics: geographic height, relief/pass, material and water type.
  * The streaming cache owns persistence; direct queries use the same selector. */
@@ -13,7 +11,7 @@ void AtlasTiles_Reset(void) {}
 u16 AtlasTiles_Water(u8 mask, u8 material, u8 waterform)
 {
     /* Full-water graphics are identical across bank materials. Share their
-     * native animated role; slot 887 now holds a sand ground border. */
+     * native full-water role; slot 887 now holds a sand ground border. */
     if (mask == 255) return waterform == ATLAS_SEA ? 746 : 558;
     return ATLAS_NATURE_WATER_FIRST + (waterform == ATLAS_SEA ? 188 : 0) + material * 47 + gAtlasNatureMaskIndex[mask];
 }
@@ -80,21 +78,19 @@ static u16 Ground(u16 floor, const u16 *cells)
         case 3: snow |= 1 << i; break;
         }
     }
-    /* Preserve cardinal priority at junctions. Only let a diagonal choose
-     * the outer material when no cardinal edge already chose it. */
-    if (!(green & 15))
+    switch (AtlasRules_Border(material, green, sand, rock, snow))
     {
-        if (material == 2)
-        {
-            if ((sand & 15) || (!(snow & 15) && !green && sand))
-                return PairEdge(floor, (u8)~sand, ATLAS_ROCK_SAND_EDGE_FIRST, 0);
-            if ((snow & 15) || (!green && snow))
-                return PairEdge(floor, (u8)~snow, ATLAS_ROCK_SNOW_EDGE_FIRST, 1);
-        }
-        if (material == 3 && !(rock & 15) && ((sand & 15) || (!green && sand)))
-            return PairEdge(floor, (u8)~sand, ATLAS_SNOW_SAND_EDGE_FIRST, 2);
+    case ATLAS_SAND:
+        if (material == ATLAS_ROCK)
+            return PairEdge(floor, (u8)~sand, ATLAS_ROCK_SAND_EDGE_FIRST, 0);
+        return PairEdge(floor, (u8)~sand, ATLAS_SNOW_SAND_EDGE_FIRST, 2);
+    case ATLAS_SNOW:
+        return PairEdge(floor, (u8)~snow, ATLAS_ROCK_SNOW_EDGE_FIRST, 1);
+    case ATLAS_GREEN:
+        break;
+    default:
+        return floor;
     }
-    if (!green) return floor;
     u8 notch = gAtlasGroundNotchIndex[(u8)~green];
     unsigned first = material == 1 ? ATLAS_SAND_NOTCH_FIRST : material == 2 ? ATLAS_ROCK_NOTCH_FIRST : ATLAS_SNOW_NOTCH_FIRST;
     if (notch != 255) return (floor & ~1023) | (first + notch);

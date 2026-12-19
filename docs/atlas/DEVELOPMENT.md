@@ -28,6 +28,51 @@ in Emerald. Check diagonal relationships and the complete footprint in the
 layout before inferring a placement rule. Verify the result in the compiled
 game as well as through point, row and scrolling tests.
 
+## Atlas tile rules
+
+Use `include/atlas_tile_rules.h` with final Atlas entries (10-bit metatile
+ID plus collision and elevation). Never feed it a different tileset's IDs.
+Run the focused contract and export the live catalogue from the repo root.
+
+```sh
+python3 dev_scripts/test_atlas.py --case tile_rules
+build/atlas-tests/tile_rules --csv > build/atlas-rules.csv
+```
+
+- `AtlasRules_Placement` distinguishes complete single stamps from pieces
+  and contextual tiles. Single means no companion art is needed. Habitat,
+  terrain and clearance still apply. Cave interiors have their own generator.
+  Unassigned means excluded from Atlas placement even if graphics exist.
+- `AtlasRules_Inspect` reads both graphics planes and native attributes.
+  Behavior numbers index `include/constants/metatile_behaviors.h`. Layers
+  0, 1 and 2 use middle/top, bottom/middle and bottom/top respectively.
+  Upper quadrants are a bitmask in NW, NE, SW, SE order for nonzero graphic
+  references on the top plane. Transparency still depends on pixel data.
+  Standing cover reports the Atlas reed subsprite adjustment after entry,
+  not every possible sprite overlap. Graphics animation means a reference
+  into a scheduled VRAM strip, separate from field effects and palette changes.
+  Update these ranges alongside `TilesetAnim_AtlasGeneral` and General callbacks.
+- `AtlasRules_Border` is the live dry-ground selector. All six distinct dry
+  pairs have artwork. Sand owns green contacts, snow owns green and sand,
+  rock owns green, sand and snow. Water owns its banks. Cardinal contacts
+  take priority over isolated diagonals. One overlay cannot express every
+  three-material junction. A deterministic choice can still need art review.
+- `AtlasRules_CheckWindow` checks the center of a row-major 5×5 final outdoor
+  window. Supply a real two-cell halo across chunk edges. Scan every center
+  to check the entire region. It detects misplaced domains, flags, mixed or
+  incomplete crowns, broken reed runs, shoreline shapes and exposed ice or
+  cascade pieces. `AtlasRules_CheckWorld` additionally compares against direct
+  terrain at the center's world coordinates with the same seed and generation.
+  Use it for stream audits only. It resamples and cannot catch a design error
+  shared by the direct and streaming renderers. Neither scan runs per frame.
+
+Reproduction examples from the layout survey above include 320 Fortree
+0x208 roots, all with General 0x015 north, and 124 General 0x00E/016 pairs.
+The Atlas compiler fits each shrub pair into one stamp. The two Rustboro
+tree variants become distinct 3×3 crowns. Validate their compiled footprints
+instead of copying the source dimensions. Recheck premade examples, the
+asset compiler, the rule classification and negative fixtures when adding art.
+
 ## Layout and authority
 
 Keep the Expansion build layout. `FULL_PLAN.md` is the owner's game vision,
