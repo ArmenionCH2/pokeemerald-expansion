@@ -81,7 +81,7 @@ for sea in range(2):
    else:add(f'{"ocean" if sea else "freshwater"}_{material}_{mask:02x}',meta(0x170 if sea else 0xA1)[:4]+[0]*4,0x15 if sea else 0x10,source='General pond/ocean 0xA1/0x170 with Atlas contour banks')
 for ground,n,changes,behavior in [('grass',1,{},0),('sand',0x124,{},0x21),('snow',1,{2:6},0)]:
  for variant in range(4):add(f'{ground}_{variant}',remap(flip(meta(n),variant&1,variant&2),changes),behavior,source=n)
-add('marsh_ground_cover',meta(0x15),behavior=7,source='General 0x15 long-grass art with MB_SHORT_GRASS; normal running/cycling, no tall-grass encounters')
+add('marsh_ground_cover',meta(0x15),behavior=0xF0,layer=0,source='General 0x15 native NORMAL layer and long-grass cover with MB_ATLAS_REEDS')
 for mask in range(14):add(f'sand_ground_edge_{mask:01x}',sand_edge(mask),behavior=0x21,source='General 0x118..0x12A grass/sand quarters, cardinal topology')
 # Assemble the entire native footprint before fitting the visible silhouette
 # to Atlas. Rustboro City (6,55) and (26,26) include a shared crown row.

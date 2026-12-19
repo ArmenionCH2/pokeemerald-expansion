@@ -10066,11 +10066,19 @@ static void SetObjectEventSpriteOamTableForLongGrass(struct ObjectEvent *objEven
     if (objEvent->disableCoveringGroundEffects)
         return;
 
-    if (!MetatileBehavior_IsLongGrass(objEvent->currentMetatileBehavior))
+    if (!MetatileBehavior_HasLongGrassCover(objEvent->currentMetatileBehavior))
         return;
 
-    if (!MetatileBehavior_IsLongGrass(objEvent->previousMetatileBehavior))
+    if (!MetatileBehavior_HasLongGrassCover(objEvent->previousMetatileBehavior))
         return;
+
+    // At Atlas ground elevation, table 3 puts just the bottom eight
+    // pixels behind BG2. Native long grass hides the full lower 16 pixels.
+    if (objEvent->currentMetatileBehavior == MB_ATLAS_REEDS)
+    {
+        sprite->subspriteTableNum = 3;
+        return;
+    }
 
     sprite->subspriteTableNum = 4;
 

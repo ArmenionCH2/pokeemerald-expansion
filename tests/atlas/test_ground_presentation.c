@@ -102,7 +102,7 @@ int main(void)
         assert((AtlasTerrain_BaseTile(i%64,(s32)(i/64)-8,&c,TRUE)&1023)!=ATLAS_NATURE_MARSH_GRASS);
     }
     assert(marsh>512 && marsh<768);
-    assert((gAtlasNatureAttributes[ATLAS_NATURE_MARSH_GRASS-512]&255)==MB_SHORT_GRASS); // Traversable wetland cover without tall-grass cut/encounter effects
+    assert((gAtlasNatureAttributes[ATLAS_NATURE_MARSH_GRASS-512]&255)==MB_ATLAS_REEDS); // Traversable wetland cover without tall-grass cut/encounter effects
     assert(tall&&shortCover);
     for(i=0;i<4;i++)
     {

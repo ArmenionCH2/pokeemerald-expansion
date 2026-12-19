@@ -623,7 +623,11 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   grass runs on Routes 119 and 120 average about seven tiles including roots.
   Each vertical run reserves its last cell for a walkable Fortree root
   (Atlas 223). Isolated candidates become plain grass. The blade (Atlas 900)
-  retains MB_SHORT_GRASS for running and cycling without random encounters.
+  uses MB_ATLAS_REEDS with the native NORMAL layer. Sprite table 3 puts
+  the bottom eight pixels behind BG2 when standing in reeds. Keep the
+  full-height long-grass effect separate so the face stays visible.
+  Reeds preserve running and cycling without grass encounters or Cut.
+  The wetlands emulator tour checks the player sprite table on reed landings.
   Run `python3 dev_scripts/test_atlas.py --case marsh_groups` to check both
   resolution orders and the Pelaval River save location.
   It takes priority over generic coast sand on dry wetland cells.

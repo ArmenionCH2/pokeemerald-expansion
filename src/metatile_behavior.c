@@ -13,6 +13,7 @@ static const u8 sTileBitAttributes[NUM_METATILE_BEHAVIORS] =
     [MB_LONG_GRASS]                         = TILE_FLAG_UNUSED | TILE_FLAG_HAS_ENCOUNTERS,
     [MB_UNUSED_05]                          = TILE_FLAG_HAS_ENCOUNTERS,
     [MB_DEEP_SAND]                          = TILE_FLAG_UNUSED | TILE_FLAG_HAS_ENCOUNTERS,
+    [MB_ATLAS_REEDS]                        = TILE_FLAG_UNUSED,
     [MB_SHORT_GRASS]                        = TILE_FLAG_UNUSED,
     [MB_CAVE]                               = TILE_FLAG_UNUSED | TILE_FLAG_HAS_ENCOUNTERS,
     [MB_LONG_GRASS_SOUTH_EDGE]              = TILE_FLAG_UNUSED,
@@ -716,6 +717,13 @@ bool8 MetatileBehavior_IsTallGrass(u8 metatileBehavior)
         return TRUE;
     else
         return FALSE;
+}
+
+// Reeds share lower-body masking only. Keep
+// encounter, Cut and movement checks on the original behavior predicates.
+bool8 MetatileBehavior_HasLongGrassCover(u8 metatileBehavior)
+{
+    return metatileBehavior == MB_LONG_GRASS || metatileBehavior == MB_ATLAS_REEDS;
 }
 
 bool8 MetatileBehavior_IsLongGrass(u8 metatileBehavior)

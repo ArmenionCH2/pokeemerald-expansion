@@ -12,7 +12,12 @@ typedef u32 bool32;
 int main(void)
 {
     u8 marsh=gAtlasNatureAttributes[900-512]&255;
-    assert(marsh==MB_SHORT_GRASS && MetatileBehavior_IsShortGrass(marsh));
+    assert(marsh==MB_ATLAS_REEDS && MetatileBehavior_HasLongGrassCover(marsh));
+    assert(!MetatileBehavior_IsShortGrass(marsh) && !MetatileBehavior_IsLongGrass_Duplicate(marsh));
+    assert(MetatileBehavior_HasLongGrassCover(MB_LONG_GRASS));
+    assert(!MetatileBehavior_HasLongGrassCover(MB_SHORT_GRASS));
+    assert(!MetatileBehavior_HasLongGrassCover(MB_TALL_GRASS));
+    assert(!MetatileBehavior_HasLongGrassCover(gAtlasPrimaryAttributes[ATLAS_MARSH_ROOT]&255));
     assert(!MetatileBehavior_IsCuttableGrass(marsh) && !MetatileBehavior_IsLandWildEncounter(marsh));
     assert(!MetatileBehavior_IsTallGrass(marsh) && !MetatileBehavior_IsLongGrass(marsh));
     assert(!MetatileBehavior_IsSurfableWaterOrUnderwater(marsh));
@@ -27,5 +32,5 @@ int main(void)
         u8 behavior=gAtlasNatureAttributes[role-512]&255;
         assert(behavior==MB_NORMAL && !MetatileBehavior_IsForcedMovementTile(behavior));
     }
-    puts("PASS live engine behavior predicates: dry land understory, native foreground plants, short-grass wetland without tall/long-grass, water, forced movement or running restriction");
+    puts("PASS live engine behavior predicates: dry land understory, native foreground plants, wetland long-grass cover without tall/long-grass, water, forced movement or running restriction");
 }

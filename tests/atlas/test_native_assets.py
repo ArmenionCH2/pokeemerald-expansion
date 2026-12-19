@@ -314,7 +314,7 @@ assert all(primary_attrs[i]==0x1000 for i in range(482,512))
 assert (R/'data/layouts/layouts.json').read_text().count('gTileset_AtlasPrimary')==1
 for role,original in [(888,1),(892,0x124),(558,0xA1),(746,0x170),(1022,4),(900,0x15)]:
     assert metatiles[(role-512)*8:(role-511)*8]==list(native[original*8:(original+1)*8])
-assert attrs[900-512]&255==7
+assert attrs[900-512]==0xF0 and attrs[900-512]>>12==native_attrs[0x15]>>12
 for role in [887,*range(901,915)]:
     assert attrs[role-512]==attrs[892-512]==0x1021
 assert any((w&1023)!=0 for w in metatiles[(887-512)*8:(888-512)*8])

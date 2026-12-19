@@ -680,6 +680,14 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
                 for (int dy=-4;dy<=4;dy++) for (int dx=-6;dx<=6;dx++)
                 {
                     unsigned tile=core->busRead16(core,map+((py+dy)*35+px+dx)*2),id=tile&1023;
+                    if (!dx && !dy && id==900)
+                    {
+                        // PlayerAvatar.spriteId and Sprite.subspriteTableNum on ARM.
+                        unsigned player=core->busRead8(core,symbol("gPlayerAvatar")+4);
+                        assert(player<64);
+                        assert((core->busRead8(core,spritesAddr+player*0x44+0x42)&63)==3);
+                        printf("PASS native reed cover: player uses the lower-eight-pixel mask\n");
+                    }
                     marsh+=id==900;dunes+=id>=435 && id<482;
                     rockSnow+=id>=337 && id<352;rockSand+=id>=352 && id<367;rockEdges+=(id>=482 && id<497) || (id>=192 && id<223);snowEdges+=(id>=497 && id<512) || (id>=224 && id<255);
                     unsigned cliff=(id>=924 && id<1018) || (id>=384 && id<431);
