@@ -1,6 +1,6 @@
 #include "global.h"
 #include "atlas_cave.h"
-#include "atlas_tiles.h"
+#include "atlas_tile_rules.h"
 
 // The only mutable generation state is a local 20-row bitmap. Map queries
 // never consume the engine RNG, including when the player resumes a save.
@@ -93,13 +93,14 @@ void AtlasCave_Fill(u16 *map, u32 seed, s32 x, s32 y)
                 u8 mask = 0;
                 for (unsigned i = 0; i < 8; i++)
                     if (!AtlasCave_Open(&cave, px + dx[i], py + dy[i])) mask |= 1 << i;
-                id = ATLAS_CAVE_WALL_FIRST + gAtlasNatureMaskIndex[mask];
+                id = 0;
                 if (mask == 255)
                 {
                     unsigned variant = (roll >> 4) & 3;
                     if (variant) id = ATLAS_CAVE_ROCK_VARIANT + variant - 1;
                     if (!(roll & 15)) id = ATLAS_CAVE_BOULDER + ((roll >> 4) & 1);
                 }
+                id = AtlasRules_CaveWall(mask, id);
             }
             map[(py + 7) * 35 + px + 7] = PACK_METATILE(id) | PACK_COLLISION(!open) | PACK_ELEVATION(3);
         }

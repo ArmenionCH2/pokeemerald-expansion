@@ -73,6 +73,34 @@ tree variants become distinct 3×3 crowns. Validate their compiled footprints
 instead of copying the source dimensions. Recheck premade examples, the
 asset compiler, the rule classification and negative fixtures when adding art.
 
+### Directional evidence and cave repairs
+
+```sh
+python3 dev_scripts/atlas_tile_neighbors.py --evidence --tileset Cave > build/cave-evidence.csv
+python3 dev_scripts/atlas_tile_neighbors.py --evidence --tileset Fortree 0x208
+python3 dev_scripts/test_atlas.py --case caves --case tile_rules
+```
+
+Omit IDs to survey every used ID in the chosen tileset. For each center,
+counts in each of eight directions sum to its placement total including
+boundaries. Example coordinates are zero-based center positions. These
+are observations across layouts, including map variants. They do not
+establish hard dependencies. For example, Cave 0x23E appears five times
+in Granite Cave B1F/B2F with 0x211 north, but Atlas assigns the artwork
+its own blocked exit role. General 0x1B1 has no placement in this survey.
+
+The catalogue's cave_role column separates the six floor stamps, 47 wall
+contours, five enclosed rock details, one ladder and four unused stamps.
+Use `AtlasRules_CaveWindow` for a row-major 3×3 interior window with its
+center in local coordinates (exclude seven apron cells). The caller supplies
+a separate replacement halfword. Only ATLAS_BAD_TRANSITION proposes a
+changed center. It uses the generator's wall selector and retains collision
+and elevation. Invalid domains, flags and ladder placement require review.
+Scan every center to check the complete layout, including the tile south
+of the ladder. The outdoor checker separately requires a walkable southern
+approach to the cave mouth. Neither checker rewrites a save or modifies
+the live stream. The cave flood test checks connectivity independently.
+
 ## Layout and authority
 
 Keep the Expansion build layout. `FULL_PLAN.md` is the owner's game vision,

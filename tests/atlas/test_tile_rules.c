@@ -134,14 +134,17 @@ static void Export(void)
         "unassigned", "single", "3x3 crown", "reed", "root", "contour",
         "water", "portal", "cave only"
     };
+    static const char *const interiors[] = {
+        "", "floor", "wall contour", "enclosed rock", "ladder", "unused"
+    };
     static const char *const animations[] = {
         "flower", "water", "sand bank", "waterfall", "green bank", "flow", "bloom"
     };
-    puts("id,placement,part_x,part_y,behavior,layer,upper_quadrants,standing_cover_px,graphics_animation");
+    puts("id,placement,cave_role,part_x,part_y,behavior,layer,upper_quadrants,standing_cover_px,graphics_animation");
     for (unsigned id = 0; id < 1024; id++)
     {
         struct AtlasTileRule r = AtlasRules_Inspect(id);
-        printf("%u,%s,", id, placements[r.placement]);
+        printf("%u,%s,%s,", id, placements[r.placement], interiors[AtlasRules_CaveRole(id)]);
         if (r.placement == ATLAS_CROWN)
             printf("%u,%u,", AtlasVegetation_Part(id)%3, AtlasVegetation_Part(id)/3);
         else printf(",,");

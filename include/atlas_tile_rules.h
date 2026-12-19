@@ -97,6 +97,65 @@ enum AtlasTileIssue {
     ATLAS_BAD_FLAGS, ATLAS_BAD_TRANSITION
 };
 
+/* Interior stamps use a different domain from outdoor terrain. Four legacy
+ * pieces remain in the art bank but have no placement in the cave renderer. */
+enum AtlasCaveRole {
+    ATLAS_INTERIOR_INVALID, ATLAS_INTERIOR_FLOOR, ATLAS_INTERIOR_WALL,
+    ATLAS_INTERIOR_FILL, ATLAS_INTERIOR_LADDER, ATLAS_INTERIOR_UNUSED
+};
+
+static inline unsigned AtlasRules_CaveRole(u16 entry)
+{
+    unsigned id = entry & 1023;
+    if (id == ATLAS_CAVE_LADDER) return ATLAS_INTERIOR_LADDER;
+    if (id >= ATLAS_CAVE_WALL_FIRST && id < ATLAS_CAVE_FLOOR_VARIANT) return ATLAS_INTERIOR_WALL;
+    if ((id >= ATLAS_CAVE_FLOOR_VARIANT && id < ATLAS_CAVE_ROCK_VARIANT)
+        || (id >= ATLAS_CAVE_FLOOR && id <= ATLAS_CAVE_GRAVEL)) return ATLAS_INTERIOR_FLOOR;
+    if ((id >= ATLAS_CAVE_ROCK_VARIANT && id < ATLAS_CAVE_ROCK_VARIANT + 3)
+        || id == ATLAS_CAVE_BOULDER || id == ATLAS_CAVE_RUBBLE) return ATLAS_INTERIOR_FILL;
+    if (id >= ATLAS_CAVE_ROCK && id <= ATLAS_CAVE_RIM) return ATLAS_INTERIOR_UNUSED;
+    return ATLAS_INTERIOR_INVALID;
+}
+
+/* Only fully enclosed rock may carry loose detail. The same selector
+ * normalizes stale wall art after a neighbor changes. */
+static inline u16 AtlasRules_CaveWall(u8 mask, u16 detail)
+{
+    if (mask == 255 && AtlasRules_CaveRole(detail) == ATLAS_INTERIOR_FILL)
+        return detail & 1023;
+    return ATLAS_CAVE_WALL_FIRST + gAtlasNatureMaskIndex[mask];
+}
+
+/* Nine packed final entries, row major. Local coordinates refer to the
+ * center, excluding the camera apron. Refuse ambiguous repairs. */
+static inline unsigned AtlasRules_CaveWindow(const u16 cells[9], s32 x, s32 y, u16 *replacement)
+{
+    static const u8 bits[9] = {128,1,16,8,0,2,64,4,32};
+    unsigned center = AtlasRules_CaveRole(cells[4]);
+    u8 mask = 0;
+    *replacement = cells[4];
+    for (unsigned i = 0; i < 9; i++)
+    {
+        unsigned role = AtlasRules_CaveRole(cells[i]);
+        if (role == ATLAS_INTERIOR_INVALID || role == ATLAS_INTERIOR_UNUSED)
+            return ATLAS_WRONG_DOMAIN;
+        bool8 blocked = role != ATLAS_INTERIOR_FLOOR;
+        if ((cells[i] & 0xFC00) != (PACK_ELEVATION(3) | PACK_COLLISION(blocked)))
+            return ATLAS_BAD_FLAGS;
+        bool8 exit = x == ATLAS_CAVE_ENTRY_X + 1 - (s32)(i % 3)
+            && y == ATLAS_CAVE_ENTRY_Y - (s32)(i / 3);
+        if (exit != (role == ATLAS_INTERIOR_LADDER)) return ATLAS_BAD_GROUP;
+        if (blocked) mask |= bits[i];
+    }
+    if (center == ATLAS_INTERIOR_LADDER && (mask & 4)) return ATLAS_BAD_GROUP;
+    if (center == ATLAS_INTERIOR_WALL || center == ATLAS_INTERIOR_FILL)
+    {
+        *replacement = (cells[4] & 0xFC00) | AtlasRules_CaveWall(mask, cells[4]);
+        if (*replacement != cells[4]) return ATLAS_BAD_TRANSITION;
+    }
+    return ATLAS_TILE_OK;
+}
+
 /* A 5x5 final window is sufficient even when the center is a corner of
  * a 3x3 object. Never interpret a clipped viewport edge as empty ground. */
 static inline unsigned AtlasRules_CheckWindow(const u16 window[25])
@@ -109,6 +168,16 @@ static inline unsigned AtlasRules_CheckWindow(const u16 window[25])
         || kind == ATLAS_PORTAL || AtlasTiles_IsCliff(id);
     if ((window[12] & 0xFC00) != (PACK_ELEVATION(3) | PACK_COLLISION(blocked)))
         return ATLAS_BAD_FLAGS;
+    if (kind == ATLAS_PORTAL)
+    {
+        // AtlasWorld_TryCave interacts with the tile directly north.
+        unsigned south = AtlasRules_Placement(window[17]);
+        if ((window[17] & 0xFC00) != PACK_ELEVATION(3)
+            || south == ATLAS_UNASSIGNED || south == ATLAS_CAVE_ONLY
+            || south == ATLAS_WATER_SURFACE || south == ATLAS_CROWN
+            || south == ATLAS_PORTAL || AtlasTiles_IsCliff(window[17] & 1023))
+            return ATLAS_BAD_GROUP;
+    }
     if (kind == ATLAS_CROWN)
     {
         unsigned part = AtlasVegetation_Part(id), first = AtlasVegetation_First(id);
