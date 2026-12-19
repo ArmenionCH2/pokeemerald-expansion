@@ -159,6 +159,25 @@ position. A seed without such a crossing in the prepared area
 cannot satisfy this fixture. The host `slopes` case also covers ramps,
 blocked and stale entries, grade reversal and the four floor materials.
 
+### Opening routes
+
+Generation 32 New Game checks at most three suitable riverbanks within
+the existing 24 candidate reaches. The extra check uses final collision
+through step 40 east and a 3×3 destination. The first safe bank remains
+the fallback. Terrain, saved positions and landing repair are unchanged.
+
+```sh
+python3 dev_scripts/test_atlas.py --case opening --case landing31 --case river_spawn
+python3 dev_scripts/test_atlas_emulator.py --tour opening
+```
+
+The host case replays straight routes and uses a cardinal breadth-first
+search on three fallback fixtures to reach the edge of an 81×81 area.
+It checks the return against streamed tiles with no extra cache misses
+or waits. The emulator tour requires a seed with a straight east exit.
+It walks 40 steps out and back with the D-pad. A shorter fallback can
+fail this specific tour even when another direction is open.
+
 ### Position-based foliage shades
 
 The surface camera selects the original green or a warmer yellow-green for

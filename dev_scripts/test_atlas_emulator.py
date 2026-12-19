@@ -13,10 +13,11 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rom',type=Path,default=R/'pokeemerald.gba')
 parser.add_argument('--elf',type=Path,default=R/'pokeemerald.elf')
 parser.add_argument('--save',type=Path,help='Copy a test save; never alter the supplied file')
-parser.add_argument('--tour',choices=['materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused real-key geography tour instead of the complete smoke test')
+parser.add_argument('--tour',choices=['opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused real-key geography tour instead of the complete smoke test')
 parser.add_argument('--snapshot',type=Path,help='Dump the live journal after world entry instead of the full smoke test')
 args=parser.parse_args()
 if args.tour and args.snapshot:parser.error('--tour and --snapshot are mutually exclusive')
+if args.tour=='opening' and args.save:parser.error('The opening tour requires a new game')
 out=R/'build/atlas-emulator';out.mkdir(parents=True,exist_ok=True)
 # The native core maps the test ROM/save. Never overwrite them while another
 # check is still running, even if its controlling Python process exits first.

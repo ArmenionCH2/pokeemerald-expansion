@@ -783,6 +783,21 @@ static bool8 TryRiverLanding(s32 center, s32 y, s32 *x)
     return TRUE;
 }
 
+// TryRiverLanding has already checked steps 1..25. A two-chunk
+// destination gives the player a second clearing without carving terrain.
+static bool8 HasOpeningRoute(s32 x, s32 y)
+{
+    const s32 distance = 2 * ATLAS_CHUNK_SIZE;
+    for (s32 dx = 26; dx <= distance + 1; dx++)
+        if (AtlasTerrain_Tile(Wrap(x + dx), y) & 0x0C00)
+            return FALSE;
+    for (s32 dx = distance - 1; dx <= distance + 1; dx++)
+        for (s32 dy = -1; dy <= 1; dy += 2)
+            if (AtlasTerrain_Tile(Wrap(x + dx), y + dy) & 0x0C00)
+                return FALSE;
+    return TRUE;
+}
+
 bool8 AtlasTerrain_FindNewGameSpawn(s32 *x, s32 *y)
 {
     if (!x || !y)
@@ -790,7 +805,8 @@ bool8 AtlasTerrain_FindNewGameSpawn(s32 *x, s32 *y)
     if (gAtlasPlanReady && AtlasWorld_Generation() >= 27)
     {
         u16 start = Hash(0, 0, 123) % ATLAS_PLAN_COUNT;
-        unsigned i, attempts = 0;
+        unsigned i, attempts = 0, banks = 0;
+        s32 firstX = 0, firstY = 0;
         for (i = 0; i < ATLAS_PLAN_COUNT && attempts < 24; i++)
         {
             u16 node = (start + i) % ATLAS_PLAN_COUNT;
@@ -802,11 +818,30 @@ bool8 AtlasTerrain_FindNewGameSpawn(s32 *x, s32 *y)
                 continue;
             attempts++;
             AtlasWater_Point(node, 2, &wx, &wy, &level);
-            if (TryRiverLanding(Wrap(wx), wy, x))
+            s32 bankX;
+            if (!TryRiverLanding(Wrap(wx), wy, &bankX))
+                continue;
+            if (AtlasWorld_Generation() < 32 || HasOpeningRoute(bankX, wy))
             {
+                *x = bankX;
                 *y = wy;
                 return TRUE;
             }
+            // Keep the original safe bank and the existing 24-reach limit.
+            // Test at most two more full routes during synchronous setup.
+            if (banks++ == 0)
+            {
+                firstX = bankX;
+                firstY = wy;
+            }
+            if (banks == 3)
+                break;
+        }
+        if (banks)
+        {
+            *x = firstX;
+            *y = firstY;
+            return TRUE;
         }
     }
     return AtlasTerrain_FindSpawn(x, y);

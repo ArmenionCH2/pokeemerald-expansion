@@ -378,6 +378,38 @@ static int localPosition(uint32_t savePointer)
     return core->busRead16(core,save)+20*core->busRead16(core,save+2);
 }
 
+static void openingTour(uint32_t savePointer)
+{
+    uint32_t hits=symbol("gAtlasCacheHits"),miss=symbol("gAtlasCacheMisses"),wait=symbol("gAtlasStreamWaits");
+    unsigned initial=core->busRead32(core,hits),misses=core->busRead32(core,miss),waits=core->busRead32(core,wait);
+    uint32_t x=symbol("sCenterX"),y=symbol("sCenterY");
+    unsigned originX=core->busRead32(core,x),originY=core->busRead32(core,y);
+    int start=localPosition(savePointer);
+    for(int leg=0;leg<2;leg++)
+    {
+        int dx=leg ? -1 : 1;
+        for(int step=1;step<=40;step++)
+        {
+            int pos=localPosition(savePointer);
+            for(int f=0;f<100 && localPosition(savePointer)==pos;f++)
+                frames(leg ? 32 : 16,1);
+            int expected=start/20*20+(pos%20+20+dx)%20;
+            if(localPosition(savePointer)!=expected)
+                fprintf(stderr,"Opening tour blocked heading %s at step %d from local %d,%d\n",
+                        leg?"west":"east",step,pos%20,pos/20);
+            assert(localPosition(savePointer)==expected);
+        }
+        frames(0,60);
+        assert(localPosition(savePointer)==start);
+        assert(core->busRead32(core,x)==(originX+(leg?0:40))%40075000);
+        assert(core->busRead32(core,y)==originY);
+        assert(core->busRead32(core,hits)==initial+2u*(leg+1));
+        assert(core->busRead32(core,miss)==misses && core->busRead32(core,wait)==waits);
+        actors();
+    }
+    printf("PASS native opening walk: 40 east, 40 west, four cached crossings, no new misses or waits, exact return\n");
+}
+
 static void caveStep(uint32_t savePointer, int delta)
 {
     int start=localPosition(savePointer);
@@ -1063,6 +1095,12 @@ int main(int argc,char **argv)
     printf("WORLD SEED %u\n",core->busRead32(core,symbol("gAtlasWorldSeed")));
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
+    if (argc==4 && !strcmp(argv[3],"--opening"))
+    {
+        openingTour(sav1);
+        core->deinit(core);
+        return 0;
+    }
     if (argc==4 && !strcmp(argv[3],"--caves"))
     {
         assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))>=30);

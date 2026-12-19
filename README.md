@@ -65,6 +65,9 @@ Generation 32 adds rolling lowlands. Walk across shaded slopes in grass,
 sand, rock and snow in either direction. Hold the D-pad on foot to cross a
 slope. The player automatically takes a slower step uphill and dips on
 landing downhill. The sharper cliff faces still block movement. Open **GEO TP** on page eight to visit lowland or wooded hills.
+New games also favor riverbanks with a clear 40-tile walk east to a
+3×3 clearing. When the search finds only shorter routes, it keeps the
+first safe bank. Existing saves keep their positions.
 Existing generation-3 through generation-31 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
