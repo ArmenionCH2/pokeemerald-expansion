@@ -119,7 +119,7 @@ water skip the patch. Only plain grass, sand, stone and snow floors draw
 the resulting quarters. Cover and cliff graphics take precedence.
 
 The native compiler packs 168 extra 8×8 graphics into the existing secondary
-tile allocation (470/512 total). The surface camera uses the middle layer
+tile allocation (470/512 before conifers). The surface camera uses the middle layer
 under the actor. The art preserves map IDs, collision and save fields. The slope preview holds the
 terrain fixed and toggles only this art. Use the generations option to
 compare the actual geography with shading enabled on both sides.
@@ -179,6 +179,25 @@ the right. The host preview uses the C sampler and static palettes.
 ```sh
 python3 dev_scripts/atlas_preview.py 1324312490 9601242 1489493 --compare-foliage
 python3 dev_scripts/test_atlas.py --case foliage --case grove_seam
+```
+
+### Taiga conifers
+
+The surface camera reads the latitude and elevation of the crown center
+from the stream. At habitat temperatures 45 through 84, all nine parts
+use the pine foreground. The alternate tree mirrors the entire crown.
+Zero foreground words clear the old leaves. Both variants keep the usual
+position-based shading, ground, collision and metatile IDs. Existing
+worlds with groves use this art without a generation or save change.
+
+The pine adds 28 graphics, bringing the secondary tileset to 498/512.
+Compare broadleaf and pine art at the same coordinates and check GEO TP
+with the following commands.
+
+```sh
+python3 dev_scripts/atlas_preview.py 4138067915 2087179 6171038 --compare-taiga
+python3 dev_scripts/test_atlas.py --case taiga
+python3 dev_scripts/test_atlas_emulator.py --tour taiga
 ```
 
 ### Live surface art restoration

@@ -106,6 +106,11 @@ In a Generation 30 or later world, open **GEO TP** and press **L** from the
 first entry to reach **Cave mouth** on page nine. The inspector leaves
 you two tiles south of the opening. Walk one tile north and press **A**.
 World Map and GEO TP are available again after climbing out.
+
+To visit **Taiga grove**, press **L** from the first GEO TP entry and then
+**Down** once. This search works from generation 7 onward and looks for a
+clear landing with a complete pine in view. It can finish without a match.
+
 The volcano entry finds dormant cones in generation 13 worlds. Physical location breadcrumbs name the landmass,
 catchment and terrain. Rivers follow stable mainstem/tributary identities from the drainage graph.
 Connected equal-level lakes, individual mesas, sinkholes and volcanic cone/caldera complexes

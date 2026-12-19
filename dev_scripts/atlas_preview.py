@@ -43,11 +43,11 @@ def native_renderer():
     raw = b"".join(struct.pack("<I", w) for w in array("gAtlasNatureTiles"))
 
     @lru_cache(maxsize=1024)
-    def render(tile, warm, slope=()):
+    def render(tile, warm, overlay=(), pine=False):
         result = Image.new("RGB", (16, 16), colors[0])
         for q, word in enumerate(words[8*tile:8*tile+8]):
-            if q >= 4 and slope and slope[q-4]:
-                word = slope[q-4]
+            if q >= 4 and overlay and (pine or overlay[q-4]):
+                word = overlay[q-4]
             if warm and word >> 12 == 2:
                 word &= 0xFFF
             n = word & 1023
@@ -75,6 +75,8 @@ def main():
     parser.add_argument("--height", type=int, default=16)
     parser.add_argument("--generations", type=int, nargs="+", default=None)
     compare = parser.add_mutually_exclusive_group()
+    compare.add_argument("--compare-taiga", action="store_true",
+                         help="Compare broadleaf trees and taiga conifers at the same location")
     compare.add_argument("--compare-slopes", action="store_true",
                          help="Show the same terrain without and with slope shading")
     compare.add_argument("--compare-foliage", action="store_true",
@@ -82,7 +84,7 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.width <= 128 or not 1 <= args.height <= 128:
         parser.error("Dimensions must be 1 to 128 metatiles.")
-    comparing = args.compare_foliage or args.compare_slopes
+    comparing = args.compare_foliage or args.compare_slopes or args.compare_taiga
     if args.generations is None:
         args.generations = [32] if comparing else [31, 32]
     if comparing and len(args.generations) != 1:
@@ -100,16 +102,19 @@ def main():
         for i, generation in enumerate(args.generations):
             command = [exe, *map(str, (generation, args.seed, args.x, args.y, width, height))]
             data = subprocess.check_output(command)
-            for index, (entry, warm, *quarters) in enumerate(struct.iter_unpack("<HB4H", data)):
-                slope = tuple(quarters)
+            for index, (entry, flags, *quarters) in enumerate(struct.iter_unpack("<HB4H", data)):
+                warm, pine = bool(flags & 1), bool(flags & 2)
+                overlay = tuple(quarters)
                 x, y = index % width, index // width
                 if comparing:
-                    panel.paste(render(entry & 1023, warm if args.compare_slopes else False,
-                                       () if args.compare_slopes else slope), (16*x, 16*y))
+                    hide = args.compare_taiga if pine else args.compare_slopes
+                    panel.paste(render(entry & 1023, warm and not args.compare_foliage,
+                                       () if hide else overlay, pine and not hide), (16*x, 16*y))
                 column = 1 if comparing else i
-                panel.paste(render(entry & 1023, warm, slope), (column*(16*width+4)+16*x, 16*y))
+                panel.paste(render(entry & 1023, warm, overlay, pine), (column*(16*width+4)+16*x, 16*y))
     versions = "-".join(map(str, args.generations))
-    versions += "_slopes" if args.compare_slopes else "_foliage" if args.compare_foliage else "_shaded"
+    versions += ("_taiga" if args.compare_taiga else "_slopes" if args.compare_slopes
+                 else "_foliage" if args.compare_foliage else "_shaded")
     path = OUT / f"{args.seed}_{args.x}_{args.y}_{width}x{height}_g{versions}.png"
     panel.save(path)
     print(path)

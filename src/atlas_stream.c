@@ -2,6 +2,7 @@
 #include "atlas_climb.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
+#include "atlas_plan.h"
 #include "atlas_slope.h"
 #include "atlas_tile_rules.h"
 
@@ -111,6 +112,38 @@ bool8 AtlasStream_Slope(const u16 *map, s32 x, s32 y, u16 id, u16 out[4])
             cells[3*j+i] = sSemantics[index];
         }
     return AtlasSlope_Select(material, cells, out);
+}
+
+bool8 AtlasFoliage_Pine(u16 id, s32 centerY, u8 elevation, u16 out[4])
+{
+    if (!AtlasVegetation_IsTree(id)) return FALSE;
+    // Tree placement already excludes tundra and water. Temperature is
+    // independent of rain and vapor. Use the same model as biome selection.
+    struct AtlasHabitat habitat;
+    AtlasHabitat_Sample(centerY, elevation, 0, 0, ATLAS_DRY, &habitat);
+    if (habitat.temperature < 45 || habitat.temperature >= 85) return FALSE;
+    unsigned part = AtlasVegetation_Part(id);
+    bool8 mirror = AtlasVegetation_First(id) == ATLAS_ALT_TREE_FIRST;
+    if (mirror) part = part / 3 * 3 + 2 - part % 3;
+    for (unsigned q = 0; q < 4; q++)
+    {
+        u16 word = gAtlasPineWords[part * 4 + (q ^ mirror)];
+        out[q] = mirror && word ? word ^ 0x400 : word;
+    }
+    return TRUE;
+}
+
+bool8 AtlasStream_Pine(const u16 *map, s32 x, s32 y, u16 id, u16 out[4])
+{
+    if (!AtlasVegetation_IsTree(id) || !sActive || !map || map != sMap
+        || (u32)x >= 35 || (u32)y >= 34 || (ReadyEntry(x,y) & 1023) != id)
+        return FALSE;
+    unsigned part = AtlasVegetation_Part(id);
+    s32 cx = sMapX + x + 1 - (s32)(part % 3);
+    s32 cy = sMapY + y + 1 - (s32)(part / 3);
+    s32 at = Index(cx, cy);
+    if (at < 0 || !(sEntries[at] & SAMPLED)) return FALSE;
+    return AtlasFoliage_Pine(id, cy, sSemantics[at] >> 8, out);
 }
 
 bool8 AtlasStream_WarmFoliage(const u16 *map, s32 x, s32 y, u16 id)

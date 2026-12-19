@@ -27,6 +27,7 @@ EWRAM_DATA static u8 sSceneAt = 0, sSceneWalls = 0, sSceneTarget = 0;
 static s32 Abs(s32 n){return n<0?-n:n;}
 static s32 Wrap(s32 x){x%=ATLAS_WORLD_WIDTH;return x<0?x+ATLAS_WORLD_WIDTH:x;}
 static bool8 CascadeTarget(void){return sType==ATLAS_GEO_WATERFALL || sType==ATLAS_GEO_RAPIDS;}
+static bool8 GroveTarget(void){return sType==ATLAS_GEO_GROVE || sType==ATLAS_GEO_TAIGA;}
 static bool8 HillsTarget(void){return sType==ATLAS_GEO_LOW_HILLS || sType==ATLAS_GEO_WOODED_HILLS;}
 static bool8 BloomTarget(void){return sType>=ATLAS_GEO_BLOOMS && sType<=ATLAS_GEO_GOLD_BLOOMS;}
 static bool8 WetPlain(void){return sType==ATLAS_GEO_BACKSWAMP || sType==ATLAS_GEO_LEVEE;}
@@ -142,7 +143,7 @@ void AtlasGeo_Begin(u8 type)
     if(type==ATLAS_GEO_FLOODPLAIN && AtlasWorld_Generation()<17)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_ESTUARY && AtlasWorld_Generation()<15)gAtlasGeoStatus=3;
     if (type==ATLAS_GEO_VOLCANO && AtlasWorld_Generation()<13) gAtlasGeoStatus=3;
-    if (type==ATLAS_GEO_GROVE && AtlasWorld_Generation()<7) gAtlasGeoStatus=3;
+    if (GroveTarget() && AtlasWorld_Generation()<7) gAtlasGeoStatus=3;
     if (type==ATLAS_GEO_ISLAND && AtlasWorld_Generation()<12) gAtlasGeoStatus=3;
 }
 static bool8 Candidate(u16 id)
@@ -213,8 +214,9 @@ static bool8 Candidate(u16 id)
         struct AtlasHabitat habitat;
         s32 y=(id/ATLAS_PLAN_WIDTH)*(2*ATLAS_WORLD_HALF_HEIGHT/(ATLAS_PLAN_HEIGHT-1))-ATLAS_WORLD_HALF_HEIGHT;
         if (n->height<ATLAS_PLAN_SEA || n->height>180) return FALSE;
-        if (sType==ATLAS_GEO_GROVE && n->height>165) return FALSE;
+        if (GroveTarget() && n->height>165) return FALSE;
         AtlasHabitat_Sample(y,n->height,n->rain,n->humidity,ATLAS_DRY,&habitat);
+        if (sType==ATLAS_GEO_TAIGA) return habitat.temperature>=45 && habitat.temperature<85;
         if (sType==ATLAS_GEO_FOREST || sType==ATLAS_GEO_GROVE) return habitat.temperature>=85 && habitat.moisture>125;
         if (sType==ATLAS_GEO_DESERT) return habitat.temperature>155 && habitat.moisture<105;
         if (sType==ATLAS_GEO_TUNDRA) return habitat.temperature<60;
@@ -385,8 +387,19 @@ u8 AtlasGeo_Step(void)
     {
         x=sLX+(s32)(sSceneAt%13)-6;y=sLY+(s32)(sSceneAt/13)-4;
         if (!ReadyPoint(x,y)) return 0;
-        if (AtlasVegetation_IsTree(AtlasTerrain_Tile(x,y))) sSceneTarget++;
-        if (sSceneTarget>=9) {sPhase=9;return 0;}
+        u16 tile = AtlasTerrain_Tile(x,y);
+        if (sType == ATLAS_GEO_TAIGA)
+        {
+            // Final tree centers imply a validated 3x3 crown. Keep all nine
+            // parts inside the 13x9 view, even at a biome boundary.
+            if (Abs(x-sLX)<6 && Abs(y-sLY)<4 && AtlasVegetation_IsTree(tile)
+             && AtlasVegetation_Part(tile)==4)
+            {
+                AtlasTerrain_Sample(x,y,&c);
+                if (c.biome==ATLAS_TAIGA && c.waterform==ATLAS_DRY) {sPhase=9;return 0;}
+            }
+        }
+        else if (AtlasVegetation_IsTree(tile) && ++sSceneTarget>=9) {sPhase=9;return 0;}
         if (++sSceneAt>=117) sPhase=17;
         return 0;
     }
@@ -859,8 +872,9 @@ u8 AtlasGeo_Step(void)
             if(sType==ATLAS_GEO_GOLD_BLOOMS && id<ATLAS_WARM_FLOWER_FIRST+2)return 0;
             sLX=x-2;sLY=y;sCheck=sAttempt=0;sPhase=4;return 0;
         }
-        u8 target=sType==ATLAS_GEO_FOREST || sType==ATLAS_GEO_GROVE?ATLAS_FOREST:sType==ATLAS_GEO_DESERT?ATLAS_DESERT:sType==ATLAS_GEO_TUNDRA?ATLAS_TUNDRA:ATLAS_WETLAND;
-        if (c.waterform || (sType==ATLAS_GEO_GROVE && (c.landform==ATLAS_COAST || c.elevation>=175 || AtlasMountain_Relief(x,y,&c))) || (sType==ATLAS_GEO_PLATEAU
+        u8 target=sType==ATLAS_GEO_TAIGA?ATLAS_TAIGA
+            :sType==ATLAS_GEO_FOREST || sType==ATLAS_GEO_GROVE?ATLAS_FOREST:sType==ATLAS_GEO_DESERT?ATLAS_DESERT:sType==ATLAS_GEO_TUNDRA?ATLAS_TUNDRA:ATLAS_WETLAND;
+        if (c.waterform || (GroveTarget() && (c.landform==ATLAS_COAST || c.elevation>=175 || AtlasMountain_Relief(x,y,&c))) || (sType==ATLAS_GEO_PLATEAU
             ? AtlasRegion_At(x,y)!=ATLAS_REGION_PLATEAU : sType==ATLAS_GEO_ISLAND?FALSE:c.biome!=target))
         {if (sTrial==1) sPhase=0;return 0;}
         sLX=x;sLY=y;sCheck=sAttempt=0;sPhase=4;return 0;
@@ -1036,7 +1050,7 @@ u8 AtlasGeo_Step(void)
             return 0;
         }
         if(sType==ATLAS_GEO_VOLCANO){sSceneAt=0;sPhase=24;return 0;}
-        if (sType==ATLAS_GEO_GROVE) {sSceneAt=sSceneTarget=0;sPhase=18;return 0;}
+        if (GroveTarget()) {sSceneAt=sSceneTarget=0;sPhase=18;return 0;}
         if(MouthTarget()){sSceneAt=sSceneWalls=sSceneTarget=0;sPhase=14;return 0;}
         if(ReliefTarget() || sType==ATLAS_GEO_VALLEY || sType==ATLAS_GEO_VOLCANO)
         {

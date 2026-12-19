@@ -148,6 +148,27 @@ def index_at(w,x,y):
 slope_words=array('gAtlasSlopeWords')
 assert len(slope_words)==256 and manifest['raw_tiles']<=512
 used_graphics={w&1023 for w in primary+metatiles}
+# Reconstruct the foreground from all nine metatiles, including hardware flips.
+pine=array('gAtlasPineWords')
+assert len(pine)==36
+reserved=used_graphics | {w&1023 for w in slope_words}
+assert all(not w or (w>>12==2 and 512<=(w&1023)<512+manifest['raw_tiles']
+                     and w&1023 not in reserved) for w in pine)
+pixels=set()
+for y in range(48):
+    for x in range(48):
+        part=x//16+3*(y//16)
+        w=pine[4*part+x//8%2+2*(y//8%2)]
+        if w and index_at(w,x%8,y%8):pixels.add((x,y))
+assert {x//16+3*(y//16) for x,y in pixels}==set(range(9))
+pending=[pixels.pop()]
+while pending:
+    x,y=pending.pop()
+    for point in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+        if point in pixels:
+            pixels.remove(point)
+            pending.append(point)
+assert not pixels, 'disconnected pine pixels'
 for material,bank in enumerate([2,7,8,9]):
     edges={}
     for mask in range(16):

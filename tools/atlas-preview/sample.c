@@ -3,6 +3,7 @@
 #include "atlas_foliage.h"
 #include "atlas_plan.h"
 #include "atlas_slope.h"
+#include "atlas_vegetation.h"
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -77,19 +78,28 @@ int main(int argc, char **argv)
                 bytes[11 * (offset + i)] = tiles[i] & 255;
                 bytes[11 * (offset + i) + 1] = tiles[i] >> 8;
                 bytes[11 * (offset + i) + 2] = AtlasTerrain_WarmFoliage(worldX + i, worldY, tiles[i] & 1023);
-                u16 slope[4] = {0};
+                u16 overlay[4] = {0};
                 unsigned material = AtlasSlope_Material(tiles[i] & 1023);
                 if (material < 4 && worldY > -ATLAS_WORLD_HALF_HEIGHT && worldY < ATLAS_WORLD_HALF_HEIGHT-1)
                 {
                     u16 cells[9], ignored;
                     for (int j = 0; j < 9; j++)
                         cells[j] = AtlasTiles_Describe(worldX+i+j%3-1, worldY+j/3-1, &ignored);
-                    AtlasSlope_Select(material, cells, slope);
+                    AtlasSlope_Select(material, cells, overlay);
+                }
+                u16 id = tiles[i] & 1023;
+                if (AtlasVegetation_IsTree(id))
+                {
+                    int part = AtlasVegetation_Part(id);
+                    s32 centerY = worldY + 1 - part / 3;
+                    u16 ignored, center = AtlasTiles_Describe(worldX+i+1-part%3, centerY, &ignored);
+                    if (AtlasFoliage_Pine(id, centerY, center >> 8, overlay))
+                        bytes[11 * (offset + i) + 2] |= 2;
                 }
                 for (int q = 0; q < 4; q++)
                 {
-                    bytes[11 * (offset + i) + 3 + 2*q] = slope[q] & 255;
-                    bytes[11 * (offset + i) + 4 + 2*q] = slope[q] >> 8;
+                    bytes[11 * (offset + i) + 3 + 2*q] = overlay[q] & 255;
+                    bytes[11 * (offset + i) + 4 + 2*q] = overlay[q] >> 8;
                 }
             }
         }

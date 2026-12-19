@@ -29,7 +29,7 @@
     "data/tilesets/secondary/fortree/metatiles.bin": "6b2cca5405514a7c69ad65575ead55ea69d2936bf6a9925ffad8db32c80e06b0",
     "data/tilesets/secondary/fortree/tiles.png": "d366e2c756a226d916b010e2027f851ac912ed43d418e4e5efb419b7cf03fe15"
   },
-  "raw_tiles": 470,
+  "raw_tiles": 498,
   "metatiles": 512,
   "families": [
     {

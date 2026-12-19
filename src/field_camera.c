@@ -234,8 +234,9 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         AtlasStream_RestoreArt(gBackupMapLayout.map, x, y);
     u16 metatileId = MapGridGetMetatileIdAt(x, y);
     bool8 warm = surface && AtlasStream_WarmFoliage(gBackupMapLayout.map, x, y, metatileId);
-    u16 slope[4];
-    bool8 graded = surface && AtlasStream_Slope(gBackupMapLayout.map, x, y, metatileId, slope);
+    u16 overlay[4];
+    bool8 pine = surface && AtlasStream_Pine(gBackupMapLayout.map, x, y, metatileId, overlay);
+    bool8 graded = surface && !pine && AtlasStream_Slope(gBackupMapLayout.map, x, y, metatileId, overlay);
     const u16 *metatiles;
 
     if (metatileId > NUM_METATILES_TOTAL)
@@ -251,11 +252,11 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
     }
     metatiles += metatileId * NUM_TILES_PER_METATILE;
     u16 shaded[NUM_TILES_PER_METATILE];
-    if (warm || graded)
+    if (warm || graded || pine)
     {
         for (unsigned i = 0; i < NUM_TILES_PER_METATILE; i++)
         {
-            u16 word = graded && i >= 4 && slope[i - 4] ? slope[i - 4] : metatiles[i];
+            u16 word = i >= 4 && (pine || (graded && overlay[i - 4])) ? overlay[i - 4] : metatiles[i];
             shaded[i] = warm ? AtlasFoliage_WarmWord(word) : word;
         }
         metatiles = shaded;
