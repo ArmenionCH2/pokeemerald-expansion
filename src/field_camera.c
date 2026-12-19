@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_world.h"
 #include "berry.h"
 #include "bike.h"
 #include "field_camera.h"
@@ -225,6 +226,9 @@ void DrawDoorMetatileAt(int x, int y, u16 *tiles)
 
 static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x, int y)
 {
+    // Read the ID and layer from the same restored entry.
+    if (AtlasWorld_IsActive() && gBackupMapLayout.width == 35 && gBackupMapLayout.height == 34)
+        AtlasStream_RestoreArt(gBackupMapLayout.map, x, y);
     u16 metatileId = MapGridGetMetatileIdAt(x, y);
     const u16 *metatiles;
 

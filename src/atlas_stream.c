@@ -1,6 +1,6 @@
 #include "global.h"
 #include "atlas_world.h"
-#include "atlas_vegetation.h"
+#include "atlas_tile_rules.h"
 
 /* One world-coordinate ring replaces three independently generated chunks.
  * 9,604 bytes: final/native entries and compact geographic semantics.
@@ -46,6 +46,50 @@ static s32 Index(s32 x, s32 y)
     dy += sPY; if (dy >= SIDE) dy -= SIDE;
     return dy * SIDE + dx;
 }
+/* Backup-grid coordinates include the seven-cell apron. The ready ring is
+ * authoritative only for the current surface binding. Never wait, sample,
+ * or use pending placeholders to reconstruct a tile during a camera draw. */
+static u16 ReadyEntry(s32 x, s32 y)
+{
+    s32 index = Index(sMapX + x, sMapY + y);
+    if (index < 0 || !(sEntries[index] & READY)) return 0;
+    return sEntries[index] & 0x3FFF;
+}
+
+static bool8 RestoreCrown(s32 x, s32 y, u16 ready)
+{
+    unsigned first = AtlasVegetation_First(ready);
+    unsigned part = AtlasVegetation_Part(ready);
+    x -= (s32)(part % 3);
+    y -= (s32)(part / 3);
+    if (x < 0 || x > 32 || y < 0 || y > 31) return FALSE;
+
+    // Validate the entire stamp before publishing any change. The nine
+    // cached parts must agree on the same anchor and family.
+    for (s32 i = 0; i < 9; i++)
+    {
+        s32 px = x + i % 3, py = y + i / 3;
+        u16 expected = PACK_ELEVATION(3) | PACK_COLLISION(1) | (first + i);
+        u16 current = sMap[py * 35 + px];
+        if (ReadyEntry(px, py) != expected
+            || (current != expected && !AtlasRules_CanRestore(current, expected))) return FALSE;
+    }
+    for (s32 i = 0; i < 9; i++)
+        sMap[(y + i / 3) * 35 + x + i % 3] = PACK_ELEVATION(3) | PACK_COLLISION(1) | (first + i);
+    return TRUE;
+}
+
+bool8 AtlasStream_RestoreArt(u16 *map, s32 x, s32 y)
+{
+    if (!sActive || !map || map != sMap || (u32)x >= 35 || (u32)y >= 34) return FALSE;
+    u16 ready = ReadyEntry(x, y);
+    u16 *entry = &map[y * 35 + x];
+    if (!ready || *entry == ready || !AtlasRules_CanRestore(*entry, ready)) return FALSE;
+    if (AtlasVegetation_IsTree(ready)) return RestoreCrown(x, y, ready);
+    *entry = ready;
+    return TRUE;
+}
+
 static bool8 IsReady(s32 x, s32 y)
 {
     s32 i = Index(x,y);

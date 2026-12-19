@@ -73,6 +73,28 @@ tree variants become distinct 3×3 crowns. Validate their compiled footprints
 instead of copying the source dimensions. Recheck premade examples, the
 asset compiler, the rule classification and negative fixtures when adding art.
 
+### Live surface art restoration
+
+Before the camera reads a surface tile and its layer, `AtlasStream_RestoreArt`
+compares the bound 35×34 backup grid with the ready entry at that grid
+coordinate in the 49×49 ring. An equal entry needs no classification.
+A mismatch can restore ordinary water, a cliff or dry floor/border art only
+within its role, with the same packed flags and native attributes. A crown
+must have all nine ready pieces of one family and an existing blocked
+same-family tree at every position. The complete backup stamp is validated
+before any part is written. Background graphics refresh as cells are drawn.
+
+This assumes generated surface artwork owns these roles. Future persistent
+terrain edits must update or invalidate the corresponding ring entries before
+redraw. This path cannot correct art that is already wrong in the ring.
+It does not resample, scan the viewport each frame, or replace pending
+entries, reeds, ice, cascades, portals, pass details or ordinary decorations.
+Entering a cave resets the ring binding.
+
+Run `python3 dev_scripts/test_atlas.py --case restore --case restore_stream`
+for host fault injection and `python3 dev_scripts/test_atlas_emulator.py --tour forests`
+for normal traversal and cold Continue.
+
 ### Dry terrain and vegetation diagnostics
 
 Use the original proposals from `AtlasTiles_Describe` and final packed map

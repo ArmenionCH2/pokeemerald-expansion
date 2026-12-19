@@ -67,12 +67,17 @@ static inline unsigned AtlasRules_Placement(u16 entry)
     return ATLAS_CONTOUR;
 }
 
+static inline u16 AtlasRules_Attributes(u16 entry)
+{
+    return (entry & 512 ? gAtlasNatureAttributes : gAtlasPrimaryAttributes)[entry & 511];
+}
+
 static inline struct AtlasTileRule AtlasRules_Inspect(u16 entry)
 {
     extern const u16 gAtlasFlowFirst;
     unsigned index = entry & 511;
     const u16 *words = (entry & 512 ? gAtlasNatureMetatiles : gAtlasPrimaryMetatiles) + index * 8;
-    u16 attr = (entry & 512 ? gAtlasNatureAttributes : gAtlasPrimaryAttributes)[index];
+    u16 attr = AtlasRules_Attributes(entry);
     struct AtlasTileRule rule = {AtlasRules_Placement(entry), attr & 255, attr >> 12, 0, 0, 0};
     if (rule.behavior == MB_ATLAS_REEDS) rule.maskPixels = 8;
     // Match the graphics destinations of TilesetAnim_AtlasGeneral, including
@@ -330,5 +335,42 @@ static inline unsigned AtlasRules_CheckWorld(const u16 window[25], s32 x, s32 y)
     unsigned issue = AtlasRules_CheckWindow(window);
     if (issue) return issue;
     return window[12] == AtlasTerrain_Tile(x, y) ? ATLAS_TILE_OK : ATLAS_BAD_TRANSITION;
+}
+
+/* The caller supplies the final entry from a ready ring slot and validates
+ * the footprint for a crown. Only replace art within the same surface role. */
+static inline bool8 AtlasRules_CanRestore(u16 current, u16 ready)
+{
+    u16 flags = current & 0xFC00;
+    if (current == ready || flags != (ready & 0xFC00))
+        return FALSE;
+
+    unsigned currentId = current & 1023, readyId = ready & 1023;
+    unsigned currentRole = AtlasRules_Placement(current), readyRole = AtlasRules_Placement(ready);
+    bool8 currentCliff = AtlasTiles_IsCliff(currentId), readyCliff = AtlasTiles_IsCliff(readyId);
+
+    if (flags == (PACK_ELEVATION(3) | PACK_COLLISION(1)))
+    {
+        bool8 water = currentRole == ATLAS_WATER_SURFACE && readyRole == ATLAS_WATER_SURFACE
+            && currentId >= ATLAS_NATURE_WATER_FIRST && readyId >= ATLAS_NATURE_WATER_FIRST;
+        bool8 cliff = currentRole == ATLAS_CONTOUR && readyRole == ATLAS_CONTOUR
+            && currentCliff && readyCliff;
+        bool8 crown = currentRole == ATLAS_CROWN && readyRole == ATLAS_CROWN
+            && AtlasVegetation_First(current) == AtlasVegetation_First(ready);
+        if (!water && !cliff && !crown)
+            return FALSE;
+    }
+    else if (flags == PACK_ELEVATION(3))
+    {
+        if ((!AtlasRules_BaseFloor(currentId) && !(currentRole == ATLAS_CONTOUR && !currentCliff))
+            || (!AtlasRules_BaseFloor(readyId) && !(readyRole == ATLAS_CONTOUR && !readyCliff)))
+            return FALSE;
+    }
+    else
+    {
+        return FALSE;
+    }
+
+    return AtlasRules_Attributes(current) == AtlasRules_Attributes(ready);
 }
 #endif

@@ -37,6 +37,7 @@ void AtlasWorld_GetPosition(s32 *x, s32 *y);
 void AtlasWildlife_Tick(void);
 void AtlasWorld_Move(u8 direction);
 void AtlasWorld_NewGame(void);
+bool8 AtlasStream_RestoreArt(u16 *map, s32 x, s32 y);
 bool8 AtlasStream_Load(u16 *map, s32 x, s32 y);
 void AtlasStream_Tick(s32 x, s32 y, s32 localX, s32 localY);
 void AtlasStream_Reset(void);
