@@ -2,7 +2,7 @@
 #include "atlas_world.h"
 #include "atlas_plan.h"
 #include "atlas_tiles.h"
-#include "atlas_tile_rules.h"
+#include "atlas_ground.h"
 #include "atlas_shore.h"
 #include "atlas_volcano.h"
 
@@ -52,53 +52,6 @@ u16 AtlasTiles_Describe(s32 x, s32 y, u16 *floor)
     AtlasTerrain_Sample(x, y, &c);
     return Describe(x, y, &c, floor);
 }
-static u16 PairEdge(u16 floor, u8 mask, unsigned first, unsigned pair)
-{
-    u8 notch = gAtlasGroundNotchIndex[mask];
-    if (notch != 255)
-        return (floor & ~1023) | gAtlasPairNotch[pair * ATLAS_GROUND_NOTCH_COUNT + notch];
-    if ((mask & 15) == 15) return floor;
-    return (floor & ~1023) | (first + (mask & 15));
-}
-
-static u16 Ground(u16 floor, const u16 *cells)
-{
-    static const u8 neighbors[8] = {1, 5, 7, 3, 2, 8, 6, 0};
-    u8 material = (cells[4] >> 2) & 3;
-    u8 green = 0, sand = 0, snow = 0, rock = 0;
-    if (!AtlasTiles_GroundEdge(floor, cells[4])) return floor;
-    for (unsigned i = 0; i < 8; i++)
-    {
-        u16 neighbor = cells[neighbors[i]];
-        if (neighbor & 3) continue; /* Water never cuts a dry corner. */
-        switch ((neighbor >> 2) & 3)
-        {
-        case 0: green |= 1 << i; break;
-        case 1: sand |= 1 << i; break;
-        case 2: rock |= 1 << i; break;
-        case 3: snow |= 1 << i; break;
-        }
-    }
-    switch (AtlasRules_Border(material, green, sand, rock, snow))
-    {
-    case ATLAS_SAND:
-        if (material == ATLAS_ROCK)
-            return PairEdge(floor, (u8)~sand, ATLAS_ROCK_SAND_EDGE_FIRST, 0);
-        return PairEdge(floor, (u8)~sand, ATLAS_SNOW_SAND_EDGE_FIRST, 2);
-    case ATLAS_SNOW:
-        return PairEdge(floor, (u8)~snow, ATLAS_ROCK_SNOW_EDGE_FIRST, 1);
-    case ATLAS_GREEN:
-        break;
-    default:
-        return floor;
-    }
-    u8 notch = gAtlasGroundNotchIndex[(u8)~green];
-    unsigned first = material == 1 ? ATLAS_SAND_NOTCH_FIRST : material == 2 ? ATLAS_ROCK_NOTCH_FIRST : ATLAS_SNOW_NOTCH_FIRST;
-    if (notch != 255) return (floor & ~1023) | (first + notch);
-    u8 mask = ~green & 15;
-    if(material>=2)return (floor&~1023)|((material==3?ATLAS_SNOW_GROUND_EDGE_FIRST:ATLAS_ROCK_GROUND_EDGE_FIRST)+mask);
-    return (floor & ~1023) | (mask == 14 ? ATLAS_NATURE_SAND_EDGE_NORTH : ATLAS_NATURE_SAND_EDGE_FIRST + mask);
-}
 u16 AtlasTiles_Render(u16 floor, const u16 *cells)
 {
     if (AtlasVegetation_IsTree(floor)) floor=AtlasVegetation_Result(floor,FALSE);
@@ -121,7 +74,7 @@ u16 AtlasTiles_Render(u16 floor, const u16 *cells)
         }
         if(AtlasWorld_Generation()>=23 && tier==7)
         {
-            if(center&0x80)return Ground(floor,cells);
+            if(center&0x80)return AtlasGround_Select(floor,cells);
             for(i=0;i<8;i++)
             {
                 u16 next=cells[neighbors[i]];
@@ -129,7 +82,7 @@ u16 AtlasTiles_Render(u16 floor, const u16 *cells)
                  * River/lake openings remain owned by hydrology. */
                 if((next&3) || (next>>8)/8>=(center>>8)/8)mask|=1<<i;
             }
-            if(mask==255)return Ground(floor,cells);
+            if(mask==255)return AtlasGround_Select(floor,cells);
             u16 first=((center>>2)&3)==3?ATLAS_NATURE_MOUNTAIN_FIRST+47:ATLAS_ROCK_CLIFF_FIRST;
             return PACK_METATILE(first+gAtlasNatureMaskIndex[mask])|PACK_COLLISION(1)|PACK_ELEVATION(3);
         }
@@ -143,29 +96,29 @@ u16 AtlasTiles_Render(u16 floor, const u16 *cells)
                 if((next&3)==ATLAS_SEA && (center>>8)>=(next>>8)+8)continue;
                 mask|=1<<i;
             }
-            if(mask==255)return Ground(floor,cells);
+            if(mask==255)return AtlasGround_Select(floor,cells);
             u16 first=((center>>2)&3)==3?ATLAS_NATURE_MOUNTAIN_FIRST+47:ATLAS_ROCK_CLIFF_FIRST;
             return PACK_METATILE(first+gAtlasNatureMaskIndex[mask])|PACK_COLLISION(1)|PACK_ELEVATION(3);
         }
         if(AtlasWorld_Generation()>=19 && tier>=4)
         {
-            if(tier==4)return Ground(floor,cells);
+            if(tier==4)return AtlasGround_Select(floor,cells);
             for(i=0;i<8;i++)
             {
                 u16 next=cells[neighbors[i]];
-                if(next&3)return Ground(floor,cells);
+                if(next&3)return AtlasGround_Select(floor,cells);
                 unsigned other=(next>>4)&7;
                 if((other>=5) || (other<4 && (next>>8)>=(center>>8)))mask|=1<<i;
             }
-            if(mask==255)return Ground(floor,cells);
+            if(mask==255)return AtlasGround_Select(floor,cells);
             u16 first=((center>>2)&3)==3?ATLAS_NATURE_MOUNTAIN_FIRST+47:ATLAS_DUNE_EDGE_FIRST;
             return PACK_METATILE(first+gAtlasNatureMaskIndex[mask])|PACK_ELEVATION(3);
         }
         if (center & 0x80)
         {
             u16 id=floor&1023;
-            if(id>=ATLAS_ROCK_FLOOR_FIRST && id<ATLAS_ROCK_FLOOR_FIRST+4)return Ground(floor,cells);
-            if (id>=ATLAS_NATURE_SAND_FIRST && id<ATLAS_NATURE_SAND_FIRST+4) return Ground(floor,cells);
+            if(id>=ATLAS_ROCK_FLOOR_FIRST && id<ATLAS_ROCK_FLOOR_FIRST+4)return AtlasGround_Select(floor,cells);
+            if (id>=ATLAS_NATURE_SAND_FIRST && id<ATLAS_NATURE_SAND_FIRST+4) return AtlasGround_Select(floor,cells);
             /* Mark only a connector crossing a terrace change. Flat valley
              * reservations and broad saddle interiors keep their own floor.
              * Reuse sparse floor variants to avoid an artificial dotted line
@@ -178,17 +131,17 @@ u16 AtlasTiles_Render(u16 floor, const u16 *cells)
                         + ((floor & 1) << 1)) | PACK_ELEVATION(3);
             return floor;
         }
-        if (!tier) return Ground(floor,cells);
+        if (!tier) return AtlasGround_Select(floor,cells);
         /* Ordinary mountain tier one cannot occur this low. Each new lowland
          * hill keeps a southern ramp, so its contour cannot seal its summit. */
         if(AtlasWorld_Generation()>=27 && tier==1 && (center>>8)<=164
-         && !(cells[7]&3) && !((cells[7]>>4)&7))return Ground(floor,cells);
+         && !(cells[7]&3) && !((cells[7]>>4)&7))return AtlasGround_Select(floor,cells);
         for (i = 0; i < 8; i++)
         {
-            if (cells[neighbors[i]] & 3) return Ground(floor,cells);
+            if (cells[neighbors[i]] & 3) return AtlasGround_Select(floor,cells);
             if (((cells[neighbors[i]] >> 4) & 7) >= tier) mask |= 1 << i;
         }
-        if (mask == 255) return Ground(floor,cells);
+        if (mask == 255) return AtlasGround_Select(floor,cells);
         u16 first=AtlasWorld_Generation()>=27 && tier==1 && (center>>8)<=164 && ((center>>2)&3)==1?ATLAS_LOW_SAND_CLIFF_FIRST
             :AtlasWorld_Generation()>=14 && ((center>>2)&3)==2?ATLAS_ROCK_CLIFF_FIRST
             :ATLAS_NATURE_MOUNTAIN_FIRST+(((center>>2)&3)==3?47:0);

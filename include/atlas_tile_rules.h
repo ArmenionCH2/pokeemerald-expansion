@@ -216,6 +216,87 @@ static inline unsigned AtlasRules_CheckWindow(const u16 window[25])
     return ATLAS_TILE_OK;
 }
 
+/* Reconstruct from original, relief-filtered proposals. A resolved root
+ * cannot be substituted for an original proposal, even in the next row. */
+static inline unsigned AtlasRules_Reed(u16 entry, const u16 column[3], u16 *replacement)
+{
+    *replacement = entry;
+    if ((column[1] & 1023) != ATLAS_NATURE_MARSH_GRASS
+        || (!AtlasVegetation_IsMarsh(entry) && (entry & 1023) != ATLAS_NATURE_GRASS_FIRST))
+        return ATLAS_WRONG_DOMAIN;
+    if ((entry & 0xFC00) != PACK_ELEVATION(3)) return ATLAS_BAD_FLAGS;
+    for (unsigned i = 0; i < 3; i++)
+    {
+        if ((column[i] & 1023) == ATLAS_MARSH_ROOT) return ATLAS_WRONG_DOMAIN;
+        if (AtlasVegetation_IsMarsh(column[i]) && (column[i] & 0xFC00) != PACK_ELEVATION(3))
+            return ATLAS_BAD_FLAGS;
+    }
+    *replacement = AtlasVegetation_Marsh(column[1], column[0], column[2]);
+    return *replacement == entry ? ATLAS_TILE_OK : ATLAS_BAD_GROUP;
+}
+
+/* Validate the whole stamp before suggesting any edits. Never create a
+ * blocking tree in a walkable gap or replace another object's collision. */
+static inline unsigned AtlasRules_Crown(const u16 entries[9], const u16 floors[9],
+                                        const u16 halo[25], u16 replacement[9])
+{
+    u16 cells[9];
+    for (unsigned i = 0; i < 9; i++) replacement[i] = entries[i];
+    for (unsigned i = 0; i < 9; i++)
+    {
+        if (!AtlasVegetation_IsTree(entries[i]) || !AtlasVegetation_IsTree(floors[i]))
+            return ATLAS_WRONG_DOMAIN;
+        if ((entries[i] & 0xFC00) != (PACK_ELEVATION(3) | PACK_COLLISION(1))
+            || (floors[i] & 0xFC00) != PACK_ELEVATION(3)) return ATLAS_BAD_FLAGS;
+        cells[i] = halo[6 + (i / 3) * 5 + i % 3];
+    }
+    if (!AtlasVegetation_Valid(floors, cells)
+        && !(AtlasVegetation_HillFootprint(floors, cells) && AtlasVegetation_HillHalo(halo)))
+        return ATLAS_WRONG_DOMAIN;
+    unsigned issue = ATLAS_TILE_OK;
+    for (unsigned i = 0; i < 9; i++)
+    {
+        u16 expected = AtlasVegetation_Result(floors[i], TRUE);
+        if (entries[i] != expected) issue = ATLAS_BAD_GROUP;
+        replacement[i] = expected;
+    }
+    return issue;
+}
+
+/* Only base textures have an unambiguous material in the dry stencil.
+ * Exclude stamps, protected pass details and temporary cave-mouth tags. */
+static inline bool8 AtlasRules_BaseFloor(u16 id)
+{
+    return (id >= ATLAS_NATURE_GRASS_FIRST && id < ATLAS_NATURE_SNOW_FIRST + 4)
+        || (id >= ATLAS_ROCK_FLOOR_FIRST && id < ATLAS_ROCK_FLOOR_FIRST + 4);
+}
+
+static inline unsigned AtlasRules_Dry(u16 entry, u16 floor, const u16 cells[9], u16 *replacement)
+{
+    u16 id = entry & 1023, base = floor & 1023;
+    *replacement = entry;
+    if ((cells[4] & 3) || !AtlasRules_BaseFloor(base)
+        || (!AtlasRules_BaseFloor(id) && AtlasRules_Placement(id) != ATLAS_CONTOUR))
+        return ATLAS_WRONG_DOMAIN;
+    if ((floor & 0xFC00) != PACK_ELEVATION(3)) return ATLAS_BAD_FLAGS;
+    if (!AtlasTiles_GroundEdge(base, cells[4])
+        && !(((cells[4] >> 2) & 3) == ATLAS_GREEN
+            && base >= ATLAS_NATURE_GRASS_FIRST && base < ATLAS_NATURE_GRASS_FIRST + 4))
+        return ATLAS_WRONG_DOMAIN;
+
+    u16 expected = AtlasTiles_Render(floor, cells);
+    u16 target = expected & 1023;
+    if (!AtlasRules_BaseFloor(target) && AtlasRules_Placement(target) != ATLAS_CONTOUR)
+        return ATLAS_WRONG_DOMAIN;
+    if ((entry & 0xFC00) != (expected & 0xFC00)
+        || AtlasTiles_IsCliff(id) != AtlasTiles_IsCliff(target)) return ATLAS_BAD_FLAGS;
+    if (entry == expected) return ATLAS_TILE_OK;
+    if (AtlasRules_Inspect(entry).behavior != AtlasRules_Inspect(expected).behavior)
+        return ATLAS_WRONG_DOMAIN;
+    *replacement = expected;
+    return ATLAS_BAD_TRANSITION;
+}
+
 /* A final water mask alone loses the bank material, waterform and any
  * suppressed ice/flow proposal. Use the original 3x3 Describe stencil and
  * center floor from the same generation. Do not infer these from artwork.

@@ -73,6 +73,28 @@ tree variants become distinct 3×3 crowns. Validate their compiled footprints
 instead of copying the source dimensions. Recheck premade examples, the
 asset compiler, the rule classification and negative fixtures when adding art.
 
+### Dry terrain and vegetation diagnostics
+
+Use the original proposals from `AtlasTiles_Describe` and final packed map
+entries from the same generation. Keep output buffers separate from inputs.
+The diagnostic calls return suggestions without writing to the map.
+
+| Function | Required input | When the output changes |
+| --- | --- | --- |
+| `AtlasRules_Dry` | Final entry, base floor, row-major 3×3 semantics | `ATLAS_BAD_TRANSITION` restores ground borders or cliff art with matching collision, elevation and behavior. The proposal must agree with the center material. |
+| `AtlasRules_Reed` | Final entry, three original floors north to south | `ATLAS_BAD_GROUP` restores a blade, root or plain grass fallback at a proposed blade. Check each proposed blade in the run. |
+| `AtlasRules_Crown` | Nine final entries, nine proposed parts, 5×5 semantics centered on the same tree, all row-major | `ATLAS_BAD_GROUP` restores the whole 3×3 stamp only after all nine blocked tree parts and the proposed terrain pass validation. |
+
+A walkable hole in a crown, a resolved root used as a proposal, or an
+attempt to paint across a different native behavior leaves the output
+unchanged. A legitimate mountain pass may be three cells wide. Never
+infer a missing cliff from a gap alone.
+
+```sh
+python3 dev_scripts/test_atlas.py --case dry_rules --case dry_stream --case crown_repair --case reed_repair
+python3 dev_scripts/test_atlas_emulator.py --tour material-corners
+```
+
 ### Shoreline diagnostics
 
 Run `python3 dev_scripts/test_atlas.py --case shore --case tile_rules`.
