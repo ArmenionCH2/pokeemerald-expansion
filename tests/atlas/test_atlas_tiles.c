@@ -14,6 +14,7 @@ bool8 AtlasVolcano_Sample(s32 x,s32 y,struct AtlasVolcano *out){return FALSE;}
 static int fixture;
 u32 gAtlasWorldSeed;
 s32 AtlasTerrain_FloorDiv(s32 n,s32 d){s32 q=n/d;return n%d<0?q-1:q;}
+u8 AtlasTerrain_ScreeNoise(s32 x,s32 y){return 128;}
 u8 AtlasTerrain_ReliefNoise(s32 x,s32 y,bool8 broad){return 128;}
 void AtlasTerrain_Sample(s32 x,s32 y,struct AtlasCell*c){
  if(fixture>=2){memset(c,0,sizeof(*c));c->landform=ATLAS_COAST;c->elevation=125;c->biome=fixture==2?ATLAS_WETLAND:ATLAS_DESERT;return;}

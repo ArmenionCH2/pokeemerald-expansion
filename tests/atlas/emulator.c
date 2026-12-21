@@ -5,6 +5,7 @@
 #include <mgba/core/log.h>
 #include <assert.h>
 #include <stdint.h>
+#include "../../include/constants/species.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,7 @@ static color_t pixels[240*160];
 static struct mCore *core;
 static const char *symbolFile;
 static unsigned elapsedFrames;
+static uint32_t tileTags, tileRanges, paletteTags;
 static uint32_t rosterAddr, objectsAddr, spritesAddr;
 static unsigned weatherMask;
 static uint32_t creationStateAddr,planStageAddr;
@@ -42,6 +44,18 @@ static struct ActorView actors(void)
         assert(core->busRead8(core,sprite+0x3e)&1);
         assert(core->busRead16(core,sprite+0x2e)==objectId);
         assert(core->busRead16(core,object+4)==(0x4000|core->busRead16(core,slot+12)));
+        // A valid object and sprite can still refer to a failed sheet load.
+        unsigned gfx=core->busRead16(core,object+4);
+        unsigned start=core->busRead16(core,sprite+0x40);
+        unsigned palette=core->busRead16(core,sprite+4)>>12;
+        unsigned tag=(0xce00+gfx)&0xffff, index=0;
+        while(index<64 && core->busRead16(core,tileTags+2*index)!=tag) index++;
+        if(index==64)
+            printf("Missing sheet for gfx %x, start %u, palette %u\n",gfx,start,palette);
+        assert(index<64 && core->busRead16(core,tileRanges+4*index)==start);
+        unsigned count=core->busRead16(core,tileRanges+4*index+2);
+        assert(count && start+count<=1024);
+        assert(core->busRead16(core,paletteTags+2*palette)==gfx);
         view.generation[i]=core->busRead32(core,slot+16);
         view.x[i]=core->busRead16(core,object+0x10);
         view.y[i]=core->busRead16(core,object+0x12);
@@ -258,6 +272,10 @@ static void cachedCrossing(uint32_t savePtr)
         if (!key) break;
         frames(key,8);frames(0,20);actors();
     }
+    // A cache hit can precede the end of a slow uphill step. Let the
+    // player finish before the next real Start press.
+    frames(0,60);
+    settle();
     if (core->busRead32(core,hits)>initial)
     {
         assert(core->busRead32(core,miss)==misses && core->busRead32(core,wait)==waits);
@@ -299,7 +317,8 @@ static void biomeTour(uint32_t savePointer)
         for (unsigned i=0;core->busRead8(core,cursor)!=3 && i<8;i++) press(128);
         assert(core->busRead8(core,cursor)==3);press(1);
         assert(core->busRead32(core,main+4)==(geo|1));
-        for (unsigned i=0;core->busRead8(core,choice)!=type && i<50;i++) press(128);
+        for (unsigned i=0;core->busRead8(core,choice)!=type && i<64;i++)
+            press(core->busRead8(core,choice)<type ? 128 : 64);
         assert(core->busRead8(core,choice)==type);
         if (type==12) shot("build/atlas-emulator/geo-biome-menu.ppm");
         press(1);
@@ -644,10 +663,13 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
     uint32_t main=symbol("gMain"),geo=symbol("GeoMenu_Run"),choice=symbol("sGeoChoice");
     uint32_t cursor=symbol("sStartMenuCursorPos"),status=symbol("gAtlasGeoStatus");
     unsigned completed=0;
-    static const unsigned targets[]={2,3,4,16,17,1,7,8,9,18,18,19,5,20,11,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49};
+    static const unsigned targets[]={2,3,4,16,17,1,7,8,9,18,18,19,5,20,11,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52};
     for (unsigned visit=0;visit<sizeof(targets)/sizeof(targets[0]);visit++)
     {
         unsigned type=targets[visit];
+        if (focus==29 && type!=1 && type!=4 && type!=7 && type!=8 && type!=9
+            && type!=16 && type!=5 && type!=20) continue;
+        if ((focus==26)!=(type==50) || (focus==27)!=(type==51) || (focus==28)!=(type==52)) continue;
         if (focus==25 && type!=49) continue;
         if (focus==24 && type!=43) continue;
         if (focus==23 && type!=48) continue;
@@ -677,8 +699,9 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
             printf("PASS native inspector L/R page wrap reaches flowering clearing directly\n");
             shot("build/atlas-emulator/blooms-inspector.ppm");
         }
-        if ((type==48 || type==49) && !core->busRead8(core,choice)) press(512);
-        for (unsigned i=0;core->busRead8(core,choice)!=type && i<50;i++) press(128);
+        if ((type>=48) && !core->busRead8(core,choice)) press(512);
+        for (unsigned i=0;core->busRead8(core,choice)!=type && i<64;i++)
+            press(core->busRead8(core,choice)<type ? 128 : 64);
         assert(core->busRead8(core,choice)==type);press(1);
         unsigned waited=0;
         for(unsigned retry=0;retry<3;retry++)
@@ -693,6 +716,123 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
         assert(waited<6000);
         if (core->busRead8(core,status)==2) {printf("NOTE inspection type %u found no safe destination within this search\n",type);frames(0,30);press(2);settle();continue;}
         assert(core->busRead8(core,status)==1);settle();frames(0,60);
+        if (type==52)
+        {
+            int distance=core->busRead16(core,symbol("gAtlasGeoResult")+14);
+            assert(distance>=4 && distance<=10);
+            uint32_t wet=symbol("sSwimming"), words=symbol("gAtlasFordWords");
+            unsigned stones=0;
+            int start=localPosition(savePointer);
+            assert(!core->busRead8(core,wet));
+            shot("build/atlas-emulator/ford-east.ppm");
+            for(int leg=0;leg<2;leg++)
+            {
+                for(int step=1;step<=distance;step++)
+                {
+                    int pos=localPosition(savePointer);
+                    for(int f=0;f<360 && localPosition(savePointer)==pos;f++)
+                    {
+                        frames(leg?16:32,1);
+                        assert(!core->busRead8(core,wet));
+                    }
+                    assert(localPosition(savePointer)==pos/20*20+(pos%20+(leg?1:19))%20);
+                    for(int f=0;f<24;f++)
+                    {
+                        frames(0,1);
+                        assert(!core->busRead8(core,wet));
+                    }
+                    if (!leg && step==distance/2)
+                    {
+                        shot("build/atlas-emulator/ford-mid.ppm");
+                        // Ignore flip bits. Blank quadrants are never evidence of a stone.
+                        uint32_t bg=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg1"));
+                        for(unsigned i=0;i<1024;i++)
+                        {
+                            unsigned word=core->busRead16(core,bg+2*i)&0xf3ff;
+                            if (!(word&1023)) continue;
+                            for(unsigned q=0;q<8;q++)
+                                if (word==(core->busRead16(core,words+2*q)&0xf3ff))
+                                {
+                                    stones++;
+                                    break;
+                                }
+                        }
+                        assert(stones >= 4*(distance-3));
+                        // Both sides of a stepping stone must lead to open water.
+                        for(int side=0;side<2;side++)
+                        {
+                            int here=localPosition(savePointer);
+                            for(int f=0;f<90 && localPosition(savePointer)==here;f++) frames(side?128:64,1);
+                            assert(localPosition(savePointer)!=here);
+                            frames(0,32);
+                            assert(!!core->busRead8(core,wet)==!side);
+                            if (!side) shot("build/atlas-emulator/ford-water.ppm");
+                        }
+
+                    }
+                }
+                shot(leg?"build/atlas-emulator/ford-return.ppm":"build/atlas-emulator/ford-west.ppm");
+            }
+            assert(localPosition(savePointer)==start);
+            printf("PASS native ford: %d steps each way on foot, %u BG1 stone quadrants, exact return\n",distance,stones);
+            return;
+        }
+        if (type==50 || type==51)
+        {
+            int vertical=type==51;
+            // AtlasGeoResult.distance is the center-to-center route, including dry steps.
+            int distance=core->busRead16(core,symbol("gAtlasGeoResult")+14);
+            assert(distance>=40);
+            uint32_t wet=symbol("sSwimming"), hits=symbol("gAtlasCacheHits");
+            uint32_t miss=symbol("gAtlasCacheMisses"), waits=symbol("gAtlasStreamWaits");
+            unsigned h=core->busRead32(core,hits), m=core->busRead32(core,miss), w=core->busRead32(core,waits);
+            int start=localPosition(savePointer);
+            assert(!core->busRead8(core,wet));
+            for(int leg=0;leg<2;leg++)
+            {
+                unsigned key=vertical ? (leg?128:64) : (leg?16:32);
+                int entered=0, steps=0, pos=localPosition(savePointer);
+                for(int f=0;f<4500;f++)
+                {
+                    frames(key|2,1);
+                    int next=localPosition(savePointer);
+                    if (next!=pos)
+                    {
+                        steps++;
+                        pos=next;
+                        if (!leg && steps==distance/2)
+                        {
+                            assert(core->busRead8(core,wet));
+                            shot(vertical?"build/atlas-emulator/mid-ns.ppm":"build/atlas-emulator/mid-ew.ppm");
+                        }
+                    }
+                    if (core->busRead8(core,wet)) entered=1;
+                    else if (entered) break;
+                }
+                frames(0,32);
+                assert(entered && !core->busRead8(core,wet) && steps+1==distance);
+                // One final dry step from the water's edge to the clearing.
+                int edge=localPosition(savePointer);
+                for(int f=0;f<180 && localPosition(savePointer)==edge;f++) frames(key,1);
+                assert(localPosition(savePointer)!=edge);
+                frames(0,32);
+                if (vertical)
+                    shot(leg?"build/atlas-emulator/south.ppm":"build/atlas-emulator/north.ppm");
+                else
+                    shot(leg?"build/atlas-emulator/east.ppm":"build/atlas-emulator/west.ppm");
+            }
+            assert(localPosition(savePointer)==start && core->busRead32(core,hits)>=h+4);
+            assert(core->busRead32(core,miss)==m && core->busRead32(core,waits)==w);
+            // Open the player map at the starting bank after the round trip.
+            press(8);
+            for(int k=0;core->busRead8(core,cursor)!=0 && k<8;k++) press(64);
+            assert(!core->busRead8(core,cursor));
+            press(1);frames(0,120);
+            assert(core->busRead8(core,symbol("gAtlasMapActive")));
+            shot(vertical?"build/atlas-emulator/route-ns.ppm":"build/atlas-emulator/route-ew.ppm");
+            printf("PASS river crossing %s: %d tiles each way, %u cached crossings, no misses or waits\n",vertical?"NS":"EW",distance,core->busRead32(core,hits)-h);
+            return;
+        }
         unsigned reached=!isShore;
         for (unsigned step=0;step<40 && isShore;step++)
         {
@@ -1127,6 +1267,554 @@ static void featureColdContinue(unsigned type)
     frames(0,60);
     printf("PASS native cold %s-area Continue: %.3fs, identical visible terrain/position/seed/discovery\n",feature,ready/59.72750057);
 }
+// Fixed RTC, ordinary new game and keypad inputs only. Track the ARM Brain
+// layout alongside the native roster layout already inspected by actors().
+// Traverse real terrain with keypad inputs. Change direction on stalls,
+// then return to the preferred heading after passing the obstruction.
+static void populationTour(uint32_t savePointer)
+{
+    uint32_t roam=symbol("sRoam");
+    unsigned peak=0, dir=16, ticks=0, samples=0, full=0;
+    unsigned phase=core->busRead8(core,roam+1202);
+    unsigned moving[5]={0}, observed[5]={0};
+    for (unsigned batch=0;batch<600 && full<360;batch++)
+    {
+        uint32_t before=core->busRead32(core,core->busRead32(core,savePointer));
+        for (unsigned j=0;j<36;j++)
+        {
+            frames(dir|2,1);
+            unsigned count=core->busRead8(core,roam+1201);
+            unsigned next=core->busRead8(core,roam+1202);
+            assert(count<=50 && next<50);
+            if (count>peak)
+            {
+                peak=count;
+                if (peak%5==0) printf("Population %u at frame %u\n",peak,batch*36+j);
+            }
+            if (count<50)
+            {
+                observed[count/10]++;
+                moving[count/10]+=phase!=next;
+            }
+            if (count==50)
+            {
+                full++;
+                if (phase!=next) ticks++;
+                samples++;
+            }
+            phase=next;
+        }
+        actors();
+        uint32_t after=core->busRead32(core,core->busRead32(core,savePointer));
+        if (before==after)
+        {
+            static const unsigned turns[]={64,128,32,64,16,128,128,16};
+            dir=turns[batch%8];
+        }
+        else if (batch%3==0) dir=16;
+    }
+    printf("Peak population %u, scheduler advances on %u of %u full-pool frames\n",peak,ticks,samples);
+    assert(peak==50 && ticks>=180);
+    for (unsigned i=0;i<5;i++)
+        printf("Travel at %u-%u tracks: %u advances / %u frames\n",i*10,i*10+9,moving[i],observed[i]);
+    frames(0,120);
+    unsigned stationary=0;
+    phase=core->busRead8(core,roam+1202);
+    for (unsigned i=0;i<600;i++)
+    {
+        frames(0,1);
+        unsigned next=core->busRead8(core,roam+1202);
+        assert(core->busRead8(core,roam+1201)==50);
+        stationary+=next!=phase;
+        phase=next;
+    }
+    printf("Stationary at 50 tracks: %u advances / 600 frames\n",stationary);
+    assert(stationary>=300);
+    for (unsigned i=0;i<50;i++)
+    {
+        uint32_t base=roam+24*i;
+        assert(core->busRead16(core,base+16));
+        for (unsigned j=0;j<i;j++)
+        {
+            unsigned same=core->busRead16(core,base+16)==core->busRead16(core,roam+24*j+16);
+            for (unsigned k=0;k<8;k+=4)
+                same &= core->busRead32(core,base+k)==core->busRead32(core,roam+24*j+k);
+            assert(!same);
+        }
+    }
+    puts("PASS 50 native position records under travel with up to three sprite bindings");
+}
+
+static void checkBed(int submerged)
+{
+    unsigned first=core->busRead16(core,symbol("gAtlasBedWords"))&1023;
+    unsigned bg=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg3"));
+    unsigned fg=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg2"));
+    unsigned floor=0, detail=0;
+    for (unsigned i=0;i<1024;i++)
+    {
+        unsigned tile=core->busRead16(core,bg+i*2)&1023;
+        unsigned object=core->busRead16(core,fg+i*2)&1023;
+        floor+=tile>=first && tile<first+20;
+        detail+=object>=first+20 && object<first+36;
+    }
+    printf("Bed floor %u detail %u\n",floor,detail);
+    if (submerged) assert(floor>=800 && detail);
+    else assert(!floor && !detail);
+}
+
+static void diveTour(void)
+{
+    unsigned breath=symbol("sBreath"), swim=symbol("sSwimming");
+    frames(0,240);
+    frames(34,100);
+    frames(130,140);
+    frames(34,130);
+    frames(0,60);
+    printf("Diving site swimming %u\n",core->busRead8(core,swim));
+    shot("build/atlas-emulator/dive-start.ppm");
+    checkBed(0);
+    frames(1,4);
+    frames(0,20);
+    printf("Air after entry %u\n",core->busRead16(core,breath));
+    assert(core->busRead16(core,breath)>550);
+    checkBed(1);
+    shot("build/atlas-emulator/dive-under.ppm");
+    frames(1,4);
+    frames(0,20);
+    assert(!core->busRead16(core,breath) && core->busRead8(core,swim));
+    checkBed(0);
+    frames(1,4);
+    frames(0,530);
+    checkBed(1);
+    unsigned air=core->busRead16(core,breath);
+    printf("Remaining air %u\n",air);
+    assert(air && air<=100);
+    shot("build/atlas-emulator/dive-low.ppm");
+    frames(0,100);
+    assert(!core->busRead16(core,breath) && core->busRead8(core,swim));
+    shot("build/atlas-emulator/dive-end.ppm");
+    checkBed(0);
+    frames(1,4);
+    frames(0,20);
+    assert(core->busRead16(core,breath)>550);
+    unsigned steps=0;
+    for (;steps<440 && core->busRead16(core,breath);steps++)
+    {
+        frames(18,1);
+        if (steps==90) shot("build/atlas-emulator/dive-bank.ppm");
+    }
+    frames(0,24);
+    printf("Eastward dive returned to shallows after %u frames\n",steps);
+    assert(steps<440 && !core->busRead16(core,breath) && core->busRead8(core,swim));
+    checkBed(0);
+    frames(1,4);
+    frames(0,20);
+    assert(!core->busRead16(core,breath));
+    shot("build/atlas-emulator/dive-shallow.ppm");
+    unsigned cursor=symbol("sStartMenuCursorPos");
+    press(8);
+    for (unsigned i=0;core->busRead8(core,cursor)!=3 && i<8;i++) press(128);
+    assert(core->busRead8(core,cursor)==3);
+    press(1);
+    assert(core->busRead32(core,symbol("gMain")+4)==(symbol("GeoMenu_Run")|1));
+    shot("build/atlas-emulator/dive-depth.ppm");
+    puts("PASS free dive, manual ascent, low air, automatic ascent, swimming and shallow rejection");
+}
+
+static void aquaticTour(void)
+{
+    unsigned layout=symbol("gBackupMapLayout"), swimming=symbol("sSwimming");
+    unsigned best=100, wet=0, moving=0, samples=0;
+    for (unsigned t=0;t<2400;t++)
+    {
+        frames(t<240 ? 0 : t%480<340 ? 34 : 130,1);
+        struct ActorView v=actors();
+        unsigned map=core->busRead32(core,layout+8);
+        unsigned swims=core->busRead8(core,swimming);
+        wet+=swims;
+        for(unsigned i=0;i<3;i++)
+        {
+            if (!(v.mask&(1u<<i))) continue;
+            unsigned species=core->busRead16(core,rosterAddr+28*i+12);
+            unsigned x=v.x[i], y=v.y[i];
+            if (x>=35 || y>=34) continue;
+            unsigned id=core->busRead16(core,map+2*(35*y+x))&1023;
+            int fish=0;
+            switch(species)
+            {
+#define ATLAS_FISH(form, a, b, c, d) case SPECIES_##a: case SPECIES_##b: case SPECIES_##c: case SPECIES_##d:
+#include "../../include/atlas_water_species.def"
+#undef ATLAS_FISH
+                fish=1;
+            }
+            assert(fish==(id>=512 && id<887));
+            if (!fish) continue;
+            samples++;
+            unsigned obj=objectsAddr+36*core->busRead8(core,rosterAddr+28*i+20);
+            moving+=x!=core->busRead16(core,obj+0x14) || y!=core->busRead16(core,obj+0x16);
+            unsigned d=abs((int)x-core->busRead16(core,objectsAddr+0x10))
+                      +abs((int)y-core->busRead16(core,objectsAddr+0x12));
+            if (swims && d<best)
+            {
+                best=d;
+                printf("Swimming beside species %u at frame %u, distance %u\n",species,t,d);
+                shot("build/atlas-emulator/aquatic.ppm");
+            }
+        }
+    }
+    printf("Swimming frames %u, aquatic observations %u, moving %u\n",wet,samples,moving);
+    assert(best<=6 && moving);
+    puts("PASS native aquatic movement beside swimming player");
+}
+
+static void wildlifeTour(int large)
+{
+    uint32_t wild=symbol("sWild");
+    unsigned heard=0,seen=0,afraid=0,thought=0,expired=0,moved=0;
+    unsigned turns[3]={0},sight[3]={0};
+    struct ActorView prev={0};
+    uint32_t roam=symbol("sRoam"), old[50][6]={{0}};
+    uint64_t detached=0;
+    unsigned returned=0, retraced=0, wandered=0, peak=0;
+    unsigned speciesMask=0, maxSheets=0, maxActors=0, reused=0, bestPair=1000;
+    uint32_t avatar=symbol("gPlayerAvatar");
+    unsigned generations[3]={0};
+    unsigned remaining[50]={0}, bestDistance=1000;
+    for(unsigned t=0;t<(large ? 6800 : 3200);t++)
+    {
+        static const unsigned dirs[]={16,128,32,64};
+        unsigned key=t<180 ? 0 : t<220 ? 64 : t<300 ? 0 : t<370 ? 128 :
+                     t<450 ? 0 : t<520 ? 16 : t<600 ? 0 : dirs[(t-600)/140%4];
+        if (large && t>=3200) key=(t%300<240) ? 16 : 128;
+        frames(key ? key|2 : 0,1);
+        // Fifty 24-byte ARM tracks. Compare birthplace and species within this world
+        // before counting an offscreen step or a new native binding.
+        unsigned count=core->busRead8(core,roam+1201);
+        assert(count<=50);
+        if(count>peak) peak=count;
+        for(unsigned k=0;k<count;k++)
+        {
+            uint32_t base=roam+24*k, current[6];
+            for(unsigned n=0;n<6;n++) current[n]=core->busRead32(core,base+4*n);
+            uint64_t bit=UINT64_C(1)<<k;
+            if(!memcmp(old[k],current,8) && (uint16_t)old[k][4]==(uint16_t)current[4] && (detached&bit))
+            {
+                if(core->busRead8(core,base+22)) returned++;
+                else if(memcmp(old[k]+2,current+2,8))
+                {
+                    int dx=abs((int)old[k][2]-(int)current[2]);
+                    int dy=abs((int)old[k][3]-(int)current[3]);
+                    if(dx==40075000-1) dx=1;
+                    assert(dx+dy==1);
+                    if(remaining[k]) retraced++; else wandered++;
+                }
+            }
+            remaining[k]=core->busRead8(core,base+19);
+            memcpy(old[k],current,sizeof(current));
+            if((uint16_t)current[4] && !core->busRead8(core,base+22)) detached|=bit;
+            else detached&=~bit;
+        }
+        struct ActorView v=actors();
+        if (large)
+        {
+            unsigned sheets=0, live=0, score=0;
+            unsigned player=objectsAddr+0x24*core->busRead8(core,avatar+5);
+            for (unsigned i=0;i<3;i++)
+            {
+                if (!(v.mask&(1u<<i))) continue;
+                unsigned species=core->busRead16(core,rosterAddr+28*i+12);
+                unsigned bit=species==208 ? 1 : species==1375 ? 2 : species==1426 ? 4 : 0;
+                assert(bit);
+                unsigned sprite=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*i+21);
+                assert(core->busRead8(core,sprite+0x28)==224 && core->busRead8(core,sprite+0x29)==224);
+                int dx=abs((int)v.x[i]-core->busRead16(core,player+0x10));
+                int dy=abs((int)v.y[i]-core->busRead16(core,player+0x12));
+                score+=dx+dy+(dx>5 || dy>3 ? 30 : 0);
+                sheets|=bit;
+                live++;
+                if (generations[i] && generations[i]!=v.generation[i]) reused++;
+                generations[i]=v.generation[i];
+            }
+            speciesMask|=sheets;
+            unsigned distinct=__builtin_popcount(sheets);
+            if (distinct==2 && score<bestPair && t>180)
+            {
+                bestPair=score;
+                shot("build/atlas-emulator/large-pair.ppm");
+            }
+            if (distinct>maxSheets || live>maxActors)
+            {
+                printf("Large frame %u: %u actors, %u distinct sheets, species mask %u\n",t,live,distinct,sheets);
+                if (distinct>maxSheets) maxSheets=distinct;
+                if (live>maxActors) maxActors=live;
+            }
+        }
+        if (v.mask==7 && t>120)
+        {
+            unsigned distance=0;
+            for (unsigned i=0;i<3;i++)
+                distance+=abs((int)v.x[i]-core->busRead16(core,objectsAddr+0x10))
+                        + abs((int)v.y[i]-core->busRead16(core,objectsAddr+0x12));
+            if (distance<bestDistance)
+            {
+                bestDistance=distance;
+                shot(large ? "build/atlas-emulator/large.ppm" : "build/atlas-emulator/regional-wildlife.ppm");
+                printf("Wildlife capture at %u, species IDs %u %u %u\n",t,
+                       core->busRead16(core,rosterAddr+12),core->busRead16(core,rosterAddr+40),
+                       core->busRead16(core,rosterAddr+68));
+            }
+        }
+        for(unsigned i=0;i<3;i++)
+        {
+            unsigned bit=1u<<i;
+            if(!(v.mask&bit)) continue;
+            for(unsigned j=0;j<i;j++)
+                if(v.mask&(1u<<j)) assert(v.x[i]!=v.x[j] || v.y[i]!=v.y[j]);
+            uint32_t brain=wild+28*i;
+            if(core->busRead32(core,brain)!=v.generation[i]) continue;
+            unsigned noise=core->busRead8(core,brain+20), memory=core->busRead8(core,brain+21);
+            unsigned fear=core->busRead8(core,brain+22), turn=core->busRead8(core,brain+25);
+            if(t<180) assert(!noise);
+            if(noise) heard|=bit;
+            if(memory) seen|=bit;
+            if(fear) afraid|=bit;
+            if((prev.mask&bit) && v.generation[i]==prev.generation[i])
+            {
+                if(v.mask==7 && prev.mask==7 && turn!=turns[i]) thought|=bit;
+                if(!memory && sight[i]==1) expired|=bit;
+                if(fear && (prev.x[i]!=v.x[i] || prev.y[i]!=v.y[i])) moved|=bit;
+            }
+            turns[i]=turn;
+            sight[i]=memory;
+        }
+        prev=v;
+    }
+    printf("Wildlife masks for hearing, sight, fear, busy roster decisions, expiry and escape: %u %u %u %u %u %u\n",
+           heard,seen,afraid,thought,expired,moved);
+    printf("Native wildlife returns %u, offscreen steps %u\n",returned,retraced);
+    printf("Peak tracks %u, independent steps %u\n",peak,wandered);
+    if (large)
+    {
+        printf("Large species mask %u, slot replacements %u\n",speciesMask,reused);
+        assert(speciesMask==7 && maxActors==3 && maxSheets==2 && reused && returned && retraced);
+        puts("PASS large sheet pressure, shared sheets, palette ownership and native slot reuse");
+        return;
+    }
+    assert(returned && retraced && wandered && peak>3);
+    assert(heard==7 && seen==7 && afraid==7 && thought==7 && expired && moved);
+    puts("PASS native wildlife perception and movement with three actors");
+}
+
+// Inspect native sprite callbacks, including replacement of a feeding
+// bubble by a warning without creating a second icon for that actor.
+static void forageTour(void)
+{
+    unsigned bed=symbol("sOrchard");
+    unsigned forage=symbol("sForage"), callback=symbol("SpriteCB_AtlasEmote");
+    unsigned crop=symbol("SpriteCB_AtlasCrop"), stages=0;
+    int warning=-1, meal=-1, pensive=0, cleared=0;
+    for(int t=0;t<850;t++)
+    {
+        frames(t>=46 && t<118 ? 128 : 0,1);
+        struct ActorView v=actors();
+        int mood[3]={-1,-1,-1};
+        for(unsigned j=0;j<64;j++)
+        {
+            unsigned s=spritesAddr+0x44*j;
+            if ((core->busRead8(core,s+0x3e)&1) && (core->busRead32(core,s+0x1c)&~1u)==crop
+             && core->busRead16(core,s+0x2e)==0)
+            {
+                unsigned image=core->busRead16(core,s+0x34);
+                if (image>=28 && image<=30) stages|=1u<<(image-28);
+            }
+            if(!(core->busRead8(core,s+0x3e)&1) || (core->busRead32(core,s+0x1c)&~1u)!=callback)
+                continue;
+            unsigned i=core->busRead16(core,s+0x2e);
+            assert(i<3 && (v.mask&(1u<<i)) && mood[i]==-1);
+            assert(core->busRead32(core,s+0x30)==v.generation[i]);
+            mood[i]=core->busRead8(core,s+0x2a);
+        }
+        if(mood[1]==5) pensive=1;
+        if(warning<0 && mood[1]==4 && mood[0]==7)
+        {
+            assert(pensive && core->busRead8(core,forage+39)==60);
+            warning=t;
+        }
+        if(meal<0 && mood[1]==0)
+        {
+            assert(warning>=0 && t-warning>=60);
+            assert(core->busRead16(core,forage+8)==0 && core->busRead16(core,forage)>0);
+            assert(core->busRead16(core,bed+8)==600);
+            meal=t;
+        }
+        if(meal>=0 && mood[1]<0) cleared=1;
+        if(t==142) shot("build/atlas-emulator/forage-warning.ppm");
+        if(t==206) shot("build/atlas-emulator/forage-meal.ppm");
+        if(t==350) shot("build/atlas-emulator/berry-bud.ppm");
+        if(t==662) shot("build/atlas-emulator/berry-fruit.ppm");
+    }
+    printf("Crop stage mask %u, tended %u\n",stages,core->busRead8(core,bed+10));
+    assert(stages==7 && core->busRead8(core,bed+10));
+    assert(cleared && !core->busRead16(core,bed+8));
+    printf("PASS native forage, warning at %d, single meal at %d, icon cleanup and site renewal\n",warning,meal);
+}
+
+// The third actor recognizes the second in a fresh field without input.
+static void socialTour(void)
+{
+    unsigned callback=symbol("SpriteCB_AtlasEmote"), music=0, ended=0;
+    unsigned relation=symbol("sRelations")+4*(2*3+1);
+    for(unsigned t=0;t<410;t++)
+    {
+        frames(0,1);
+        struct ActorView v=actors();
+        unsigned greeting=0;
+        for(unsigned j=0;j<64;j++)
+        {
+            unsigned s=spritesAddr+0x44*j;
+            if(!(core->busRead8(core,s+0x3e)&1) || (core->busRead32(core,s+0x1c)&~1u)!=callback
+             || core->busRead16(core,s+0x2e)!=2 || core->busRead8(core,s+0x2a)!=9) continue;
+            assert((v.mask&6)==6 && core->busRead32(core,s+0x30)==v.generation[2]);
+            assert(core->busRead8(core,relation)==10);
+            greeting++;
+        }
+        assert(greeting<=1);
+        if(greeting)
+        {
+            assert(!ended);
+            if(++music==24) shot("build/atlas-emulator/social.ppm");
+        }
+        else if(music) ended=1;
+    }
+    assert(ended && music>=24);
+    puts("PASS native calm recognition, single music greeting and cleanup");
+    // Follow the same directed pair through culling. The 16 archive records
+    // contain two one-byte IDs and four bytes of relationship memory.
+    unsigned bonds=symbol("sBonds"), bound=bonds+96, table=symbol("sRelations");
+    unsigned observer=core->busRead8(core,bound+2), peer=core->busRead8(core,bound+1);
+    assert(observer && peer && observer!=peer);
+    unsigned archived=0, restored=0;
+    for (unsigned t=0;t<900 && !restored;t++)
+    {
+        static const unsigned route[]={16,32,64,128,32,16};
+        frames(route[t/150]|2,1);
+        for (unsigned j=0;j<16;j++)
+        {
+            unsigned entry=bonds+6*j;
+            if (core->busRead8(core,entry)==observer && core->busRead8(core,entry+1)==peer
+             && core->busRead8(core,entry+2)==10 && !archived)
+            {
+                archived=t+1;
+                printf("Familiar pair detached at %u\n",archived);
+            }
+        }
+        if (!archived) continue;
+        for (unsigned i=0;i<3;i++)
+            for (unsigned j=0;j<3;j++)
+                if (core->busRead8(core,bound+i)==observer && core->busRead8(core,bound+j)==peer)
+                {
+                    // Check the very first shared binding, before ten new
+                    // sightings could hide a missing restoration.
+                    assert(core->busRead8(core,table+4*(i*3+j))==10);
+                    restored=t+1;
+                }
+    }
+    printf("Reunion after return at %u\n",restored);
+    assert(archived && restored>archived);
+    puts("PASS native familiarity across culling and rebinding");
+}
+
+// ARM layouts from atlas_duel.h and atlas_duel.c. The two 24-byte wound
+// records must be allocated in hit order, independently of roster slots.
+static void duelTour(void)
+{
+    unsigned duel=symbol("sDuel"), wounds=symbol("sWounds"), bar=symbol("SpriteCB_AtlasHealth");
+    unsigned last=0, both=0, withdrew=0, healed=0, finished=0;
+    unsigned overlap=0, dodges=0, interrupted=0, retry=0, dualShots=0, counters=0;
+    unsigned projectile=symbol("SpriteCB_AtlasShot"), ring=0, flight=0;
+    unsigned x=0, y=0;
+    for(unsigned t=0;t<1500;t++)
+    {
+        frames(t>=158 && t<223 ? 34 : 0,1);
+        struct ActorView v=actors();
+        // ARM aligns each AtlasAction to four bytes (12-byte stride).
+        unsigned active=core->busRead8(core,duel+20);
+        unsigned left=duel+24, right=duel+36;
+        unsigned phase=active ? 10*core->busRead8(core,left)+core->busRead8(core,right) : 0;
+        unsigned hp=core->busRead8(core,wounds+16), counter=core->busRead8(core,wounds+24+16);
+        if(phase!=last)
+        {
+            if(!last)
+            {
+                printf("Duel species %u %u\n",core->busRead16(core,rosterAddr+40),core->busRead16(core,rosterAddr+68));
+                assert(phase==11 && core->busRead8(core,left+1)==60 && core->busRead8(core,right+1)==84);
+                assert(core->busRead16(core,duel+4)==2 && core->busRead16(core,duel+12)==1);
+            }
+            if(phase==22 && core->busRead8(core,left+1)!=core->busRead8(core,right+1)) overlap=1;
+            if(phase==34 && last==24 && !hp && core->busRead8(core,left+5)) dodges|=1;
+            if(phase==43 && last==42 && !hp && core->busRead8(core,right+5)) dodges|=2;
+            // Both fighters should exploit a visible miss before recovery ends.
+            if(phase==32 && core->busRead8(core,left+5) && core->busRead8(core,left+1)>=12)
+            {
+                assert(core->busRead8(core,right+1)==40);
+                counters|=1;
+            }
+            if(phase==23 && core->busRead8(core,right+5) && core->busRead8(core,right+1)>=12
+             && core->busRead8(core,left+1)==40) counters|=2;
+            if(phase==35)
+            {
+                assert(last==22 && hp==9 && !counter && core->busRead8(core,right+1)==18);
+                interrupted=1;
+            }
+            if(interrupted && phase==32) retry=1;
+            if(!phase)
+            {
+                assert(retry && hp==6 && !counter);
+                x=v.x[1]; y=v.y[1];
+                finished=1;
+            }
+            printf("Duel frame %u, actions %02u, wound HP %u/%u\n",t,phase,hp,counter);
+            last=phase;
+        }
+        unsigned bars=0, shots=0;
+        for(unsigned j=0;j<64;j++)
+        {
+            unsigned s=spritesAddr+0x44*j;
+            if(!(core->busRead8(core,s+0x3e)&1)) continue;
+            unsigned callback=core->busRead32(core,s+0x1c)&~1u;
+            if(callback==projectile)
+            {
+                unsigned frame=core->busRead16(core,s+0x34);
+                unsigned owner=core->busRead16(core,s+0x2e);
+                assert((owner==1 || owner==2) && !(shots&(1u<<owner)));
+                assert(core->busRead32(core,s+0x30)==v.generation[owner]);
+                shots|=1u<<owner;
+                ring |= frame==25;
+                flight |= frame==26;
+            }
+            if(callback!=bar)
+                continue;
+            unsigned i=core->busRead16(core,s+0x2e);
+            assert((i==1 || i==2) && (v.mask&(1u<<i)) && !(bars&(1u<<i)));
+            assert(core->busRead32(core,s+0x30)==v.generation[i]);
+            bars|=1u<<i;
+        }
+        if(phase && bars==6) both=1;
+        if(phase==22 && shots==6) dualShots=1;
+        if(finished)
+        {
+            if(v.x[1]!=x || v.y[1]!=y) withdrew=1;
+            if(hp>=7) healed=1;
+        }
+        if(t==461) shot("build/atlas-emulator/duel-impact.ppm");
+        if(t==820) shot("build/atlas-emulator/duel-retreat.ppm");
+    }
+    assert(finished && overlap && interrupted && dualShots && dodges==3 && counters==3);
+    assert(ring && flight && both && withdrew && healed);
+    puts("PASS native warning, aim, flight, two dodges, two quick counters, concurrent shots, interrupt and retry, two bound bars, injury, retreat and recovery");
+}
+
 int main(int argc,char **argv)
 {
     unsigned frame;
@@ -1136,8 +1824,23 @@ int main(int argc,char **argv)
     stage=symbol("gAtlasCreationState");sav1=symbol("gSaveBlock1Ptr");sav3=symbol("gSaveBlock3Ptr");mapActive=symbol("gAtlasMapActive");
     creationStateAddr=stage;planStageAddr=symbol("sStage");profilingGeneration=1;
     rosterAddr=symbol("sAtlasActorRoster");objectsAddr=symbol("gObjectEvents");spritesAddr=symbol("gSprites");
+    tileTags=symbol("sSpriteTileRangeTags");tileRanges=symbol("sSpriteTileRanges");paletteTags=symbol("sSpritePaletteTags");
     core=mCoreFind(argv[1]);assert(core&&core->init(core));mCoreInitConfig(core,NULL);
-    core->setVideoBuffer(core,pixels,240);assert(mCoreLoadFile(core,argv[1]));assert(mCoreAutoloadSave(core));core->reset(core);
+    core->setVideoBuffer(core,pixels,240);assert(mCoreLoadFile(core,argv[1]));assert(mCoreAutoloadSave(core));
+    int population=argc==4 && !strcmp(argv[3],"--population");
+    int dive=argc==4 && !strcmp(argv[3],"--dive");
+    int aquatic=argc==4 && !strcmp(argv[3],"--aquatic");
+    int large=argc==4 && !strcmp(argv[3],"--large");
+    int wildlife=argc==4 && !strcmp(argv[3],"--wildlife");
+    int forage=argc==4 && !strcmp(argv[3],"--forage");
+    int duel=argc==4 && !strcmp(argv[3],"--duel");
+    int social=argc==4 && !strcmp(argv[3],"--social");
+    if(dive || aquatic || large || population || wildlife || forage || social || duel)
+    {
+        core->rtc.override=RTC_FIXED;
+        core->rtc.value=duel ? 1744718465000LL : social ? 1744718405000LL : forage ? 1744718479000LL : 1744718435000LL;
+    }
+    core->reset(core);
     unsigned generating=0;
     for(frame=0;frame<18000;frame++)
     {
@@ -1162,6 +1865,18 @@ int main(int argc,char **argv)
     printf("WORLD SEED %u\n",core->busRead32(core,symbol("gAtlasWorldSeed")));
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
+    if(dive || aquatic || large || population || wildlife || forage || social || duel)
+    {
+        if(dive) diveTour();
+        else if(aquatic) aquaticTour();
+        else if(duel) duelTour();
+        else if(social) socialTour();
+        else if(forage) forageTour();
+        else if(population) populationTour(sav1);
+        else wildlifeTour(large);
+        core->deinit(core);
+        return 0;
+    }
     if (argc==4 && !strcmp(argv[3],"--swim"))
     {
         swimTour(sav1);
@@ -1181,6 +1896,14 @@ int main(int argc,char **argv)
         core->deinit(core);
         return 0;
     }
+    if (argc==4 && !strcmp(argv[3],"--planet"))
+    {
+        assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==34);
+        assert(core->busRead16(core,symbol("gAtlasPlanStats")+8)==1345);
+        shoreTour(sav1,29);
+        core->deinit(core);
+        return 0;
+    }
     if (argc==4 && !strcmp(argv[3],"--passes"))
     {
         assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))>=29);
@@ -1192,6 +1915,18 @@ int main(int argc,char **argv)
     {
         assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))>=28);
         shoreTour(sav1,21);
+        core->deinit(core);
+        return 0;
+    }
+    if (argc==4 && !strcmp(argv[3],"--ford"))
+    {
+        shoreTour(sav1,28);
+        core->deinit(core);
+        return 0;
+    }
+    if (argc==4 && (!strcmp(argv[3],"--crossing") || !strcmp(argv[3],"--crossing-ns")))
+    {
+        shoreTour(sav1,!strcmp(argv[3],"--crossing-ns")?27:26);
         core->deinit(core);
         return 0;
     }
@@ -1262,9 +1997,9 @@ int main(int argc,char **argv)
         printf("TERRAIN %08x\n",terrainHash);
         core->deinit(core);return 0;
     }
-    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==32);
+    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==34);
     assert(core->busRead16(core,symbol("gAtlasPlanStats")+8)==1345);
-    printf("PASS native generation 32 macro atlas: 1345/4608 land cells (29.19 percent)\n");
+    printf("PASS native generation 34 macro atlas: 1345/4608 land cells (29.19 percent)\n");
     fieldWeather();
     placeNames();
     nativeAnimations();

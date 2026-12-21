@@ -18,14 +18,14 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build/atlas-preview"
 
 
-def compile_sampler(exe):
+def compile_sampler(exe, source="sample.c", extra=()):
     modules = "terrain mountain tiles tiles_data stream plan climate region habitat water geo ocean"
     subprocess.run([
         os.environ.get("CC", "cc"), "-std=c99", "-O2", "-Wall", "-Wextra",
         "-Wno-unused-parameter", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
         "-Itests/atlas/mocks", "-Iinclude",
-        *(f"src/atlas_{module}.c" for module in modules.split()),
-        "tools/atlas-preview/sample.c", "-o", str(exe),
+        *(f"src/atlas_{module}.c" for module in (*modules.split(), *extra)),
+        f"tools/atlas-preview/{source}", "-o", str(exe),
     ], cwd=ROOT, check=True)
 
 
@@ -43,10 +43,13 @@ def native_renderer():
     raw = b"".join(struct.pack("<I", w) for w in array("gAtlasNatureTiles"))
 
     @lru_cache(maxsize=1024)
-    def render(tile, warm, overlay=(), pine=False):
+    def render(tile, warm, overlay=(), pine=False, ford=False):
         result = Image.new("RGB", (16, 16), colors[0])
-        for q, word in enumerate(words[8*tile:8*tile+8]):
-            if q >= 4 and overlay and (pine or overlay[q-4]):
+        layers = words[8*tile:8*tile+8]
+        if ford:
+            layers.extend(overlay)
+        for q, word in enumerate(layers):
+            if not ford and q >= 4 and overlay and (pine or overlay[q-4]):
                 word = overlay[q-4]
             if warm and word >> 12 == 2:
                 word &= 0xFFF
@@ -75,18 +78,26 @@ def main():
     parser.add_argument("--height", type=int, default=16)
     parser.add_argument("--generations", type=int, nargs="+", default=None)
     compare = parser.add_mutually_exclusive_group()
+    compare.add_argument("--compare-groves", action="store_true", help="Compare forest litter and meadow flowers")
+    compare.add_argument("--compare-regional", action="store_true", help="Compare regional ground details")
+    compare.add_argument("--compare-lilies", action="store_true",
+                         help="Compare freshwater with and without lily pads")
+    compare.add_argument("--compare-fords", action="store_true",
+                         help="Compare natural channels with their stepping stone overlay")
+    compare.add_argument("--compare-bank-flowers", action="store_true",
+                         help="Show the same riverbank without and with flower patches")
     compare.add_argument("--compare-taiga", action="store_true",
                          help="Compare broadleaf trees and taiga conifers at the same location")
     compare.add_argument("--compare-slopes", action="store_true",
                          help="Show the same terrain without and with slope shading")
     compare.add_argument("--compare-foliage", action="store_true",
-                        help="Show original and shaded vegetation for one generation (default 32)")
+                        help="Show original and shaded vegetation for one generation (default 34)")
     args = parser.parse_args()
     if not 1 <= args.width <= 128 or not 1 <= args.height <= 128:
         parser.error("Dimensions must be 1 to 128 metatiles.")
-    comparing = args.compare_foliage or args.compare_slopes or args.compare_taiga
+    comparing = args.compare_groves or args.compare_regional or args.compare_lilies or args.compare_fords or args.compare_bank_flowers or args.compare_foliage or args.compare_slopes or args.compare_taiga
     if args.generations is None:
-        args.generations = [32] if comparing else [31, 32]
+        args.generations = [34] if comparing else [33, 34]
     if comparing and len(args.generations) != 1:
         parser.error("Choose one generation for a comparison.")
     if len(args.generations) > 4:
@@ -104,16 +115,18 @@ def main():
             data = subprocess.check_output(command)
             for index, (entry, flags, *quarters) in enumerate(struct.iter_unpack("<HB4H", data)):
                 warm, pine = bool(flags & 1), bool(flags & 2)
+                ford = bool(flags & 8)
                 overlay = tuple(quarters)
                 x, y = index % width, index // width
                 if comparing:
-                    hide = args.compare_taiga if pine else args.compare_slopes
+                    hide = (args.compare_groves if flags & 64 else args.compare_regional if flags & 32 else args.compare_lilies if flags & 16 else args.compare_fords if ford else args.compare_bank_flowers if flags & 4
+                            else args.compare_taiga if pine else args.compare_slopes and not flags & 128)
                     panel.paste(render(entry & 1023, warm and not args.compare_foliage,
-                                       () if hide else overlay, pine and not hide), (16*x, 16*y))
+                                       () if hide else overlay, pine and not hide, ford and not hide), (16*x, 16*y))
                 column = 1 if comparing else i
-                panel.paste(render(entry & 1023, warm, overlay, pine), (column*(16*width+4)+16*x, 16*y))
+                panel.paste(render(entry & 1023, warm, overlay, pine, ford), (column*(16*width+4)+16*x, 16*y))
     versions = "-".join(map(str, args.generations))
-    versions += ("_taiga" if args.compare_taiga else "_slopes" if args.compare_slopes
+    versions += ("_groves" if args.compare_groves else "_regional" if args.compare_regional else "_lilies" if args.compare_lilies else "_fords" if args.compare_fords else "_bank_flowers" if args.compare_bank_flowers else "_taiga" if args.compare_taiga else "_slopes" if args.compare_slopes
                  else "_foliage" if args.compare_foliage else "_shaded")
     path = OUT / f"{args.seed}_{args.x}_{args.y}_{width}x{height}_g{versions}.png"
     panel.save(path)

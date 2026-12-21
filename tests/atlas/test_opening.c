@@ -128,4 +128,15 @@ int main(void)
         Replay(x, y, i < 5);
         printf("PASS opening round trip seed %u at %d,%d\n", seed, x, y);
     }
+    // Recheck the same seeds on the new planet. Do not assume the old
+    // coordinates or straight path still describe a riverbank.
+    assert(AtlasWorld_SetGeneration(33));
+    for (unsigned i = 0; i < 8; i++)
+    {
+        u32 seed = i < 5 ? improved[i] : fallback[i-5].seed;
+        s32 x, y;
+        Generate(seed, 256, &x, &y);
+        Replay(x, y, FALSE);
+        printf("PASS generation 33 opening round trip seed %u at %d,%d\n",seed,x,y);
+    }
 }

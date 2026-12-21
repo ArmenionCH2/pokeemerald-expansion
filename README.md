@@ -68,7 +68,20 @@ landing downhill. The sharper cliff faces still block movement. Open **GEO TP** 
 New games also favor riverbanks with a clear 40-tile walk east to a
 3×3 clearing. When the search finds only shorter routes, it keeps the
 first safe bank. Existing saves keep their positions.
-Existing generation-3 through generation-31 worlds keep their original
+
+Generation 33 changes the geography of new worlds. Continental margins and
+uplift belts move together at quarter-node precision. The ocean floor has
+more varied outer shelves and split ridge crests. Wet latitude bands retain
+more moisture, while the runoff model accounts for local climate and elevation.
+See [the planetary survey](docs/atlas/DEVELOPMENT.md#planetary-biome-survey)
+to compare the same seed across generations.
+
+Generation 34 gives dry uplands a local grade between the existing cliff
+tiers. Exposed shoulders use rock floors and cliffs. High tundra crests
+retain snow. To try a crossing in a development build, select **GEO TP**
+and choose **Mountain crossing** on page eight.
+
+Existing generation-3 through generation-33 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.
@@ -76,6 +89,11 @@ Use the D-pad to paddle, hold **B** to swim faster and release the D-pad
 to tread water. Entering or leaving water takes a walking step. Step onto a clear
 bank to walk again. Ice, rapids and waterfalls remain blocked. You can
 save while swimming and Continue in the water.
+
+Press **A** in open water at least three meters deep to dive. Press **A**
+again to surface. Watch the air gauge and check depth in **Start → GEO TP**.
+Try **Coast** or **Lake shore** to compare regional swimmers. Offshore
+and deep ocean basins have distinct wildlife, as do cooler lakes.
 
 This repository is the development home: **ArmenionCH2/pokeemerald-expansion**.
 The full game vision is [FULL_PLAN.md](docs/atlas/FULL_PLAN.md). It includes goals
@@ -115,6 +133,30 @@ In a Generation 30 or later world, open **GEO TP** and press **L** from the
 first entry to reach **Cave mouth** on page nine. The inspector leaves
 you two tiles south of the opening. Walk one tile north and press **A**.
 World Map and GEO TP are available again after climbing out.
+
+For a bank-to-bank swim, open **GEO TP**, press **L** from the first
+entry and move down twice to swim west or three times to swim north.
+The search checks both banks and can finish without a match. While on
+the route, open **World Map** to see the tile distance to each clearing.
+Gold dots mark the route at the three closest zoom levels. Another
+search or a restart clears the guide.
+
+Generation 32 adds stepping stones across some narrow rivers. Walk along
+the stones to stay on foot, or step into ordinary water to swim. To find
+a crossing, open **GEO TP**, press **L** from the first entry, then move
+down four times to **Stepping stones - walk west**. The search can finish
+without a suitable crossing.
+
+Generation 32 also adds patches of flowers on grassy riverbanks. Their
+color depends on the local climate. They leave walking and climbing intact.
+Look for green lily pads and gold or lavender blooms on warm rivers and
+lakes near grassy banks. Swim straight through them at normal swim speed.
+Look for cattails and purple irises in wetland clearings, and swimmable
+kelp and coral off warm sandy coasts.
+Generation 32 also scatters shells across low sand, agaves on higher sand,
+blue crystals on rock and frosted sprigs on snow. These are walkable scenery.
+On flat grass, look for red mushrooms and fallen twigs beside trees and
+small white daisies in open clearings. All three leave walking unchanged.
 
 To visit **Taiga grove**, press **L** from the first GEO TP entry and then
 **Down** once. This search works from generation 7 onward and looks for a

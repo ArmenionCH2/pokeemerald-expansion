@@ -190,6 +190,129 @@ nine tiles west of spawn. It records frames in build/atlas-emulator,
 returns to shore, then repeats the swim with a save and cold Continue.
 A wandering actor may temporarily block this approach.
 
+### Free diving
+
+Swim onto darker open water and press A to dive. Press A again to rise.
+Surface interactions such as helping a nearby resident have priority on
+entry. Start → GEO TP shows the depth under the player. Rivers, lakes
+and seas all use a three-meter minimum. Fords, ice, rapids, falls and
+unverified tiles are excluded. The darker beds use existing animated
+water tiles and preserve the original collision IDs and upper overlays.
+
+Depth is a gameplay estimate. The ready ring supplies square distances
+to the nearest bank or obstruction through five tiles. Beyond that,
+rivers reach six meters, lakes add three meters per plan level beneath
+the lake surface and ocean basins add half the squared sea-level drop.
+Surface shading checks the first two rings. Underwater, the camera reads
+up to four rings from the existing tile window to shade shelves and banks.
+It never generates terrain. World coordinates and the seed determine
+sediment, stones, shells and eelgrass. Coral is restricted to the sea.
+These decorations are visual only. They do not change depth or collision.
+The camera redraws on descent and ascent. Land actors and crop icons are
+hidden underwater. Aquatic actors continue using their existing positions.
+This is a shallow dive on the same map, even over a deep basin.
+
+Air lasts 600 unlocked field updates. The gauge turns red for the last
+100. Shallows, land and empty air automatically surface the player.
+No breath state is saved. Diving prevents new visual and movement-noise
+detections by land wildlife. Existing alarm memory and aquatic senses
+still operate. The diver and air gauge share the swimmer's OBJ frame.
+
+Run `python3 dev_scripts/test_atlas_emulator.py --tour dive` to verify
+bed tile coverage and cleanup, manual ascent, breath expiry, return to shallows, rejected
+shallow entry and opening the inspector. The fixed route uses a river.
+Run `python3 dev_scripts/test_atlas.py --case swim --case ford --case behavior`
+for all three water types, stream validity, crossings and concealment.
+
+### River crossing inspector
+
+GEO TP targets 50 (west) and 51 (north) sample up to three points per
+eligible drainage link. Each scans up to 96 tiles each way, one location
+per update. Both 3×3 dry patches must be walkable and their centers
+at least 40 steps apart. Every intervening water tile must have river
+semantics and swimmable final art. The search ignores moving actors,
+keeps the standard 4096-step limit and leaves the generated map intact.
+
+```sh
+python3 dev_scripts/test_atlas.py --case crossing --case swim --case geo
+python3 dev_scripts/test_atlas_emulator.py --tour crossing
+python3 dev_scripts/test_atlas_emulator.py --tour crossing-ns
+```
+
+The player map projects the current position onto the last verified
+crossing. Distances count steps to the two clearing centers. Longitude
+wraps at the seam. Only the on-route player sees the guide, which is
+independent of the discovery journal and absent from the admin view.
+
+### Stepping stones
+
+Generation 32 selects a seeded row in each twelve-tile band. The entire
+east-west span must fit within seven ordinary river tiles between walkable
+banks. Each stone also needs river water immediately north and south.
+The direct sampler and ready stream share the same checks. The camera
+uses BG1 over the animated river and shoreline. The player draws above
+the stones for entry, traversal and exit. The eight new graphics bring
+the secondary allocation to 506/512. Native water collision stays intact
+for actors and dry spawn searches.
+
+GEO TP target 52 additionally checks both 3×3 landings. The emulator
+walks across and back, with a swim north and a return to the middle stone.
+The preview shows the same terrain before and after the overlay.
+
+```sh
+python3 dev_scripts/test_atlas.py --case ford --case swim --case crossing
+python3 dev_scripts/test_atlas_emulator.py --tour ford
+python3 dev_scripts/atlas_preview.py 0 22116899 4044960 --compare-fords
+```
+
+### Wetlands and sandy coasts
+
+Cattails and irises use the fourth value in the two-bit biome cache.
+They fill flat grass in wetlands after slope, bank flower and grove selection.
+Full sea tiles within two to four tiles of flat sand can show kelp in mild
+water and coral in warm water. The overlays leave swimming, shoreline
+geometry, animated water and the reed cover mask intact.
+
+The asset compiler reflects slope height masks into the northwest quadrant
+and encodes horizontal and vertical flips in bits 10 and 11. The dither
+reflects with the slope. All four orientations share graphics. After the
+four new plants, 402 of 512 secondary graphics are assigned. The separate
+512-entry secondary metatile catalogue remains full. Check the generated
+manifest and run the native asset tests after adding art.
+
+```sh
+python3 dev_scripts/atlas_preview.py 0 24185876 703222 --generations 32
+python3 dev_scripts/atlas_preview.py 1 21079946 638367 --generations 32
+python3 dev_scripts/test_atlas.py --case biome_art --case lilies --case slopes
+```
+
+### Water lilies
+
+Generation 32 draws pads on full freshwater tiles near warm grassy banks.
+A seeded 4×4 patch mask and per-cell variation select bare pads or flowers.
+The camera reads cached terrain only. Partial shores and possible crossing
+rows stay clear. BG2 holds the static pad above animated water. Four new
+8×8 graphics share leaf halves and two existing bloom palettes. Movement and saves are unchanged.
+
+```sh
+python3 dev_scripts/atlas_preview.py 0 22116899 4044960 --compare-lilies
+python3 dev_scripts/test_atlas.py --case lilies --case swim --case ford
+python3 tests/atlas/test_native_assets.py
+```
+
+### Riverbank flowers
+
+Generation 32 uses the existing animated flower foreground on eligible
+lowland grass touching a river along a cardinal edge. Slope shading
+takes priority. The camera reads the prepared terrain stencil, leaving
+the original grass ID, behavior and collision unchanged. The host preview
+compares the same coordinates without and with the foreground.
+
+```sh
+python3 dev_scripts/test_atlas.py --case bank_flowers --case slopes
+python3 dev_scripts/atlas_preview.py 3576916120 4592093 -5958367 --compare-bank-flowers --width 22 --height 23
+```
+
 ### Opening routes
 
 Generation 32 New Game checks at most three suitable riverbanks within
@@ -240,7 +363,7 @@ Zero foreground words clear the old leaves. Both variants keep the usual
 position-based shading, ground, collision and metatile IDs. Existing
 worlds with groves use this art without a generation or save change.
 
-The pine adds 28 graphics, bringing the secondary tileset to 498/512.
+The pine adds 28 graphics, bringing the secondary tileset to 498/512 before stepping stones.
 Compare broadleaf and pine art at the same coordinates and check GEO TP
 with the following commands.
 
@@ -355,7 +478,7 @@ battle test framework. Do not describe a host mock as emulator evidence.
 | Geography, hydrology, habitat | `src/atlas_plan.c`, `src/atlas_terrain.c`, `src/atlas_water.c`, `src/atlas_habitat.c` |
 | Streaming, rendering, art | `src/atlas_stream.c`, `src/atlas_tiles.c`, `src/atlas_tiles_data.c`, `assets/atlas-native/` |
 | Exploration journal and map | `src/atlas_state.c`, `src/atlas_map.c`, `include/atlas_state.h` |
-| Wildlife selection and ownership | `src/atlas_wildlife.c`, `src/atlas_pokemon.c`, `src/atlas_actor_*.c` |
+| Wildlife selection and ownership | `src/atlas_wildlife.c`, `src/atlas_behavior.c`, `src/atlas_sight.c`, `src/atlas_pokemon.c`, `src/atlas_actor_*.c` |
 | Engine integration | `src/fieldmap.c`, `src/overworld.c`, `src/event_object_movement.c`, `src/main_menu.c`, `src/new_game.c`, `src/start_menu.c` |
 | Original changes and exact hashes | `migration/atlas/` |
 
@@ -1154,3 +1277,66 @@ observable vertical slice. Larger ecology, trust, terrain alteration, caves,
 legendaries, evolution, survival and shared-world play need real integration and
 acceptance tests. Design questions explicitly left open in FULL_PLAN remain open;
 a mock, debug screen or document does not finish them.
+
+### Generation 34 mountain grades
+
+The mountain profile returns the original terrace and pass flags, plus an
+optional local height. Zero means the caller should use geographic elevation.
+The local height feeds the tile stencil, grade animation and local relief map.
+It leaves the global climate and drainage inputs unchanged. The existing
+climbing system reads one grade per four height units on matched materials.
+Cliffs retain their blocking masks, and terrain types handled before ordinary
+mountains keep their dedicated profiles.
+
+Compare the same seed and window, then verify the movement contracts.
+
+```sh
+python3 dev_scripts/atlas_preview.py 0 32978464 3617288 --width 48 --height 48 --generations 33 34
+python3 dev_scripts/test_atlas.py --case ascent34 --case slopes --case passes
+python3 dev_scripts/test_atlas_emulator.py --tour passes
+```
+
+### Planetary biome survey
+
+Run `python3 dev_scripts/atlas_survey.py 0` with the host preview dependencies
+and DejaVu Sans installed. Replace 0 with a decimal world seed. The default
+is generation 34. Use `--generation 33` or `--generation 32` for older worlds.
+Output under `build/atlas-survey/g<generation>/<seed>/` includes the
+paired generation 32 and 33 maps in `comparison.png`, the
+96 × 48 planner nodes in row-major order in `plan.csv`, the 256 × 128 grid, a
+4,096-point equator transect, site coordinates and native preview panels.
+Each survey point represents the center of an equal-sized rectangle in tile
+coordinates. The grid can miss islands and narrow rivers. Shares describe
+sample counts, not spherical surface area. One selected window per biome
+illustrates local terrain and does not measure its full variety.
+
+Planner heights, rainfall, humidity and runoff are internal units. Land
+begins at 121. The mountain inspector uses a candidate threshold of 195.
+Follow the parent node east or west across the map seam when tracing drainage.
+Sea nodes point to themselves. The local terrain renderer adds detail after
+planning, so a highland node does not guarantee a cliff at every tile.
+
+Generation 33 widens uplift belts and varies shelf and basin depths. The wind
+solver retains more vapor in moist belts. Only local rainfall is reduced by
+the runoff loss term. Incoming discharge remains subject to the existing
+16-bit saturation limit. No new save fields or planner stages were added.
+
+Run the paired regression checks with
+`python3 dev_scripts/test_atlas.py --case planet33 --case ocean33 --case rain33 --case drain33 --case opening`.
+After an ARM build, `python3 dev_scripts/test_atlas_emulator.py --tour planet`
+checks the generation and land quota and visits coasts, highlands and river outlets.
+The planet test compares the largest four-connected group at height 195+
+on 64 seeds, wrapping longitude only. The opening test looks for a walkable
+exit from an 81 × 81 window and replays the route in both directions.
+
+Generation 32 seed 0 shows overlap between jungle and forest, and between sandy savanna
+and desert. Mirrored leaves and dry tufts each use one secondary graphic.
+The stream records a two-bit accent per sampled slot (601 bytes before alignment).
+Check the
+camera against the preview with `python3 dev_scripts/test_atlas.py --case biome_art`.
+
+Open `tools/atlas-preview/travel.html` locally to compare hypothetical map
+travel with normal step cadence. The seed 0 equator presets use the measured
+water fractions for generations 32 and 33. It does not test route connectivity. Mount speeds are proposals
+in world tiles per second. A future map mode should advance coordinates and
+check destinations separately from local walking and rendering.

@@ -4,7 +4,7 @@
 #define ATLAS_WORLD_WIDTH 40075000
 #define ATLAS_WORLD_HALF_HEIGHT 10001500
 #define ATLAS_WORLD_SIZE ATLAS_WORLD_WIDTH
-#define ATLAS_GENERATION_VERSION 32
+#define ATLAS_GENERATION_VERSION 34
 #define ATLAS_GENERATION_OCEAN_BALANCE 4
 #define ATLAS_GENERATION_LEGACY 3
 #define ATLAS_SAVE_MAGIC 0xA756
@@ -46,10 +46,13 @@ bool8 AtlasStream_ReadSemantics(s32 x,s32 y,u16 *out);
 extern u32 gAtlasCacheHits, gAtlasCacheMisses;
 bool8 AtlasMountain_PassAxis(s32 x, s32 y, s32 *cx, s32 *cy);
 u8 AtlasMountain_Relief(s32 x, s32 y, const struct AtlasCell *cell);
+u8 AtlasMountain_Profile(s32 x, s32 y, const struct AtlasCell *cell, u8 *surface);
+u8 AtlasTerrain_ScreeNoise(s32 x, s32 y);
 void AtlasMountain_Center(s32 x, s32 y, s32 *cx, s32 *cy);
 u8 AtlasTerrain_ReliefNoise(s32 x, s32 y, bool8 broad);
 bool8 AtlasMountain_Probe(s32 x, s32 y, u8 kind);
 bool8 AtlasMountain_Foothill(s32 x, s32 y, const struct AtlasCell *cell);
+u16 AtlasTiles_DescribeBiome(s32 x, s32 y, u16 *floor, u8 *biome);
 u16 AtlasTiles_Describe(s32 x, s32 y, u16 *floor);
 u16 AtlasTiles_Render(u16 floor, const u16 *cells);
 bool8 AtlasWater_Prewarm(s32 x, s32 y);

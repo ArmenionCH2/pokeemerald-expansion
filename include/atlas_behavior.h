@@ -1,0 +1,22 @@
+#ifndef GUARD_ATLAS_BEHAVIOR_H
+#define GUARD_ATLAS_BEHAVIOR_H
+
+struct AtlasActorAdmissionRoster;
+struct ObjectEvent;
+bool8 AtlasBehavior_WaterStep(struct ObjectEvent *actor, s16 x, s16 y);
+struct ObjectEvent *AtlasBehavior_Owner(unsigned slot, u32 generation);
+void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood);
+#include "atlas_roam.h"
+struct AtlasBonds;
+unsigned AtlasBehavior_Crop(unsigned bed, s32 px, s32 py, s16 *dx, s16 *dy);
+void AtlasCrop_Update(s32 px, s32 py);
+void AtlasBehavior_ResetFarm(void);
+void AtlasBehavior_NewResident(u8 id);
+void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
+                             struct AtlasBonds *history, int x, int y,
+                             AtlasRoamPermit permit, void *context);
+void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *roster, s32 px, s32 py,
+                        struct AtlasBonds *history, const u8 *residents);
+bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action);
+
+#endif

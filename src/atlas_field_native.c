@@ -1,0 +1,152 @@
+#include "global.h"
+#include "atlas_aquatic.h"
+#include "atlas_actor_runtime.h"
+#include "atlas_behavior.h"
+#include "atlas_duel.h"
+#include "atlas_calls.h"
+#include "atlas_plan.h"
+#include "data.h"
+#include "follower_helper.h"
+#include "atlas_climb.h"
+#include "atlas_sight.h"
+#include "atlas_swim.h"
+#include "event_object_movement.h"
+#include "fieldmap.h"
+#include "script.h"
+#include "sprite.h"
+#include "constants/species.h"
+#include "constants/event_object_movement.h"
+#include "atlas_field_internal.h"
+#include "../tools/atlas-rules/rules.h"
+
+struct ObjectEvent *AtlasField_Bound(struct AtlasActorAdmissionSlot *slot)
+{
+    struct AtlasActorNativeBinding *b = &slot->binding;
+    if (slot->state != ATLAS_ACTOR_LIVE || !slot->bound
+     || b->objectEventId >= OBJECT_EVENTS_COUNT || b->spriteId >= MAX_SPRITES)
+        return NULL;
+    struct ObjectEvent *actor = &gObjectEvents[b->objectEventId];
+    if (!actor->active || actor->localId != slot->localId || actor->mapNum != b->mapNum
+     || actor->mapGroup != b->mapGroup || actor->spriteId != b->spriteId
+     || !gSprites[b->spriteId].inUse || gSprites[b->spriteId].data[0] != b->objectEventId
+     || actor->movementType != MOVEMENT_TYPE_NONE)
+        return NULL;
+    return actor;
+}
+
+bool8 AtlasField_Surface(u16 species, int x, int y)
+{
+    if (AtlasAquatic_Species(species))
+        return AtlasStream_Swimmable(gBackupMapLayout.map,x,y);
+    return !MapGridGetCollisionAt(x,y) && AtlasField_Dry(x,y);
+}
+
+static u16 ResidentSpecies(struct ObjectEvent *actor)
+{
+    unsigned i = actor->localId - 100;
+    if (i >= ATLAS_ACTOR_ROSTER_CAPACITY) return SPECIES_NONE;
+    struct AtlasActorAdmissionRoster *r = AtlasActorRuntime_PeekRoster();
+    if (!r || AtlasField_Bound(&r->slots[i]) != actor) return SPECIES_NONE;
+    return r->slots[i].key.species;
+}
+
+bool8 AtlasBehavior_WaterStep(struct ObjectEvent *actor, s16 x, s16 y)
+{
+    return AtlasAquatic_Species(ResidentSpecies(actor))
+        && AtlasStream_Swimmable(gBackupMapLayout.map,x,y);
+}
+
+bool AtlasField_Habitable(struct ObjectEvent *actor, int x, int y)
+{
+    return AtlasField_Surface(ResidentSpecies(actor),x,y);
+}
+
+bool AtlasField_Blocked(int dx, int dy, void *context)
+{
+    struct ObjectEvent *a = context;
+    int x=a->currentCoords.x+dx, y=a->currentCoords.y+dy;
+    return MapGridGetCollisionAt(x,y) && !AtlasBehavior_WaterStep(a,x,y);
+}
+
+bool8 AtlasField_Legal(struct ObjectEvent *a, u8 dir)
+{
+    s16 x = a->currentCoords.x, y = a->currentCoords.y;
+    s16 nx = x + sX[dir], ny = y + sY[dir];
+    return AtlasField_Habitable(a,nx,ny)
+        && !AtlasStream_Grade(gBackupMapLayout.map, x, y, nx, ny)
+        && GetCollisionInDirection(a, dir) == COLLISION_NONE;
+}
+
+// Consume in the native movement callback, so the collision check and the
+// first step happen together even when the player moves after our decision.
+bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action)
+{
+    unsigned i = actor->localId - 100;
+    if (i >= ATLAS_ACTOR_ROSTER_CAPACITY)
+        return FALSE;
+    struct AtlasActorAdmissionRoster *r = AtlasActorRuntime_PeekRoster();
+    if (!r || AtlasField_Bound(&r->slots[i]) != actor)
+        return FALSE;
+    struct Brain *b = AtlasField_Brain(i);
+    if (b->generation != r->slots[i].generation)
+        return FALSE;
+    if (actor->singleMovementActive)
+        return TRUE;
+    u8 dir = b->intent.direction;
+    AtlasIntent_Cancel(&b->intent);
+    if (!dir || ArePlayerFieldControlsLocked() || !AtlasWorld_IsActive() || AtlasWorld_InCave())
+        return FALSE;
+    *action = b->intent.walk && AtlasField_Legal(actor, dir) ? GetWalkNormalMovementAction(dir)
+                                            : GetFaceDirectionMovementAction(dir);
+    return TRUE;
+}
+
+struct ObjectEvent *AtlasBehavior_Owner(unsigned slot, u32 generation)
+{
+    struct AtlasActorAdmissionRoster *r = AtlasActorRuntime_PeekRoster();
+    if (!r || slot >= ATLAS_ACTOR_ROSTER_CAPACITY || r->slots[slot].generation != generation)
+        return NULL;
+    return AtlasField_Bound(&r->slots[slot]);
+}
+
+bool AtlasField_Sees(struct ObjectEvent *a, int dx, int dy)
+{
+    unsigned d = a->facingDirection;
+    return d <= DIR_EAST && AtlasSight_Visible(dx,dy,sX[d],sY[d],AtlasField_Blocked,a);
+}
+
+// Trace only short cardinal lanes. Other objects and the player provide
+// cover, never substitute targets. Recheck the lane through release.
+bool AtlasField_ClearLane(int x, int y, int dx, int dy, struct ObjectEvent *source, struct ObjectEvent *target)
+{
+    int n = Distance(dx,dy);
+    if ((dx && dy) || !n || n>3) return FALSE;
+    int sx = (dx>0)-(dx<0), sy = (dy>0)-(dy<0);
+    for (int step=0; step<n; step++)
+    {
+        int nx=x+sx, ny=y+sy;
+        if ((MapGridGetCollisionAt(nx,ny) && !AtlasBehavior_WaterStep(source,nx,ny)) || AtlasStream_Grade(gBackupMapLayout.map,x,y,nx,ny))
+            return FALSE;
+        for (unsigned j=0; j<OBJECT_EVENTS_COUNT; j++)
+        {
+            struct ObjectEvent *o = &gObjectEvents[j];
+            if (o->active && o!=source && o!=target && o->currentCoords.x==nx && o->currentCoords.y==ny)
+                return FALSE;
+        }
+        x=nx;
+        y=ny;
+    }
+    return TRUE;
+}
+
+
+void AtlasField_Offset(struct ObjectEvent *a, int dx, int dy)
+{
+    gSprites[a->spriteId].x2=dx;
+    gSprites[a->spriteId].y2=dy;
+}
+
+bool AtlasField_Dry(int x, int y)
+{
+    return !AtlasSwim_Water(MapGridGetMetatileIdAt(x,y));
+}

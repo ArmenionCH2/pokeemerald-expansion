@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_behavior.h"
 #include "battle_setup.h"
 #include "event_data.h"
 #include "event_object_movement.h"
@@ -1147,6 +1148,76 @@ static void SpriteCB_TrainerIcons(struct Sprite *sprite)
 #undef sYVelocity
 #undef sYOffset
 #undef sFldEffId
+
+// Wildlife owns these temporary sprites directly. Follower field effects
+// share the graphics and palette, but keep their own active list and arguments.
+static void SpriteCB_AtlasEmote(struct Sprite *sprite)
+{
+    u32 generation = (u16)sprite->data[1] | ((u32)(u16)sprite->data[2] << 16);
+    struct ObjectEvent *actor = AtlasBehavior_Owner(sprite->data[0], generation);
+    if (actor == NULL || sprite->animEnded)
+    {
+        u8 palette = sprite->oam.paletteNum;
+        DestroySprite(sprite);
+        if (GetSpritePaletteTagByPaletteNum(palette) == OBJ_EVENT_PAL_TAG_EMOTES)
+            FieldEffectFreePaletteIfUnused(palette);
+        return;
+    }
+
+    struct Sprite *owner = &gSprites[actor->spriteId];
+    sprite->invisible = owner->invisible;
+    sprite->x = owner->x;
+    sprite->y = owner->y + owner->centerToCornerVecY - 8;
+    sprite->x2 = owner->x2;
+    sprite->y2 = owner->y2;
+}
+
+void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood)
+{
+    if (mood >= ARRAY_COUNT(sSpriteAnimTable_Emotes) || AtlasBehavior_Owner(slot, generation) == NULL)
+        return;
+
+    struct Sprite *sprite = NULL;
+    unsigned freeCount = 0;
+    for (unsigned i = 0; i < MAX_SPRITES; i++)
+    {
+        if (!gSprites[i].inUse)
+            freeCount++;
+        else if (gSprites[i].callback == SpriteCB_AtlasEmote && (u16)gSprites[i].data[0] == slot)
+        {
+            sprite = &gSprites[i];
+            break;
+        }
+    }
+
+    if (sprite == NULL)
+    {
+        // Keep the admission reserve and never evict an encounter for a palette.
+        if (freeCount <= 4 || (IndexOfSpritePaletteTag(OBJ_EVENT_PAL_TAG_EMOTES) == 0xFF
+                            && IndexOfSpritePaletteTag(TAG_NONE) == 0xFF))
+            return;
+        u32 id = CreateSpriteAtEndUnchecked(&sSpriteTemplate_Emote, 0, 0, 0x52);
+        if (id == MAX_SPRITES)
+            return;
+        sprite = &gSprites[id];
+        u8 palette = LoadObjectEventPalette(OBJ_EVENT_PAL_TAG_EMOTES);
+        if (palette == 0xFF)
+        {
+            DestroySprite(sprite);
+            return;
+        }
+        sprite->oam.paletteNum = palette;
+        sprite->oam.priority = 1;
+        sprite->coordOffsetEnabled = TRUE;
+        sprite->callback = SpriteCB_AtlasEmote;
+    }
+
+    sprite->invisible = TRUE;
+    sprite->data[0] = slot;
+    sprite->data[1] = generation;
+    sprite->data[2] = generation >> 16;
+    StartSpriteAnim(sprite, mood);
+}
 
 u8 GetCurrentApproachingTrainerObjectEventId(void)
 {

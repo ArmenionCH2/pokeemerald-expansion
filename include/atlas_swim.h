@@ -12,5 +12,13 @@ static inline bool8 AtlasSwim_Water(u16 entry)
 
 bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y);
 bool8 AtlasSwim_CanEnter(s16 x, s16 y);
+bool8 AtlasSwim_RequiresStroke(s16 x, s16 y);
+enum { ATLAS_DIVE_MIN_METERS = 3, ATLAS_DIVE_BREATH = 600 };
+bool8 AtlasStream_Diveable(const u16 *map, s32 x, s32 y);
+bool8 AtlasStream_Bed(const u16 *map, s32 x, s32 y, u16 out[8]);
+u16 AtlasStream_Depth(const u16 *map, s32 x, s32 y);
+bool8 AtlasSwim_ToggleDive(void);
+bool8 AtlasSwim_Submerged(void);
+void AtlasSwim_Surface(void);
 void AtlasSwim_Update(void);
 #endif

@@ -12,8 +12,9 @@ u16 AtlasWorld_Generation(void){return ATLAS_GENERATION_VERSION;}
 static u16 map[35 * 34];
 static unsigned descriptions, prewarms;
 
-u16 AtlasTiles_Describe(s32 x, s32 y, u16 *floor)
+u16 AtlasTiles_DescribeBiome(s32 x, s32 y, u16 *floor, u8 *biome)
 {
+    *biome = ATLAS_GRASSLAND;
     (void)x; (void)y;
     descriptions++;
     *floor = 0x0101;

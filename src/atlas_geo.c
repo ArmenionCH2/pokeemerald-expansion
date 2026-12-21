@@ -5,6 +5,8 @@
 #include "atlas_cave.h"
 #include "atlas_place.h"
 #include "atlas_tiles.h"
+#include "atlas_swim.h"
+#include "atlas_ford.h"
 #include "atlas_region.h"
 #include "atlas_vegetation.h"
 #include "atlas_volcano.h"
@@ -26,6 +28,10 @@ EWRAM_DATA static bool8 sInitialized = 0;
 EWRAM_DATA static u8 sSceneAt = 0, sSceneWalls = 0, sSceneTarget = 0;
 static s32 Abs(s32 n){return n<0?-n:n;}
 static s32 Wrap(s32 x){x%=ATLAS_WORLD_WIDTH;return x<0?x+ATLAS_WORLD_WIDTH:x;}
+static bool8 SwimTarget(void){return sType==ATLAS_GEO_SWIM || sType==ATLAS_GEO_SWIM_NS;}
+// Offsets increase east or south. Wrap only when sampling longitude.
+static s32 CrossingX(s32 offset){return sCX + (sType==ATLAS_GEO_SWIM_NS ? 0 : offset);}
+static s32 CrossingY(s32 offset){return sCY + (sType==ATLAS_GEO_SWIM_NS ? offset : 0);}
 static bool8 CascadeTarget(void){return sType==ATLAS_GEO_WATERFALL || sType==ATLAS_GEO_RAPIDS;}
 static bool8 GroveTarget(void){return sType==ATLAS_GEO_GROVE || sType==ATLAS_GEO_TAIGA;}
 static bool8 HillsTarget(void){return sType==ATLAS_GEO_LOW_HILLS || sType==ATLAS_GEO_WOODED_HILLS;}
@@ -126,6 +132,7 @@ void AtlasGeo_Begin(u8 type)
     }
     sType=type;sPhase=0;sVisited=0;sDirection=0;sWork=0;
     gAtlasGeoStatus=type<ATLAS_GEO_COUNT && type!=ATLAS_GEO_RETURN?0:3;
+    if(type==ATLAS_GEO_FORD && AtlasWorld_Generation()<32)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_CAVE && AtlasWorld_Generation()<30)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_PASS && AtlasWorld_Generation()<29)gAtlasGeoStatus=3;
     if(CascadeTarget() && AtlasWorld_Generation()<28)gAtlasGeoStatus=3;
@@ -186,7 +193,7 @@ static bool8 Candidate(u16 id)
     if(WetPlain())return n->height>=125 && n->height<=155 && n->rain>=96 && n->humidity>=80
         && n->runoff>=512 && (n->runoff>=600 || AtlasWater_IsSmallRiver(id)) && n->parent<ATLAS_PLAN_COUNT && n->parent!=id;
     if(sType==ATLAS_GEO_CANYON)return n->height>=132 && (n->runoff>=600 || AtlasWater_IsSmallRiver(id)) && n->runoff<=9200 && n->parent<ATLAS_PLAN_COUNT && n->parent!=id;
-    if(sType==ATLAS_GEO_CREEK || sType==ATLAS_GEO_HEADWATER)return AtlasWater_CreekSource(id);
+    if(sType==ATLAS_GEO_CREEK || sType==ATLAS_GEO_HEADWATER || sType==ATLAS_GEO_FORD)return AtlasWater_CreekSource(id);
     if(sType==ATLAS_GEO_FLOODPLAIN)return n->height>=132 && n->height<155
         && n->parent<ATLAS_PLAN_COUNT && n->parent!=id && gAtlasPlan[n->parent].height>=ATLAS_PLAN_SEA
         && (n->runoff>=600 || AtlasWater_IsSmallRiver(id));
@@ -230,7 +237,17 @@ static bool8 Candidate(u16 id)
     if(MouthTarget())return n->height>=ATLAS_PLAN_SEA && n->runoff>=600 && n->parent!=id && n->parent<ATLAS_PLAN_COUNT && gAtlasPlan[n->parent].height<ATLAS_PLAN_SEA;
     if(sType==ATLAS_GEO_VALLEY)return n->height>=(AtlasWorld_Generation()>=9?ATLAS_PLAN_SEA:175) && n->runoff>=600 && n->parent!=id && n->parent<ATLAS_PLAN_COUNT;
     if(sType==ATLAS_GEO_LAKE)return (n->basin&ATLAS_LAKE_FLAG) && n->water>ATLAS_PLAN_SEA && n->water>n->height+2;
-    if(sType==ATLAS_GEO_RIVER)return n->height>=ATLAS_PLAN_SEA && n->runoff>=600 && n->parent!=id && n->parent<ATLAS_PLAN_COUNT;
+    if (SwimTarget())
+    {
+        if (n->runoff > 3500) return FALSE;
+        // Skip drainage links parallel to the proposed swim.
+        if (sType == ATLAS_GEO_SWIM_NS)
+        {
+            if (n->parent % ATLAS_PLAN_WIDTH == id % ATLAS_PLAN_WIDTH) return FALSE;
+        }
+        else if (n->parent / ATLAS_PLAN_WIDTH == id / ATLAS_PLAN_WIDTH) return FALSE;
+    }
+    if(sType==ATLAS_GEO_RIVER || SwimTarget())return n->height>=ATLAS_PLAN_SEA && n->runoff>=600 && n->parent!=id && n->parent<ATLAS_PLAN_COUNT;
     return n->height>=ATLAS_PLAN_SEA && n->height<145;
 }
 u8 AtlasGeo_Step(void)
@@ -240,6 +257,88 @@ u8 AtlasGeo_Step(void)
     struct AtlasCell c;
     if(gAtlasGeoStatus)return gAtlasGeoStatus;
     if(++sWork>=ATLAS_GEO_SEARCH_STEPS){gAtlasGeoStatus=2;return 2;}
+    if (sPhase == 60)
+    {
+        // Near a real creek midpoint, sample the nearest aligned rows first.
+        // Offset the longitude to follow the channel if it slopes sideways.
+        static const s8 rows[] = {0, -1, 1, -2, 2};
+        if (sAttempt == sizeof(rows) / sizeof(rows[0])) { sPhase = 25; return 0; }
+        s32 offset = (sSceneAt + 1) / 2;
+        x = Wrap(sCornerX + (sSceneAt & 1 ? -offset : offset));
+        y = AtlasFord_Row(sCornerY + rows[sAttempt] * 12);
+        if (!ReadyPoint(x, y)) return 0;
+        if (++sSceneAt == 9) { sSceneAt = 0; sAttempt++; }
+        if (!AtlasFord_At(x, y)) return 0;
+        // One stone certifies the span. Reuse the bank and clearing checks.
+        sCX = x;
+        sCY = y;
+        sDX = 0;
+        sDirection = 0;
+        sPhase = 57;
+        return 0;
+    }
+    if (sPhase == 59)
+    {
+        static const u8 parts[] = {2, 1, 3};
+        u16 level;
+        if (sTrial == 3) { sPhase = 0; return 0; }
+        AtlasWater_Point(sNode, parts[sTrial++], &sCX, &sCY, &level);
+        if (Abs(sCY) >= ATLAS_WORLD_HALF_HEIGHT - 12 - (sType == ATLAS_GEO_SWIM_NS ? 96 : 0)) return 0;
+        sDirection = 0;
+        sDX = 0;
+        sPhase = 57;
+        return 0;
+    }
+    // Scan west then east, or north then south. Keep offsets unwrapped
+    // for distance comparisons and yield after each final collision check.
+    if (sPhase == 57)
+    {
+        x = Wrap(CrossingX(sDX));
+        y = CrossingY(sDX);
+        if (!ReadyPoint(x, y)) return 0;
+        AtlasTerrain_Sample(x, y, &c);
+        if (c.waterform == ATLAS_RIVER && AtlasSwim_Water(AtlasTerrain_Tile(x, y))
+            && (sType != ATLAS_GEO_SWIM_NS || !AtlasFord_At(x, y)))
+        {
+            sDX += sDirection ? 1 : -1;
+            if (Abs(sDX) > 96) sPhase = sType == ATLAS_GEO_FORD ? 60 : 59;
+        }
+        else if (c.waterform != ATLAS_DRY || !sDX)
+            sPhase = sType == ATLAS_GEO_FORD ? 60 : 59;
+        else if (!sDirection)
+        {
+            sWX = sDX;
+            sDirection = 1;
+            sDX = 1;
+        }
+        // Measure between clearing centers, one step beyond each edge.
+        else if (sType != ATLAS_GEO_FORD && sDX - sWX + 2 < 2 * ATLAS_CHUNK_SIZE)
+            sPhase = 59;
+        else
+        {
+            sCheck = 0;
+            sPhase = 58;
+        }
+        return 0;
+    }
+    if (sPhase == 58)
+    {
+        // Each 3x3 landing includes the dry tile adjoining the channel.
+        s32 offset = sCheck < 9 ? sWX - 1 : sDX + 1;
+        x = Wrap(CrossingX(offset) + sCheck % 3 - 1);
+        y = CrossingY(offset) + sCheck % 9 / 3 - 1;
+        if (!ReadyPoint(x, y)) return 0;
+        AtlasTerrain_Sample(x, y, &c);
+        if (c.waterform || (AtlasTerrain_Tile(x, y) & 0xC00))
+            sPhase = sType == ATLAS_GEO_FORD ? 60 : 59;
+        else if (++sCheck == 18)
+        {
+            sLX = CrossingX(sDX + 1);
+            sLY = CrossingY(sDX + 1);
+            sPhase = 9;
+        }
+        return 0;
+    }
     if (sPhase == 56)
     {
         // Visit only columns where the renderer can place mouths.
@@ -585,6 +684,15 @@ u8 AtlasGeo_Step(void)
         }
         AtlasTerrain_Sample(sCX,sCY,&c);
         if(c.waterform!=ATLAS_RIVER || !AtlasWater_CreekNear(sCX,sCY,0)){sPhase=25;return 0;}
+        if (sType == ATLAS_GEO_FORD)
+        {
+            if (Abs(sCY) >= ATLAS_WORLD_HALF_HEIGHT - 44) { sPhase = 25; return 0; }
+            sCornerX = sCX;
+            sCornerY = sCY;
+            sAttempt = sSceneAt = 0;
+            sPhase = 60;
+            return 0;
+        }
         sDirection=0;Direction();return 0;
     }
     if(sPhase==0)
@@ -596,6 +704,12 @@ u8 AtlasGeo_Step(void)
             if(!Candidate(sNode))continue;
             sCX=(u32)(sNode%ATLAS_PLAN_WIDTH)*ATLAS_WORLD_WIDTH/ATLAS_PLAN_WIDTH;
             sCY=(sNode/ATLAS_PLAN_WIDTH)*(2*ATLAS_WORLD_HALF_HEIGHT/(ATLAS_PLAN_HEIGHT-1))-ATLAS_WORLD_HALF_HEIGHT;
+            if (SwimTarget())
+            {
+                sTrial = 0;
+                sPhase = 59;
+                return 0;
+            }
             if (sType == ATLAS_GEO_CAVE)
             {
                 sTrial = 0;
@@ -661,7 +775,7 @@ u8 AtlasGeo_Step(void)
             if(MouthTarget()){sTrial=0;sPhase=11;return 0;}
             if(ReliefTarget()){sTrial=0;sPhase=sType==ATLAS_GEO_FOOTHILLS?10:6;return 0;}
             if(sType==ATLAS_GEO_DUNES){sTrial=0;sPhase=27;return 0;}
-            if(sType==ATLAS_GEO_CREEK || sType==ATLAS_GEO_HEADWATER){sTrial=0;sPhase=25;return 0;}
+            if(sType==ATLAS_GEO_CREEK || sType==ATLAS_GEO_HEADWATER || sType==ATLAS_GEO_FORD){sTrial=0;sPhase=25;return 0;}
             if(sType==ATLAS_GEO_FLOODPLAIN){sDirection=0;sPhase=1;return 0;}
             if(sType==ATLAS_GEO_ICE_SHORE){sDirection=0;sPhase=1;return 0;}
             if (sType>=ATLAS_GEO_FOREST) {sTrial=0;sPhase=17;return 0;}
@@ -950,6 +1064,7 @@ u8 AtlasGeo_Step(void)
     }
     if(sPhase==9)
     {
+        gAtlasGeoResult.distance = (SwimTarget() || sType == ATLAS_GEO_FORD) ? sDX - sWX + 2 : 0;
         gAtlasGeoResult.x=Wrap(sLX);gAtlasGeoResult.y=sLY;
         gAtlasGeoResult.landmass=gAtlasPlan[sNode].continent;gAtlasGeoResult.node=sNode;gAtlasGeoResult.type=sType;
         if(sType==ATLAS_GEO_LAND)sLastLand=gAtlasGeoResult.landmass;

@@ -1,7 +1,9 @@
 #include "global.h"
+#include "atlas_ford.h"
 #include "atlas_swim.h"
 #include "atlas_climb.h"
 #include "atlas_actor_runtime.h"
+#include "atlas_behavior.h"
 #include "malloc.h"
 #include "battle_anim.h"
 #include "battle_pyramid.h"
@@ -115,17 +117,6 @@ void setup(struct Sprite *sprite)\
 static u8 setup##_callback(struct ObjectEvent *objectEvent, struct Sprite *sprite)\
 {\
     return table[sprite->sTypeFuncId](objectEvent, sprite);\
-}
-
-#define movement_type_empty_callback(setup) \
-static u8 setup##_callback(struct ObjectEvent *, struct Sprite *);\
-void setup(struct Sprite *sprite)\
-{\
-    UpdateObjectEventCurrentMovement(&gObjectEvents[sprite->sObjEventId], sprite, setup##_callback);\
-}\
-static u8 setup##_callback(struct ObjectEvent *objectEvent, struct Sprite *sprite)\
-{\
-    return 0;\
 }
 
 static EWRAM_DATA u8 sCurrentReflectionType = 0;
@@ -3980,7 +3971,26 @@ void InitObjectEventPalettes(u8 reflectionType)
     }
 }
 
-movement_type_empty_callback(MovementType_None)
+static bool8 MovementType_None_callback(struct ObjectEvent *actor, struct Sprite *sprite)
+{
+    u8 action;
+    if (AtlasBehavior_Action(actor, &action))
+    {
+        if (!actor->singleMovementActive)
+        {
+            ObjectEventSetSingleMovement(actor, sprite, action);
+            actor->singleMovementActive = TRUE;
+        }
+        if (ObjectEventExecSingleMovementAction(actor, sprite))
+            actor->singleMovementActive = FALSE;
+    }
+    return FALSE;
+}
+
+void MovementType_None(struct Sprite *sprite)
+{
+    UpdateObjectEventCurrentMovement(&gObjectEvents[sprite->sObjEventId], sprite, MovementType_None_callback);
+}
 movement_type_def(MovementType_WanderAround, gMovementTypeFuncs_WanderAround)
 movement_type_def(MovementType_WanderAroundSlower, gMovementTypeFuncs_WanderAroundSlower)
 
@@ -6552,7 +6562,7 @@ static enum Collision GetVanillaCollision(struct ObjectEvent *objectEvent, s16 x
 {
     if (IsCoordOutsideObjectEventMovementRange(objectEvent, x, y))
         return COLLISION_OUTSIDE_RANGE;
-    else if ((MapGridGetCollisionAt(x, y) && !(objectEvent->isPlayer && AtlasSwim_CanEnter(x, y)))
+    else if ((MapGridGetCollisionAt(x, y) && !(objectEvent->isPlayer ? AtlasSwim_CanEnter(x, y) : AtlasBehavior_WaterStep(objectEvent, x, y)))
           || GetMapBorderIdAt(x, y) == CONNECTION_INVALID || IsMetatileDirectionallyImpassable(objectEvent, x, y, direction))
         return COLLISION_IMPASSABLE;
     else if (objectEvent->trackedByCamera && !CanCameraMoveInDirection(direction))
@@ -7185,8 +7195,8 @@ static void InitMovementNormal(struct ObjectEvent *objectEvent, struct Sprite *s
     // Keep the native pose selector. Only the pixel schedule changes, and
     // only for a full water stride. Latch it until the next tile boundary.
     if (objectEvent->isPlayer && (speed == MOVE_SPEED_NORMAL || speed == MOVE_SPEED_FAST_1)
-        && AtlasSwim_CanEnter(objectEvent->previousCoords.x, objectEvent->previousCoords.y)
-        && AtlasSwim_CanEnter(objectEvent->currentCoords.x, objectEvent->currentCoords.y))
+        && AtlasSwim_RequiresStroke(objectEvent->previousCoords.x, objectEvent->previousCoords.y)
+        && AtlasSwim_RequiresStroke(objectEvent->currentCoords.x, objectEvent->currentCoords.y))
         sprite->data[4] = speed == MOVE_SPEED_NORMAL ? MOVE_SPEED_ATLAS_SWIM : MOVE_SPEED_ATLAS_SWIM_FAST;
     SetStepAnimHandleAlternation(objectEvent, sprite, functions[speed](objectEvent->facingDirection));
 }
@@ -9779,7 +9789,9 @@ static void UpdateObjectEventOffscreen(struct ObjectEvent *objectEvent, struct S
 static void UpdateObjectEventSpriteVisibility(struct ObjectEvent *objectEvent, struct Sprite *sprite)
 {
     sprite->invisible = FALSE;
-    if (objectEvent->invisible || objectEvent->offScreen)
+    if (objectEvent->invisible || objectEvent->offScreen
+     || (!objectEvent->isPlayer && AtlasSwim_Submerged()
+         && !AtlasSwim_Water(MapGridGetMetatileIdAt(objectEvent->currentCoords.x, objectEvent->currentCoords.y))))
         sprite->invisible = TRUE;
 }
 
@@ -10157,6 +10169,17 @@ static void UpdateObjectEventElevationAndPriority(struct ObjectEvent *objEvent, 
         // if transitioning between elevations, use the player's elevation
         if (!objEvent->currentElevation)
             objEvent = &gObjectEvents[gPlayerAvatar.objectEventId];
+    }
+
+    // Stones use BG1 so the animated water and bank mask remain intact.
+    // Draw the player above them through the entire entry and exit step.
+    if (objEvent->isPlayer && objEvent->spriteId < MAX_SPRITES && sprite == &gSprites[objEvent->spriteId]
+        && (AtlasStream_Ford(gBackupMapLayout.map, objEvent->currentCoords.x, objEvent->currentCoords.y, NULL)
+         || AtlasStream_Ford(gBackupMapLayout.map, objEvent->previousCoords.x, objEvent->previousCoords.y, NULL)))
+    {
+        sprite->subspriteTableNum = 2;
+        sprite->oam.priority = 1;
+        return;
     }
 
     sprite->subspriteTableNum = sElevationToSubspriteTableNum[objEvent->previousElevation];

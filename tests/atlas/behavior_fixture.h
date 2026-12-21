@@ -1,0 +1,58 @@
+// Mirror only native fields used by the wildlife adapter. Actual movement
+// animation and the native collision engine require the emulator.
+#include "global.h"
+#include <assert.h>
+#include <stdio.h>
+#define GUARD_EVENT_OBJECT_MOVEMENT_H
+#define GUARD_FIELDMAP_H
+#define GUARD_SCRIPT_H
+#define GUARD_SPRITE_H
+#define GUARD_CONSTANTS_EVENT_OBJECT_MOVEMENT_H
+enum { DIR_NONE, DIR_SOUTH, DIR_NORTH, DIR_WEST, DIR_EAST };
+enum { T_NOT_MOVING, T_TILE_TRANSITION, T_TILE_CENTER };
+enum { MOVEMENT_TYPE_NONE, COLLISION_NONE = 0, PLAYER_AVATAR_FLAG_DASH = 128,
+       OBJECT_EVENTS_COUNT = 16, MAX_SPRITES = 64 };
+static struct ObjectEvent {
+    int active, localId, mapNum, mapGroup, spriteId, movementType, facingDirection;
+    int frozen, heldMovementActive, singleMovementActive;
+    struct { int x, y; } currentCoords;
+} gObjectEvents[OBJECT_EVENTS_COUNT];
+static struct Sprite { int inUse, data[1], x2, y2; } gSprites[MAX_SPRITES];
+static struct { int objectEventId, flags, tileTransitionState; } gPlayerAvatar;
+static struct { u16 *map; } gBackupMapLayout;
+static int wall, locked, flower, waterColumn;
+#ifndef ATLAS_MEETING_TEST
+static int closed, openField;
+#endif
+static s32 longitude;
+static int MapGridGetCollisionAt(int x, int y) { return (wall && x == 11) || (waterColumn && x == waterColumn); }
+static u16 MapGridGetMetatileIdAt(int x, int y) { return waterColumn && x == waterColumn ? 512 : flower && x == 11 && y == 10 ? 378 : 0; }
+#ifdef ATLAS_MEETING_TEST
+static int GetCollisionInDirection(struct ObjectEvent *a, int dir);
+#else
+static int GetCollisionInDirection(struct ObjectEvent *a, int dir) { return closed || (!openField && dir != DIR_WEST); }
+#endif
+static int GetWalkNormalMovementAction(int dir) { return 8 + dir; }
+static int GetFaceDirectionMovementAction(int dir) { return dir; }
+static int ArePlayerFieldControlsLocked(void) { return locked; }
+#define GUARD_DATA_H
+struct FollowerMessagePool { int unused; };
+#include "../../src/atlas_behavior.c"
+#include "../../src/atlas_field_native.c"
+#include "../../src/atlas_combat.c"
+u32 gAtlasWorldSeed;
+static int emote[ATLAS_ACTOR_ROSTER_CAPACITY];
+void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood) { emote[slot] = mood + 1; }
+void AtlasDuel_ShowShot(unsigned slot, u32 generation) {}
+void AtlasDuel_ShowBar(unsigned slot, u32 generation) {}
+
+static struct AtlasActorAdmissionRoster roster;
+struct AtlasActorAdmissionRoster *AtlasActorRuntime_PeekRoster(void) { return &roster; }
+bool8 AtlasWorld_IsActive(void) { return TRUE; }
+bool8 AtlasWorld_InCave(void) { return FALSE; }
+void AtlasWorld_GetPosition(s32 *x, s32 *y) { *x = longitude; *y = 10; }
+s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nx, s32 ny) { return 0; }
+
+bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y) { return waterColumn && x==waterColumn && y>=0 && y<34 && !wall; }
+static bool8 submerged;
+bool8 AtlasSwim_Submerged(void) { return submerged; }

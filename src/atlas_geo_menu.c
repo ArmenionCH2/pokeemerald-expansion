@@ -1,5 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_swim.h"
+#include "fieldmap.h"
 #include "atlas_plan.h"
 #include "atlas_geo.h"
 #include "bg.h"
@@ -56,6 +58,9 @@ static const u8 sEstuary[] = _("Estuary / flared river mouth");
 static const u8 sPurpleBlooms[] = _("Purple humid clearing");
 static const u8 sWaterfall[] = _("Waterfall / river drop");
 static const u8 sTaiga[] = _("Taiga grove");
+static const u8 sSwim[] = _("River crossing - swim west");
+static const u8 sSwimNS[] = _("River crossing - swim north");
+static const u8 sFord[] = _("Stepping stones - walk west");
 static const u8 sCave[] = _("Cave mouth - face up + A");
 static const u8 sPass[] = _("Mountain crossing");
 static const u8 sRapids[] = _("River rapids");
@@ -68,7 +73,7 @@ static const u8 sIceShore[] = _("Cold sea / surface ice");
 static const u8 sGoldBlooms[] = _("Gold warm clearing");
 static const u8 sBlooms[] = _("Warm flowering clearing");
 static const u8 sIsland[] = _("Island / island chain");
-static const u8 *const sLabels[]={sLand,sMountain,sLake,sRiver,sCoast,sVolcano,sReturn,sRidge,sValley,sFoothills,sMouth,sTributary,sForest,sDesert,sTundra,sWetland,sPlateau,sGrove,sSandEdge,sIsland,sEstuary,sFloodplain,sCreek,sDunes,sRockEdge,sSnowEdge,sMesa,sHeadwater,sSeaCliff,sRockSand,sSinkhole,sRockSnow,sCanyon,sBackswamp,sLevee,sDistributary,sBlooms,sPurpleBlooms,sGoldBlooms,sIceShore,sSandCorner,sRockCorner,sSnowCorner,sLowHills,sWoodedHills,sWaterfall,sRapids,sPass,sCave,sTaiga};
+static const u8 *const sLabels[]={sLand,sMountain,sLake,sRiver,sCoast,sVolcano,sReturn,sRidge,sValley,sFoothills,sMouth,sTributary,sForest,sDesert,sTundra,sWetland,sPlateau,sGrove,sSandEdge,sIsland,sEstuary,sFloodplain,sCreek,sDunes,sRockEdge,sSnowEdge,sMesa,sHeadwater,sSeaCliff,sRockSand,sSinkhole,sRockSnow,sCanyon,sBackswamp,sLevee,sDistributary,sBlooms,sPurpleBlooms,sGoldBlooms,sIceShore,sSandCorner,sRockCorner,sSnowCorner,sLowHills,sWoodedHills,sWaterfall,sRapids,sPass,sCave,sTaiga,sSwim,sSwimNS,sFord};
 static const u8 sX[] = _("X: ");
 static const u8 sY[] = _("  Y: ");
 static const u8 sArrow[] = _(">");
@@ -84,6 +89,12 @@ EWRAM_DATA static s32 sReturnX = 0, sReturnY = 0;
 EWRAM_DATA static u32 sReturnSeed = 0;
 static void VBlank(void){TransferPlttBuffer();}
 static void Print(u8 x,u8 y,const u8 *text){AddTextPrinterParameterized3(0,FONT_SMALL,x,y,sColors,TEXT_SKIP_DRAW,text);}
+static u8 *Coordinate(u8 *dest, s32 value)
+{
+    if (value<0) dest=StringCopy(dest,COMPOUND_STRING("-"));
+    return ConvertUIntToDecimalStringN(dest,value<0 ? 0u-(u32)value : (u32)value,STR_CONV_MODE_LEFT_ALIGN,8);
+}
+
 static void Draw(void)
 {
     u8 i,first=(sGeoChoice/6)*6;
@@ -96,11 +107,23 @@ static void Draw(void)
     for(i=first;i<ATLAS_GEO_COUNT && i<first+6;i++)
     {Print(14,22+13*(i-first),sLabels[i]);if(i==sGeoChoice)Print(2,22+13*(i-first),sArrow);}
     AtlasWorld_GetPosition(&x,&y);end=StringCopy(line,sX);
-    end=ConvertIntToDecimalStringN(end,x,STR_CONV_MODE_LEFT_ALIGN,8);
-    end=StringCopy(end,sY);ConvertIntToDecimalStringN(end,y,STR_CONV_MODE_LEFT_ALIGN,9);Print(2,103,line);
-    Print(2,116,sHelp);
-    if(sSearchingNow)Print(2,127,sSearching);
-    else if(sMessage)Print(2,127,sMessage==1?sMissing:sMessage==2?sSoon:sNoReturn);
+    end=Coordinate(end,x);
+    end=StringCopy(end,sY);Coordinate(end,y);Print(2,98,line);
+    Print(2,110,sHelp);
+    if(sSearchingNow)Print(2,122,sSearching);
+    else if(sMessage)Print(2,122,sMessage==1?sMissing:sMessage==2?sSoon:sNoReturn);
+    else if (!AtlasWorld_InCave())
+    {
+        unsigned depth=AtlasStream_Depth(gBackupMapLayout.map,gSaveBlock1Ptr->pos.x+7,gSaveBlock1Ptr->pos.y+7);
+        if (depth)
+        {
+            end=StringCopy(line,COMPOUND_STRING("Water depth  "));
+            end=ConvertIntToDecimalStringN(end,depth,STR_CONV_MODE_LEFT_ALIGN,4);
+            if (depth<ATLAS_DIVE_MIN_METERS) StringCopy(end,COMPOUND_STRING(" m   Shallow"));
+            else StringCopy(end,COMPOUND_STRING(" m   A to dive or rise"));
+            Print(2,122,line);
+        }
+    }
     CopyWindowToVram(0,COPYWIN_FULL);
 }
 static void Leave(void)

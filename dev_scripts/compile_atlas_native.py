@@ -546,14 +546,17 @@ slope_tiles={}
 for bank,shades in [(2,(12,14,15)),(7,(10,12,13)),(8,(9,11,12)),(9,(9,11,12))]:
  for mask in range(16):
   for q in range(4):
-   data=packed_tile(lambda x,y:slope_pixel(mask,x+8*(q%2),y+8*(q//2),shades))
+   # Reflect the corner heights into the NW quadrant. Hardware flips
+   # restore their orientation, sharing the same dither across reflections.
+   reflected=sum(((mask>>(i^q))&1)<<i for i in range(4))
+   data=packed_tile(lambda x,y:slope_pixel(reflected,x,y,shades))
    if not any(data):
     slope_words.append(0)
     continue
    if data not in slope_tiles:
     slope_tiles[data]=512+len(raw)
     raw.append(data)
-   slope_words.append((bank<<12)|slope_tiles[data])
+   slope_words.append((bank<<12)|(q<<10)|slope_tiles[data])
 # Original 48px conifer. Build overlapping fans from the lowest boughs
 # upward. Pixel clusters along each branch catch light from the upper left.
 pine=Image.new('P',(48,48))
@@ -597,6 +600,220 @@ for part in range(9):
    pine_tiles[data]=512+len(raw)
    raw.append(data)
   pine_words.append((2<<12)|pine_tiles[data])
+# Original ford stones. Bank 8 already holds the grey rock ramp and
+# three water shades. Keep the frame transparent around each ripple.
+ford_words=[]
+for rows in [
+ [
+  '.....1111.....',
+  '....DDDDDD....',
+  '..D7997777D...',
+  '.D997777BBBDE.',
+  '.D77BB77BBCDE1',
+  '1DBBBBBBCCDEE1',
+  '1EDCCCCDDDEE12',
+  '21EEDEEEEE112.',
+  '.32111111123..',
+  '...23..22.....',
+ ],
+ [
+  '....111.......',
+  '...DDDDDD.....',
+  '..D997777DD...',
+  '.D9777BB777D..',
+  '1DB77BBBB7BDE1',
+  '1EDBBBCCCCDEE1',
+  '21EDDDDDEEEE12',
+  '.21EEEEE11123.',
+  '..3211112.....',
+  '....22..3.....',
+ ],
+]:
+ assert len(rows)==10 and all(len(row)==14 for row in rows)
+ def ford_pixel(x,y):
+  if not 1<=x<15 or not 4<=y<14:return 0
+  return int(rows[y-4][x-1].replace('.','0'),16)
+ for q in range(4):
+  ford_words.append((8<<12)|(512+len(raw)))
+  raw.append(packed_tile(lambda x,y:ford_pixel(x+8*(q%2),y+8*(q//2))))
+# Four original 8x8 tiles. Mirror the top half, sharing the lower
+# notched leaf between bare pads and the two flower palettes.
+lily_tiles=[
+ ['........','........','........','........','.....333','...33111','..311188','.3111882'],
+ ['........','.......5','....5.54','....4554','...35444','..535446','..344466','.3115555'],
+ ['31188222','32222222','32228822','.3222293','..33223.','....33..','........','........'],
+ ['22888113','22222223','82222293','3322293.','..3323..','.....3..','........','........'],
+]
+lily_first=512+len(raw)
+for rows in lily_tiles:
+ assert len(rows)==8 and all(len(row)==8 for row in rows)
+ raw.append(packed_tile(lambda x,y:int(rows[y][x].replace('.','0'),16)))
+lily_words=[]
+for top,bank in [(0,10),(1,10),(1,11)]:
+ word=(bank<<12)|(lily_first+top)
+ lily_words.extend([word,word^1024,(10<<12)|(lily_first+2),(10<<12)|(lily_first+3)])
+# Reuse unreferenced secondary graphics after all static and animated
+# bindings are final. A detail spans two neighboring 8px quarters.
+used={w&1023 for w in primary+definitions+slope_words+pine_words+ford_words+lily_words}
+used.update(range(616,624))
+used.update(range(flow_first,flow_first+16))
+slots=iter(n for n in range(513,512+len(raw)) if n not in used)
+regional_words=[]
+for bank,rows in [
+ (1,['................','......dddd......','....dd1bb1dd....','...d1b1bb1b1d...','...dbcbccbcbd...','....dccddccd....','.....d1bb1d.....','......dddd......']),
+ (2,['.......4........','...4...14..4....','...14.124.14....','....2412424..1..','..12432243.12...','...122333223....','.....433344.....','.......44.......']),
+ (7,['........1.......','.......132......','....1..132..3...','...132.132.32...','...132.12132....','....12112121....','....89988999....','......8989......']),
+ (9,['.....8..........','....9a8...8.....','....8b8..9a8....','..99.88.8b8.....','..ab8.8899.99...','....889ab88b....','.....88888......','......888.......'])]:
+ assert len(rows)==8 and all(len(row)==16 for row in rows)
+ for half in range(2):
+  slot=next(slots)
+  raw[slot-512]=packed_tile(lambda x,y:int(rows[y][x+8*half].replace('.','0'),16))
+  regional_words.append((bank<<12)|slot)
+# Single-quarter accents for forest edges and clearings. Reserve only
+# graphics left over after the paired regional stamps have been assigned.
+grove_words=[]
+for bank,rows in [
+ (1,['..eeee..','.e1ddde.','e11dd1de','eddd11de','eeeeeeee','..b12c..','..b12c..','.788887.']),
+ (2,['......8.','..8..87.','..78858.','...85788','..8578..','.8578...','8758....','.88.....']),
+ (5,['.....1..','....1d1.','..1..1..','.1d1....','..1...1.','.....1d1','......1.','........'])]:
+ slot=next(slots)
+ raw[slot-512]=packed_tile(lambda x,y:int(rows[y][x].replace('.','0'),16))
+ grove_words.append((bank<<12)|slot)
+# Mirror each half across a plain 16px floor. No new metatile roles.
+biome_words=[]
+for bank,rows in [
+ (10,['.....33.','..333113','.3111223','31128232','.3328322','..383232','...33.32','.......3']),
+ (7,['......a.','...a..b.','...b..c.','a..ca.da','.bc.dbda','...c.dcb','....c.ed','.....eed'])]:
+ biome_words.append((bank<<12)|(512+len(raw)))
+ raw.append(packed_tile(lambda x,y:int(rows[y][x].replace('.','0'),16)))
+# Two walkable wetland plants. Each stamp owns all four quadrants.
+marsh_words=[]
+for bank,rows in [
+ (2,[
+ '................',
+ '......8.........',
+ '.....78.........',
+ '.....78...8.....',
+ '.....78..78.....',
+ '......4..78.....',
+ '...1..4..78..1..',
+ '...12.4..4..12..',
+ '....224..4..23..',
+ '..1.234.14.23...',
+ '...123412423..1.',
+ '....1232243.12..',
+ '.....23234323...',
+ '......34343.....',
+ '................',
+ '................']),
+ (10,[
+ '................',
+ '................',
+ '........4.......',
+ '.....4.45.44....',
+ '.....544445.....',
+ '......5655......',
+ '....4544544.....',
+ '.....55.355..1..',
+ '...1....3...12..',
+ '...12...3..12...',
+ '....12..3.13....',
+ '.....23.322..1..',
+ '....112332122...',
+ '......33333.....',
+ '................',
+ '................'])]:
+ assert len(rows)==16 and all(len(row)==16 for row in rows)
+ for q in range(4):
+  marsh_words.append((bank<<12)|(512+len(raw)))
+  raw.append(packed_tile(lambda x,y:int(rows[y+8*(q//2)][x+8*(q%2)].replace('.','0'),16)))
+# Low branching coral and ribbon kelp on full sea tiles.
+reef_words=[]
+for bank,rows in [
+ (1,[
+ '................',
+ '................',
+ '................',
+ '.......b.....b..',
+ '...b..bc....bc..',
+ '...c..cd..b.cd..',
+ '..bcd..cd.cdc...',
+ '...cdc.cd.cd....',
+ '....dd.cddc.b...',
+ '..b..cdcdd.dc...',
+ '..ccdd.dcdd.....',
+ '....dddddd......',
+ '....a77777aa....',
+ '......aaa.......',
+ '................',
+ '................']),
+ (10,[
+ '................',
+ '................',
+ '.........8......',
+ '........89......',
+ '....8...9.......',
+ '....98..9..8....',
+ '.....9..89.98...',
+ '..8..29..9..9...',
+ '..98..9.92.92...',
+ '...98.299.92....',
+ '....9929292.....',
+ '.....22922......',
+ '.....33333......',
+ '................',
+ '................',
+ '................'])]:
+ assert len(rows)==16 and all(len(row)==16 for row in rows)
+ for q in range(4):
+  reef_words.append((bank<<12)|(512+len(raw)))
+  raw.append(packed_tile(lambda x,y:int(rows[y+8*(q//2)][x+8*(q%2)].replace('.','0'),16)))
+# Dive-only 8x8 quarters. Blue ramps from General palette 4, with
+# feathered sediment and sun flecks arranged in world space at draw time.
+bed_words=[]
+def bed_tile(bank,fn):
+ bed_words.append((bank<<12)|(512+len(raw)))
+ raw.append(packed_tile(fn))
+for base,light,dark in [(9,8,10),(8,14,9),(14,13,8),(13,12,14)]:
+ for v in range(4):
+  def sediment(x,y):
+   if v==1 and (x,y) in [(2,3),(3,3),(4,2),(5,2)]:return light
+   if v==2 and (x,y) in [(3,4),(4,4),(6,2)]:return dark
+   if v==3 and (x,y) in [(1,6),(2,6),(3,6),(4,5),(5,5)]:return dark
+   if v==2 and (x,y) in [(3,3),(4,3)]:return light
+   return base
+  bed_tile(4,sediment)
+# Mirrored upper-left bank quarters: north, west, both, diagonal only.
+for mask in range(4):
+ def bank_edge(x,y):
+  d=[y-(x//3==1),x-(y//3==1),min(x,y,x+y-3),x+y+1][mask]
+  return 10 if d<2 else 9 if d==2 else 8 if d==3 else 12 if d==4 else 13
+ bed_tile(4,bank_edge)
+# Hand-drawn rounded rocks, waving eelgrass, fan coral and a shell.
+for bank,rows in [(4,[
+ '................','................','................','.....9999.......',
+ '....9cccc9......','...9ccbbcc9.....','..9ccccdcd89....','..9cdddd8889....',
+ '..9dd88888999...','...9888899ccc9..','....99999ccdd89.','..99aaa99888889.',
+ '.9dd9aaa999999..','.9889....aaa....','..99............','................']),
+ (10,[
+ '................','..........6.....','....6....67.....','....76...78.....',
+ '....87..78...6..','.6...87.78..67..','.76..87.89..78..','..76..8789.78...',
+ '...87.8789789...','...98.988989..7.','..7.9898899.78..','...7898999978...',
+ '....99999999....','.....333333.....','......3333......','................']),
+ (1,[
+ '................','.......b........','...b...c....b...','...c...cd...c...',
+ '.b.cd..cd..bc.b.','.c.cdb.cd..cd.c.','.ccccd.ccdccdcd.','..ddcd.ccdccdd..',
+ '....cc.cccc.....','..b.dccccd..b...','..cccddccdccd...','...ddd.ccddd....',
+ '......cccd......','....77777777....','.....888888.....','................']),
+ (1,[
+ '................','................','................','................',
+ '................','................','......bbb.......','....bb1b1bb.....',
+ '....c1bbb1c.....','....cbcbcbc.....','.....dcbcd......','......ddd.......',
+ '......7777......','................','................','................'])]:
+ assert len(rows)==16 and all(len(row)==16 for row in rows)
+ for q in range(4):
+  bed_tile(bank,lambda x,y:int(rows[y+8*(q//2)][x+8*(q%2)].replace('.','0'),16))
+assert len(bed_words)==36
 assert len(attrs)==512 and len(raw)<=512
 lines=['/* Generated by dev_scripts/compile_atlas_native.py from native Emerald assets. */','#include "global.h"','#include "atlas_tiles.h"']
 def array(t,n,size,values):
@@ -619,6 +836,14 @@ lines.append('const u16 gAtlasNaturePalettes[16][16] = {')
 for pal in palettes:lines.append('    {'+', '.join(f'0x{r|(g<<5)|(b<<10):04X}' for r,g,b in pal)+'},')
 lines.append('};')
 array('u16','gAtlasPineWords',36,pine_words)
+array('u16','gAtlasFordWords',8,ford_words)
+array('u16','gAtlasLilyWords',12,lily_words)
+array('u16','gAtlasRegionalWords',8,regional_words)
+array('u16','gAtlasGroveWords',3,grove_words)
+array('u16','gAtlasBiomeWords',2,biome_words)
+array('u16','gAtlasMarshWords',8,marsh_words)
+array('u16','gAtlasReefWords',8,reef_words)
+array('u16','gAtlasBedWords',36,bed_words)
 array('u16','gAtlasSlopeWords',256,slope_words)
 array('u8','gAtlasPairNotch',93,pair_lookup)
 array('u16','gAtlasPrimaryMetatiles',4096,primary);array('u16','gAtlasPrimaryAttributes',512,primary_attrs)

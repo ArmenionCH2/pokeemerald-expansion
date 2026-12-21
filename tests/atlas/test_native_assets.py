@@ -169,6 +169,65 @@ while pending:
             pixels.remove(point)
             pending.append(point)
 assert not pixels, 'disconnected pine pixels'
+# A ford occupies only a transparent overlay. The full freshwater role
+# has no bank art. Partial masks retain their own foreground beneath it.
+ford=array('gAtlasFordWords')
+assert len(ford)==8 and len({w&1023 for w in ford})==8
+occupied=reserved | {w&1023 for w in pine}
+assert all(w>>12==8 and 512<=(w&1023)<512+manifest['raw_tiles']
+           and (w&1023) not in occupied for w in ford)
+assert attrs[46]==0x1010 and metatiles[46*8+4:47*8]==[0]*4
+lily=array('gAtlasLilyWords')
+assert len(lily)==12 and len({w&1023 for w in lily})==4
+assert all(512<=(w&1023)<512+manifest['raw_tiles']
+           and (w&1023) not in occupied | {f&1023 for f in ford} for w in lily)
+assert [w>>12 for w in lily]==[10]*8+[11,11,10,10]
+for first in (0,4,8):
+    assert lily[first]^1024==lily[first+1]
+    assert lily[first+2:first+4]==lily[2:4]
+regional=array("gAtlasRegionalWords")
+claimed=reserved | {w&1023 for w in pine+ford+lily} | set(range(flow,flow+16)) | set(range(616,624))
+assert [w>>12 for w in regional]==[1,1,2,2,7,7,9,9]
+assert len({w&1023 for w in regional})==8
+assert all(512<(w&1023)<512+manifest["raw_tiles"] and (w&1023) not in claimed for w in regional)
+grove=array("gAtlasGroveWords")
+assert [w>>12 for w in grove]==[1,2,5] and len({w&1023 for w in grove})==3
+assert all(512<(w&1023)<512+manifest["raw_tiles"] and (w&1023) not in claimed | {r&1023 for r in regional} for w in grove)
+biome=array("gAtlasBiomeWords")
+assert [w>>12 for w in biome]==[10,7] and len({w&1023 for w in biome})==2
+assert all(512<(w&1023)<512+manifest["raw_tiles"] and (w&1023) not in claimed | {r&1023 for r in regional+grove} for w in biome)
+# The reflected corner mask must address the same graphics as its NW view.
+for m in range(4):
+    for mask in range(16):
+        for q in range(4):
+            reflected=sum(((mask>>(i^q))&1)<<i for i in range(4))
+            nw=slope_words[m*64+reflected*4]
+            assert slope_words[m*64+mask*4+q]==(nw|(q<<10) if nw else 0)
+assert len({w&1023 for w in slope_words if w})<=48
+
+marsh=array('gAtlasMarshWords')
+reef=array('gAtlasReefWords')
+bed=array('gAtlasBedWords')
+assert [w>>12 for w in bed]==[4]*24+[10]*4+[1]*8
+assert [w&1023 for w in bed]==list(range(512+manifest['raw_tiles']-36,512+manifest['raw_tiles']))
+assert [w>>12 for w in marsh+reef]==[2]*4+[10]*4+[1]*4+[10]*4
+assert len({w&1023 for w in marsh+reef})==16
+claimed.update(w&1023 for w in regional+grove+biome)
+assert all(512<(w&1023)<512+manifest['raw_tiles'] and (w&1023) not in claimed for w in marsh+reef)
+assert attrs[234]==0x1015 and metatiles[234*8+4:235*8]==[0]*4
+footprints=[]
+for first in (0,4):
+    stone={}
+    for y in range(16):
+        for x in range(16):
+            color=index_at(ford[first+x//8+2*(y//8)],x%8,y%8)
+            if color:
+                assert 1<=x<=14 and 4<=y<=13
+                stone[x,y]=color
+    assert {1,2,3,7,9,11,12,13,14}==set(stone.values())
+    assert all(stone[x,y]>=7 for y in range(7,10) for x in range(5,11))
+    footprints.append(stone)
+assert footprints[0]!=footprints[1]
 for material,bank in enumerate([2,7,8,9]):
     edges={}
     for mask in range(16):

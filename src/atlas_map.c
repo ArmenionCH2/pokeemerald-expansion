@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_geo.h"
+#include "atlas_crossing.h"
 #include "atlas_plan.h"
 #include "atlas_state.h"
 #include "atlas_place.h"
@@ -115,7 +116,10 @@ static u8 Color(s32 x, s32 y)
     {
         if(cell.waterform || RiverStroke(x,y))return 2;
         if(MacroSummary() && cell.landform!=ATLAS_MESA && cell.landform!=ATLAS_SINKHOLE)return cell.elevation<155?3:cell.elevation<185?4:cell.elevation<215?11:6;
-        unsigned tier=(AtlasMountain_Relief(x,y,&cell)>>4)&7;
+        u8 surface;
+        unsigned tier=(AtlasMountain_Profile(x,y,&cell,&surface)>>4)&7;
+        if (surface)
+            return surface>=220 ? 14 : surface>=204 ? 6 : surface>=188 ? 11 : surface>=176 ? 4 : 3;
         if(tier==7)return cell.landform==ATLAS_CANYON?6:14;
         if(tier==6)return 6;
         if(tier>=4)return tier>=5?11:4;
@@ -187,6 +191,23 @@ static void Marker(s32 x, s32 y, u8 color)
     if (px >= 0 && px < WIDTH && py >= 0 && py < HEIGHT)
         FillWindowPixelRect(0, PIXEL_FILL(color), px*4+1, TOP+py*4+1, 2, 2);
 }
+static int CrossingProgress(s32 x, s32 y)
+{
+    if (sAdminView || gAtlasGeoStatus != 1) return -1;
+    return AtlasCrossing_Progress(&gAtlasGeoResult, x, y);
+}
+
+static void DrawCrossing(int steps)
+{
+    bool8 vertical = gAtlasGeoResult.type == ATLAS_GEO_SWIM_NS;
+    u8 line[40], *end;
+    end = StringCopy(line, vertical ? COMPOUND_STRING("North ") : COMPOUND_STRING("West "));
+    end = ConvertIntToDecimalStringN(end, gAtlasGeoResult.distance - steps, STR_CONV_MODE_LEFT_ALIGN, 3);
+    end = StringCopy(end, vertical ? COMPOUND_STRING("   South ") : COMPOUND_STRING("   East "));
+    ConvertIntToDecimalStringN(end, steps, STR_CONV_MODE_LEFT_ALIGN, 3);
+    AddTextPrinterParameterized3(0,FONT_SMALL,110,0,sColors,TEXT_SKIP_DRAW,line);
+}
+
 static void Draw(void)
 {
     s32 x,y;
@@ -213,6 +234,8 @@ static void Draw(void)
     }
     else AddTextPrinterParameterized3(0,FONT_SMALL,0,12,sColors,TEXT_SKIP_DRAW,sUnknown);
     AtlasWorld_GetPosition(&x,&y);
+    int steps = CrossingProgress(x,y);
+    if (steps >= 0) DrawCrossing(steps);
     AtlasTerrain_Sample(x,y,&cell);
     AddTextPrinterParameterized3(0,FONT_SMALL,0,132,sColors,TEXT_SKIP_DRAW,
         AtlasState_UsedBytes(state) > ATLAS_JOURNAL_BYTES - 57 ? sFull
@@ -302,6 +325,15 @@ static void Paint(void)
         if (sTile==400) {sTile=0;sChunk++;}
     }
     AtlasWorld_GetPosition(&x,&y);
+    if (sAtlasMapZoom <= 2 && CrossingProgress(x,y) >= 0)
+    {
+        // Guide dots stay on the inspected line without filling in unseen terrain.
+        const struct AtlasGeoResult *r = &gAtlasGeoResult;
+        bool8 vertical = r->type == ATLAS_GEO_SWIM_NS;
+        for (int d = 0; d < r->distance; d += 2 * sScales[sAtlasMapZoom])
+            Marker(r->x - (vertical ? 0 : d), r->y - (vertical ? d : 0), 10);
+        Marker(r->x - (vertical ? 0 : r->distance), r->y - (vertical ? r->distance : 0), 10);
+    }
     Marker(x,y,8);
     FillWindowPixelRect(0,PIXEL_FILL(1),WIDTH*2,TOP+HEIGHT*2,1,3);
     CopyWindowToVram(0,COPYWIN_GFX);

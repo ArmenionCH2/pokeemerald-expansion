@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas • Travel planner</title>
+<style>
+body{background:#101e2b;color:#e4eef5;font:17px/1.5 system-ui;margin:4vh auto;padding:0 5%;max-width:720px}
+h1{font-size:clamp(26px,5vw,42px);margin:0}p,small{color:#b2c9dd}
+section{background:#1a3246;border-radius:16px;padding:18px 22px;margin:20px 0}
+label,div{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:12px 0}
+input,select{font:inherit;background:#101e2b;color:white;border:1px solid #517693;border-radius:6px;padding:6px;max-width:46%}
+input{width:100px}b,output{color:#7ce5be}output{font-weight:600;text-align:right}
+</style>
+<main>
+<b>ATLAS &nbsp; / &nbsp; GENERATIONS 32–33</b>
+<h1>One lap around the world</h1>
+<p>40,075,000 tiles east or west. Compare movement time on the same route. The model ignores obstacles, rests, battles and time spent meeting companions.</p>
+<section>
+<label>Route <select id="route"><option value="0.920166015625">Gen 33 equator</option><option value="0.9912109375">Gen 32 equator</option><option value="0.70">70% water</option><option value="0.30">30% water</option><option value="0">All land</option><option value="1">All water</option></select></label>
+<small>Seed 0 had water at 3,769 of 4,096 equator samples in generation 33 and 4,060 in generation 32. This is a distance estimate, not a navigable path.</small>
+<div>Walk and swim <output id="walk"></output></div>
+<div>Run and fast swim <output id="run"></output></div>
+</section>
+<h2>Proposed map travel</h2>
+<p>Adjust cruising speeds in tiles per second. These settings only affect this calculator. Each row assumes you have that team from the start of the lap.</p>
+<section>
+<label>Ground mount <input id="ground" type="number" min="1" value="1000"></label>
+<label>Water mount <input id="water" type="number" min="1" value="2000"></label>
+<label>Flying mount <input id="air" type="number" min="1" value="10000"></label>
+<div>Ground mount and fast swim <output id="land"></output></div>
+<div>Ground and water mounts <output id="both"></output></div>
+<div>Flying over all terrain <output id="fly"></output></div>
+</section>
+<p>Abra could return you to a place it has visited with you. That helps on repeat journeys and leaves the first discovery to you.</p>
+</main>
+<script>
+const get = id => document.getElementById(id);
+function duration(seconds) {
+  if (!Number.isFinite(seconds)) return "Enter a speed";
+  if (seconds >= 86400) return (seconds/86400).toFixed(1)+" days";
+  const m = Math.round(seconds/60);
+  return m < 1 ? "< 1 min" : Math.floor(m/60)+" h "+m%60+" min";
+}
+function update() {
+  const fraction = Number(get("route").value);
+  const lap = (a,b) => 40075000*((1-fraction)/a+fraction/b);
+  const speed = id => Number(get(id).value)>0 ? Number(get(id).value) : NaN;
+  const fps = 16777216/280896;
+  const times = {walk:lap(fps/16,fps/20),run:lap(fps/8,fps/12),
+    land:lap(speed("ground"),fps/12),both:lap(speed("ground"),speed("water")),fly:40075000/speed("air")};
+  for (const [id,t] of Object.entries(times)) get(id).textContent=duration(t);
+}
+document.addEventListener("input",update);
+update();
+</script></html>

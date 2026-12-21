@@ -1,0 +1,287 @@
+# Overworld Pokémon and field encounters
+
+See the [regional species rollout and survey](REGIONAL_SPECIES.md) for the 1,025-species target.
+
+## Playable now
+
+Stage 1 covers the player and up to three transient outdoor Pokémon. Each actor has a seed-derived temperament. At zero trust, timid, steady and bold actors flee a visible player within three, two and one tiles respectively. Running adds two tiles to those distances. A footstep heard through cover prompts a turn toward its source. Sound alone cannot trigger flight. Actors remember a sighting for 120 active ticks and use its position for the first 36 ticks of escape. If trapped they face the threat and retry. A surprise bubble accompanies a fresh alarm.
+
+The [field adapter](../../src/atlas_behavior.c) rotates a decision opportunity every four unlocked ticks, including at full capacity. Busy actors finish native steps first. Wildlife can roam within five tiles of its birthplace on each axis. The native movement callback checks eligibility again when a step begins. No additional save data is used. Long-term relationships, player trust, partner commands and player food offers remain planned.
+
+Run `python3 dev_scripts/test_atlas.py --case sight --case behavior --case actor_runtime` for the host contracts and `sh tools/atlas-rules/check.sh response` for I03. Run `python3 dev_scripts/test_atlas_emulator.py --tour wildlife` for a 1,600-frame mGBA fixture with a fixed clock. For a manual check, approach from behind, then run past the same area. Check for turning before flight and watch the other two actors keep moving. These timings are simulation ticks. Real elapsed time depends on frame load.
+
+### Shared food and visible reactions
+
+Stage 2 uses one active patch among the three loaded actors. A hungry Pokémon searches up to five Manhattan tiles for a visible flowering plant. Each eligible flower starts with one wild berry. Hunger rises to 1,200 and food seeking starts at 600. Actors have to notice a patch for themselves. A sighting stays relevant for 72 unlocked ticks. Escape from the player takes priority.
+
+A feeding attempt takes 48 active ticks. A visible competitor within two tiles can trigger a 60-tick warning. Timid rivals yield. Steady rivals can stand their ground at high hunger. Bold rivals can stay. At resolution, eligible adjacent eaters compete by hunger tier. Equal tiers use birthplace order with alternating priority. One winner eats. Visible and detached residents share the same supply. This state lives in RAM. There is no bag reward, permanent depletion or persistent rivalry.
+
+#### Cultivating a patch
+
+A harvest starts a 600-tick growth cycle. A calm Pokémon on or beside the plant can tend it once from tick 120 through 449. This saves 150 ticks and yields two meals at tick 450. The first meal leaves one ordinary berry. The second restarts the cycle. The native caretaker can show a heart. Sprouts, buds and ripe red berries appear over the original flower, with up to three crop sprites when sprite space permits. Untended plants return to the ordinary flower at tick 600.
+
+[The orchard](../../src/atlas_orchard.c) tracks 16 sites by world coordinate. Two slots are reserved for native harvests. At capacity a ripe bonus can be displaced, but growing sites keep their timers. Resident hunger follows the resident across sprite changes and resets on eviction. World changes clear the orchard. Nothing is saved to flash.
+
+[Detached residents](../../src/atlas_ecology.c) check for food along four clear lanes up to three tiles long on buffered terrain. They can approach on their normal movement turn, eat within one tile and pause for 150 ticks to tend the plant. A native contest reserves its site. Healthy neighbors can gain directed familiarity on each poll without displacing established memories. Injured residents skip farming and introductions. Battles remain native.
+
+Run `python3 dev_scripts/test_atlas.py --case orchard` for shared stock, reservations, growth timing, wrap, capacity and recognition. Run `python3 dev_scripts/test_atlas_emulator.py --tour forage` for a native dispute and all three crop stages.
+
+| Native follower bubble | Trigger |
+|---|---|
+| Question mark | Investigating a sound |
+| Ellipsis | Noticed a potential food source |
+| Exclamation | Startled by the player or a warning |
+| Angry | Warning a rival over a patch |
+| Happy | Finished eating |
+| Music note | Greeting a familiar individual |
+| Upset | Recognizing a nearby rival after a warning |
+
+Bubbles are temporary and replace each other. Each callback rechecks the owner generation. A missing sprite or palette suppresses the bubble without blocking the action. Run `python3 dev_scripts/test_atlas_emulator.py --tour forage` for a fixed-clock new game that checks the warning, one meal, icon cleanup and site renewal. The wildlife tour now uses seed 2429869691 because food seeking changed the original escape paths. All three actors still have to demonstrate hearing, sight, fear and full-roster decisions.
+
+### Individual recognition
+
+A sees B and B sees A are independent observations. Ten calm sightings within four tiles make the other individual familiar. An observer gets one opportunity every 12 unlocked ticks. Fear, active foraging and blocked sight interrupt learning. Familiar Pokémon can approach within two tiles, greet and return to wandering. Ten missed observations allow a fresh greeting on reunion. After 75 missed observations the memory fades.
+
+At a flowering patch, an individual tolerates familiar competitors without warning them. Hunger and tie priority still determine the single meal. A warning erases familiarity on both sides. For the next 75 observation turns the recipient remembers the defender. Timid and steady actors back away when they see that individual within two tiles. Bold actors stand their ground. Player danger and noise take priority. A new occupant never inherits its predecessor’s relationship. Nothing is saved to flash.
+
+When one or both residents leave the active roster, the [relationship cache](../../src/atlas_relations.c) keeps up to 16 directed memories in 100 bytes. It stores familiarity, time apart and warning duration by resident ID. Each missing pair ages once per 12 unlocked field ticks. Active pairs return to the regular social table, even if both slots change. A reunion needs a fresh sighting to trigger a greeting. Old emotes and calls do not replay. A full cache replaces entries in rotation. Reusing a resident ID invalidates both directions, and a world change resets the cache.
+
+Run `python3 dev_scripts/test_atlas_emulator.py --tour social` for a fixed-clock greeting and bubble cleanup on seed 10110566. On this route the pair detaches at frame 86 after the greeting sequence and returns with full recognition on the first shared binding at frame 244. The `bonds` host case checks independent warning and familiarity timers, slot swaps, reunion greetings, calls, eviction and expiry. The `behavior` host case separately checks directional recognition, blocked sight, reunion, peaceful feeding, warning memory, expiry and slot reuse.
+
+### Pokémon calls
+
+[Calls](../../include/atlas_calls.h) express intent independently of emotes. The [transport](../../src/atlas_calls.c) handles lifetime and delivery. [Behavior](../../src/atlas_behavior.c) chooses who hears each call and how to respond. Calls use active field ticks, with one current message per speaker and 24 bytes of total working memory on ARM. A newer call replaces an older one. Each eligible listener can receive it once. Generation checks protect both ends when actors leave the roster. Changing world seeds clears the calls.
+
+| Call | Meaning | Listener behavior |
+| --- | --- | --- |
+| ALARM | I spotted danger | For 36 ticks an unaware peer can turn toward the caller. It gains no player coordinates or sight memory and does not rebroadcast. |
+| HELP | I am in a dispute | For 96 ticks a potential helper can turn toward a friend after the warning. Joining requires sight and the usual social checks. |
+| STRIKE | Release together | The remaining lifetime is the time to impact. A ready helper with at least 24 ticks left can synchronize. Otherwise its own attack takes 36 ticks. Interruption and dodging cancel unread timing calls. |
+| RETREAT | I am withdrawing | An active helper can accompany the speaker for 60 ticks on surrender or 120 after injury. |
+
+Hearing uses Manhattan distance of up to five tiles at emission. A listener must already recognize the caller as familiar. Facing and walls affect vision independently. A call does not compel a response. Food disputes and combat still share local encounter state for collision, aim and safety. These messages are transient and have no text or audio assets.
+
+### First meeting experiment
+
+Run `python3 dev_scripts/atlas_meeting.py` and open `build/meeting/First-meeting.html`. This host-only replay compares the same ten strangers with calls enabled and muted. Numbered markers and straight lines show positions and mutual recognition. The single player appearance is placed at (10, 5) in round 28 to make the difference between the runs visible.
+
+The fixture starts five pairs facing one another with empty memories. It assigns temperament, turn and initial rest explicitly. Species labels identify participants, so the results cannot establish species-specific traits. The experiment runs the game's decision, perception, relationship, call and action functions with simple tile occupancy. It omits streaming, native sprite movement, food and fighting. Every actor thinks once per round of 12 ticks. Decisions use fixed slot order, so later actors can hear an earlier actor in the same round.
+
+All ten greet at round 10. This synchronized start is an artifact of placement and the ten-observation familiarity threshold. By the end of the player's arrival round there are 11 mutually familiar pairs out of 45 possible. Four distinct Pokémon hear alarms. Ralts turns toward Azurill and then sees the player. With calls muted it looks away during the same interval.
+
+### Returning wildlife
+
+[Roaming memory](../../src/atlas_roam.c) holds up to 50 residents in 1,212 bytes of EWRAM. Each 24-byte record stores birthplace, species, position, four reverse steps and movement state. Records share the pool’s world seed and terrain version. Returning graphics use the same species-based ID as fresh admissions. This includes the three possible native bindings. Active tracks are protected from eviction. Only a new native admission can evict a detached resident when the pool is full. Changing world seed or generation clears the pool. These records are session-only and never written to flash.
+
+[Field admission](../../src/atlas_wildlife.c) examines up to eight records per return scan, resuming where it left off. Returning actors keep their birth key and graphics. Admission still requires a vacant passable tile within the 15 by 11 window, outside its central 3 by 3 area, and available object and sprite slots. Blocked returns alternate with fresh candidate scans. Combat actions expire with the old binding. Social memories follow the resident while retained by the cache.
+
+When the roster is full or a fresh tile fails the habitat prefilter, the survey checks one buffered tile outside the admission window. Only a vacant candidate with a valid species and matching land or water surface can create a new detached resident. The survey stops at capacity. The field never takes more than one new habitat terrain sample per wildlife tick.
+
+Each unlocked outdoor tick polls one of 50 fixed slots. A detached conscious resident gets one movement attempt per 180 ticks on average, quantized to 50-tick visits. A known trail can cross unloaded tiles. Otherwise the resident picks a deterministic cardinal direction and tries alternatives on loaded, passable ground. It stays within six Manhattan tiles of home or moves closer when already outside. Incompatible surfaces, blocked tiles, slopes, occupied destinations and the current or previous tile of a native object prevent new exploration. Remote residents without a trail wait for terrain to load. Fainting pauses the movement timer.
+
+#### Verification
+
+- Run `python3 dev_scripts/test_atlas.py --case roam --case encounters` for 50-slot rotation, blocked and fainted movement, eviction, wrap, return-scan coverage and position snapshot lifetime.
+- Run `python3 dev_scripts/test_atlas_emulator.py --tour wildlife` for native perception, detachment, retracing, exploration and return.
+- Run `python3 dev_scripts/test_atlas_emulator.py --tour population` for fixed-clock travel until all 50 records are populated. The probe verifies unique birth keys and checks native sprite bindings. It then measures scheduler advances during travel and after the player stops.
+
+The mGBA travel run reached 50 residents at frame 7,399 of the route. With a full pool the scheduler advanced on 197 of 377 travel frames and 600 of 600 stationary frames. Travel with fewer than ten records had 935 advances in 1,801 frames. These are observations of the polling phase, not CPU cycle measurements. The route crosses streamed maps and may include locked or busy frames. The ARM build used 259,360 of 262,144 EWRAM bytes, leaving 2,784 bytes. Replacing the old depletion list with cultivation and resident hunger cost 216 additional bytes.
+
+### Concurrent encounters
+
+The field reserves one encounter per possible pair. Slot zero owns the food dispute. Larger rosters have extra slots for rivalry fights anchored to world coordinates. A bold Pokémon with a recent warning can challenge an adjacent bold rival when both can see each other, withdraw and fight. This consumes the warning. Only the food fight can renew the food claim or close the patch on intervention.
+
+Each encounter owns its warning, attack timers, aim, helper and escort. The field routes bars, projectiles and player intervention by actor slot and generation. A fighter or helper cannot participate in another active encounter. Health records, movement collision, perception and calls remain shared across the field. The shared wound ledger has six entries, so successful pair scheduling alone does not guarantee capacity for every injury.
+
+Run `python3 dev_scripts/test_atlas.py --case encounters --case behavior`. The ten-slot host fixture drives four actors through simultaneous combat, including a rivalry triggered by the behavior loop. It checks independent damage, charging, projectile selection, intervention, camera rebasing, patch loss, replacement and reset. The standard three-slot ROM can run one pair with a helper. Concurrent fights require a larger roster and have only been tested on the host.
+
+### Field ownership and population tests
+
+The ROM gives up to three native actors full behavior and supports one active food dispute. Behavior owns the roster decisions and forage state. [Combat](../../src/atlas_combat.c) receives the encounter record explicitly and still reads shared field state and native actor positions. The [field adapter](../../src/atlas_field_native.c) validates native bindings and handles collision, movement and sprite offsets. [Movement requests](../../include/atlas_intent.h) carry priority. Equal priority permits a newer decision to replace an old one, including an escort switching from walking to facing.
+
+[Scheduling](../../include/atlas_schedule.h) gives each slot one decision opportunity per 12 unlocked ticks. Native slots retain phases 0, 4 and 8. Timers advance every tick. Sleeping, busy or missing actors may skip decisions. Social memory keeps every directed pair through ten slots. Larger test populations keep six peers per observer, so encounters can displace earlier memories.
+
+[Social perception](../../src/atlas_social.c) reads a local snapshot with generation, tile, facing and attention flags. The caller supplies terrain collision relative to the observer and clears memories on slot replacement. The field lazily samples bound positions once per tick and refreshes attention separately. A generation change invalidates the snapshot. The host supplies positions directly, so the same rules can recognize neighbors and select listeners without allocating sprites. Roaming memory owns positions across streaming.
+
+Run `python3 dev_scripts/atlas_population.py` for 50 rounds of simultaneous broadcasts to all peers with scheduled reads, duplicate rejection and relationship writes under sanitizers. Run `python3 dev_scripts/test_atlas.py --case schedule` for independent cadence checks.
+
+| Slots | Peak decisions due per tick | Deliveries | Call bytes | Relationship bytes |
+|---:|---:|---:|---:|---:|
+| 3 | 1 | 300 | 24 | 36 |
+| 10 | 1 | 4,500 | 80 | 400 |
+| 20 | 2 | 19,000 | 320 | 600 |
+| 30 | 3 | 43,500 | 480 | 900 |
+| 50 | 5 | 122,500 | 800 | 1,500 |
+
+The same script separately tests paired observers with a removable wall, hearing range and slot replacement. These population tests exclude pathfinding, combat and rendering. All-pairs delivery still scales quadratically.
+
+### Nearby social queries
+
+Call `AtlasSocial_Index` after changing positions or occupancy and before observing or selecting listeners. Reuse the snapshot across queries until positions or occupancy change. Up to ten actors use direct scans. Larger host populations use a [grid](../../include/atlas_nearby.h) of eight-tile cells with one byte per slot and 64 bytes for bucket heads. Cells repeat every 64 tiles. An alias can increase candidate counts, so callers still check exact Manhattan distance and line of sight. Observers also visit remembered peers in slot order to preserve warning expiry and eviction decisions.
+
+The [comparison test](../../tests/atlas/spatial.c) checks indexed observation and hearing against full scans over 240 changing snapshots per indexed population. It also exercises negative coordinates, slot 63 and map edges. With 50 actors in eight columns, one hearing query per actor yields the following totals before exact distance checks.
+
+| Tile spacing | Candidate visits | Full scan |
+|---:|---:|---:|
+| 1 | 2,450 | 2,450 |
+| 3 | 1,231 | 2,450 |
+| 6 | 338 | 2,450 |
+
+These counts exclude building the snapshot and clearing listener arrays. Dense crowds can still require every pair. The host-only combined 50-actor test in `dev_scripts/atlas_population.py` links roaming, indexed perception and alarm delivery on open ground. It rebuilds the grid on movement and reuses it for all decisions until another move. On the ROM, offscreen residents only run the lightweight movement model. Their social perception, calls and combat still require a native binding.
+
+
+### Wild duels in the field
+
+Two adjacent strangers can dispute the same flower. A non-timid defender warns a bold challenger or a steady challenger with at least 900 appetite. Both must have an exit. The defender starts planning after 60 active ticks. A bold challenger responds 12 ticks later, a steady one 24 ticks later. Each fighter independently positions, aims, releases and recovers. Tackle takes 36 ticks to recover, regular ranged attacks take 44 and committed throws take 56. At most one movement reservation starts per tick, with rotating priority on ties. A 900-tick limit breaks stalemates.
+
+A fighter can abandon a slower windup to sidestep but will finish an equally fast or faster counter. After dodging, it waits until the shot passes before returning to the lane. Hits of at least 3 HP interrupt windups with more than 16 ticks left, causing 18 ticks of stagger. Injury ends the exchange. When both strikes land on the same tick, the engine checks room for both wounds before applying either and processes both injuries before ending the duel.
+
+[Position scoring](../../src/atlas_tactics.c) considers staying and the four neighboring tiles. Each attacker can take up to three steps, staying within four tiles of the flower and its opponent. Close fighters seek adjacency for Tackle (3 HP). Ranged fighters prefer a clear cardinal lane at two tiles, increasing to three at 9 HP or below. They can tackle when adjacent. These are prototype field profiles independent of party moves and stats.
+
+- All twelve aquatic residents, Azurill, Azumarill, Wingull, Wooper, Quagsire, Pelipper, Corsola and Wailord use Water Gun for 3 HP at two tiles or 2 HP at three.
+- Geodude, Aron, Roggenrola, Nosepass and Dwebble throw rocks for 4 HP. A bold thrower at 9 HP or below uses a 72-tick throw for 10 HP only when the rival is not aiming and has more than 38 ticks of dodge cooldown left. This keeps the dodge unavailable through the reaction check. Otherwise the thrower probes with an ordinary rock.
+- Other species use Tackle. Ordinary attacks wind up for 48 ticks.
+
+When a rival has at least 12 ticks of stagger or recovery from a miss left, a fighter with a clear attack lane takes the shot immediately instead of moving toward its preferred range. Ordinary counters wind up for 40 ticks. A committed throw still requires the full 72 ticks.
+
+A steady fighter at 7 or 8 HP facing a rival with at least 3 more HP yields the food claim at its next decision if it can withdraw and the rival has no attack in progress. An upset emote signals withdrawal. It tries to move away for 60 ticks and avoids that food claim for up to 180 ticks, ending early if the patch closes.
+
+A thinking emote signals aim and anger signals a heavy throw. A ring marks the locked aim tile. The projectile travels during the final 16 ticks. A defender that sees the shot can sidestep if a legal perpendicular tile exists and its 360-tick dodge cooldown has expired. When the cooldown is ready at aim time, a shooter can lead by one tile in the direction of the rival’s last dodge. Both parallel lanes must be clear. The shooter remembers only this duel and cannot redirect after aiming. A wrong prediction misses even if the target stays still. Surprise signals the dodge, a question signals a miss, and upset or sad signals damage or fainting. A miss deals no damage or recoil. Walls, grade changes and bystanders can interrupt a shot. Shots never transfer to another target.
+
+Bold Water Gun users favor two-tile range when a rival reaches 9 HP or below. A three-point hit can end the fight. Other ranged fighters favor firing positions with dry, unobstructed side tiles for escape. Terrain scoring estimates space. Actual movement still checks native collision.
+
+### Third actor support
+
+After the warning, a healthy, unafraid, non-timid third actor within five tiles can join when it sees a familiar combatant. Familiarity with exactly one side determines the friend and the opposing target. A mutual friend stays neutral. The ally uses its own action timer and HP bar. Its generation and allegiance stay locked. Losing eligibility or leaving range cancels support for that exchange. Facing the helper and pressing A also stops the fight.
+
+- A music bubble signals joining. The helper can approach or turn toward its goal, yielding movement priority to either principal. The two principals can use the helper’s position when scoring flanks.
+- A friend at 9 HP or below takes priority for protection. A steady helper also prefers protection during an enemy windup. A heart marks a 60-tick guard beside the friend. It reduces one incoming hit by up to 2 HP, leaving at least 1 damage, then recovers for 96 ticks.
+- Otherwise the helper seeks clear contact or a cardinal firing lane. Anger signals a 36-tick attack. If the friend is already aiming with at least 24 ticks left, the helper times its release to coincide. The target can move out of the locked shot. A hit adds 2 damage before injury and gray overflow are evaluated. The helper recovers for 96 ticks after a hit or miss. The old automatic flanking bonus is removed.
+- Only one contest runs. The outnumbered fighter may switch to the helper at the start of a new attack. Helpers cannot recruit others.
+
+### Rescue and withdrawal
+
+A helper can hold a side tile while a ranged opponent backs up, then step into a straight shot one tile ahead of its friend. This requires a free helper or a guarding one, a legal perpendicular step, a visible blocking tile and at least 24 ticks before impact. A helper leaves a friend’s own dodge or attack alone. It risks a block when the projected damage would injure the friend, the helper has more HP and can survive the hit at the shorter range. Lead shots and attacks already aimed at the helper cannot trigger this response.
+
+Surprise signals the attempted step. The aim shortens and a heart appears only when the original helper occupies the blocking tile. A failed movement reservation leaves the original aim intact. The helper takes the shot at the actual range, attempts to step back and recovers for 96 ticks. Injury still triggers normal withdrawal.
+
+A helper can accompany a conscious friend for up to 60 ticks after a voluntary retreat or 120 after injury. It follows when it sees the friend, stops alongside and tries to clear the next exit tile. Fear, noise, lost ownership, excessive distance or a new contest ends the escort.
+
+### Choosing a target
+
+A clear ordinary hit that could end the dispute takes priority. Otherwise, the lone fighter can attack an opposing helper that is aiming, guarding, or has at least 40 ticks of recovery left. The helper must be stationary, visible and in reach with a clear lane and an escape route. Melee requires adjacency. A recovery counter takes 40 ticks and other attacks take 48. Aimed helper attacks use ordinary damage and no predictive lead or heavy charge.
+
+The target and tile stay locked. A departing helper, changed generation, intervening obstacle or empty target tile wastes the attack. The other principal does not dodge a shot aimed at the helper. A hit breaks guard and a hit of at least 3 HP can interrupt an early windup. An injured helper drops out and retreats, leaving the original fighters to continue. Simultaneous return fire checks wound capacity for both recipients before applying damage.
+
+### Ending an exchange
+
+Both actor generations and expected positions relative to the flower are checked during the exchange. Unexpected movement, fear or a missing actor cancels it. The target needs an escape route before damage. At 6 HP or less the loser releases its claim. Conscious losers attempt a slow withdrawal. Fainted actors remain stationary and solid.
+
+Face a participant and press A to break up the contest. Foraging pauses for 180 ticks. Facing a stationary wounded Pokémon outside a duel, A gives free first aid once until full recovery (+3 HP or up to 15 seconds off faint recovery). A heart confirms success. This prototype has no inventory cost, trust reward, player damage, capture, XP or party changes.
+
+[Session wounds](../../src/atlas_duel.c) use six records keyed by the immutable spawn identity. Crossing the camera boundary does not reset HP. Each unpaused world second advances recovery, with seconds spent moving, afraid or fighting excluded from conscious rest. Unloaded actors are assumed to rest. At capacity a new injury is rejected. Full recovery frees the entry. The records do not survive a restart. The [sprite bars](../../src/atlas_duel_bar.c) use the same generation checks as emotes and disappear at full health outside battle. If sprite or palette space is scarce, behavior proceeds without bars.
+
+Run `python3 dev_scripts/test_atlas_emulator.py --tour duel` on a fresh test save. Seed 157809221 exercises a contested patch, two HP bars, two clean dodges, two quick counters, concurrent shots, an interruption, a retry during rival recovery, withdrawal and recovery. The host `behavior` case covers missed strikes, rollback on invalid targets, exhausted wound slots and gray recovery. Ordinary 3 HP exchanges end before fainting. Host tests exercise charge timing, voluntary withdrawal, simultaneous injury, committed counters, blocked lanes, successful and failed predictions, ally positioning, neutral peers, synchronized damage, guard consumption, third-actor shots and slot replacement, heavy throws, intervention and care. Save continuity, partner commands and passable fainted actors remain future work.
+
+## Design targets
+
+The remaining sections describe the plan from e030cd01. Timings, scores and controls are playtest defaults.
+
+## First playable scene
+
+Stand behind a tree near a berry patch. A hungry Zigzagoon sniffs around it. A Poochyena guarding the patch turns toward its rival and warns it. The Zigzagoon backs away. The Poochyena takes the berry and loses interest. This should play out even if you never touch the controls.
+
+Replay the same seed. Run behind the tree. Before the contest starts, both turn toward the noise without identifying you. Step into view and the timid one bolts. Back away and stand still. Once the alarm fades it resumes searching near the last place it saw food. Later, offering a second berry could let both eat without a fight.
+
+**The first success criterion is that a player can predict what will change on the second attempt.** Show facing, pauses, recoil and retreat before adding icons. In a blind test ask what each creature wanted, what startled it and how to avoid a fight. Record the answers before explaining the rules.
+
+## What to borrow from Rain World
+
+| Research | Application to Atlas |
+|---|---|
+| The community [Behavior reference](https://rainworld.miraheze.org/wiki/Behavior) describes relationships, personality and separate trackers for threats, rivals and injury. | Separate what an individual perceives from how it feels about the subject. A timid Pokémon may trust the player and still fear a nearby rival. |
+| The [Scavenger reference](https://rainworld.miraheze.org/wiki/Scavenger) describes gestures, reputation and exchanges that change the safety of an encounter. | Give a warning a visible meaning and an exit. Make retreat and generosity useful. Start with individual trust. A stranger should have no knowledge of a private encounter. |
+| David Graham's [An Introduction to Utility Theory](https://www.gameaipro.com/GameAIPro/GameAIPro_Chapter09_An_Introduction_to_Utility_Theory.pdf), §9.7, describes inertia in decision making. | Keep the current goal when alternatives are close. This gives players time to read intent and prevents pacing between two goals. |
+
+The wiki describes observed and documented mechanics. The scoring and timing below are our design. Follow [Atlas vision §§8–10](FULL_PLAN.md) for the ecology. Competition over food, safe resting places and territory can produce tension without predation. Avoid starting with global reputation, simulated deaths or a full world of individually ticking creatures.
+
+## Engine boundaries
+
+- [Wildlife admission](../../src/atlas_wildlife.c) scans one candidate per eligible tick and exits when three slots fill. [Species selection](../../src/atlas_pokemon.c) already supplies habitat candidates. The original baseline used native slow wandering. Keep admission independent from decisions. Run existing actors before the full-roster return, after the field safety gates. Newly admitted actors wait until the next tick.
+- [Field loop](../../src/overworld.c) calls wildlife after camera update. Sample completed native steps. Give controlled actors a single movement owner through [native object movement](../../src/event_object_movement.c). Disable random wandering for those actors. Issue one legal step only when idle. Never write sprite coordinates to move them.
+- Use [runtime bindings](../../src/atlas_actor_runtime.c) and generation-checked handles for live targets. Derive stable temperament from the spawn key. Store current location separately from birthplace. Use shortest wrapped longitude deltas and reject out-of-bounds latitude. Invalidate decisions on cull, native clear, generation change or failed binding. A reused object ID inherits nothing.
+- Keep [random encounter suppression](../../src/wild_encounter.c) and [cave interaction priority](../../src/field_control_avatar.c). Preserve ordinary Expansion maps and battles. Start on dry outdoor ground. Water, flying, slopes requiring special traversal and cave navigation need separate locomotion checks.
+- The local link report showed 4,868 bytes EWRAM and 4,136 bytes IWRAM unallocated. Target at most 256 additional persistent EWRAM bytes for the first three brains plus scheduler, enforce with compile-time size checks and inspect the linked delta. Keep profiles in ROM. No heap, save expansion or per-frame world search. Measure worst-case frame cost separately from memory.
+
+## A decision loop small enough to inspect
+
+Use pure C rules for perception and choice, then a small state machine for movement and action timing. A scripted sequence per species would duplicate fear, food and interruption rules. A single score for every action could let hunger override safety. Use the following order.
+
+1. **Sense.** Every fourth unlocked field frame, rotate one of three slots. Each gets about five decisions per second. Check the player, two peers and one fixture food source. See up to six Manhattan tiles in the forward half-plane with a conservative tile line check. Trees and solid walls block sight, including diagonal corner gaps. Unknown terrain blocks sight. A completed walk step makes noise within two tiles, running within five. Turn toward a fresh noise once when idle or wandering. Keep the most recent audible location for 36 active frames. Sound gives a place to investigate, never a target lock. Expire unseen last sightings after 120 active frames. Freeze timers with controls locked.
+2. **Apply hard rules.** Discard invalid targets. Escape immediate hazards. Use proposed I03 only for a perceived player. A flee response overrides food and rivalry. A hold response forbids closing on the player deliberately. A cornered actor faces the threat and warns, with no automatic hit. An unseen player cannot trigger trust or targeted attacks.
+3. **Choose a goal.** For the first fixture, score only eligible goals. Rest 10, wander 20, investigate fresh noise 35, approach a trusted player 45, seek visible food 30 + 20 × hunger (1 or 2), defend a contested patch 80 for a hungry territorial resident within two tiles. Defense requires a visible rival near the patch. Retain a valid current goal unless another exceeds it by at least 10. Break fresh ties in listed order. Drop invalid goals immediately. Safety bypasses inertia.
+4. **Act.** Face, pause, step, eat, warn or withdraw. Score four legal cardinal steps by distance to the goal, inverted for flight. Resolve ties by stable spawn order rotated per decision round. Reserve destinations before issuing movement, reject swaps and occupied tiles, recheck collision at execution. After three blocked decisions abandon optional goals for one second. Retry escape whenever a step opens.
+5. **Resolve shared events.** A warning lasts 60 active frames. A timid rival yields for 120 frames, a bold rival may remain. Warning alone consumes nothing. For one berry, gather adjacent eligible eaters from the same snapshot, apply I07 once for two contenders and rotate equal-hunger priority after success. For three contenders select the hungriest with rotating ties. Revalidate stock and actor before a single atomic decrement. Clear defense when the rival withdraws or food runs out. Limit warnings to once per continuous contest.
+
+Use an injected patch and fixed actors for the first replay. Production food needs a bounded stock record and renewal policy. A decorative berry tile alone cannot authorize consumption. Learned trust is transient until durable identity and eviction rules are reviewed. A seed can reproduce personality, never a past gift.
+
+| Profile | Visible cue | Counterplay |
+|---|---|---|
+| Timid Zigzagoon | Turns toward sound, pauses, flees close approach | Stop running and give it room |
+| Territorial Poochyena | Faces a rival and holds the patch | Withdraw or offer food elsewhere |
+| Highland Geodude, later | Rests by rock, stirs after nearby steps | Walk around its resting place |
+
+Test opposite temperaments within one species too. Species sets defaults, individual variation changes thresholds, and experience changes trust independently.
+
+## Field battles
+
+Prototype real-time movement with a short command menu that freezes **all** encounter clocks and movement while open. This preserves spatial choices and gives the player time to read commands. Compare against a step-based prototype if testers miss warnings. Avoid a dedicated arena transition for this experiment.
+
+- **Before a partner** the player can watch, retreat, distract or offer food. Wild rivals can challenge each other. No forced battle, player damage or required capture. Never block the only exit with a scripted duel. Cancel a challenge if no safe withdrawal exists.
+- **With a partner** budget one existing slot for it and two for wild actors. Start with voluntary guard, recall and one directed move. Resolve willingness separately from I05 travel commands. A partner may refuse and signal fear. Wild escalation requires a sustained dispute after the warning and a visible, valid opponent. Withdrawal ends pursuit.
+- **First move** uses a Tackle test adapter. Face an adjacent opponent, mark its tile and wind up for 48 active frames. Lock direction, tile and handle. On impact require the original opponent still on that tile, adjacent, visible and reachable. A dodge, replacement, obstacle or recall cancels the hit. Apply one 3 HP hit at most, then recover for 36 frames. Resolve simultaneous impacts from one snapshot before evaluating withdrawals. Follow the injury rules below. No XP, drops or save changes in the fixture.
+- **Next moves** test Growl as pressure reduction and Protect as a timed guard. Whitelist adapters against existing move metadata. Review accuracy, type, PP, status, damage and terrain effects before connecting real stats. Do not run turn-based battle scripts from the field tick. Leave unadapted moves unavailable.
+- **Interruptions** freeze on menus and script locks. Cancel pending impacts on unload, cave entry or invalid binding. Revalidate world tiles after streaming. End a dispute when either side withdraws, the resource disappears or contact is lost. Require a new conflict before another warning.
+
+## Field health and recovery
+
+[Try the interactive bar](field-health.html). The [isolated rules](../../src/atlas_vitals.c) and preview use playtest numbers. Field damage, timed healing and the overlay are live for wild duels. Basic first aid is live. This revision replaces the three-point stamina placeholder in the duel proposal.
+
+[Full plan §§9–10](FULL_PLAN.md) separates ordinary fainting from exceptional dormancy and calls for recovery and contextual help. Section 12 discusses the player separately. Ordinary field damage cannot cause death or dormancy. Zero HP ends combat and preserves the individual. Revival of a dormant individual stays open.
+
+### Three layers and one wake threshold
+
+The prototype uses 12 HP and a six-segment bar. Each segment has one green HP over one yellow HP over four gray reserve points. Only the top remaining layer is visible. Gray holds 24 points and is used only after all 12 HP are gone. At 9 HP show three green and three yellow. The other three yellow points are underneath the green. In the field, show the bar during a dispute, after damage, throughout injury and fainting, or on inspection. Hide idle full-health bars. Keep reaction bubbles above the bar and avoid using color alone.
+
+| HP | Bar | Field behavior for integration |
+|---|---|---|
+| 7–12 | Green over a full yellow base | Active. Can forage, travel and defend a patch. |
+| 1–6 | Remaining yellow over gray | Injured. Cancel attack windups and release claims. Retreat at half normal step frequency. Keep collision checks. Allow eating and receiving care. |
+| 0 | Remaining gray over an empty track with a wake estimate | Fainted. Stop moving, claiming and targeting. Exclude from incoming attacks. End the encounter and keep a route past the resting actor. |
+
+A normal berry dispute should end when one side yields or is injured. Never keep hitting a retreating actor to demonstrate fainting. Test zero via large hits or a controlled fixture. A simultaneous hit can leave both participants down. Cancel uncommitted actions when eligibility changes. Keep the previous dispute closed after recovery.
+
+### Recovery rules
+
+- Only excess damage from the hit that caused fainting depletes gray. Cap the loss at 24 and ignore later hits. An empty gray layer still recovers naturally. It never causes dormancy or death.
+- Recover one gray point every ten unpaused simulation seconds, even near danger. A full gray segment takes 40 seconds. After gray fills, spend five more seconds regrowing the first yellow HP. At that instant the Pokémon wakes injured and can withdraw. Exclude menus and script locks. The remaining time encodes reserve and partial recovery in one byte.
+- From 1 HP, a hit of 1 leaves all gray intact and takes 5 seconds to recover. A hit of 9 takes eight gray points and requires 85 seconds. At most 245 seconds are needed. Show the remaining time as a projection of gray damage and regeneration.
+- While conscious, accumulate one HP per five safe resting seconds. Moving or facing danger pauses partial progress. A damaging hit resets partial progress. From waking, 30 safe seconds restore active status at 7 HP, and 25 more reach full health.
+- Once per episode, care advances faint recovery by up to 15 seconds or restores up to 3 HP while conscious. Full health resets eligibility. For future item-based care, give a clear prompt for the expected effect. Preview the change on a copy, then revalidate actor generation, adjacency, consent where applicable and item availability. Commit the change and any item cost together. Failed care costs nothing. Trust rewards require a separate review.
+- The bounded session records cover camera unloads. Save and reload continuity still needs an identity and storage review. Rebinding must never transfer wounds to another individual or heal the same one through camera culling. Keep party HP authoritative when party integration is added.
+
+Run `python3 dev_scripts/test_atlas.py --case vitals` for the isolated rule checks. Future mGBA coverage must include double faint, blocked withdrawal, pause, camera rebase, failed care, sprite exhaustion, return after culling and save/Continue. The preview permits repeated test hits to inspect all states.
+
+## Integration order and acceptance gates
+
+[Independent queue](INSTANT_QUEUE.md) owns the pure rule packages. This sequence is for lead integration. Each stage requires a replay and review before expanding scope.
+
+| Stage | Work and dependencies | Exit test |
+|---|---|---|
+| 1. Awareness | Add include/atlas_behavior.h and src/atlas_behavior.c for snapshot → intent. Wire src/atlas_wildlife.c and native movement. Use I03 and fixed trust. | Three occupied slots all think. Silent hidden player goes unnoticed. Running behind a tree attracts a turn. Stale sight expires. Cornered actors resume flight. |
+| 2. Resource encounter | Add src/atlas_encounter.c for reservations and contests. Use I07 and a fixture patch. | Replay the opening scene with no input and with running. Reverse slot order. Exactly one berry is consumed. A warning ends peacefully. |
+| 3. Social interaction | Connect I01, I02 and I06 through field interaction and reviewed inventory transactions. | Rejected or interrupted offers consume nothing. One accepted gift changes one relationship once. Repeated approaches differ at the trust threshold. |
+| 4. Duel | Wild duels are live. Next add a test partner and command handling. | Dodge, guard, recall, simultaneous hits, slot reuse, pause and map transition cause no ghost or duplicate hits. An unaccompanied player always has a noncombat exit. |
+| 5. Continuity | Review persistent IDs, bounded save records and stock ownership. Apply I08 only to aggregate population intent. | Leaving and returning cannot duplicate a companion or refill a consumed resource. Never grant an unseen population knowledge of the player. |
+
+For each stage add host traces of frame, stable identity, observation, goal, chosen step and outcome. Replay identical inputs twice, including a longitude seam and a native reset. On ARM compare link maps and measure frame time on a crowded scrolling route with weather. In mGBA capture the silent, noisy and retreat cases and check ordinary maps, cave entry, climbing and swimming for regressions. Reject missed frame deadlines or input stalls. Keep scheduling, movement ownership, save decisions and integration review with the lead.

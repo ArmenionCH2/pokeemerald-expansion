@@ -258,31 +258,40 @@ static u32 ATLAS_MACRO_ARM ContinentalFrame(u16 id,unsigned i,s32 *dx,s32 *dy,s3
     *rx=sScratch->cores[i].rx;*ry=sScratch->cores[i].ry;
     *dx=(s32)(id%ATLAS_PLAN_WIDTH)-sScratch->cores[i].cx;
     *dy=(s32)(id/ATLAS_PLAN_WIDTH)-sScratch->cores[i].cy;
+    // Gen 33 keeps quarter-node offsets through both the coast and uplift
+    // calculations. Stronger warp can bend a margin without snapping the
+    // ridge axis back and forth by an entire ~420 km node.
+    bool8 quarters=AtlasWorld_Generation()>=33;
     if(AtlasWorld_Generation()>=12)
     {
         if(!sScratch->warpValid || sScratch->warpNode!=id)
         {
-            sScratch->warpX=((s32)AtlasOcean_MacroNoise(id,0x57415258u)-128)/32;
-            sScratch->warpY=((s32)AtlasOcean_MacroNoise(id,0x57415259u)-128)/32;
+            s32 wx=(s32)AtlasOcean_MacroNoise(id,0x57415258u)-128;
+            s32 wy=(s32)AtlasOcean_MacroNoise(id,0x57415259u)-128;
+            sScratch->warpX=quarters ? wx*3/16 : wx/32;
+            sScratch->warpY=quarters ? wy*3/16 : wy/32;
             sScratch->warpNode=id;sScratch->warpValid=TRUE;
         }
+        if (quarters) { *dx*=4; *dy*=4; }
         *dx+=sScratch->warpX;*dy+=sScratch->warpY;
     }
-    if (*dx>ATLAS_PLAN_WIDTH/2) *dx-=ATLAS_PLAN_WIDTH;
-    if (*dx< -ATLAS_PLAN_WIDTH/2) *dx+=ATLAS_PLAN_WIDTH;
+    s32 period=quarters ? ATLAS_PLAN_WIDTH*4 : ATLAS_PLAN_WIDTH;
+    if (*dx>period/2) *dx-=period;
+    if (*dx< -period/2) *dx+=period;
     *dx+=*dy*((h&1)?1:-1)/3;
     return h;
 }
 static u8 ContinentalHeight(u16 id,u8 detail)
 {
     s32 best=-100000;
+    s32 scale=AtlasWorld_Generation()>=33 ? 256 : 4096;
     unsigned i;
     for (i=0;i<5;i++)
     {
         s32 dx,dy,rx,ry,score;
         ContinentalFrame(id,i,&dx,&dy,&rx,&ry);
-        score=220-(s32)(FrameDivide(dx*dx*4096,rx*rx,sScratch->cores[i].invX2)
-            +FrameDivide(dy*dy*4096,ry*ry,sScratch->cores[i].invY2))/32;
+        score=220-(s32)(FrameDivide(dx*dx*scale,rx*rx,sScratch->cores[i].invX2)
+            +FrameDivide(dy*dy*scale,ry*ry,sScratch->cores[i].invY2))/32;
         if (score>best) best=score;
     }
     best+=(detail-128)/3;
@@ -294,20 +303,25 @@ static u8 ContinentalHeight(u16 id,u8 detail)
 static u8 ContinentalUplift(u16 id)
 {
     s32 best=0;
+    bool8 quarters=AtlasWorld_Generation()>=33;
+    s32 scale=quarters ? 64 : 256;
     unsigned i;
     for (i=0;i<5;i++)
     {
         s32 dx,dy,rx,ry,along,across,curve,score;
         u32 h=ContinentalFrame(id,i,&dx,&dy,&rx,&ry);
-        dx=FrameSignedDivide(dx*256,rx,sScratch->cores[i].invX);
-        dy=FrameSignedDivide(dy*256,ry,sScratch->cores[i].invY);
+        dx=FrameSignedDivide(dx*scale,rx,sScratch->cores[i].invX);
+        dy=FrameSignedDivide(dy*scale,ry,sScratch->cores[i].invY);
         along=(h&2)?dx:dy;across=(h&2)?dy:dx;
         if (along<0) along=-along;
         if (along>=224) continue;
-        curve=150-along*along/512;
+        // Center the crest slightly inland and widen its shoulders so a
+        // diagonal range can cross adjacent land cells between bends.
+        curve=(quarters ? 132 : 150)-along*along/512;
         across-=((h&4)?curve:-curve);
         if (across<0) across=-across;
-        score=88+(s32)((h>>12)%33)-across*2-along/3;
+        score=88+(s32)((h>>12)%33);
+        score-=quarters ? across+across/2+along/4 : across*2+along/3;
         if (along>160) score=score*(224-along)/64;
         if (score>best) best=score;
     }
@@ -453,7 +467,7 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
             if (row > ATLAS_PLAN_HEIGHT * 2 / 5 && row < ATLAS_PLAN_HEIGHT * 3 / 5) precipitation += 35;
             if (precipitation > 255) precipitation = 255;
             if (AtlasWorld_Generation()>=6)
-                AtlasClimate_Transport(row,n->height,
+                AtlasClimate_TransportVersion(AtlasWorld_Generation(),row,n->height,
                     AtlasWorld_Generation()>=8 && gAtlasPlan[upstream].height<ATLAS_PLAN_SEA
                         ? ATLAS_PLAN_SEA : gAtlasPlan[upstream].height,
                     gAtlasPlan[upstream].humidity,sDryRow,&n->humidity,&n->rain);
@@ -496,7 +510,19 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
             if(AtlasWorld_Generation()>=10 && !sEroded)sScratch->rain[id]=gAtlasPlan[id].height;
             if (gAtlasPlan[id].height >= ATLAS_PLAN_SEA)
             {
-                runoff += gAtlasPlan[id].rain > 60 ? gAtlasPlan[id].rain - 60 : 1;
+                // Loss applies to local rainfall only. Cooler highlands and
+                // moist air retain more of it, while hot dry lowlands lose
+                // more. Incoming tributaries keep their full discharge.
+                unsigned loss = 60;
+                if (AtlasWorld_Generation() >= 33)
+                {
+                    const struct AtlasPlanNode *source = &gAtlasPlan[id];
+                    unsigned row = id / ATLAS_PLAN_WIDTH;
+                    unsigned warmth = row < ATLAS_PLAN_HEIGHT / 2 ? row : ATLAS_PLAN_HEIGHT - 1 - row;
+                    loss = 42 + warmth / 2 + (255 - source->humidity) / 8
+                         - (source->height - ATLAS_PLAN_SEA) / 8;
+                }
+                runoff += gAtlasPlan[id].rain > loss ? gAtlasPlan[id].rain - loss : 1;
                 if (runoff > 65535) runoff = 65535;
                 gAtlasPlan[id].runoff = runoff;
                 if (parent != id)

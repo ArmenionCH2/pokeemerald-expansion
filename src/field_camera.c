@@ -1,4 +1,7 @@
 #include "global.h"
+#include "atlas_ford.h"
+#include "atlas_swim.h"
+#include "atlas_lily.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
 #include "atlas_slope.h"
@@ -232,11 +235,27 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
     bool8 surface = AtlasWorld_IsActive() && gBackupMapLayout.width == 35 && gBackupMapLayout.height == 34;
     if (surface)
         AtlasStream_RestoreArt(gBackupMapLayout.map, x, y);
+    if (surface && AtlasSwim_Submerged())
+    {
+        u16 bed[8];
+        if (AtlasStream_Bed(gBackupMapLayout.map,x,y,bed))
+        {
+            DrawMetatile(METATILE_LAYER_TYPE_COVERED,bed,offset);
+            return;
+        }
+    }
     u16 metatileId = MapGridGetMetatileIdAt(x, y);
+    // General's two animated open-water pairs. Only recolor full
+    // beds, leaving banks, field effects and collision IDs untouched.
+    bool8 deep = surface && (metatileId == ATLAS_LILY_WATER || metatileId == ATLAS_REEF_WATER)
+              && AtlasStream_Diveable(gBackupMapLayout.map,x,y);
+    bool8 sea = metatileId == ATLAS_REEF_WATER;
     bool8 warm = surface && AtlasStream_WarmFoliage(gBackupMapLayout.map, x, y, metatileId);
     u16 overlay[4];
     bool8 pine = surface && AtlasStream_Pine(gBackupMapLayout.map, x, y, metatileId, overlay);
-    bool8 graded = surface && !pine && AtlasStream_Slope(gBackupMapLayout.map, x, y, metatileId, overlay);
+    bool8 decorated = surface && !pine && AtlasStream_GroundOverlay(gBackupMapLayout.map, x, y, metatileId, overlay);
+    bool8 waterPlant = surface && ((metatileId == ATLAS_LILY_WATER && AtlasStream_Lily(gBackupMapLayout.map, x, y, overlay))
+        || (metatileId == ATLAS_REEF_WATER && AtlasStream_Reef(gBackupMapLayout.map, x, y, overlay)));
     const u16 *metatiles;
 
     if (metatileId > NUM_METATILES_TOTAL)
@@ -252,16 +271,24 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
     }
     metatiles += metatileId * NUM_TILES_PER_METATILE;
     u16 shaded[NUM_TILES_PER_METATILE];
-    if (warm || graded || pine)
+    if (deep || warm || decorated || pine)
     {
         for (unsigned i = 0; i < NUM_TILES_PER_METATILE; i++)
         {
-            u16 word = i >= 4 && (pine || (graded && overlay[i - 4])) ? overlay[i - 4] : metatiles[i];
+            u16 word = i >= 4 && (pine || (decorated && overlay[i - 4])) ? overlay[i - 4] : metatiles[i];
+            if (deep && i < 4)
+                word = (4 << 12) | ((sea ? 456 : 454) + ((i ^ (i >> 1)) & 1));
             shaded[i] = warm ? AtlasFoliage_WarmWord(word) : word;
         }
         metatiles = shaded;
     }
     DrawMetatile(MapGridGetMetatileLayerTypeAt(x, y), metatiles, offset);
+    if (waterPlant)
+        for (unsigned q = 0; q < 4; q++)
+            gOverworldTilemapBuffer_Bg2[offset + (q & 1) + (q >> 1) * 32] = overlay[q];
+    else if (surface && AtlasStream_Ford(gBackupMapLayout.map, x, y, overlay))
+        for (unsigned q = 0; q < 4; q++)
+            gOverworldTilemapBuffer_Bg1[offset + (q & 1) + (q >> 1) * 32] = overlay[q];
 }
 
 static void DrawMetatile(s32 metatileLayerType, const u16 *tiles, u16 offset)

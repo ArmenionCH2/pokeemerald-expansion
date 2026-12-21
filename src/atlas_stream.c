@@ -1,4 +1,6 @@
 #include "global.h"
+#include "atlas_ford.h"
+#include "atlas_lily.h"
 #include "atlas_swim.h"
 #include "atlas_climb.h"
 #include "atlas_world.h"
@@ -8,7 +10,7 @@
 #include "atlas_tile_rules.h"
 
 /* One world-coordinate ring replaces three independently generated chunks.
- * 9,604 bytes: final/native entries and compact geographic semantics.
+ * 10,205 bytes: final/native entries and compact geographic semantics.
  * Only the off-screen apron can be pending; an incoming camera strip must be
  * ready before a new step starts. No whole terrain fill on a warm rebase. */
 #define SIDE 49
@@ -26,6 +28,49 @@ EWRAM_DATA static u8 sPX = 0, sPY = 0, sEdge = 0;
 EWRAM_DATA static u16 sAt = 0;
 EWRAM_DATA static s32 sLeft = 0, sRight = 0, sTop = 0, sBottom = 0;
 EWRAM_DATA static bool8 sActive = 0;
+// Two bits per ring slot. A slot is read only after its sampled bit is
+// published, so invalidation and wrap follow the existing entry lifecycle.
+EWRAM_DATA static u8 sAccent[(SIDE*SIDE+3)/4] = {0};
+
+static void SampleSlot(s32 index, s32 x, s32 y, u16 *floor)
+{
+    u8 biome;
+    sSemantics[index] = AtlasTiles_DescribeBiome(x,y,floor,&biome);
+    unsigned tag = biome == ATLAS_JUNGLE ? 1 : biome == ATLAS_SAVANNA ? 2 : biome == ATLAS_WETLAND ? 3 : 0;
+    unsigned shift = (index & 3)*2;
+    u8 *byte = &sAccent[index >> 2];
+    *byte = (*byte & ~(3 << shift)) | (tag << shift);
+}
+
+bool8 AtlasFoliage_Biome(s32 x, s32 y, u16 id, const u16 cells[9], u8 biome, u16 out[4])
+{
+    unsigned material = AtlasSlope_Material(id);
+    if ((biome != ATLAS_JUNGLE && biome != ATLAS_SAVANNA && biome != ATLAS_WETLAND)
+        || material > (unsigned)(biome == ATLAS_SAVANNA)
+        || AtlasWorld_Generation() < 32) return FALSE;
+    for (int i = 0; i < 9; i++)
+        if ((cells[i] & 255) != (material << 2)) return FALSE;
+    if (x < 0) x += ATLAS_WORLD_WIDTH;
+    if (x >= ATLAS_WORLD_WIDTH) x -= ATLAS_WORLD_WIDTH;
+    u32 h = (u32)x*0x85EBCA77u ^ (u32)y*0x9E3779B1u ^ gAtlasWorldSeed;
+    h = (h ^ (h >> 16))*0x7FEB352Du;
+    if ((h >> 28) >= 3) return FALSE;
+    if (biome == ATLAS_WETLAND)
+    {
+        // Group the blooms by patch. Mirror whole plants, including stems.
+        u32 patch = ((u32)x >> 2)*0x9E3779B1u ^ ((u32)y >> 2)*0x85EBCA77u ^ gAtlasWorldSeed;
+        unsigned first = (patch >> 30) == 0 ? 4 : 0;
+        unsigned flip = (h >> 12) & 1;
+        for (int i = 0; i < 4; i++)
+            out[i] = gAtlasMarshWords[first + (i ^ flip)] ^ (flip << 10);
+        return TRUE;
+    }
+    unsigned q = (h >> 12) & 2;
+    out[0] = out[1] = out[2] = out[3] = 0;
+    out[q] = gAtlasBiomeWords[biome == ATLAS_SAVANNA];
+    out[q+1] = out[q] ^ 1024;
+    return TRUE;
+}
 static s32 Unwrap(s32 x)
 {
     if (x - sCenterX > ATLAS_WORLD_WIDTH / 2) x -= ATLAS_WORLD_WIDTH;
@@ -69,6 +114,301 @@ bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y)
     return AtlasSwim_Water(entry) && map[y * 35 + x] == entry;
 }
 
+// A seeded row per twelve-tile band keeps neighboring crossings separated.
+// Every tile of a span uses the same row, including across the longitude seam.
+s32 AtlasFord_Row(s32 y)
+{
+    s32 band = AtlasTerrain_FloorDiv(y, 12);
+    u32 key = (u32)band * 0x9E3779B9u ^ gAtlasWorldSeed;
+    key = (key ^ (key >> 16)) * 0x85EBCA6Bu;
+    return band * 12 + 2 + (key >> 29);
+}
+
+enum FordCell { FORD_STOP, FORD_BANK, FORD_WATER };
+
+static enum FordCell FordCellAt(s32 x, s32 y, bool8 streamed)
+{
+    u16 tile;
+    unsigned water;
+    if (streamed)
+    {
+        s32 at = Index(x, y);
+        if (at < 0 || !(sEntries[at] & READY)) return FORD_STOP;
+        tile = sEntries[at] & 0x3FFF;
+        water = sSemantics[at] & 3;
+    }
+    else
+    {
+        struct AtlasCell cell;
+        if (x < 0) x += ATLAS_WORLD_WIDTH;
+        if (x >= ATLAS_WORLD_WIDTH) x -= ATLAS_WORLD_WIDTH;
+        AtlasTerrain_Sample(x, y, &cell);
+        water = cell.waterform;
+        tile = AtlasTiles_At(x, y, &cell);
+    }
+    if (water == ATLAS_DRY && !(tile & 0xC00)) return FORD_BANK;
+    if (water == ATLAS_RIVER && AtlasSwim_Water(tile)) return FORD_WATER;
+    return FORD_STOP;
+}
+
+// Check the entire run from any member. No isolated fragments beside
+// blocked banks, ice, falls, river mouths or interrupted channels.
+static bool8 FordSpan(s32 x, s32 y, bool8 streamed)
+{
+    if (AtlasWorld_Generation() < 32 || y <= -ATLAS_WORLD_HALF_HEIGHT + 1
+        || y >= ATLAS_WORLD_HALF_HEIGHT - 1 || AtlasFord_Row(y) != y
+        || FordCellAt(x, y, streamed) != FORD_WATER)
+        return FALSE;
+    unsigned width = 1;
+    for (int dir = -1; dir <= 1; dir += 2)
+    {
+        s32 wx = x;
+        for (;;)
+        {
+            if ((wx != x || dir == -1) && (FordCellAt(wx, y-1, streamed) != FORD_WATER
+                || FordCellAt(wx, y+1, streamed) != FORD_WATER)) return FALSE;
+            wx += dir;
+            enum FordCell cell = FordCellAt(wx, y, streamed);
+            if (cell == FORD_BANK) break;
+            if (cell != FORD_WATER || ++width > 7) return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+bool8 AtlasFord_At(s32 x, s32 y)
+{
+    x %= ATLAS_WORLD_WIDTH;
+    if (x < 0) x += ATLAS_WORLD_WIDTH;
+    return FordSpan(x, y, FALSE);
+}
+
+bool8 AtlasStream_Ford(const u16 *map, s32 x, s32 y, u16 out[4])
+{
+    if (!AtlasStream_Swimmable(map, x, y)) return FALSE;
+    s32 wx = sMapX + x, wy = sMapY + y;
+    if (!FordSpan(wx, wy, TRUE)) return FALSE;
+    if (out)
+    {
+        unsigned variant = ((u32)wx ^ (u32)wy ^ gAtlasWorldSeed) & 1;
+        for (unsigned q = 0; q < 4; q++) out[q] = gAtlasFordWords[4*variant + q];
+    }
+    return TRUE;
+}
+
+// Gameplay meters. Inspect the ready ring, including across chunk edges.
+// A missing sample is a conservative bank. Never sample terrain in a draw.
+static u16 BankDistance(const u16 *map, s32 x, s32 y, unsigned limit)
+{
+    if (!AtlasStream_Swimmable(map,x,y) || AtlasStream_Ford(map,x,y,NULL))
+        return 0;
+
+    s32 wx=sMapX+x, wy=sMapY+y;
+    unsigned form=sSemantics[Index(wx,wy)] & 3;
+    if (form==ATLAS_DRY) return 0;
+    unsigned radius;
+    for (radius=1; radius<limit; radius++)
+    {
+        int r=radius;
+        for (int d=-r; d<r; d++)
+        {
+            if (!AtlasSwim_Water(ReadyEntry(x+d,y-r))
+             || !AtlasSwim_Water(ReadyEntry(x+r,y+d))
+             || !AtlasSwim_Water(ReadyEntry(x-d,y+r))
+             || !AtlasSwim_Water(ReadyEntry(x-r,y-d)))
+                return radius;
+        }
+    }
+    return limit;
+}
+
+bool8 AtlasStream_Diveable(const u16 *map, s32 x, s32 y)
+{
+    return BankDistance(map,x,y,ATLAS_DIVE_MIN_METERS)==ATLAS_DIVE_MIN_METERS;
+}
+
+u16 AtlasStream_Depth(const u16 *map, s32 x, s32 y)
+{
+    unsigned distance=BankDistance(map,x,y,6);
+    if (distance<6 || !gAtlasPlanReady) return distance;
+    s32 wx=sMapX+x, wy=sMapY+y;
+    unsigned form=sSemantics[Index(wx,wy)] & 3;
+    if (form==ATLAS_RIVER) return 6;
+    struct AtlasPlanSample plan;
+    wx%=ATLAS_WORLD_WIDTH;
+    if (wx<0) wx+=ATLAS_WORLD_WIDTH;
+    AtlasPlan_SampleDetail(wx,wy,&plan);
+    if (form==ATLAS_LAKE)
+        return 6 + (plan.water>plan.height ? (plan.water-plan.height)*3 : 0);
+    // Shelves deepen gradually, then open into ocean basins.
+    unsigned drop=plan.height<ATLAS_PLAN_SEA ? ATLAS_PLAN_SEA-plan.height : 0;
+    return 6 + drop*drop/2;
+}
+
+// Camera-only bottom view. The gameplay grid remains authoritative for
+// collision, actors, escape to the shallows and surface restoration.
+extern const u16 gAtlasBedWords[36];
+
+static u32 BedHash(u32 x, u32 y)
+{
+    u32 h=gAtlasWorldSeed ^ x*0x9E3779B1u ^ y*0x85EBCA77u;
+    h=(h^(h>>16))*0x7FEB352Du;
+    return h^(h>>15);
+}
+
+// Visual shelves only. Read the rendered window directly during a full redraw.
+// The gameplay depth check still validates stream bindings and fords.
+static unsigned BedDistance(const u16 *map, int x, int y)
+{
+    const u16 *center = map + y*35 + x;
+    for (int r=1; r<=4; r++)
+    {
+        if (x<r || x+r>=35 || y<r || y+r>=34) return r;
+        for (int d=-r; d<r; d++)
+            if (!AtlasSwim_Water(center[d-35*r]) || !AtlasSwim_Water(center[r+35*d])
+             || !AtlasSwim_Water(center[35*r-d]) || !AtlasSwim_Water(center[-r-35*d]))
+                return r;
+    }
+    return 5;
+}
+
+bool8 AtlasStream_Bed(const u16 *map, s32 x, s32 y, u16 out[8])
+{
+    if (!sActive || !map || map!=sMap || !out || (u32)x>=35 || (u32)y>=34)
+        return FALSE;
+    s32 wx=sMapX+x, wy=sMapY+y;
+    s32 at=Index(wx,wy);
+    if (at<0 || !(sEntries[at]&READY) || map[y*35+x]!=ReadyEntry(x,y))
+        return FALSE;
+    if (wx<0 || wx>=ATLAS_WORLD_WIDTH)
+    {
+        wx%=ATLAS_WORLD_WIDTH;
+        if (wx<0) wx+=ATLAS_WORLD_WIDTH;
+    }
+    u32 hash=BedHash(wx,wy);
+    unsigned form=sSemantics[at]&3;
+    bool8 wet=AtlasSwim_Water(map[y*35+x]);
+    unsigned tone=0, decoration=0;
+    if (wet)
+    {
+        // Contiguous shelves follow distance to the nearest obstruction.
+        unsigned distance=BedDistance(map,x,y);
+        tone=distance<3 ? 3 : distance<5 ? 2 : 1;
+        if (distance>=3)
+        {
+            unsigned patch=BedHash((u32)wx/4,(u32)(wy+ATLAS_WORLD_HALF_HEIGHT)/4)&7;
+            unsigned roll=hash>>24;
+            if (roll<14) decoration=20;
+            else if (roll<19) decoration=32;
+            else if (patch<3 && roll<115)
+                decoration=form==ATLAS_SEA && patch==0 ? 28 : 24;
+            else if (form==ATLAS_SEA && roll<32) decoration=28;
+        }
+    }
+    for (unsigned q=0; q<4; q++)
+    {
+        unsigned bits=hash>>(q*5);
+        unsigned variant=(bits&7)<5 ? 0 : (bits&7)-4;
+        u16 word=gAtlasBedWords[4*tone+variant] ^ ((bits&24)<<7);
+        if (wet && tone==3)
+        {
+            int dx=(q&1) ? 1 : -1, dy=(q&2) ? 1 : -1;
+            unsigned edge=(!AtlasSwim_Water(ReadyEntry(x,y+dy)))
+                        | (!AtlasSwim_Water(ReadyEntry(x+dx,y))<<1);
+            if (!edge && !AtlasSwim_Water(ReadyEntry(x+dx,y+dy))) edge=4;
+            if (edge) word=gAtlasBedWords[15+edge] ^ (q<<10);
+        }
+        out[q]=word;
+        out[q+4]=decoration ? gAtlasBedWords[decoration+q] : 0;
+    }
+    return TRUE;
+}
+
+// Full water has an empty BG2 above the animated bed. Keep partial
+// masks, stone rows and cold water clear. Never sample terrain in the camera.
+static bool8 WaterPlant(s32 x, s32 y, bool8 streamed, bool8 sea, u16 out[4])
+{
+    if (AtlasWorld_Generation() < 32 || y < -ATLAS_WORLD_HALF_HEIGHT + 4
+        || y >= ATLAS_WORLD_HALF_HEIGHT - 4 || (!sea && AtlasFord_Row(y) == y))
+        return FALSE;
+    u32 wx = x < 0 ? x + ATLAS_WORLD_WIDTH : x >= ATLAS_WORLD_WIDTH ? x - ATLAS_WORLD_WIDTH : x;
+    u32 patch = (wx >> 2) * 0x9E3779B9u ^ ((u32)y >> 2) * 0x85EBCA6Bu ^ gAtlasWorldSeed;
+    patch = (patch ^ (patch >> 16)) * 0x7FEB352Du;
+    u32 detail = (wx * 0x85EBCA6Bu + (u32)y * 0xC2B2AE35u) ^ patch;
+    detail = (detail ^ (detail >> 16)) * 0x9E3779B9u;
+    if ((patch >> 29) < 3 || (detail >> 28) >= 5) return FALSE;
+
+    struct AtlasHabitat habitat;
+    u16 ignored;
+    u16 center = streamed ? sSemantics[Index(x,y)] : AtlasTiles_Describe(wx, y, &ignored);
+    if (sea ? (center & 3) != ATLAS_SEA : ((center & 3) != ATLAS_RIVER && (center & 3) != ATLAS_LAKE)) return FALSE;
+    AtlasHabitat_Sample(y, center >> 8, 0, 0, ATLAS_DRY, &habitat);
+    if (habitat.temperature < (sea ? 110 : 85)) return FALSE;
+    bool8 nearBank = FALSE;
+    for (int d = 0; d < 4 && !nearBank; d++)
+    {
+        for (int r = 2; r <= 4; r++)
+        {
+            s32 px = x + (d == 0 ? r : d == 1 ? -r : 0);
+            s32 py = y + (d == 2 ? r : d == 3 ? -r : 0);
+            u16 cell;
+            if (streamed)
+            {
+                s32 at = Index(px,py);
+                if (at < 0 || !(sEntries[at] & SAMPLED)) return FALSE;
+                cell = sSemantics[at];
+            }
+            else cell = AtlasTiles_Describe(px,py,&ignored);
+            if ((cell & 3) == ATLAS_DRY)
+            {
+                nearBank = sea ? (cell & 0xFC) == 4 : !(cell & 0xFC);
+                break;
+            }
+            if ((cell & 3) != (center & 3)) break;
+        }
+    }
+    if (!nearBank) return FALSE;
+    if (sea)
+    {
+        unsigned first = habitat.temperature >= 160 && (detail & 1) ? 0 : 4;
+        unsigned flip = (detail >> 12) & 1;
+        for (unsigned q = 0; q < 4; q++)
+            out[q] = gAtlasReefWords[first + (q ^ flip)] ^ (flip << 10);
+        return TRUE;
+    }
+    unsigned variant = (detail & 7) < 3 ? 1 + ((detail >> 8) & 1) : 0;
+    unsigned flip = (detail >> 12) & 1;
+    for (unsigned q = 0; q < 4; q++)
+        out[q] = gAtlasLilyWords[4*variant + (q ^ flip)] ^ (flip << 10);
+    return TRUE;
+}
+
+bool8 AtlasLily_At(s32 x, s32 y, u16 out[4])
+{
+    x %= ATLAS_WORLD_WIDTH;
+    if (x < 0) x += ATLAS_WORLD_WIDTH;
+    return (AtlasTerrain_Tile(x,y) & 1023) == ATLAS_LILY_WATER && WaterPlant(x,y,FALSE,FALSE,out);
+}
+
+bool8 AtlasStream_Lily(const u16 *map, s32 x, s32 y, u16 out[4])
+{
+    return AtlasStream_Swimmable(map,x,y) && (map[y*35+x] & 1023) == ATLAS_LILY_WATER
+        && WaterPlant(sMapX+x,sMapY+y,TRUE,FALSE,out);
+}
+
+bool8 AtlasReef_At(s32 x, s32 y, u16 out[4])
+{
+    x %= ATLAS_WORLD_WIDTH;
+    if (x < 0) x += ATLAS_WORLD_WIDTH;
+    return (AtlasTerrain_Tile(x,y) & 1023) == ATLAS_REEF_WATER && WaterPlant(x,y,FALSE,TRUE,out);
+}
+
+bool8 AtlasStream_Reef(const u16 *map, s32 x, s32 y, u16 out[4])
+{
+    return AtlasStream_Swimmable(map,x,y) && (map[y*35+x] & 1023) == ATLAS_REEF_WATER
+        && WaterPlant(sMapX+x,sMapY+y,TRUE,TRUE,out);
+}
+
 static bool8 RestoreCrown(s32 x, s32 y, u16 ready)
 {
     unsigned first = AtlasVegetation_First(ready);
@@ -106,7 +446,48 @@ s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nextX, s32 nextY)
                             sSemantics[Index(sMapX+nextX, sMapY+nextY)], dy);
 }
 
-bool8 AtlasStream_Slope(const u16 *map, s32 x, s32 y, u16 id, u16 out[4])
+// Look only at resolved trees, since rejected nine-part crowns leave
+// grass behind. Camera draws must never generate a missing neighbor.
+static bool8 Grove(s32 x, s32 y, u16 id, const u16 cells[9], bool8 streamed, u16 out[4])
+{
+    if (id < ATLAS_NATURE_GRASS_FIRST || id >= ATLAS_NATURE_GRASS_FIRST + 4
+        || AtlasWorld_Generation() < 32) return FALSE;
+    u32 wx = x < 0 ? x + ATLAS_WORLD_WIDTH : x >= ATLAS_WORLD_WIDTH ? x - ATLAS_WORLD_WIDTH : x;
+    u32 h = wx * 0x9E3779B1u ^ (u32)y * 0x85EBCA77u ^ gAtlasWorldSeed;
+    h = (h ^ (h >> 16)) * 0x7FEB352Du;
+    h ^= h >> 15;
+    if ((h & 15) >= 4) return FALSE;
+    for (int i = 0; i < 9; i++)
+        if (cells[i] & 255) return FALSE;
+
+    bool8 tree = FALSE;
+    for (int i = 0; i < 9 && !tree; i++)
+    {
+        if (i == 4) continue;
+        s32 px = x+i%3-1, py = y+i/3-1;
+        if (streamed)
+        {
+            s32 at = Index(px,py);
+            if (at < 0 || !(sEntries[at] & READY)) return FALSE;
+            tree = AtlasVegetation_IsTree(sEntries[at] & 1023);
+        }
+        else tree = AtlasVegetation_IsTree(AtlasTerrain_Tile(px,py) & 1023);
+    }
+    // Wildflower patches are sparser away from the tree line.
+    u32 patch = (wx >> 2) * 0x85EBCA77u ^ ((u32)y >> 2) * 0x9E3779B1u ^ gAtlasWorldSeed;
+    if (!tree && ((patch >> 30) || (h & 2))) return FALSE;
+    unsigned kind = tree ? (h >> 8) & 1 : 2;
+    out[0] = out[1] = out[2] = out[3] = 0;
+    out[(h >> 4) & 3] = gAtlasGroveWords[kind] ^ (h & 1024);
+    return TRUE;
+}
+
+bool8 AtlasGrove_At(s32 x, s32 y, u16 id, const u16 cells[9], u16 out[4])
+{
+    return Grove(x,y,id,cells,FALSE,out);
+}
+
+static bool8 GroundOverlay(const u16 *map, s32 x, s32 y, u16 id, u16 out[4], bool8 flowers)
 {
     unsigned material = AtlasSlope_Material(id);
     if (material >= 4 || !sActive || !map || map != sMap || (u32)x >= 35 || (u32)y >= 34)
@@ -120,7 +501,27 @@ bool8 AtlasStream_Slope(const u16 *map, s32 x, s32 y, u16 id, u16 out[4])
             if (index < 0 || !(sEntries[index] & SAMPLED)) return FALSE;
             cells[3*j+i] = sSemantics[index];
         }
-    return AtlasSlope_Select(material, cells, out);
+    if (AtlasSlope_Select(material, cells, out)) return TRUE;
+    if (!flowers || map[y*35+x] != ReadyEntry(x,y) || (map[y*35+x] & 1023) != id)
+        return FALSE;
+    s32 wx = sMapX+x, wy = sMapY+y;
+    if (material == 0 ? AtlasFoliage_BankFlower(wx,wy,id,cells,out) || Grove(wx,wy,id,cells,TRUE,out)
+                      : AtlasFoliage_Regional(wx,wy,id,cells,out))
+        return TRUE;
+    unsigned at = Index(wx,wy);
+    unsigned tag = (sAccent[at >> 2] >> (2*(at & 3))) & 3;
+    static const u8 biomes[] = {0, ATLAS_JUNGLE, ATLAS_SAVANNA, ATLAS_WETLAND};
+    return tag && AtlasFoliage_Biome(wx,wy,id,cells,biomes[tag],out);
+}
+
+bool8 AtlasStream_Slope(const u16 *map, s32 x, s32 y, u16 id, u16 out[4])
+{
+    return GroundOverlay(map, x, y, id, out, FALSE);
+}
+
+bool8 AtlasStream_GroundOverlay(const u16 *map, s32 x, s32 y, u16 id, u16 out[4])
+{
+    return GroundOverlay(map, x, y, id, out, TRUE);
 }
 
 bool8 AtlasFoliage_Pine(u16 id, s32 centerY, u8 elevation, u16 out[4])
@@ -265,7 +666,7 @@ static void Cold(s32 x,s32 y)
     sCenterX = x; sCenterY = y; sX = x-HALF; sY = y-HALF;
     for (dy=0;dy<SIDE;dy++) for(dx=0;dx<SIDE;dx++,index++)
     {
-        sSemantics[index] = AtlasTiles_Describe(sX+dx,sY+dy,&floor);
+        SampleSlot(index,sX+dx,sY+dy,&floor);
         sEntries[index] = floor | SAMPLED;
     }
     sMap = NULL;
@@ -402,7 +803,7 @@ void AtlasStream_Tick(s32 x,s32 y,s32 localX,s32 localY)
         {
             work--;
             if(!AtlasWater_Prewarm(wx,wy))continue;
-            sSemantics[index]=AtlasTiles_Describe(wx,wy,&floor);
+            SampleSlot(index,wx,wy,&floor);
             sEntries[index]=floor|SAMPLED;
             s32 reach=AtlasWorld_Generation()>=27?3:2;
             for(dy=-reach;dy<=reach;dy++)for(dx=-reach;dx<=reach;dx++)Render(wx+dx,wy+dy);

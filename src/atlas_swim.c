@@ -1,9 +1,11 @@
 #include "global.h"
+#include "atlas_ford.h"
 #include "atlas_swim.h"
 #include "atlas_world.h"
 #include "constants/event_object_movement.h"
 #include "fieldmap.h"
 #include "sprite.h"
+#include "script.h"
 
 // One 16x32 OBJ in native tiled order. The VBlank copy reuses the player's
 // allocated tiles, palette, facing flip and priority. No extra OAM entry.
@@ -16,6 +18,12 @@ bool8 AtlasSwim_CanEnter(s16 x, s16 y)
     return (gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_ON_FOOT)
         && AtlasWorld_IsActive() && !AtlasWorld_InCave()
         && AtlasStream_Swimmable(gBackupMapLayout.map, x, y);
+}
+
+bool8 AtlasSwim_RequiresStroke(s16 x, s16 y)
+{
+    return AtlasSwim_CanEnter(x, y)
+        && !AtlasStream_Ford(gBackupMapLayout.map, x, y, NULL);
 }
 
 static unsigned Row(unsigned y)
@@ -41,6 +49,88 @@ static const u32 sProfile[4][5][2] = {
     {{0x48840000,0x00000488},{0x2C484000,0x000048D4},{0x44499000,0x00994211},{0x9979E000,0xEE994443},{0xEE990000,0x0099EEEE}},
 };
 
+// A shallow free dive stays on the surface map. No flash or extra OBJ.
+EWRAM_DATA static u16 sBreath = 0;
+EWRAM_DATA static struct Coords16 sDiveTile = {0};
+
+bool8 AtlasSwim_Submerged(void)
+{
+    return sBreath != 0;
+}
+
+void AtlasSwim_Surface(void)
+{
+    sBreath = 0;
+}
+
+bool8 AtlasSwim_ToggleDive(void)
+{
+    if (!AtlasWorld_IsActive() || AtlasWorld_InCave() || !sSwimming
+     || gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT) return FALSE;
+    if (sBreath)
+    {
+        AtlasSwim_Surface();
+        return TRUE;
+    }
+    const struct Coords16 *feet = &gObjectEvents[gPlayerAvatar.objectEventId].currentCoords;
+    if (!AtlasSwim_CanEnter(feet->x,feet->y)
+     || !AtlasStream_Diveable(gBackupMapLayout.map,feet->x,feet->y))
+        return FALSE;
+    sDiveTile = *feet;
+    sBreath = ATLAS_DIVE_BREATH;
+    return TRUE;
+}
+
+// Two swim silhouettes in tiled 4bpp rows. The native facing flip
+// handles east. A north-facing diver reverses the vertical pose.
+static const u32 sDiver[2][12][2] = {
+    {
+        {0x00055000,0x00055000}, {0x00550000,0x00005500},
+        {0x05550000,0x00005550}, {0x66600000,0x00000666},
+        {0x66655000,0x00055666}, {0x56665550,0x05556665},
+        {0x55566055,0x55066555}, {0x55556000,0x00065555},
+        {0x55566000,0x00066555}, {0x55566000,0x00066555},
+        {0x55560000,0x00006555}, {0x66600000,0x00000666},
+    }, {
+        {0x00000000,0x00000000}, {0x55500000,0x00000005},
+        {0x00550000,0x00000055}, {0x55566500,0x05555555},
+        {0x55665550,0x00055566}, {0x56655550,0x00005566},
+        {0x56655550,0x00555666}, {0x55655550,0x55555566},
+        {0x55566500,0x00000055}, {0x00550000,0x00000005},
+        {0x55500000,0x00000000}, {0x00000000,0x00000000},
+    }
+};
+
+static void DrawDive(unsigned phase, unsigned pose)
+{
+    memset(sSwimFrame,0,sizeof(sSwimFrame));
+    for (unsigned y=0; y<12; y++)
+    {
+        const u32 *row=sDiver[pose==2][pose==1 ? 11-y : y];
+        unsigned dst=Row(19+y);
+        unsigned sweep=(phase==1 || phase==2) && y>=3 && y<=8 ? 4 : 0;
+        sSwimFrame[dst]=(row[0]<<sweep) | (row[0]&0xF0000000);
+        sSwimFrame[dst+8]=(row[1]>>sweep) | (row[1]&0xF);
+    }
+    for (unsigned i=0;i<3;i++)
+    {
+        unsigned y=18-((sStrokeClock/4+i*3)%9);
+        unsigned dst=Row(y)+(i&1)*8;
+        sSwimFrame[dst]|=0xE6u << (4*(1+((phase+i)&3)));
+    }
+    sSwimFrame[Row(7)]=sSwimFrame[Row(7)+8]=0x88888888;
+    sSwimFrame[Row(8)]=sSwimFrame[Row(8)+8]=0x88888888;
+    sSwimFrame[Row(9)]=sSwimFrame[Row(9)+8]=0x88888888;
+    for (unsigned i=0;i<6;i++)
+    {
+        unsigned x=2+i*2;
+        u32 color=i*100<sBreath ? (sBreath<=100 ? 12 : 10) : 6;
+        u32 *word=&sSwimFrame[Row(8)+(x/8)*8];
+        unsigned shift=4*(x%8);
+        *word=(*word & ~(0xFFu<<shift)) | (color*17<<shift);
+    }
+}
+
 void AtlasSwim_Update(void)
 {
     if (gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT) return;
@@ -57,10 +147,11 @@ void AtlasSwim_Update(void)
         && player->movementActionId <= MOVEMENT_ACTION_WALK_NORMAL_RIGHT
         && sprite->data[5] < 8)
         feet = &player->previousCoords;
-    if (!AtlasSwim_CanEnter(feet->x, feet->y))
+    if (!AtlasSwim_RequiresStroke(feet->x, feet->y))
     {
         if (sSwimming)
             RequestSpriteFrameImageCopy(pose, sprite->oam.tileNum, sprite->images);
+        AtlasSwim_Surface();
         sSwimming = FALSE;
         return;
     }
@@ -73,6 +164,20 @@ void AtlasSwim_Update(void)
               && player->movementActionId <= MOVEMENT_ACTION_WALK_FAST_RIGHT;
     sStrokeClock += gPlayerAvatar.tileTransitionState ? (fast ? 5 : 3) : 1;
     unsigned phase = (sStrokeClock >> 4) & 3;
+    if (sBreath && (feet->x!=sDiveTile.x || feet->y!=sDiveTile.y))
+    {
+        sDiveTile=*feet;
+        if (!AtlasStream_Diveable(gBackupMapLayout.map,feet->x,feet->y))
+            AtlasSwim_Surface();
+    }
+    if (sBreath && !ArePlayerFieldControlsLocked()) sBreath--;
+    if (sBreath)
+    {
+        DrawDive(phase,pose);
+        RequestSpriteCopy((const u8 *)sSwimFrame, (u8 *)OBJ_VRAM0 + sprite->oam.tileNum * TILE_SIZE_4BPP, sizeof(sSwimFrame));
+        return;
+    }
+    sSwimFrame[7] = sSwimFrame[15] = 0;
     const u32 (*stroke)[2] = pose == 2 ? sProfile[phase] : sStroke[phase];
     unsigned sink = phase == 1 || phase == 2 ? 4 : 3;
     // Top eight rows are always transparent in the normal avatar sheet.

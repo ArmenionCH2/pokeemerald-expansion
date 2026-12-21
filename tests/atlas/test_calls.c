@@ -1,0 +1,70 @@
+#include "global.h"
+#include "atlas_calls.h"
+#include <assert.h>
+#include <stdio.h>
+
+int main(void)
+{
+    enum { N = ATLAS_ACTOR_ROSTER_CAPACITY };
+    _Static_assert(N >= 3, "Test needs two speakers and a shared listener");
+    _Static_assert(sizeof(struct AtlasCalls) <= N * (N <= 16 ? 8 : 16), "Per-actor call budget");
+    struct AtlasCalls calls = {0};
+    struct AtlasActorHandle first = {.slot = 0, .generation = 1};
+    struct AtlasActorHandle second = {.slot = 1, .generation = 2};
+    struct AtlasActorHandle last = {.slot = N - 1, .generation = N};
+    struct AtlasActorHandle next = {.slot = N - 1, .generation = N + 1};
+    struct AtlasActorHandle invalid = {.slot = N, .generation = 1};
+    u32 audience[N];
+    for (unsigned i = 0; i < N; i++) audience[i] = i + 1;
+
+    AtlasCalls_Send(&calls, first, ATLAS_CALL_HELP, 40, audience);
+    AtlasCalls_Send(&calls, second, ATLAS_CALL_ALARM, 1, audience);
+    AtlasCalls_Tick(&calls);
+    assert(!AtlasCalls_Peek(&calls, second, first, ATLAS_CALL_ALARM));
+    assert(!AtlasCalls_Receive(&calls, first, first, ATLAS_CALL_HELP));
+    assert(!AtlasCalls_Receive(&calls, first, invalid, ATLAS_CALL_HELP));
+    assert(!AtlasCalls_Receive(&calls, invalid, second, ATLAS_CALL_HELP));
+    for (unsigned i = 1; i < N; i++)
+    {
+        struct AtlasActorHandle h = {.slot = i, .generation = audience[i]};
+        assert(AtlasCalls_Peek(&calls, first, h, ATLAS_CALL_HELP) == 39);
+        assert(!AtlasCalls_Receive(&calls, first, h, ATLAS_CALL_ALARM));
+        assert(AtlasCalls_Receive(&calls, first, h, ATLAS_CALL_HELP) == 39);
+        assert(!AtlasCalls_Receive(&calls, first, h, ATLAS_CALL_HELP));
+    }
+
+    // Canceling a call must leave its speaker's incoming messages intact.
+    AtlasCalls_Send(&calls, first, ATLAS_CALL_STRIKE, 48, audience);
+    AtlasCalls_Send(&calls, second, ATLAS_CALL_HELP, 96, audience);
+    AtlasCalls_Cancel(&calls, second, ATLAS_CALL_HELP);
+    assert(!AtlasCalls_Peek(&calls, second, last, ATLAS_CALL_HELP));
+    assert(AtlasCalls_Receive(&calls, first, second, ATLAS_CALL_STRIKE) == 48);
+
+    // A stale probe cannot erase a valid bit. A new send to the replacement
+    // invalidates both the departed actor's outgoing voice and incoming bits.
+    AtlasCalls_Send(&calls, last, ATLAS_CALL_ALARM, 36, audience);
+    assert(!AtlasCalls_Receive(&calls, first, next, ATLAS_CALL_STRIKE));
+    assert(AtlasCalls_Peek(&calls, first, last, ATLAS_CALL_STRIKE) == 48);
+    audience[last.slot] = next.generation;
+    AtlasCalls_Send(&calls, second, ATLAS_CALL_RETREAT, 60, audience);
+    assert(!AtlasCalls_Peek(&calls, first, last, ATLAS_CALL_STRIKE));
+    assert(!AtlasCalls_Peek(&calls, first, next, ATLAS_CALL_STRIKE));
+    assert(!AtlasCalls_Peek(&calls, last, first, ATLAS_CALL_ALARM));
+    assert(!AtlasCalls_Peek(&calls, next, first, ATLAS_CALL_ALARM));
+    assert(AtlasCalls_Receive(&calls, second, next, ATLAS_CALL_RETREAT) == 60);
+
+    // Reuse as speaker first. A replacement cannot inherit queued calls,
+    // and cancellation by the old handle cannot silence the replacement.
+    AtlasCalls_Send(&calls, first, ATLAS_CALL_ALARM, 36, audience);
+    next.generation++;
+    AtlasCalls_Send(&calls, next, ATLAS_CALL_HELP, 96, audience);
+    AtlasCalls_Cancel(&calls, last, ATLAS_CALL_HELP);
+    assert(!AtlasCalls_Receive(&calls, first, next, ATLAS_CALL_ALARM));
+    assert(AtlasCalls_Peek(&calls, next, first, ATLAS_CALL_HELP) == 96);
+    audience[0] = 0;
+    AtlasCalls_Send(&calls, next, ATLAS_CALL_HELP, 12, audience);
+    assert(!AtlasCalls_Receive(&calls, next, first, ATLAS_CALL_HELP));
+    assert(AtlasCalls_Receive(&calls, next, second, ATLAS_CALL_HELP) == 12);
+    printf("Calls: %u slots, %zu bytes, generation turnover and one-shot delivery passed\n",
+           (unsigned)N, sizeof(calls));
+}

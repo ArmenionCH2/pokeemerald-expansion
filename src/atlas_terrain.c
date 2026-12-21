@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
+#include "atlas_slope.h"
 #include "atlas_plan.h"
 #include "atlas_vegetation.h"
 #include "atlas_volcano.h"
@@ -386,6 +387,10 @@ u8 AtlasTerrain_ReliefNoise(s32 x,s32 y,bool8 broad)
 {
     return Noise(Wrap(x),y,broad?8:7);
 }
+u8 AtlasTerrain_ScreeNoise(s32 x, s32 y)
+{
+    return Noise(Wrap(x),y,13);
+}
 u8 AtlasTerrain_RawHeight(s32 x,s32 y)
 {
     s32 e,ridge;
@@ -575,6 +580,41 @@ bool8 AtlasTerrain_WarmFoliage(s32 x, s32 y, u16 id)
     unsigned latitude = (y < 0 ? -y : y);
     unsigned threshold = 125 + (latitude >> 18);
     return LocalCover(x, y, 0x4C454146u) > 16 * threshold;
+}
+
+bool8 AtlasFoliage_BankFlower(s32 x, s32 y, u16 id, const u16 cells[9], u16 out[4])
+{
+    if (id < ATLAS_NATURE_GRASS_FIRST || id >= ATLAS_NATURE_GRASS_FIRST + 4
+        || (cells[4] & 255) || (cells[4] >> 8) >= 165 || AtlasWorld_Generation() < 32)
+        return FALSE;
+    // Keep inland grass and diagonally glimpsed channels clear. Reject
+    // mixed banks, cliffs and protected approaches in the same stencil.
+    if ((cells[1] & 3) != ATLAS_RIVER && (cells[3] & 3) != ATLAS_RIVER
+        && (cells[5] & 3) != ATLAS_RIVER && (cells[7] & 3) != ATLAS_RIVER)
+        return FALSE;
+    for (unsigned i = 0; i < 9; i++)
+        if ((cells[i] & 255) && (cells[i] & 3) != ATLAS_RIVER)
+            return FALSE;
+
+    // Coherent patches with occasional gaps rather than a continuous hedge.
+    if ((u32)x >= ATLAS_WORLD_WIDTH) x = Wrap(x);
+    // Break long straight ribbons once per four tiles along the bank.
+    bool8 alongY = (cells[3] & 3) == ATLAS_RIVER || (cells[5] & 3) == ATLAS_RIVER;
+    unsigned along = alongY ? y : x;
+    if (((along + Hash(alongY ? x : y, 0, 0x47415053u)) & 3) == 0) return FALSE;
+    u32 detail = Hash(x, y, 0x424C4F4Du);
+    if ((detail & 3) == 0 || LocalCover(x, y, 0x42414E4Bu) < 16 * 152)
+        return FALSE;
+    struct AtlasHabitat habitat;
+    AtlasHabitat_Sample(y, cells[4] >> 8, 0, 0, ATLAS_DRY, &habitat);
+    if (habitat.temperature < 85) return FALSE;
+    unsigned mirror = (detail >> 8) & 1;
+    const u16 *flower = habitat.temperature >= 160
+        ? gAtlasPrimaryMetatiles + (ATLAS_WARM_FLOWER_FIRST + mirror) * 8
+        : gAtlasNatureMetatiles + (ATLAS_NATURE_FLOWER_FIRST - 512 + mirror) * 8;
+    for (unsigned q = 0; q < 4; q++)
+        out[q] = flower[q + 4];
+    return TRUE;
 }
 
 static bool8 MarshCover(s32 x, s32 y, u32 detail)
@@ -932,4 +972,34 @@ bool8 AtlasTerrain_RepairLanding(s32 *x,s32 *y)
     /* An isthmus can disappear into connected water on both sides. Prefer a
      * verified spawn over leaving an older save immobilized inside that water. */
     return AtlasTerrain_FindSpawn(x,y);
+}
+
+// Called after grades have claimed their quarters. Keep a full plain
+// neighborhood, except for sand that directly adjoins the sea.
+bool8 AtlasFoliage_Regional(s32 x, s32 y, u16 id, const u16 cells[9], u16 out[4])
+{
+    unsigned material = AtlasSlope_Material(id);
+    if (!material || material >= 4 || AtlasWorld_Generation() < 32
+        || (cells[4] & 143) != (material << 2)) return FALSE;
+    if ((u32)x >= ATLAS_WORLD_WIDTH) x = Wrap(x);
+    u32 detail = Hash(x,y,0xD730B465u);
+    if ((detail & 31) >= 5) return FALSE;
+    u32 patch = Hash(x >> 2, (u32)y >> 2, 0x21AB6B91u);
+    if ((patch & 3) < 2 && (detail & 31)) return FALSE;
+
+    unsigned kind = material;
+    if (material == 1 && (cells[4] >> 8) < 128) kind = 0;
+    for (int i = 0; i < 9; i++)
+    {
+        if (material == 1 && (cells[i] & 3) == ATLAS_SEA)
+            kind = 0;
+        else if ((cells[i] ^ cells[4]) & 255)
+            return FALSE;
+    }
+    unsigned row = (detail >> 7) & 2;
+    unsigned flip = (detail >> 6) & 1;
+    out[0] = out[1] = out[2] = out[3] = 0;
+    for (unsigned q = 0; q < 2; q++)
+        out[row+q] = gAtlasRegionalWords[2*kind + (q ^ flip)] ^ (flip << 10);
+    return TRUE;
 }

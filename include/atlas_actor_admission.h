@@ -6,7 +6,13 @@
 /* Small transient admission ledger. No field objects, sprites, or save data
  * are owned by this module. The caller must zero-initialize the roster and
  * call Reset before its first use. */
+#if defined(ATLAS_POPULATION_TEST) && !defined(__arm__)
+#define ATLAS_ACTOR_ROSTER_CAPACITY ATLAS_POPULATION_TEST
+#elif defined(ATLAS_MEETING_TEST) && !defined(__arm__)
+#define ATLAS_ACTOR_ROSTER_CAPACITY 10
+#else
 #define ATLAS_ACTOR_ROSTER_CAPACITY 3
+#endif
 
 enum AtlasActorAdmissionState
 {

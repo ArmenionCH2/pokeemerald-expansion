@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas · Field health</title>
+<style>
+*{box-sizing:border-box}body{background:#102929;color:#f2f3dd;margin:0;font:16px/1.5 system-ui,sans-serif}main{max-width:610px;margin:auto;padding:6vh 20px}header,.row{display:flex;align-items:center;justify-content:space-between}header,small,b,output{font:700 13px monospace;letter-spacing:1px}header,small{color:#a7cfc2}h1{font-size:clamp(28px,6vw,39px);letter-spacing:-1.5px;margin:16px 0}section{background:#1b3b39;padding:22px;border:1px solid #446561;border-radius:16px}h2{margin:0;font-size:22px}#gauge{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;background:#091e20;padding:5px;border-radius:5px;margin:17px 0 10px}i{height:24px;background:#a8b9be}.g{background:#77df9b}.y{background:#ffd366}progress{height:9px;width:100%;accent-color:#c1d8dc}p{margin:9px 0;color:#dae7da}#cue{min-height:49px}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:19px 0}button{font:600 15px system-ui;padding:13px 5px;border:none;border-radius:7px;background:#d2e9db;color:#142c2c;cursor:pointer}button:hover{filter:brightness(1.12)}button:disabled{opacity:.48;cursor:default}#hit{background:#ffaf8d}#care{background:#8ae3b5}#reset{padding:6px 10px;background:transparent;color:#fff;border:1px solid #638989}footer{font-size:14px;color:#bed6cb}strong{color:white}#event{display:block;min-height:42px;color:#f6d598}output{font-size:17px}label{display:block;margin-bottom:14px}
+#strength{width:100%;accent-color:#ffaf8d}#setup{background:#9fc3d6}#skip30{background:#d2e9db}
+</style>
+<main>
+<header>ATLAS / FIELD LAB · 02 <button id="reset">Reset</button></header>
+<h1>Injury &amp; recovery</h1>
+<section>
+<div class="row"><h2 id="state"></h2><output id="hp"></output></div>
+<div id="gauge" role="img"></div>
+<small id="layer"></small>
+<p id="cue"></p>
+<progress id="meter" value="0" max="30"></progress>
+<div id="clock"></div>
+<label style="margin:16px 0 0">Hit strength <output id="power">3</output>
+<input id="strength" type="range" min="1" max="36" value="3"></label>
+<div class="buttons">
+<button id="setup">Start at 1 HP</button><button id="skip30">Advance 30 s</button>
+<button id="hit">Test hit −3</button><button id="care">Give care</button>
+<button id="skip">Advance 5 s</button><button id="play">Start clock</button>
+</div>
+<label><input type="checkbox" id="rest" checked> Resting safely</label>
+<div id="event" aria-live="polite"></div>
+</section>
+<footer><p><strong>Try a hard hit.</strong> Start at 1 HP and hit for 9. Two gray segments are lost. Try again with a hit of 1 to compare the wake times.</p>
+<p>Each gray segment absorbs four excess damage and takes 40 seconds to refill. The first yellow HP takes another five seconds and wakes the Pokémon.</p>
+<p>Balance prototype · One second per tick when running. Test hits bypass the planned escape behavior. No game save or inventory is used.</p></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+let hp=12, seconds=0, aided=false, timer
+const gray=()=>hp?24:24-Math.ceil(Math.max(0,seconds-5)/10)
+function paint(message){
+ const active=hp>6, count=active?hp-6:hp
+ el('hp').textContent=hp+' / 12 HP'
+ el('state').textContent=active?'Active':hp?'Injured':'Fainted'
+ el('gauge').innerHTML=Array.from({length:6},(_,i)=>{
+  if(hp)return '<i class="'+(i<count?(active?'g':'y'):(active?'y':''))+'"></i>'
+  const fill=Math.max(0,Math.min(4,gray()-4*i))*25
+  return '<i style="background:linear-gradient(to right,#a8b9be '+fill+'%,#34474a '+fill+'%)"></i>'
+ }).join('')
+ el('layer').textContent=active?count+' green · 6 yellow in reserve':hp?count+' yellow · gray intact':gray()+' / 24 gray reserve'
+ el('gauge').setAttribute('aria-label',el('layer').textContent)
+ el('cue').textContent=active?'Can explore and defend itself.':hp?'Moves slowly and tries to withdraw. No new challenges.':seconds>5?'Fainted and safe from hits. Gray recovers one point every ten seconds.':'Gray is full. The first yellow HP will wake the Pokémon.'
+ el('meter').max=hp||seconds<=5?5:10
+ el('meter').value=hp===12?5:hp?seconds:seconds<=5?5-seconds:(10-(seconds-5)%10)%10
+ el('clock').textContent=hp===12?'Fully recovered':!hp?'Wakes in '+seconds+' s':el('rest').checked?'Next HP in '+(5-seconds)+' s':'Recovery paused until safe'
+ el('hit').disabled=!hp
+ el('power').textContent=el('strength').value
+ el('hit').textContent='Test hit −'+el('strength').value
+ el('care').disabled=aided||hp===12
+ el('care').textContent=aided?'Care used':hp?'Care +3 HP':'Care +'+Math.min(seconds,15)+' s'
+ if(message)el('event').textContent=message
+}
+function recover(n){
+ seconds=Math.max(0,seconds-n)
+ if(!seconds){hp=1;paint('Awake at 1 HP. Rest to regain strength.')}
+}
+function heal(n){
+ hp=Math.min(12,hp+n)
+ if(hp===12){aided=false;seconds=0}
+}
+function advance(n){
+ while(n--){
+  if(!hp)recover(1)
+  else if(hp<12 && el('rest').checked && ++seconds>=5){seconds=0;heal(1);paint(hp===12?'Fully recovered.':'Recovered 1 HP.')}
+ }
+ paint()
+}
+function stop(){clearInterval(timer);timer=null;el('play').textContent='Start clock'}
+el('play').onclick=()=>{if(timer)return stop();timer=setInterval(()=>advance(1),1000);el('play').textContent='Pause clock'}
+el('strength').oninput=()=>paint()
+el('hit').onclick=()=>{
+ const damage=Number(el('strength').value), overflow=Math.min(24,Math.max(0,damage-hp))
+ hp=Math.max(0,hp-damage)
+ seconds=hp?0:5+overflow*10
+ paint(hp?'Took a hit. Rest progress reset.':overflow?'The hit removed '+overflow+' gray points.':'Exact knockout. Gray stayed full.')
+}
+el('care').onclick=()=>{aided=true;if(hp){heal(3);paint('Care restored health.')}else{recover(15);paint(hp?undefined:'Care shortened the wait.')}}
+el('skip').onclick=()=>advance(5)
+el('skip30').onclick=()=>advance(30)
+el('rest').onchange=()=>paint()
+function start(value,damage){
+ stop();hp=value;seconds=0;aided=false;el('rest').checked=true;el('strength').value=damage
+ paint('Ready for a test hit.')
+}
+el('setup').onclick=()=>start(1,9)
+el('reset').onclick=()=>start(12,3)
+paint('Ready for a test hit.')
+</script>
+</html>

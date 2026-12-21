@@ -1,21 +1,159 @@
 #include "global.h"
+#include "atlas_aquatic.h"
 #include "atlas_world.h"
 #include "atlas_plan.h"
 #include "atlas_geo.h"
 #include "atlas_pokemon.h"
 #include "atlas_actor_runtime.h"
+#include "atlas_behavior.h"
+#include "atlas_roam.h"
+#include "atlas_relations.h"
+#include "atlas_duel.h"
+#include "atlas_swim.h"
+#include "atlas_climb.h"
 #include "atlas_actor_spawn.h"
 #include "event_object_movement.h"
 #include "fieldmap.h"
 #include "script.h"
 #include "sprite.h"
+#include "decompress.h"
 #include "constants/event_object_movement.h"
 #include "constants/event_objects.h"
 
-/* One candidate per simulation tick; the recovered admission ledger owns at
- * most three transient actors. This is habitat-based wandering wildlife, not
- * a persistent population, trust model or off-screen ecology simulation. */
+// Position memory survives native culling, never written to flash.
+static EWRAM_DATA struct AtlasRoam sRoam = {0};
+_Static_assert(sizeof(sRoam) == 1212, "Roaming memory budget");
+static EWRAM_DATA struct AtlasBonds sBonds = {0};
+_Static_assert(sizeof(sBonds)<=100, "Detached relationship budget");
 static u16 sScan;
+static bool8 sRetryFresh;
+
+static u8 sAttached[ATLAS_ACTOR_ROSTER_CAPACITY];
+static u16 sSurvey;
+
+struct RoamView
+{
+    s32 px, py;
+    int x, y;
+};
+
+static bool8 Loaded(int x, int y)
+{
+    return (unsigned)x<35 && (unsigned)y<34;
+}
+
+static bool8 Vacant(int x, int y)
+{
+    for (unsigned i=0; i<OBJECT_EVENTS_COUNT; i++)
+    {
+        const struct ObjectEvent *a=&gObjectEvents[i];
+        if (a->active && ((a->currentCoords.x==x && a->currentCoords.y==y)
+                       || (a->previousCoords.x==x && a->previousCoords.y==y))) return FALSE;
+    }
+    return TRUE;
+}
+
+static bool8 PermitStep(const struct AtlasTrack *t, s32 x, s32 y, bool8 trail, void *context)
+{
+    const struct RoamView *view=context;
+    int nx=view->x+AtlasRoam_Delta(x,view->px), ny=view->y+y-view->py;
+    int ox=view->x+AtlasRoam_Delta(t->x,view->px), oy=view->y+t->y-view->py;
+    if (!Loaded(nx,ny)) return trail;
+    if (!AtlasField_Surface(t->species,nx,ny) || !Vacant(nx,ny)) return FALSE;
+    if (!Loaded(ox,oy)) return trail;
+    return !AtlasStream_Grade(gBackupMapLayout.map,ox,oy,nx,ny);
+}
+
+// Sample one already loaded tile outside the admission window when no
+// fresh admission needs a terrain sample. Never evict a known individual for a survey.
+static void Survey(const struct RoamView *view, u16 version)
+{
+    if (sRoam.count==ATLAS_TRACKS) return;
+    unsigned tile=sSurvey;
+    sSurvey=(sSurvey+137)%(35*34);
+    int x=tile%35, y=tile/35;
+    int dx=x-view->x, dy=y-view->y;
+    if (dx>=-7 && dx<=7 && dy>=-5 && dy<=5) return;
+    s32 wx=AtlasRoam_X(view->px+dx), wy=view->py+dy;
+    if (!AtlasPokemon_IsCandidate(wx,wy,gAtlasWorldSeed) || !Vacant(x,y)
+     || AtlasRoam_Occupied(&sRoam,wx,wy)) return;
+    struct AtlasCell cell;
+    struct AtlasPokemonSpawn spawn;
+    struct AtlasActorSpawnKey key;
+    AtlasTerrain_Sample(wx,wy,&cell);
+    if (!AtlasPokemon_SelectWorld(wx,wy,gAtlasWorldSeed,&cell,&spawn)
+     || !AtlasField_Surface(spawn.species,x,y)
+     || !AtlasActor_MakeSpawnKey(&key,gAtlasWorldSeed,wx,wy,spawn.species,version)
+     || AtlasRoam_Find(&sRoam,&key)) return;
+    struct AtlasTrack *t=AtlasRoam_Attach(&sRoam,&key,wx,wy);
+    if (t) t->live=FALSE;
+}
+
+static void UpdateTracks(struct AtlasActorAdmissionRoster *r, struct RoamView *view, u16 version)
+{
+    if (sRoam.count && (sRoam.seed!=gAtlasWorldSeed
+                     || sRoam.version!=version))
+    {
+        memset(&sRoam,0,sizeof(sRoam));
+        AtlasBehavior_ResetFarm();
+        memset(&sBonds,0,sizeof(sBonds));
+        memset(sAttached,0,sizeof(sAttached));
+        sScan=sSurvey=sRetryFresh=0;
+    }
+    // Reconcile only the native slots. Index zero means no cached binding.
+    for (unsigned i=0; i<ATLAS_ACTOR_ROSTER_CAPACITY; i++)
+        if (sAttached[i]) sRoam.tracks[sAttached[i]-1].live=FALSE;
+    for (unsigned i=0; i<ATLAS_ACTOR_ROSTER_CAPACITY; i++)
+    {
+        struct AtlasActorAdmissionSlot *slot=&r->slots[i];
+        struct AtlasTrack *t=sAttached[i] ? &sRoam.tracks[sAttached[i]-1] : NULL;
+        sAttached[i]=0;
+        if (slot->state==ATLAS_ACTOR_EMPTY) continue;
+        if (t)
+        {
+            struct AtlasActorSpawnKey cached=AtlasRoam_Key(&sRoam,t);
+            if (!AtlasActor_SpawnKeyEquals(&cached,&slot->key)) t=NULL;
+        }
+        if (!t)
+            t=AtlasRoam_Find(&sRoam,&slot->key);
+        if (!t) continue;
+        sAttached[i]=1+(t-sRoam.tracks);
+        t->live=TRUE;
+        struct ObjectEvent *a=AtlasBehavior_Owner(i,slot->generation);
+        if (!a || a->singleMovementActive) continue;
+        int dx=a->currentCoords.x-view->x, dy=a->currentCoords.y-view->y;
+        if (view->py+dy>=-ATLAS_WORLD_HALF_HEIGHT && view->py+dy<ATLAS_WORLD_HALF_HEIGHT)
+            AtlasRoam_Record(t,view->px+dx,view->py+dy);
+    }
+
+}
+
+// SpawnSpecialObjectEvent may return a live object even if its sheet
+// could not be loaded. Mirror LoadSheetGraphicsInfo's prefix allocation
+// before reserving an actor. Existing sheets and palettes can be shared.
+static bool8 HasGraphicsSpace(u16 graphicsId)
+{
+    const struct ObjectEventGraphicsInfo *info = GetObjectEventGraphicsInfo(graphicsId);
+    if (IndexOfSpritePaletteTag(graphicsId) == 0xFF && IndexOfSpritePaletteTag(TAG_NONE) == 0xFF)
+        return FALSE;
+
+    if (info->compressed)
+    {
+        u16 tag = info->tileTag == TAG_NONE ? COMP_OW_TILE_TAG_BASE + graphicsId : info->tileTag;
+        if (IndexOfSpriteTileTag(tag) != 0xFF)
+            return TRUE;
+        if (IndexOfSpriteTileTag(TAG_NONE) == 0xFF)
+            return FALSE;
+        if (IsCompressedData(info->images->data))
+        {
+            u32 bytes = GetDecompressedDataSize(info->images->data);
+            u32 prefix = 1u << GetSpanPerImage(info->oam->shape, info->oam->size);
+            return CanAllocSpriteTiles(bytes / TILE_SIZE_4BPP + prefix);
+        }
+    }
+    return CanAllocSpriteTiles(info->size / TILE_SIZE_4BPP);
+}
+
 void AtlasWildlife_Tick(void)
 {
     struct AtlasActorAdmissionRoster *roster;
@@ -32,35 +170,87 @@ void AtlasWildlife_Tick(void)
      || gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT
      || !gObjectEvents[gPlayerAvatar.objectEventId].active) return;
     roster=AtlasActorRuntime_GetRoster();
+    AtlasWorld_GetPosition(&x,&y);
+    if (y < -ATLAS_WORLD_HALF_HEIGHT || y >= ATLAS_WORLD_HALF_HEIGHT) return;
+    s32 px = AtlasRoam_X(x), py = y;
+    u16 version = AtlasWorld_Generation();
+    struct RoamView view={px,py,gSaveBlock1Ptr->pos.x+MAP_OFFSET,gSaveBlock1Ptr->pos.y+MAP_OFFSET};
+    UpdateTracks(roster,&view,version);
+    AtlasBehavior_Tick(roster,x,y,&sBonds,sAttached);
+    struct AtlasTrack *remote=AtlasRoam_Next(&sRoam);
+    if (remote && !remote->live)
+        AtlasBehavior_Offscreen(&sRoam,remote,&sBonds,view.x+AtlasRoam_Delta(remote->x,px),
+                                view.y+remote->y-py,PermitStep,&view);
+    AtlasCrop_Update(x,y);
     for (slot=0;slot<ATLAS_ACTOR_ROSTER_CAPACITY;slot++)
         if (roster->slots[slot].state==ATLAS_ACTOR_EMPTY) break;
-    if (slot==ATLAS_ACTOR_ROSTER_CAPACITY) return;
-    dx=(sScan%15)-7; dy=(sScan/15)-5;
-    sScan=(sScan+1)%165;
-    if (dx>=-1 && dx<=1 && dy>=-1 && dy<=1) return;
-    AtlasWorld_GetPosition(&x,&y); x+=dx; y+=dy;
-    if (!AtlasPokemon_IsCandidate(x,y,gAtlasWorldSeed)) return;
-    AtlasTerrain_Sample(x,y,&cell);
-    if (!AtlasPokemon_Select(x,y,gAtlasWorldSeed,&cell,&spawn)) return;
+    if (slot==ATLAS_ACTOR_ROSTER_CAPACITY)
+    {
+        Survey(&view,version);
+        return;
+    }
+    // A blocked return must never starve fresh habitat candidates.
+    struct AtlasTrack *returning = sRetryFresh ? NULL : AtlasRoam_Near(&sRoam,px,py);
+    sRetryFresh = returning != NULL;
+    if (returning)
+    {
+        key = AtlasRoam_Key(&sRoam,returning);
+        spawn.graphicsId = OBJ_EVENT_MON | key.species;
+        x = returning->x;
+        y = returning->y;
+        dx = AtlasRoam_Delta(x,px);
+        dy = y-py;
+    }
+    else
+    {
+        dx=(sScan%15)-7; dy=(sScan/15)-5;
+        sScan=(sScan+1)%165;
+        if (dx>=-1 && dx<=1 && dy>=-1 && dy<=1) return;
+        if ((s64)x+dx > 2147483647LL || (s64)x+dx < -2147483648LL) return;
+        x+=dx; y+=dy;
+        if (!AtlasPokemon_IsCandidate(x,y,gAtlasWorldSeed))
+        {
+            Survey(&view,version);
+            return;
+        }
+        AtlasTerrain_Sample(x,y,&cell);
+        if (!AtlasPokemon_SelectWorld(x,y,gAtlasWorldSeed,&cell,&spawn)) return;
+        if (!AtlasActor_MakeSpawnKey(&key,gAtlasWorldSeed,x,y,spawn.species,version)) return;
+        if (AtlasRoam_Find(&sRoam,&key)) return;
+        if (AtlasRoam_Occupied(&sRoam,key.worldX,y)) return;
+    }
     object.x=gSaveBlock1Ptr->pos.x+dx;
     object.y=gSaveBlock1Ptr->pos.y+dy;
-    if (MapGridGetCollisionAt(object.x+MAP_OFFSET,object.y+MAP_OFFSET)) return;
+    if (!AtlasField_Surface(key.species,object.x+MAP_OFFSET,object.y+MAP_OFFSET)
+     || !Vacant(object.x+MAP_OFFSET,object.y+MAP_OFFSET)) return;
     for (i=0;i<OBJECT_EVENTS_COUNT;i++)
     {
         if (!gObjectEvents[i].active) freeObjects++;
-        else if (gObjectEvents[i].currentCoords.x==object.x+MAP_OFFSET
-              && gObjectEvents[i].currentCoords.y==object.y+MAP_OFFSET) return;
     }
     for (i=0;i<MAX_SPRITES;i++) if (!gSprites[i].inUse) freeSprites++;
-    if (!AtlasActor_MakeSpawnKey(&key,gAtlasWorldSeed,x,y,spawn.species,AtlasWorld_Generation())) return;
+    if (!HasGraphicsSpace(spawn.graphicsId)) return;
     object.localId=100+slot;
     object.graphicsId=spawn.graphicsId;
     object.kind=OBJ_KIND_NORMAL;
     object.elevation=MapGridGetElevationAt(object.x+MAP_OFFSET,object.y+MAP_OFFSET);
-    object.movementType=MOVEMENT_TYPE_WANDER_AROUND_SLOWER;
-    object.movementRangeX=object.movementRangeY=1;
+    object.movementType=MOVEMENT_TYPE_NONE;
+    object.movementRangeX=object.movementRangeY=5;
     if (!AtlasActorAdmission_Reserve(roster,&key,object.localId,freeObjects,freeSprites,2,4,&handle)) return;
-    if (AtlasActorSpawn_TryCommitPending(roster,handle,&object,&binding)==ATLAS_ACTOR_SPAWN_REJECTED)
+    enum AtlasActorSpawnResult result = AtlasActorSpawn_TryCommitPending(roster,handle,&object,&binding);
+    if (result == ATLAS_ACTOR_SPAWN_COMMITTED)
+    {
+        struct AtlasTrack *t=AtlasRoam_Attach(&sRoam,&key,x,y);
+        if (t)
+        {
+            sAttached[slot]=1+(t-sRoam.tracks);
+            if (!returning)
+            {
+                AtlasBonds_Evict(&sBonds,sAttached[slot]);
+                AtlasBehavior_NewResident(sAttached[slot]);
+            }
+        }
+    }
+    else if (result == ATLAS_ACTOR_SPAWN_REJECTED)
         AtlasActorAdmission_Abort(roster,handle);
     // Other failures retain the transaction's conservative ownership policy.
 }

@@ -16,8 +16,9 @@ static unsigned long long total_new, total_failures;
 static unsigned attempts, failures, successful, descriptions;
 static bool8 tracking;
 
-u16 AtlasTiles_Describe(s32 x, s32 y, u16 *floor)
+u16 AtlasTiles_DescribeBiome(s32 x, s32 y, u16 *floor, u8 *biome)
 {
+    *biome = ATLAS_GRASSLAND;
     assert(floor != NULL);
     descriptions++;
     if (tracking)

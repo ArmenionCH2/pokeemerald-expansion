@@ -1,0 +1,889 @@
+#include "global.h"
+#include "atlas_actor_runtime.h"
+#include "atlas_behavior.h"
+#include "atlas_duel.h"
+#include "atlas_calls.h"
+#include "atlas_plan.h"
+#include "data.h"
+#include "follower_helper.h"
+#include "atlas_climb.h"
+#include "atlas_sight.h"
+#include "atlas_swim.h"
+#include "event_object_movement.h"
+#include "fieldmap.h"
+#include "script.h"
+#include "sprite.h"
+#include "constants/species.h"
+#include "constants/event_object_movement.h"
+#include "atlas_field_internal.h"
+#include "atlas_schedule.h"
+#include "atlas_orchard.h"
+#include "atlas_social.h"
+#include "atlas_relations.h"
+// Compile the very same isolated rule exercised by the host contract.
+#include "../tools/atlas-rules/response/rule.c"
+#include "../tools/atlas-rules/claim/rule.c"
+
+static EWRAM_DATA struct
+{
+    struct Brain brains[ATLAS_ACTOR_ROSTER_CAPACITY];
+    u8 phase;
+    bool8 stepping, running;
+} sWild = {0};
+_Static_assert(sizeof(sWild) <= (ATLAS_ACTOR_ROSTER_CAPACITY==10 ? 300 : 256), "Wildlife state budget");
+
+static int LongitudeDelta(int x)
+{
+    if (x > ATLAS_WORLD_WIDTH / 2) return x - ATLAS_WORLD_WIDTH;
+    if (x < -ATLAS_WORLD_WIDTH / 2) return x + ATLAS_WORLD_WIDTH;
+    return x;
+}
+
+// Keep the original Brain layout used by the fixed-clock mGBA probe.
+struct Forager
+{
+    u16 appetite;
+    u8 interest, avoid, quiet, priority;
+};
+
+enum PatchPhase { DISCOVERED, CONTESTED, FEEDING };
+static EWRAM_DATA struct AtlasOrchard sOrchard = {0};
+_Static_assert(sizeof(sOrchard)<=292, "Berry beds and resident hunger");
+
+// Only tracked, harvested plants need an overlay. Ordinary ripe wild
+// sites retain the terrain's existing animated flowers.
+unsigned AtlasBehavior_Crop(unsigned bed, s32 px, s32 py, s16 *dx, s16 *dy)
+{
+    if (bed>=ATLAS_BEDS) return 0;
+    const struct AtlasBerryBed *b=&sOrchard.beds[bed];
+    if (!b->remaining && !b->tended) return 0;
+    int x=AtlasRoam_Delta(b->x,AtlasRoam_X(px));
+    if (x < -8 || x > 8 || py < b->y-6 || py > b->y+6) return 0;
+    *dx=x;
+    *dy=b->y-py;
+    if (!b->remaining) return 3;
+    return b->tended || b->remaining<=300 ? 2 : 1;
+}
+
+void AtlasBehavior_ResetFarm(void)
+{
+    memset(&sOrchard,0,sizeof(sOrchard));
+}
+
+void AtlasBehavior_NewResident(u8 id)
+{
+    if (id && id<=ATLAS_TRACKS) sOrchard.hunger[id-1]=0;
+}
+
+static EWRAM_DATA struct
+{
+    struct Forager actor[ATLAS_ACTOR_ROSTER_CAPACITY];
+    s32 x, y;
+    u32 seed;
+    u16 idle;
+    u8 active, wait, phase, tie;
+    u8 regroup;
+} sForage = {0};
+
+
+void AtlasField_React(struct Brain *b, unsigned mood)
+{
+    unsigned i = b - sWild.brains;
+    struct Forager *f = &sForage.actor[i];
+    if (f->quiet && (mood != FOLLOWER_EMOTION_SURPRISE || f->priority == mood)) return;
+    AtlasBehavior_Emote(i, b->generation, mood);
+    f->quiet = 100;
+    f->priority = mood;
+}
+
+static bool8 Flower(int x, int y)
+{
+    if ((unsigned)x >= 35 || (unsigned)y >= 34) return FALSE;
+    unsigned id = MapGridGetMetatileIdAt(x,y);
+    return (id - ATLAS_WARM_FLOWER_FIRST < ATLAS_WARM_FLOWER_COUNT
+         || id - ATLAS_NATURE_FLOWER_FIRST < ATLAS_NATURE_FLOWER_COUNT)
+         && !MapGridGetCollisionAt(x,y);
+}
+
+static bool8 FarmGround(int x, int y)
+{
+    return (unsigned)x<35 && (unsigned)y<34 && !MapGridGetCollisionAt(x,y) && AtlasField_Dry(x,y);
+}
+
+void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
+                             struct AtlasBonds *history, int x, int y,
+                             AtlasRoamPermit permit, void *context)
+{
+    const struct AtlasFarmView view={
+        .x=x,.y=y,.reserved=sForage.active,.patchX=sForage.x,.patchY=sForage.y,
+        .clear=FarmGround,.flower=Flower,.permit=permit,.context=context,
+    };
+    AtlasEcology_Poll(&sOrchard,pool,t,history,&view);
+}
+
+// Directed memories belong to the current pair of live generations. Age in
+// observer turns (one per 12 unlocked ticks), independent of step duration.
+static EWRAM_DATA struct AtlasRelations sRelations = {0};
+_Static_assert(sizeof(sForage) + sizeof(sWild) + sizeof(sRelations) <= (ATLAS_ACTOR_ROSTER_CAPACITY==10 ? 896 : 256), "Encounter state budget");
+
+static EWRAM_DATA struct AtlasCalls sCalls = {0};
+_Static_assert(sizeof(struct AtlasCalls)<=(ATLAS_ACTOR_ROSTER_CAPACITY==10 ? 480 : 60), "Wildlife voice budget");
+
+struct AtlasActorHandle AtlasField_Voice(unsigned i)
+{
+    return (struct AtlasActorHandle){.slot=i,.generation=sWild.brains[i].generation};
+}
+
+// Positions stay fixed during a behavior tick. Attention may change after
+// a call or a decision, so update those flags without rebuilding the grid.
+static EWRAM_DATA struct AtlasSocialFrame sFrame = {0};
+static bool8 sInTick, sPublished;
+
+static void Attention(unsigned i, const struct ObjectEvent *a)
+{
+    sFrame.actors[i].busy = a->frozen || sWild.brains[i].fear || sForage.actor[i].interest;
+    sFrame.actors[i].distracted = sWild.brains[i].noise;
+}
+
+static const struct AtlasSocialFrame *SocialFrame(void)
+{
+    if (sPublished) return &sFrame;
+    for (unsigned i = 0; i < ATLAS_ACTOR_ROSTER_CAPACITY; i++)
+    {
+        const struct Brain *b = &sWild.brains[i];
+        const struct ObjectEvent *a = AtlasBehavior_Owner(i,b->generation);
+        struct AtlasSocialActor *actor = &sFrame.actors[i];
+        actor->generation = a ? b->generation : 0;
+        if (!a) continue;
+        unsigned d = a->facingDirection <= DIR_EAST ? a->facingDirection : 0;
+        actor->x = a->currentCoords.x;
+        actor->y = a->currentCoords.y;
+        actor->facingX = sX[d];
+        actor->facingY = sY[d];
+        Attention(i,a);
+    }
+    AtlasSocial_Index(&sFrame);
+    sPublished=sInTick;
+    return &sFrame;
+}
+
+void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration)
+{
+    const struct AtlasSocialFrame *frame=SocialFrame();
+    if (i >= ATLAS_ACTOR_ROSTER_CAPACITY || !frame->actors[i].generation) return;
+    u32 audience[ATLAS_ACTOR_ROSTER_CAPACITY];
+    AtlasSocial_Audience(frame,i,&sRelations,audience);
+    AtlasCalls_Send(&sCalls,AtlasField_Voice(i),kind,duration,audience);
+}
+
+static bool HearAlarm(unsigned i, struct ObjectEvent *a)
+{
+    for (unsigned j=0; j<ATLAS_ACTOR_ROSTER_CAPACITY; j++)
+    {
+        if (j==i || AtlasField_Calm(i,j)<FAMILIAR) continue;
+        struct ObjectEvent *other=AtlasBehavior_Owner(j,sWild.brains[j].generation);
+        if (!other || !AtlasCalls_Receive(&sCalls,AtlasField_Voice(j),AtlasField_Voice(i),ATLAS_CALL_ALARM)) continue;
+        int dx=other->currentCoords.x-a->currentCoords.x;
+        int dy=other->currentCoords.y-a->currentCoords.y;
+        if (Distance(dx,dy)>5) continue;
+        AtlasIntent_Offer(&AtlasField_Brain(i)->intent,INTENT_ALERT,Toward(dx,dy),FALSE);
+        AtlasField_React(&sWild.brains[i],FOLLOWER_EMOTION_CURIOUS);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void ForgetActor(unsigned i)
+{
+    AtlasRelations_Forget(&sRelations,i);
+}
+
+static void Warned(unsigned rival, unsigned defender)
+{
+    *AtlasRelations_Write(&sRelations,rival,defender)=(struct Relation){.wary=MEMORY_TURNS};
+    AtlasRelations_Clear(&sRelations,defender,rival);
+}
+
+static void ObservePeers(unsigned i, struct ObjectEvent *a)
+{
+    if (sPublished) Attention(i,a);
+    AtlasSocial_Observe(SocialFrame(),i,&sRelations,AtlasField_Blocked,a);
+}
+
+// Never navigate toward a peer from memory alone. Current line of sight
+// and the native step check still apply, including after a camera rebase.
+static bool PeerAction(struct Brain *b, struct ObjectEvent *a, bool avoidance)
+{
+    unsigned i = b - sWild.brains;
+    for (unsigned j = 0; j < ATLAS_ACTOR_ROSTER_CAPACITY; j++)
+    {
+        struct Relation *rel=AtlasRelations_Find(&sRelations,i,j);
+        if (!rel) continue;
+        if (avoidance ? (!rel->wary || b->temper == AR_BOLD) : rel->calm < FAMILIAR)
+            continue;
+        struct ObjectEvent *other = AtlasBehavior_Owner(j, sWild.brains[j].generation);
+        if (!other) continue;
+        int dx = other->currentCoords.x - a->currentCoords.x;
+        int dy = other->currentCoords.y - a->currentCoords.y;
+        int d = Distance(dx,dy);
+        if (d > (avoidance ? 2 : 4) || !AtlasField_Sees(a,dx,dy)) continue;
+        if (!avoidance)
+        {
+            if (sWild.brains[j].fear || sForage.actor[j].interest) continue;
+            // Close friends pause to greet, then resume independent wandering.
+            if (d <= 2 && !rel->greet) continue;
+            if (rel->greet && !sForage.actor[i].quiet)
+            {
+                AtlasField_React(b, FOLLOWER_EMOTION_MUSIC);
+                rel->greet = FALSE;
+                if (d <= 2)
+                {
+                    b->rest = 48;
+                    u8 dir = Toward(dx,dy);
+                    if (dir != a->facingDirection) AtlasIntent_Offer(&b->intent,INTENT_SOCIAL,dir,FALSE);
+                    return TRUE;
+                }
+            }
+            if (d <= 2 || b->rest) return TRUE;
+            b->rest = 48;
+        }
+        else if (!sForage.actor[i].avoid)
+            AtlasField_React(b, FOLLOWER_EMOTION_UPSET);
+        for (int n = 0; n < 4; n++)
+        {
+            u8 dir = 1 + ((b->turn+n)&3);
+            int next = Distance(dx-sX[dir],dy-sY[dir]);
+            if ((avoidance ? next > d : next < d) && AtlasField_Legal(a,dir))
+            {
+                AtlasIntent_Offer(&b->intent,INTENT_SOCIAL,dir,TRUE);
+                return TRUE;
+            }
+        }
+        if (avoidance) return TRUE;
+    }
+    return FALSE;
+}
+
+static bool Depleted(int x, int y)
+{
+    return !AtlasOrchard_Stock(&sOrchard,x,y);
+}
+
+static bool Tend(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px, int py)
+{
+    if (b->fear || sForage.regroup || sForage.actor[b-sWild.brains].avoid) return FALSE;
+    for (unsigned dir=0; dir<=DIR_EAST; dir++)
+    {
+        int x=sX[dir], y=sY[dir];
+        if (!Flower(a->currentCoords.x+x,a->currentCoords.y+y)
+         || (dir && !AtlasField_Sees(a,x,y))
+         || !AtlasOrchard_Tend(&sOrchard,px-dx+x,py-dy+y)) continue;
+        if (dir) AtlasIntent_Offer(&b->intent,INTENT_FORAGE,dir,FALSE);
+        b->rest=36;
+        AtlasField_Signal(b-sWild.brains,FOLLOWER_EMOTION_LOVE);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+// One shared, transient patch. Search only a small visible diamond, one
+// observer at a time. The anchor survives camera shifts and longitude wrap.
+static bool Forage(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px, int py)
+{
+    unsigned i = b - sWild.brains;
+    struct Forager *f = &sForage.actor[i];
+    if (f->appetite < 600 || sForage.regroup) return FALSE;
+    if (!sForage.active)
+    {
+        int best = 6;
+        for (int y = -5; y <= 5; y++)
+        for (int x = -5; x <= 5; x++)
+        {
+            int d = Distance(x,y);
+            if (d && d < best && Flower(a->currentCoords.x+x, a->currentCoords.y+y) && AtlasField_Sees(a,x,y)
+             && !Depleted(px-dx+x,py-dy+y))
+            {
+                sForage.x = px - dx + x;
+                sForage.y = py - dy + y;
+                best = d;
+            }
+        }
+        if (best == 6) return FALSE;
+        sForage.active = TRUE;
+        sForage.idle = 240;
+    }
+    dx += LongitudeDelta(sForage.x - px);
+    dy += sForage.y - py;
+    int distance = Distance(dx,dy);
+    if (distance > 6 || !Flower(a->currentCoords.x+dx,a->currentCoords.y+dy))
+        return FALSE;
+    if (!distance || AtlasField_Sees(a,dx,dy))
+    {
+        if (!f->interest && distance > 1) AtlasField_React(b, FOLLOWER_EMOTION_PENSIVE);
+        f->interest = 72;
+    }
+    if (!f->interest && !f->avoid) return FALSE;
+    if (!f->avoid)
+    {
+        if (distance <= 1)
+        {
+            u8 dir=Toward(dx,dy);
+            if (dir!=a->facingDirection) AtlasIntent_Offer(&b->intent,INTENT_FORAGE,dir,FALSE);
+            return TRUE;
+        }
+        if (sForage.phase == CONTESTED && sForage.wait && distance <= 2) return TRUE;
+    }
+    for (int j=0; j<4; j++)
+    {
+        u8 dir = 1 + ((b->turn+j)&3);
+        int next = Distance(dx-sX[dir],dy-sY[dir]);
+        if ((f->avoid ? next > distance : next < distance) && AtlasField_Legal(a,dir))
+        {
+            AtlasIntent_Offer(&b->intent,INTENT_FORAGE,dir,TRUE);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+// The first encounter belongs to the forage controller. Extra simultaneous
+// fights require disjoint pairs and do not own food, timers or rewards.
+enum { ENCOUNTERS = ATLAS_ACTOR_ROSTER_CAPACITY / 2 };
+static EWRAM_DATA struct AtlasDuel sDuel[ENCOUNTERS] = {0};
+
+struct AtlasDuel *AtlasField_Encounter(unsigned slot)
+{
+    for (unsigned n=0; n<ENCOUNTERS; n++)
+    {
+        struct AtlasDuel *d=&sDuel[n];
+        if (AtlasCombat_Contains(d,slot) || AtlasCombat_Supporting(d,slot)) return d;
+    }
+    return NULL;
+}
+
+static bool StartEncounter(unsigned n, unsigned left, unsigned right, int x, int y)
+{
+    if (n>=ENCOUNTERS || sDuel[n].active || left==right
+     || left>=ATLAS_ACTOR_ROSTER_CAPACITY || right>=ATLAS_ACTOR_ROSTER_CAPACITY
+     || AtlasField_Encounter(left) || AtlasField_Encounter(right)
+     || !AtlasBehavior_Owner(left,sWild.brains[left].generation)
+     || !AtlasBehavior_Owner(right,sWild.brains[right].generation)) return FALSE;
+    AtlasCombat_Begin(&sDuel[n],left,right,x,y);
+    if (n)
+    {
+        struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
+        AtlasWorld_GetPosition(&sDuel[n].anchorX,&sDuel[n].anchorY);
+        sDuel[n].anchorX += x-p->currentCoords.x;
+        sDuel[n].anchorY += y-p->currentCoords.y;
+    }
+    return TRUE;
+}
+
+static EWRAM_DATA struct
+{
+    u8 remaining, direction;
+} sRetreat[ATLAS_ACTOR_ROSTER_CAPACITY] = {0};
+
+
+struct Brain *AtlasField_Brain(unsigned i)
+{ return &sWild.brains[i]; }
+unsigned AtlasField_Calm(unsigned i, unsigned j)
+{
+    return AtlasRelations_Read(&sRelations,i,j)->calm;
+}
+struct AtlasCalls *AtlasField_Calls(void)
+{ return &sCalls; }
+void AtlasField_Claim(struct AtlasDuel *d, unsigned i)
+{
+    if (d==&sDuel[0]) sForage.actor[i].interest=72;
+}
+void AtlasField_Withdraw(unsigned i, u8 dir, u8 duration, u8 avoid)
+{
+    sRetreat[i].remaining=duration;
+    sRetreat[i].direction=dir;
+    sForage.actor[i].interest=0;
+    if (avoid) sForage.actor[i].avoid=avoid;
+}
+static bool TickEncounter(struct AtlasDuel *d, struct AtlasActorAdmissionRoster *r, int px, int py)
+{
+    if (!d->active) return FALSE;
+    struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
+    int x,y;
+    if (d==&sDuel[0])
+    {
+        x=p->currentCoords.x+LongitudeDelta(sForage.x-px);
+        y=p->currentCoords.y+sForage.y-py;
+        if (!sForage.active || !Flower(x,y)) return FALSE;
+    }
+    else
+    {
+        x=p->currentCoords.x+LongitudeDelta(d->anchorX-px);
+        y=p->currentCoords.y+d->anchorY-py;
+    }
+    return AtlasCombat_TickAt(d,r,x,y);
+}
+
+static void EndEncounter(struct AtlasDuel *d)
+{
+    AtlasCombat_End(d);
+    if (d==&sDuel[0]) sForage.wait=12;
+}
+
+static void AdvanceEncounters(struct AtlasActorAdmissionRoster *r, int px, int py)
+{
+    for (unsigned n=0; n<ENCOUNTERS; n++)
+    {
+        struct AtlasDuel *d=&sDuel[n];
+        if (d->active && !TickEncounter(d,r,px,py)) EndEncounter(d);
+    }
+}
+
+bool8 AtlasDuel_Bar(unsigned slot, u32 generation, struct AtlasVitals *v, bool8 *charging)
+{
+    if (!AtlasBehavior_Owner(slot,generation)) return FALSE;
+    *v = AtlasDuel_Health(&AtlasActorRuntime_PeekRoster()->slots[slot].key);
+    struct AtlasDuel *d=AtlasField_Encounter(slot);
+    *charging=FALSE;
+    if (!d) return v->hp < ATLAS_FIELD_MAX_HP;
+    if (AtlasCombat_Supporting(d,slot)) *charging=d->support.action.phase==DUEL_WINDUP;
+    else *charging=d->action[d->pair[1].slot==slot].phase==DUEL_WINDUP;
+    return TRUE;
+}
+
+static void DropPatch(void);
+
+void AtlasField_Signal(unsigned i, unsigned mood)
+{
+    sForage.actor[i].quiet = 0;
+    AtlasField_React(&sWild.brains[i],mood);
+}
+
+bool8 AtlasDuel_Shot(unsigned slot, u32 generation, int *x, int *y, unsigned *frame)
+{
+    struct AtlasDuel *d=AtlasField_Encounter(slot);
+    if (!d) return FALSE;
+    unsigned k=d->pair[1].slot==slot;
+    struct AtlasActorHandle h=d->pair[k];
+    struct AtlasAction *act=&d->action[k];
+    if (AtlasCombat_Supporting(d, slot))
+    {
+        h=d->support.owner;
+        act=&d->support.action;
+    }
+    if (act->phase!=DUEL_WINDUP || act->move==FIELD_TACKLE
+     || slot!=h.slot || generation!=h.generation) return FALSE;
+    int travel = act->remaining>16 ? 16 : 16-act->remaining;
+    *x = act->aimX*travel;
+    *y = act->aimY*travel;
+    *frame = act->remaining>16 ? 25 : act->move==FIELD_WATER_GUN ? 26 : 27;
+    return TRUE;
+}
+
+bool8 AtlasDuel_Intervene(s16 x, s16 y)
+{
+    struct AtlasActorAdmissionRoster *r = AtlasActorRuntime_PeekRoster();
+    if (!r || !AtlasWorld_IsActive() || AtlasWorld_InCave() || ArePlayerFieldControlsLocked()) return FALSE;
+    for (unsigned i=0; i<ATLAS_ACTOR_ROSTER_CAPACITY; i++)
+    {
+        struct ObjectEvent *a=AtlasField_Bound(&r->slots[i]);
+        if (!a || a->currentCoords.x!=x || a->currentCoords.y!=y
+         || r->slots[i].generation!=sWild.brains[i].generation) continue;
+        struct AtlasDuel *d=AtlasField_Encounter(i);
+        if (d)
+        {
+            for (unsigned k=0; k<2; k++)
+                if (!AtlasBehavior_Owner(d->pair[k].slot,d->pair[k].generation)) return FALSE;
+            EndEncounter(d);
+            if (d==&sDuel[0])
+            {
+                DropPatch();
+                sForage.regroup=180;
+            }
+            AtlasField_Signal(i,FOLLOWER_EMOTION_CURIOUS);
+            return TRUE;
+        }
+        if (a->singleMovementActive || !AtlasDuel_Care(&r->slots[i].key)) return FALSE;
+        AtlasField_Signal(i,FOLLOWER_EMOTION_LOVE);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void DropPatch(void)
+{
+    sForage.active = sForage.wait = sForage.phase = 0;
+    for (unsigned i=0; i<ATLAS_ACTOR_ROSTER_CAPACITY; i++)
+    {
+        sForage.actor[i].interest = 0;
+        sForage.actor[i].avoid = 0;
+    }
+}
+
+// Resolve the whole roster together, never decrement stock per claimant.
+static void ResolvePatch(struct AtlasActorAdmissionRoster *r, int px, int py)
+{
+    if (!sForage.active) return;
+    struct ObjectEvent *p = &gObjectEvents[gPlayerAvatar.objectEventId];
+    int x = p->currentCoords.x + LongitudeDelta(sForage.x-px);
+    int y = p->currentCoords.y + sForage.y-py;
+    if (!Flower(x,y) || !sForage.idle)
+    {
+        DropPatch();
+        return;
+    }
+    unsigned count = 0, winner = 0, hunger = 0;
+    unsigned near[ATLAS_ACTOR_ROSTER_CAPACITY];
+    for (unsigned i=0; i<ATLAS_ACTOR_ROSTER_CAPACITY; i++)
+    {
+        struct Forager *f = &sForage.actor[i];
+        struct ObjectEvent *a = AtlasField_Bound(&r->slots[i]);
+        if (!a || AtlasField_Encounter(i) || a->frozen || a->heldMovementActive || !f->interest || f->avoid
+         || AtlasDuel_Health(&r->slots[i].key).hp <= ATLAS_FIELD_INJURY
+         || sWild.brains[i].fear || f->appetite < 600) continue;
+        int d = Distance(x-a->currentCoords.x,y-a->currentCoords.y);
+        if (d > 2) continue;
+        near[count++] = i;
+        if (d > 1 || (a->singleMovementActive && sWild.brains[i].intent.walk)) continue;
+        unsigned h = f->appetite >= 1200 ? 2 : 1;
+        const struct AtlasActorSpawnKey *k = &r->slots[i].key, *old = &r->slots[winner].key;
+        bool first = k->worldX < old->worldX || (k->worldX == old->worldX && k->worldY < old->worldY);
+        if (!hunger || ar_claim(3,hunger,h,first != sForage.tie ? 2 : 1) == 2)
+        {
+            winner = i;
+            hunger = h;
+        }
+    }
+    if (!hunger)
+    {
+        sForage.phase = DISCOVERED;
+        sForage.wait = 0;
+        return;
+    }
+    struct ObjectEvent *a = AtlasField_Bound(&r->slots[winner]);
+    if (sForage.phase != CONTESTED && count > 1)
+    {
+        for (unsigned n=0; n<count; n++)
+        {
+            unsigned i = near[n];
+            if (i == winner || AtlasField_Calm(winner,i) >= FAMILIAR) continue;
+            struct ObjectEvent *other = AtlasField_Bound(&r->slots[i]);
+            int dx = other->currentCoords.x-a->currentCoords.x;
+            int dy = other->currentCoords.y-a->currentCoords.y;
+            if (!AtlasField_Sees(a,dx,dy)) continue;
+            Warned(i, winner);
+            sForage.phase = CONTESTED;
+            sForage.wait = 60;
+            sForage.actor[winner].quiet = 0;
+            AtlasField_React(&sWild.brains[winner], FOLLOWER_EMOTION_ANGRY);
+            bool stands = sWild.brains[i].temper == AR_BOLD
+                || (sWild.brains[i].temper == AR_STEADY && sForage.actor[i].appetite >= 900);
+            if (stands && Distance(dx,dy)==1 && sWild.brains[winner].temper != AR_TIMID
+             && AtlasCombat_CanWithdraw(a,dx,dy) && AtlasCombat_CanWithdraw(other,-dx,-dy))
+            {
+                StartEncounter(0,winner,i,x,y);
+                return;
+            }
+            if (sWild.brains[i].temper != AR_BOLD)
+            {
+                sForage.actor[i].avoid = 120;
+                AtlasField_React(&sWild.brains[i], FOLLOWER_EMOTION_SURPRISE);
+            }
+            break;
+        }
+    }
+    if (sForage.wait) return;
+    if (sForage.phase == DISCOVERED)
+    {
+        sForage.wait = 48;
+        sForage.phase = FEEDING;
+        return;
+    }
+    if (!AtlasOrchard_Pick(&sOrchard,sForage.x,sForage.y,FALSE))
+    {
+        DropPatch();
+        return;
+    }
+    sForage.actor[winner].appetite = 0;
+    sForage.actor[winner].quiet = 0;
+    sWild.brains[winner].rest = 144;
+    AtlasField_React(&sWild.brains[winner], FOLLOWER_EMOTION_HAPPY);
+    sForage.tie ^= 1;
+
+    DropPatch();
+}
+
+// A previous warning can escalate only when both bold rivals stand their
+// ground. Consume that warning once. Food claims stay with the first arena.
+static bool ChallengeRival(unsigned i, struct ObjectEvent *a)
+{
+    unsigned n=1;
+    while (n<ENCOUNTERS && sDuel[n].active) n++;
+    if (n>=ENCOUNTERS || sWild.brains[i].temper!=AR_BOLD || sWild.brains[i].fear
+     || a->singleMovementActive || a->heldMovementActive || a->frozen
+     || sForage.actor[i].interest || sRetreat[i].remaining) return FALSE;
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if (!r || AtlasDuel_Health(&r->slots[i].key).hp<=ATLAS_FIELD_INJURY) return FALSE;
+    for (unsigned j=0;j<ATLAS_ACTOR_ROSTER_CAPACITY;j++)
+    {
+        struct Relation *rel=AtlasRelations_Find(&sRelations,i,j);
+        if (!rel || !rel->wary || sWild.brains[j].temper!=AR_BOLD || sWild.brains[j].fear
+         || sRetreat[j].remaining || sForage.actor[j].interest || AtlasField_Encounter(j)
+         || AtlasDuel_Health(&r->slots[j].key).hp<=ATLAS_FIELD_INJURY) continue;
+        struct ObjectEvent *b=AtlasBehavior_Owner(j,sWild.brains[j].generation);
+        if (!b || b->singleMovementActive || b->heldMovementActive || b->frozen) continue;
+        int dx=b->currentCoords.x-a->currentCoords.x, dy=b->currentCoords.y-a->currentCoords.y;
+        if (Distance(dx,dy)!=1 || !AtlasField_Sees(a,dx,dy) || !AtlasField_Sees(b,-dx,-dy)
+         || !AtlasCombat_CanWithdraw(a,dx,dy) || !AtlasCombat_CanWithdraw(b,-dx,-dy)
+         || !AtlasDuel_CanTrade(&r->slots[i].key,&r->slots[j].key)) continue;
+        if (!StartEncounter(n,i,j,a->currentCoords.x,a->currentCoords.y)) continue;
+        rel->wary=0;
+        AtlasField_Signal(i,FOLLOWER_EMOTION_ANGRY);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px, int py)
+{
+    u8 face = a->facingDirection;
+    if (face > DIR_EAST || a->frozen || a->heldMovementActive || a->singleMovementActive)
+        return;
+    bool seen = (!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y))
+             && AtlasSight_Visible(dx, dy, sX[face], sY[face], AtlasField_Blocked, a);
+    if (seen)
+    {
+        b->seenX = px;
+        b->seenY = py;
+        b->noise = 0;
+        b->sight = 120;
+        if (ar_response(0, b->temper, sWild.running, Distance(dx,dy)) == AR_FLEE)
+        {
+            if (!b->fear)
+            {
+                AtlasField_CallPeers(b-sWild.brains,ATLAS_CALL_ALARM,36);
+                AtlasField_React(b,FOLLOWER_EMOTION_SURPRISE);
+            }
+            b->fear = 36;
+        }
+    }
+    b->intent=(struct AtlasIntent){0};
+    b->turn++;
+    if (b->fear && b->sight)
+    {
+        dx += LongitudeDelta(b->seenX - px);
+        dy += b->seenY - py;
+        for (int j = 0; j < 4; j++)
+        {
+            u8 dir = 1 + ((b->turn + j) & 3);
+            if (Distance(dx - sX[dir], dy - sY[dir]) > Distance(dx, dy) && AtlasField_Legal(a, dir))
+            {
+                AtlasIntent_Offer(&b->intent,INTENT_FLEE,dir,TRUE);
+                return;
+            }
+        }
+        // Cornered. Face the last known threat and retry next decision.
+    }
+    else if (AtlasField_Encounter(b-sWild.brains))
+        return;
+    else if (b->noise)
+    {
+        AtlasField_React(b, FOLLOWER_EMOTION_CURIOUS);
+        dx += LongitudeDelta(b->heardX - px);
+        dy += b->heardY - py;
+        b->noise = 0;
+    }
+    else if (!seen && HearAlarm(b-sWild.brains,a))
+        return;
+    else if (!seen && ChallengeRival(b-sWild.brains,a))
+        return;
+    else if (!seen && PeerAction(b,a,TRUE))
+        return;
+    else if (!seen && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && Forage(b,a,dx,dy,px,py))
+        return;
+    else if (!seen && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && Tend(b,a,dx,dy,px,py))
+        return;
+    else if (!seen && PeerAction(b,a,FALSE))
+        return;
+    else if (!seen)
+    {
+        if (b->rest) return;
+        b->rest = 72;
+        u8 dir = 1 + ((b->turn ^ (b->turn >> 2)) & 3);
+        AtlasIntent_Offer(&b->intent,INTENT_IDLE,dir,AtlasField_Legal(a,dir));
+        return;
+    }
+    u8 dir=Toward(dx,dy);
+    if (dir!=face) AtlasIntent_Offer(&b->intent,INTENT_ALERT,dir,FALSE);
+}
+
+// The previous encounter owns this short escort. A new Challenge replaces
+// both handles and the timer together. Never lead the injured actor or
+// occupy its next retreat tile.
+static bool Escort(unsigned i, struct ObjectEvent *a)
+{
+    if (AtlasField_Encounter(i)) return FALSE;
+    unsigned n=0;
+    while (n<ENCOUNTERS && (sDuel[n].active || !sDuel[n].support.escort
+        || sDuel[n].support.owner.slot!=i)) n++;
+    if (n==ENCOUNTERS) return FALSE;
+    struct AtlasSupport *s=&sDuel[n].support;
+    struct AtlasActorHandle h=sDuel[n].pair[s->side];
+    struct ObjectEvent *friend=AtlasBehavior_Owner(h.slot,h.generation);
+    struct Brain *b=&sWild.brains[i];
+    if (!friend || !sRetreat[h.slot].remaining || b->generation!=s->owner.generation
+     || b->fear || b->noise || a->frozen || a->heldMovementActive)
+    {
+        s->escort=0;
+        return FALSE;
+    }
+    if (a->singleMovementActive) return TRUE;
+    int dx=friend->currentCoords.x-a->currentCoords.x;
+    int dy=friend->currentCoords.y-a->currentCoords.y;
+    int distance=Distance(dx,dy);
+    if (distance>5)
+    {
+        s->escort=0;
+        return FALSE;
+    }
+    AtlasIntent_Offer(&b->intent,INTENT_RESCUE,Toward(dx,dy),FALSE);
+    unsigned away=sRetreat[h.slot].direction;
+    if (dx==-sX[away] && dy==-sY[away])
+    {
+        // Already in the exit. Move sideways instead of backing farther
+        // down the same path.
+        for (unsigned dir=1;dir<=4;dir++)
+        {
+            if (sX[dir]*dx+sY[dir]*dy || !AtlasField_Legal(a,dir)) continue;
+            AtlasIntent_Offer(&b->intent,INTENT_RESCUE,dir,TRUE);
+            break;
+        }
+        return TRUE;
+    }
+    if (distance<=1 || !AtlasField_Sees(a,dx,dy)) return TRUE;
+    for (unsigned dir=1;dir<=4;dir++)
+    {
+        int x=dx-sX[dir], y=dy-sY[dir];
+        if (Distance(x,y)>=distance || (x==-sX[away] && y==-sY[away]) || !AtlasField_Legal(a,dir))
+            continue;
+        AtlasIntent_Offer(&b->intent,INTENT_RESCUE,dir,TRUE);
+        break;
+    }
+    return TRUE;
+}
+
+void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
+                        struct AtlasBonds *history, const u8 *residents)
+{
+    sInTick=TRUE;
+    sPublished=FALSE;
+    struct ObjectEvent *p = &gObjectEvents[gPlayerAvatar.objectEventId];
+    bool8 step = sWild.stepping && gPlayerAvatar.tileTransitionState == T_TILE_CENTER;
+    sWild.stepping = gPlayerAvatar.tileTransitionState == T_TILE_TRANSITION;
+    if (sWild.stepping)
+        sWild.running = (gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_DASH) != 0;
+    else if (!step)
+        sWild.running = FALSE;
+    if (sForage.seed != gAtlasWorldSeed)
+    {
+        for (unsigned n=0;n<ENCOUNTERS;n++)
+            if (sDuel[n].active) AtlasCombat_End(&sDuel[n]);
+        memset(sDuel,0,sizeof(sDuel));
+        sForage = (__typeof__(sForage)){.seed = gAtlasWorldSeed};
+        AtlasBehavior_ResetFarm();
+        AtlasRelations_Reset(&sRelations);
+        memset(&sCalls,0,sizeof(sCalls));
+    }
+    AtlasCalls_Tick(&sCalls);
+    if (sForage.idle && !sDuel[0].active) sForage.idle--;
+    AtlasOrchard_Tick(&sOrchard);
+    if (sForage.wait) sForage.wait--;
+    if (sForage.regroup) sForage.regroup--;
+    for (unsigned n=0; n<ENCOUNTERS; n++)
+    {
+        if (sDuel[n].support.escort) sDuel[n].support.escort--;
+    }
+    unsigned phase=sWild.phase;
+    sWild.phase=AtlasSchedule_Next(phase);
+    if (history) AtlasBonds_Sync(history,&sRelations,residents,phase==0);
+    for (unsigned i = 0; i < ATLAS_ACTOR_ROSTER_CAPACITY; i++)
+    {
+        struct AtlasActorAdmissionSlot *slot = &r->slots[i];
+        struct ObjectEvent *a = AtlasField_Bound(slot);
+        struct Brain *b = &sWild.brains[i];
+        if (!a) continue;
+        if (b->generation != slot->generation)
+        {
+            sPublished=FALSE;
+            if (!history || !residents[i]) ForgetActor(i);
+            sRetreat[i].remaining = 0;
+            const struct AtlasActorSpawnKey *k = &slot->key;
+            u32 hash = k->worldSeed ^ (u32)k->worldX * 2654435761u ^ (u32)k->worldY * 2246822519u ^ k->species;
+            u8 temper = (hash >> 16) % 3;
+            if (hash & 1)
+            {
+                if (k->species == SPECIES_ZIGZAGOON) temper = AR_TIMID;
+                if (k->species == SPECIES_POOCHYENA) temper = AR_BOLD;
+            }
+            sForage.actor[i] = (struct Forager){.appetite = AtlasOrchard_Appetite(&sOrchard,residents ? residents[i] : 0,k,0)};
+            *b = (struct Brain){.generation = slot->generation, .temper = temper, .turn = hash >> 8, .rest = 24};
+        }
+        struct Forager *f = &sForage.actor[i];
+        if (f->appetite < 1200) f->appetite++;
+        if (f->interest) f->interest--;
+        if (f->avoid) f->avoid--;
+        if (f->quiet) f->quiet--;
+        if (b->rest) b->rest--;
+        if (b->noise) b->noise--;
+        if (b->fear) b->fear--;
+        if (b->sight) b->sight--;
+        if (sPublished) Attention(i,a);
+        struct AtlasVitals v = AtlasDuel_Health(&slot->key);
+        if ((AtlasField_Encounter(i) || v.hp < ATLAS_FIELD_MAX_HP) && AtlasSchedule_Due(phase,i,ATLAS_ACTOR_ROSTER_CAPACITY))
+            AtlasDuel_ShowBar(i,slot->generation);
+        if (!v.hp) continue;
+        if (sRetreat[i].remaining) sRetreat[i].remaining--;
+        if (v.hp < ATLAS_FIELD_MAX_HP && (b->fear || (b->intent.walk && a->singleMovementActive)))
+            AtlasDuel_Busy(&slot->key);
+        int dx = p->currentCoords.x - a->currentCoords.x;
+        int dy = p->currentCoords.y - a->currentCoords.y;
+        if (step && (!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) && Distance(dx, dy) <= (sWild.running ? 5 : 2))
+        {
+            b->heardX = px;
+            b->heardY = py;
+            b->noise = 36;
+        }
+        if (AtlasSchedule_Due(phase,i,ATLAS_ACTOR_ROSTER_CAPACITY))
+        {
+            if (v.hp <= ATLAS_FIELD_INJURY || (sRetreat[i].remaining && f->avoid && !AtlasField_Encounter(i)))
+            {
+                if (sRetreat[i].remaining && !a->singleMovementActive && !a->heldMovementActive
+                 && !a->frozen && sRetreat[i].remaining % 48 < 12)
+                {
+                    unsigned away = sRetreat[i].direction;
+                    for (unsigned n=0; n<4; n++)
+                    {
+                        unsigned dir = 1+((away-1+n)&3);
+                        if (sX[dir]*sX[away]+sY[dir]*sY[away] < 0 || !AtlasField_Legal(a,dir)) continue;
+                        AtlasIntent_Offer(&b->intent,INTENT_FLEE,dir,TRUE);
+                        break;
+                    }
+                }
+                continue;
+            }
+            if (Escort(i,a)) continue;
+            Think(b, a, dx, dy, px, py);
+            ObservePeers(i, a);
+        }
+    }
+    bool contested=sDuel[0].active;
+    AdvanceEncounters(r,px,py);
+    if (!contested && AtlasSchedule_Due(phase,(ATLAS_ACTOR_ROSTER_CAPACITY - 1),ATLAS_ACTOR_ROSTER_CAPACITY))
+        ResolvePatch(r,px,py);
+    if (residents)
+        for (unsigned i=0; i<ATLAS_ACTOR_ROSTER_CAPACITY; i++)
+            if (residents[i] && residents[i]<=ATLAS_TRACKS && sWild.brains[i].generation==r->slots[i].generation
+             && r->slots[i].state==ATLAS_ACTOR_LIVE)
+                sOrchard.hunger[residents[i]-1]=1+sForage.actor[i].appetite;
+    sInTick=FALSE;
+    sPublished=FALSE;
+}

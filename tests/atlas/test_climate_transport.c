@@ -9,9 +9,9 @@ static void Climate(void)
     assert(AtlasPlan_Begin(123));assert(AtlasPlan_ImportHeights(heights));
     while (AtlasPlan_Stage()<3) AtlasPlan_Step(1);
 }
-int main(void)
+static void Check(unsigned generation)
 {
-    assert(AtlasWorld_SetGeneration(6));
+    assert(AtlasWorld_SetGeneration(generation));
     for (unsigned shift=0;shift<ATLAS_PLAN_WIDTH;shift++)
     {
         for (unsigned row=0;row<ATLAS_PLAN_HEIGHT;row++)
@@ -32,5 +32,11 @@ int main(void)
             }
     }
     puts("PASS macro climate invariant under all 96 longitude rotations: ocean rows, mountain barriers and land-only rows");
+}
+
+int main(void)
+{
+    Check(6);
+    Check(33);
     return 0;
 }

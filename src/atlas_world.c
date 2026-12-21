@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_swim.h"
+#include "field_camera.h"
 #include "atlas_world.h"
 #include "atlas_cave.h"
 #include "constants/weather.h"
@@ -15,6 +16,7 @@
 #include "wild_encounter.h"
 #include "atlas_geo.h"
 #include "atlas_state.h"
+#include "atlas_duel.h"
 #include "atlas_weather.h"
 #include "field_weather.h"
 #include "field_screen_effect.h"
@@ -99,6 +101,7 @@ void AtlasWorld_Fill(void)
     {
         s32 x, y;
         SurfaceAnchor(&x, &y);
+        AtlasSwim_Surface();
         AtlasStream_Reset();
         AtlasCave_Fill(map, gAtlasWorldSeed, x, y);
         return;
@@ -107,6 +110,7 @@ void AtlasWorld_Fill(void)
     {
         /* A rejected saved chunk must not expose stale terrain or retain an
          * earlier stream/map binding. Keep the save untouched for recovery. */
+        AtlasSwim_Surface();
         AtlasStream_Reset();
         if (map != NULL)
             for (i = 0; i < 35 * 34; i++)
@@ -127,6 +131,14 @@ bool8 AtlasWorld_SaveValid(void)
         && VarGet(VAR_ATLAS_GENERATION) <= ATLAS_GENERATION_VERSION
         && AtlasState_Valid(&gSaveBlock3Ptr->atlas, AtlasWorld_ReadSeed());
 }
+static void TickAtlasClock(void)
+{
+    AtlasState_Tick(&gSaveBlock3Ptr->atlas);
+    if (!gSaveBlock3Ptr->atlas.frames) AtlasDuel_Second();
+}
+
+static EWRAM_DATA bool8 sBedVisible = FALSE;
+
 void AtlasWorld_Tick(void)
 {
     if (AtlasWorld_IsActive())
@@ -134,15 +146,20 @@ void AtlasWorld_Tick(void)
         s32 x, y;
         if (AtlasWorld_InCave())
         {
-            if (!ArePlayerFieldControlsLocked()) AtlasState_Tick(&gSaveBlock3Ptr->atlas);
+            if (!ArePlayerFieldControlsLocked()) TickAtlasClock();
             return;
         }
         AtlasSwim_Update();
+        if (sBedVisible != AtlasSwim_Submerged())
+        {
+            sBedVisible = AtlasSwim_Submerged();
+            DrawWholeMapView();
+        }
         AtlasStream_Tick(ReadCoord(VAR_ATLAS_CHUNK_X_LOW), ReadCoord(VAR_ATLAS_CHUNK_Y_LOW), gSaveBlock1Ptr->pos.x, gSaveBlock1Ptr->pos.y);
         AtlasWorld_GetPosition(&x, &y);
         if (!ArePlayerFieldControlsLocked())
         {
-            AtlasState_Tick(&gSaveBlock3Ptr->atlas);
+            TickAtlasClock();
             // One cheap macro query per second, without touching hydrology.
             // Let the engine finish/release its previous effect normally.
             if (++sAtlasWeatherCadence>=60 && gAtlasPlanReady)
@@ -172,11 +189,14 @@ void AtlasWorld_Move(u8 direction)
 void AtlasWorld_NewGame(void)
 {
     u32 seed = ((u32)Random() << 16) ^ Random() ^ gMain.vblankCounter1;
+    AtlasSwim_Surface();
     AtlasStream_Reset();
     VarSet(VAR_ATLAS_CAVE_ANCHOR, 0);
     WriteCoord(VAR_ATLAS_SEED_LOW, seed);
+    AtlasDuel_Reset();
     AtlasState_Init(&gSaveBlock3Ptr->atlas, seed);
     VarSet(VAR_ATLAS_GENERATION, ATLAS_GENERATION_VERSION);
+    gAtlasGeoStatus = 0;
     AtlasWorld_SetGeneration(ATLAS_GENERATION_VERSION);
     VarSet(VAR_ATLAS_MAGIC, ATLAS_SAVE_MAGIC);
     StringCopy(gSaveBlock2Ptr->playerName, sPlayerName);
@@ -189,6 +209,7 @@ u32 AtlasWorld_ReadSeed(void)
 }
 bool8 AtlasWorld_RestoreGeneration(void)
 {
+    AtlasSwim_Surface();
     return AtlasWorld_SetGeneration(VarGet(VAR_ATLAS_GENERATION));
 }
 void AtlasWorld_FinishNewGame(void)
@@ -223,6 +244,7 @@ void AtlasWorld_GetPosition(s32 *x, s32 *y)
 }
 static void ReloadAt(s32 localX, s32 localY)
 {
+    AtlasSwim_Surface();
     AtlasStream_Reset();
     SetWarpDestination(MAP_GROUP(MAP_ATLAS_WORLD), MAP_NUM(MAP_ATLAS_WORLD), WARP_ID_NONE, localX, localY);
     WarpIntoMap();

@@ -37,6 +37,12 @@ bool8 AtlasMountain_PassAxis(s32 x, s32 y, s32 *cx, s32 *cy)
 
 u8 AtlasMountain_Relief(s32 x,s32 y,const struct AtlasCell *c)
 {
+    return AtlasMountain_Profile(x,y,c,NULL);
+}
+
+u8 AtlasMountain_Profile(s32 x,s32 y,const struct AtlasCell *c,u8 *surface)
+{
+    if (surface) *surface = 0; // No local override on protected landforms.
     s32 local,broad,height,d;
     u8 tier,cap;
     bool8 pass;
@@ -62,6 +68,21 @@ u8 AtlasMountain_Relief(s32 x,s32 y,const struct AtlasCell *c)
     height=(128-Abs(local-128))*3/2+(broad-128)/4;
     if(c->elevation<205)height=height*(c->elevation-155)/50;
     tier=height>=160?3:height>=112?2:height>=56?1:0;
+    // Keep the continuous ridge score between the cliff thresholds.
+    // A shorter wavelength breaks up the long benches. Fade into the
+    // mountain foot and cap the grade at the broad saddle approaches.
+    if (surface && AtlasWorld_Generation() >= 34 && c->valley == 255
+        && c->elevation > 165 && (c->landform == ATLAS_MOUNTAIN || c->landform == ATLAS_HILL))
+    {
+        s32 rise = height;
+        s32 limit = Abs(broad-128)*20;
+        if (rise > limit) rise = limit;
+        if (rise < 0) rise = 0;
+        rise = (3*rise + (s32)AtlasTerrain_ScreeNoise(x,y) - 128)/12;
+        if (rise < 0) rise = 0;
+        if (c->elevation < 185) rise = rise*(c->elevation-165)/20;
+        *surface = 165 + (c->elevation-165)/4 + rise;
+    }
     if(!tier)return 0;
     /* Broad dry saddles and narrow crest approaches provide connectors.
      * A connector yields only cliff collision; water is always protected. */

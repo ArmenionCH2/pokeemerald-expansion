@@ -1,5 +1,7 @@
 # AtlasGBA independent implementation queue
 
+See the [overworld wildlife plan](WILDLIFE_PLAN.md) for how these rules fit into encounters and field battles.
+
 **Start with I01, trust.** It is useful for several future actions, has a small
 exhaustive test space and needs no live actor or map access. For a second
 concurrent assignment use I02. These are proposed gameplay defaults for review,
@@ -15,11 +17,11 @@ handoff and never edits this file. No row is assigned automatically.
 |---|---|---|---|---|---|---|
 | P0 | I01 | trust | Bond score after one event | READY | — | — |
 | P0 | I02 | food | Offer preference | READY | — | — |
-| P0 | I03 | response | Approach and fear | READY | — | — |
+| P0 | I03 | response | Approach and fear | INTEGRATED | response | b24ec6dc, 720878 cases, Thumb 76 B. d8c46c98, mGBA --tour wildlife, original seed 117940177, current seed 2429869691, three actors at zero trust |
 | P1 | I04 | remember | Individual destination memory | READY | — | — |
 | P1 | I05 | command | Cooperation eligibility | READY | — | — |
 | P1 | I06 | recovery | Renewable food stock | READY | — | — |
-| P2 | I07 | claim | Two actors sharing one food source | READY | — | — |
+| P2 | I07 | claim | Two actors sharing one food source | INTEGRATED | response | dbd153c9, 72 valid and 1266 invalid cases, Thumb 84 B. b5acbc48, mGBA --tour forage, seed 3833228140 |
 | P2 | I08 | travel | Offscreen population intent | READY | — | — |
 
 Pick the first READY row without overlapping dirty files. Before dispatch,

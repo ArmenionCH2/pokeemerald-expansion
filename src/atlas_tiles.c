@@ -26,7 +26,8 @@ static u8 Material(const struct AtlasCell *c)
 }
 static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor)
 {
-    u8 relief = AtlasMountain_Relief(x, y, c);
+    u8 surface;
+    u8 relief = AtlasMountain_Profile(x, y, c, &surface);
     *floor = AtlasTerrain_BaseTile(x, y, c, !!(relief & 0x80));
     // A temporary collision bit tags prospective mouths until we have
     // the full neighbor stencil. Only dry, raised, non-pass cells qualify.
@@ -44,13 +45,30 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor)
         *floor = (*floor & ~1023) | ATLAS_NATURE_GRASS_FIRST;
     if(AtlasWorld_Generation()>=27 && id>=ATLAS_NATURE_SAND_FIRST && id<ATLAS_NATURE_SAND_FIRST+4)material=1;
     if(c->biome!=ATLAS_TUNDRA && AtlasVolcano_Bare(x,y))material=2;
-    return ((u16)c->elevation << 8) | relief | (material << 2) | c->waterform;
+    // Exposed shoulders use native rock floors and the same material
+    // masks as their cliff faces. Preserve cave candidates and entrances.
+    if (surface >= 188 || (surface && c->landform == ATLAS_MOUNTAIN && c->biome == ATLAS_TUNDRA))
+    {
+        bool8 cap = c->biome == ATLAS_TUNDRA && surface >= 220;
+        material = cap ? 3 : 2;
+        unsigned variant = id >= ATLAS_ROCK_FLOOR_FIRST && id < ATLAS_ROCK_FLOOR_FIRST + 4
+            ? id - ATLAS_ROCK_FLOOR_FIRST : id & 3;
+        unsigned first = cap ? ATLAS_NATURE_SNOW_FIRST : ATLAS_ROCK_FLOOR_FIRST;
+        *floor = (*floor & ~1023) | (first + variant);
+    }
+    return ((u16)(surface ? surface : c->elevation) << 8) | relief | (material << 2) | c->waterform;
 }
-u16 AtlasTiles_Describe(s32 x, s32 y, u16 *floor)
+u16 AtlasTiles_DescribeBiome(s32 x, s32 y, u16 *floor, u8 *biome)
 {
     struct AtlasCell c;
     AtlasTerrain_Sample(x, y, &c);
+    *biome = c.biome;
     return Describe(x, y, &c, floor);
+}
+u16 AtlasTiles_Describe(s32 x, s32 y, u16 *floor)
+{
+    u8 biome;
+    return AtlasTiles_DescribeBiome(x, y, floor, &biome);
 }
 u16 AtlasTiles_Render(u16 floor, const u16 *cells)
 {

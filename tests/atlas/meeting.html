@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Atlas · First meeting</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0f2528;color:#f6f5e9;font:16px Arial,sans-serif}main{max-width:1312px;margin:auto;padding:24px 30px}header,.row,nav,.stats{display:flex;align-items:center;gap:12px}header{justify-content:space-between;margin-bottom:18px}h1{font:600 34px Georgia;margin:4px 0 0}.tag,b,small{font:700 12px monospace;letter-spacing:1.5px;color:#98d7bd}button{background:#203e41;border:1px solid #456468;color:white;font:600 15px Arial;border-radius:9px;padding:11px 16px;cursor:pointer}button:hover,button.on{background:#c5f4ab;color:#102f29;border-color:#c5f4ab}.field{display:grid;grid-template-columns:minmax(0,3fr) minmax(300px,1fr);gap:16px}svg{display:block;width:100%;background:#dae8ce;border-radius:16px}aside{background:#183538;border-radius:16px;padding:18px;display:flex;flex-direction:column;justify-content:space-between}.row{gap:9px;flex:1;border-bottom:1px solid #2e4a4c;font-size:16px}.row:last-child{border:0}.row i{border-radius:50%;height:27px;width:27px;display:grid;place-items:center;font:700 14px monospace}.row span{margin-left:auto;color:#b9d8ce;font-size:14px}.stats{justify-content:space-between;padding:0 0 10px}.stats strong{font-size:28px;color:#c5f4ab}#story{margin-top:14px;display:flex;align-items:center;gap:18px;min-height:65px;background:#203e41;border-radius:12px;padding:12px 20px;font-size:18px;line-height:1.35}#story b{flex:none;color:#d6fca9}nav{margin:14px 0}input{width:100%;accent-color:#c5f4ab}small{letter-spacing:0;white-space:nowrap}footer{font-size:14px;color:#abc6be;line-height:1.5}#play{min-width:90px}.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:#cde1d3;margin-top:10px}svg text{font-family:Arial;font-weight:bold;text-anchor:middle}button:focus-visible{outline:3px solid orange}
+@media(max-width:850px){main{padding:14px}.field{display:flex;flex-direction:column}header{flex-wrap:wrap}.row{padding:6px}#story{font-size:16px;display:block}#story b{display:block;margin-bottom:4px}h1{font-size:28px}nav{flex-wrap:wrap}input{order:4}}
+</style>
+<main><header><div><div class="tag">ATLAS GBA　 /　 BEHAVIOR LAB　 /　 01</div><h1>Ten strangers in a clearing</h1></div><div class="row" style="flex:none"><button id="on" class="on">Calls on</button><button id="off">Calls off</button><button id="jump">Jump to alarm</button></div></header>
+<div class="field"><div><svg id="map" viewBox="0 0 930 610" role="img" aria-label="Ten numbered markers show the Pokémon and the directions they face"></svg>
+<div class="legend"><span>━　Mutual recognition</span><span style="color:#e0c1ff">♫　Greeting</span><span style="color:#ffc664">➜　Alarm heard</span><span style="color:#ff9b87">◆　Player</span></div></div>
+<aside><div class="stats"><div><b>PAIRS</b>　<strong id="pairs"></strong></div><div><b>HEARD</b>　<strong id="heard"></strong></div></div><div id="list" style="display:contents"></div></aside></div>
+<section id="story"></section>
+<nav><button id="play" class="on">Pause</button><button id="reset" aria-label="Restart">↺</button><input id="seek" type="range" min="0" max="54" step=".01" value="0" aria-label="Replay round"><small id="round"></small></nav>
+<footer>Host simulation · Open ground with simplified movement · Numbered markers show facing direction. Pairs count mutual recognition. Heard counts unique alarm listeners. Switch calls at any point to compare the same starting conditions.</footer>
+</main>
+<script>
+const runs=/*DATA*/;
+const names=['Poochyena','Zigzagoon','Wingull','Azurill','Geodude','Aron','Ralts','Azumarill','Wooper','Skitty'];
+const $=id=>document.getElementById(id), num=i=>String(i+1).padStart(2,'0');
+let time=0, mute=0, playing=true;
+const cell=(x,y)=>[45+x*60,40+y*53];
+const line=(p,q,c,w,dash='')=>`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${dash}"/>`;
+let bg='<defs><pattern id="dots" width="60" height="53" patternUnits="userSpaceOnUse" x="15" y="13.5"><circle cx="30" cy="26.5" r="2" fill="#9fbca0"/></pattern></defs><path fill="#c7dfbc" d="M0 0H320Q200 65 197 129T0 216ZM930 382Q764 384 731 501T540 610H930Z"/><rect width="930" height="610" fill="url(#dots)"/>';
+for(let i=0;i<74;i++){let x=20+(i*137)%890,y=20+(i*317)%570;bg+=`<path d="M${x} ${y}l-4 -7m4 7l3 -9" stroke="#aac79f" stroke-width="2" opacity=".55"/>`}
+function draw(t){
+ time=t;let n=Math.floor(t),f=t-n,run=runs[mute],a=run[n],prev=run[Math.max(0,n-1)];
+ let pos=a.map(([x,y],i)=>cell(prev[i][0]+(x-prev[i][0])*Math.min(1,2*f),prev[i][1]+(y-prev[i][1])*Math.min(1,2*f)));
+ let map=bg,pairs=0,heard=new Set(),list='';
+ for(let j=0;j<=n;j++)run[j].forEach((r,i)=>{if(r[6]>=0)heard.add(i)});
+ a.forEach((r,i)=>{for(let j=0;j<i;j++)if((r[3]>>j&1)&&(a[j][3]>>i&1)){pairs++;map+=line(pos[i],pos[j],'#679d87',4)}});
+ if(n>=28&&n<34){let [x,y]=cell(10,5);map+=`<g transform="translate(${x} ${y})"><circle r="26" fill="#ef785c" opacity=".3"/><path d="M0 -18L16 0 0 18 -16 0Z" fill="#993b2c"/><text y="6" fill="white" font-size="17">P</text></g>`}
+ a.forEach((r,i)=>{if(r[6]>=0){let from=pos[r[6]],to=pos[i];map+=line(from,to,'#a95804',5,'6 7');map+=`<circle cx="${from[0]+(to[0]-from[0])*f}" cy="${from[1]+(to[1]-from[1])*f}" r="7" fill="#ffb532" stroke="#803d09"/>`}});
+ a.forEach(([x,y,d,k,g,af,h,s],i)=>{
+ let [cx,cy]=pos[i],state=af?'Fleeing':h>=0?'Heard '+num(h):g?'Greeting':s?'Sees player':k?'Familiar':'Exploring';
+ let color=af?'#ac3829':h>=0?'#975100':g?'#7848a5':s?'#365998':k?'#126659':'#324d56',symbol=af?'!':h>=0?'?':g?'♫':'';
+ map+=`<g transform="translate(${cx} ${cy})"><circle cy="3" r="20" fill="#16382c" opacity=".22"/><path d="M-7 -17L0 -27 7 -17" fill="${color}" transform="rotate(${[0,180,0,270,90][d]})"/><circle r="19" stroke="#fffbed" stroke-width="2.5" fill="${color}"/><text y="5.5" font-size="16" fill="white">${num(i)}</text>${symbol?`<circle cx="17" cy="-16" r="12" fill="#fffced" stroke="${color}" stroke-width="2"/><text x="17" y="-10" font-size="17" fill="${color}">${symbol}</text>`:''}</g>`;
+ list+=`<div class="row"><i style="background:${color};border:1px solid #b4d8cd">${num(i)}</i>${names[i]}<span style="color:${af?'#ff9b87':h>=0?'#ffc664':g?'#e0c1ff':'#b9d8ce'}">${state}</span></div>`;
+ });
+ $('map').innerHTML=map;$('list').innerHTML=list;$('pairs').textContent=pairs;$('heard').textContent=heard.size;
+ let story=n<10?['ARRIVAL','Ten strangers start with empty memories. They need ten calm observations to recognize a neighbor.']:n<18?['FIRST CONTACT','Watch the music notes. All ten greet a neighbor in the same round because they started close together.']:n<28?['MINGLING','The first pairs move around. New connections form as they spend time near other Pokémon.']:n<34?(mute?['SILENT CONTROL','Azurill flees. Without the call, Ralts keeps facing away from the player.']:n===28?['ALARM','Azurill spots the player. Ralts and Marill hear its alarm and turn toward Azurill.']:['SECOND SIGHTING','Ralts now sees the player, flees and calls out. Wingull heard Azurill a round later.']):['AFTERWARD','The player has left. Switch calls on or off to see how a few turns changed the group.'];
+ $('story').innerHTML='<b>'+story[0]+'</b>'+story[1];$('round').textContent='Round '+n+' / 54';$('seek').value=t;
+}
+function play(v){playing=v;$('play').textContent=v?'Pause':time===54?'Replay':'Play'}
+function mode(v){mute=v;$('on').classList.toggle('on',!v);$('off').classList.toggle('on',!!v);draw(time)}
+$('on').onclick=()=>mode(0);$('off').onclick=()=>mode(1);$('seek').oninput=e=>{play(false);draw(+e.target.value)};
+$('jump').onclick=()=>{play(false);draw(28.85)};$('reset').onclick=()=>{draw(0);play(true)};$('play').onclick=()=>{if(time===54)draw(0);play(!playing)};
+let last=performance.now();function tick(now){if(playing){let rate=time>=28&&time<32?.55:time<10?3.2:2.2;draw(Math.min(54,time+Math.max(0,Math.min(80,now-last))*rate/1000));if(time>=54)play(false)}last=now;requestAnimationFrame(tick)}
+draw(0);requestAnimationFrame(tick);
+</script></html>

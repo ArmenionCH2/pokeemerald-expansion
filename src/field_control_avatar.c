@@ -1,5 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_swim.h"
+#include "atlas_duel.h"
 #include "atlas_cave.h"
 #include "battle_setup.h"
 #include "bike.h"
@@ -222,6 +224,14 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
             return TRUE;
     }
 
+    // These actions run immediately. Returning TRUE would lock field
+    // controls waiting for a script that was never scheduled.
+    if (input->pressedAButton && AtlasSwim_Submerged() && AtlasSwim_ToggleDive())
+        return FALSE;
+
+    if (input->pressedAButton && AtlasDuel_Intervene(position.x,position.y))
+        return FALSE;
+
     if (input->pressedAButton && TryStartInteractionScript(&position, metatileBehavior, playerDirection) == TRUE)
         return TRUE;
 
@@ -230,6 +240,9 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
         if (TryDoorWarp(&position, metatileBehavior, playerDirection) == TRUE)
             return TRUE;
     }
+    if (input->pressedAButton && AtlasSwim_ToggleDive())
+        return FALSE;
+
     if (input->pressedAButton && TrySetupDiveDownScript() == TRUE)
         return TRUE;
     if (input->pressedStartButton)

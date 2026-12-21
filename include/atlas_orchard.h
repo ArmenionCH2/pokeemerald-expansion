@@ -1,0 +1,39 @@
+#ifndef GUARD_ATLAS_ORCHARD_H
+#define GUARD_ATLAS_ORCHARD_H
+#include "atlas_roam.h"
+
+enum { ATLAS_BEDS=16, BERRY_GROWTH=600, BERRY_HUNGRY=600, BERRY_FULL_HUNGER=1200 };
+struct AtlasBerryBed
+{
+    s32 x, y;
+    u16 remaining;
+    bool8 tended;
+};
+
+struct AtlasOrchard
+{
+    struct AtlasBerryBed beds[ATLAS_BEDS];
+    // One-based appetite so zero means an unknown resident, not a full stomach.
+    u16 hunger[ATLAS_TRACKS];
+};
+
+void AtlasOrchard_Tick(struct AtlasOrchard *farm);
+unsigned AtlasOrchard_Stock(const struct AtlasOrchard *farm, s32 x, s32 y);
+bool8 AtlasOrchard_Pick(struct AtlasOrchard *farm, s32 x, s32 y, bool8 remote);
+bool8 AtlasOrchard_Tend(struct AtlasOrchard *farm, s32 x, s32 y);
+u16 AtlasOrchard_Appetite(struct AtlasOrchard *farm, u8 id, const struct AtlasActorSpawnKey *key, unsigned elapsed);
+
+struct AtlasBonds;
+struct AtlasFarmView
+{
+    int x,y;
+    bool8 reserved;
+    s32 patchX,patchY;
+    bool8 (*clear)(int x,int y);
+    bool8 (*flower)(int x,int y);
+    AtlasRoamPermit permit;
+    void *context;
+};
+void AtlasEcology_Poll(struct AtlasOrchard *farm, struct AtlasRoam *pool, struct AtlasTrack *t,
+                       struct AtlasBonds *history, const struct AtlasFarmView *view);
+#endif

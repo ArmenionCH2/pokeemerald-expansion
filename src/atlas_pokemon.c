@@ -1,7 +1,9 @@
 #include "global.h"
 #include "atlas_pokemon.h"
+#include "atlas_plan.h"
 #include "constants/event_objects.h"
 #include "constants/species.h"
+#include "data/atlas_habitats.h"
 
 /* Expansion's species graphics include directional walking frames and dynamic
  * palettes. Keep the full 16-bit graphics identity through native spawning. */
@@ -33,7 +35,76 @@ bool8 AtlasPokemon_IsCandidate(s32 x, s32 y, u32 seed)
     return Mix(PositionHash(x, y, seed) ^ 0xA341316Cu) % 1000 < ATLAS_POKEMON_SPAWN_PER_MILLE;
 }
 
-bool8 AtlasPokemon_Select(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, struct AtlasPokemonSpawn *out)
+static enum LandPool LandPoolFor(const struct AtlasCell *cell, u32 draw)
+{
+    // Cold beats altitude. Retain a quarter of local residents along
+    // shores and high ridges rather than erasing the surrounding biome.
+    if (cell->temperature < 45 || cell->biome == ATLAS_TUNDRA)
+        return POOL_TUNDRA;
+    if ((draw & 3) != 0)
+    {
+        if (cell->elevation > 195)
+            return POOL_UPLAND;
+        if (cell->landform == ATLAS_COAST || cell->landform == ATLAS_ROCK_COAST)
+            return POOL_COAST;
+    }
+    switch (cell->biome)
+    {
+    case ATLAS_TAIGA: return POOL_TAIGA;
+    case ATLAS_JUNGLE: return POOL_JUNGLE;
+    case ATLAS_FOREST: return POOL_FOREST;
+    case ATLAS_WETLAND: return POOL_WETLAND;
+    case ATLAS_DESERT: return POOL_DESERT;
+    case ATLAS_SAVANNA: return POOL_SAVANNA;
+    default: return POOL_GRASSLAND;
+    }
+}
+
+static u16 RegionalSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u32 hash, u8 rarity)
+{
+    u32 draw = Mix(hash ^ 0xDE97B31Du);
+    enum LandPool habitat = LandPoolFor(cell, draw);
+    const u16 *pool = sLandPools[habitat];
+    if (rarity >= ATLAS_POKEMON_RARE)
+        return pool[5 + rarity - ATLAS_POKEMON_RARE];
+
+    // Same dominant species throughout a 65,536-tile region. Three of
+    // four draws use it. The rest sample the whole local tier uniformly.
+    x %= ATLAS_WORLD_WIDTH;
+    if (x < 0)
+        x += ATLAS_WORLD_WIDTH;
+    u32 region = Mix(seed ^ ((u32)x >> 16) * 0x9E3779B1u
+                     ^ ((u32)(y + ATLAS_WORLD_HALF_HEIGHT) >> 16) * 0x85EBCA77u
+                     ^ (u32)habitat * 0xC2B2AE35u ^ rarity);
+    u32 pick = (draw & 12) ? region : draw >> 4;
+    if (rarity == ATLAS_POKEMON_UNCOMMON)
+        return pool[3 + (pick & 1)];
+    return pool[pool[2] ? pick % 3 : pick & 1];
+}
+
+enum { ATLAS_OFFSHORE_SEA = ATLAS_LAKE + 1, ATLAS_DEEP_SEA, ATLAS_COLD_LAKE };
+
+// Birth habitat uses stable terrain, independent of the loaded camera window.
+static unsigned WaterPool(const struct AtlasCell *cell, u8 basinHeight)
+{
+    if (cell->waterform == ATLAS_SEA)
+    {
+        int drop = ATLAS_PLAN_SEA - basinHeight;
+        if (drop >= 32) return ATLAS_DEEP_SEA;
+        if (drop >= 10) return ATLAS_OFFSHORE_SEA;
+    }
+    if (cell->waterform == ATLAS_LAKE && cell->temperature < 135)
+        return ATLAS_COLD_LAKE;
+    return cell->waterform;
+}
+
+static const u16 sWaterPools[][4] = {
+#define ATLAS_FISH(form, a, b, c, d) [ATLAS_##form] = {SPECIES_##a, SPECIES_##b, SPECIES_##c, SPECIES_##d},
+#include "atlas_water_species.def"
+#undef ATLAS_FISH
+};
+
+bool8 AtlasPokemon_SelectBasin(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, struct AtlasPokemonSpawn *out)
 {
     u32 hash, roll;
     u8 rarity;
@@ -46,8 +117,7 @@ bool8 AtlasPokemon_Select(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, 
     out->rarity = ATLAS_POKEMON_COMMON;
     if (cell == NULL || y < -ATLAS_WORLD_HALF_HEIGHT
      || y >= ATLAS_WORLD_HALF_HEIGHT || cell->biome > ATLAS_WETLAND
-     || cell->waterform > ATLAS_LAKE || cell->landform > ATLAS_KNOLL
-     || cell->waterform != ATLAS_DRY)
+     || cell->waterform > ATLAS_LAKE || cell->landform > ATLAS_KNOLL)
         return FALSE;
 
     hash = PositionHash(x, y, seed);
@@ -58,74 +128,20 @@ bool8 AtlasPokemon_Select(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, 
            : roll < 920 ? ATLAS_POKEMON_UNCOMMON
            : roll < 990 ? ATLAS_POKEMON_RARE : ATLAS_POKEMON_VERY_RARE;
 
-    /* These are transient land encounters, not aquatic spawning or persistent
-     * populations. Cold and high terrain take precedence over warm biomes. */
-    if (cell->temperature < 75)
-    {
-        static const u16 cold[] = {SPECIES_SWINUB, SPECIES_SNORUNT, SPECIES_DELIBIRD, SPECIES_SNEASEL};
-        species = cold[rarity];
-    }
-    else if (cell->elevation > 195)
-    {
-        static const u16 highland[] = {SPECIES_GEODUDE, SPECIES_ARON, SPECIES_MACHOP, SPECIES_SKARMORY};
-        species = highland[rarity];
-    }
-    else if (cell->landform == ATLAS_COAST || cell->landform == ATLAS_ROCK_COAST)
-    {
-        if (rarity == ATLAS_POKEMON_COMMON)
-            species = SPECIES_WINGULL;
-        else if (rarity == ATLAS_POKEMON_UNCOMMON && cell->moisture >= 105)
-            species = SPECIES_AZURILL;
-    }
-    else if (cell->biome == ATLAS_DESERT || cell->moisture < 70)
-    {
-        static const u16 desert[] = {SPECIES_SANDSHREW, SPECIES_TRAPINCH, SPECIES_CACNEA, SPECIES_BALTOY};
-        species = desert[rarity];
-    }
-    else if (cell->biome == ATLAS_WETLAND || cell->moisture >= 180)
-    {
-        if (rarity == ATLAS_POKEMON_COMMON)
-            species = SPECIES_AZURILL;
-        else if (rarity == ATLAS_POKEMON_UNCOMMON)
-            species = SPECIES_AZUMARILL;
-        else if (rarity == ATLAS_POKEMON_RARE && cell->temperature >= 135)
-            species = SPECIES_KECLEON;
-    }
-    else if (cell->biome == ATLAS_JUNGLE || cell->biome == ATLAS_FOREST)
-    {
-        if (rarity == ATLAS_POKEMON_COMMON)
-            species = SPECIES_ZIGZAGOON;
-        else if (rarity == ATLAS_POKEMON_UNCOMMON)
-            species = SPECIES_SKITTY;
-        else if (rarity == ATLAS_POKEMON_RARE && cell->temperature >= 140)
-            species = SPECIES_KECLEON;
-        else if (rarity == ATLAS_POKEMON_VERY_RARE && cell->temperature < 185)
-            species = SPECIES_PIKACHU;
-    }
-    else if (cell->biome == ATLAS_SAVANNA || cell->temperature > 190)
-    {
-        if (rarity == ATLAS_POKEMON_COMMON)
-            species = SPECIES_POOCHYENA;
-        else if (rarity == ATLAS_POKEMON_UNCOMMON)
-            species = SPECIES_ZIGZAGOON;
-        else if (rarity == ATLAS_POKEMON_RARE)
-            species = SPECIES_SKITTY;
-    }
+    if (cell->waterform == ATLAS_DRY)
+        species = RegionalSpecies(x, y, seed, cell, hash, rarity);
     else
     {
-        if (rarity == ATLAS_POKEMON_COMMON)
-            species = SPECIES_ZIGZAGOON;
-        else if (rarity == ATLAS_POKEMON_UNCOMMON)
-            species = SPECIES_POOCHYENA;
-        else if (rarity == ATLAS_POKEMON_RARE)
-            species = SPECIES_SKITTY;
-        else if (rarity == ATLAS_POKEMON_VERY_RARE && cell->moisture >= 110)
-            species = SPECIES_PIKACHU;
+        species = sWaterPools[WaterPool(cell, basinHeight)][rarity];
+        if (species == SPECIES_NONE) return FALSE;
     }
-    if (species == SPECIES_NONE)
-        return FALSE;
     out->species = species;
     out->graphicsId = OBJ_EVENT_MON | species;
     out->rarity = rarity;
     return TRUE;
+}
+
+bool8 AtlasPokemon_Select(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, struct AtlasPokemonSpawn *out)
+{
+    return AtlasPokemon_SelectBasin(x, y, seed, cell, ATLAS_PLAN_SEA, out);
 }

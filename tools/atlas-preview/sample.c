@@ -1,5 +1,8 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_ford.h"
+#include "atlas_lily.h"
+#include "atlas_swim.h"
 #include "atlas_foliage.h"
 #include "atlas_plan.h"
 #include "atlas_slope.h"
@@ -83,11 +86,33 @@ int main(int argc, char **argv)
                 if (material < 4 && worldY > -ATLAS_WORLD_HALF_HEIGHT && worldY < ATLAS_WORLD_HALF_HEIGHT-1)
                 {
                     u16 cells[9], ignored;
+                    u8 biome = 0;
                     for (int j = 0; j < 9; j++)
-                        cells[j] = AtlasTiles_Describe(worldX+i+j%3-1, worldY+j/3-1, &ignored);
-                    AtlasSlope_Select(material, cells, overlay);
+                        cells[j] = j == 4 ? AtlasTiles_DescribeBiome(worldX+i, worldY, &ignored, &biome)
+                                          : AtlasTiles_Describe(worldX+i+j%3-1, worldY+j/3-1, &ignored);
+                    if (!AtlasSlope_Select(material, cells, overlay))
+                    {
+                        if (AtlasFoliage_Regional(worldX+i, worldY, tiles[i] & 1023, cells, overlay))
+                            bytes[11 * (offset + i) + 2] |= 32;
+                        else if (AtlasFoliage_BankFlower(worldX+i, worldY, tiles[i] & 1023, cells, overlay))
+                            bytes[11 * (offset + i) + 2] |= 4;
+                        else if (AtlasGrove_At(worldX+i, worldY, tiles[i] & 1023, cells, overlay))
+                            bytes[11 * (offset + i) + 2] |= 64;
+                        else if (AtlasFoliage_Biome(worldX+i, worldY, tiles[i] & 1023, cells, biome, overlay))
+                            bytes[11 * (offset + i) + 2] |= 128;
+                    }
                 }
                 u16 id = tiles[i] & 1023;
+                if (AtlasSwim_Water(id) && AtlasFord_At(worldX+i, worldY))
+                {
+                    unsigned variant = ((u32)(worldX+i) ^ (u32)worldY ^ gAtlasWorldSeed) & 1;
+                    for (unsigned q=0;q<4;q++) overlay[q] = gAtlasFordWords[4*variant+q];
+                    bytes[11 * (offset + i) + 2] |= 8;
+                }
+                if (id == ATLAS_REEF_WATER && AtlasReef_At(worldX+i, worldY, overlay))
+                    bytes[11 * (offset + i) + 2] |= 128;
+                if (id == ATLAS_LILY_WATER && AtlasLily_At(worldX+i, worldY, overlay))
+                    bytes[11 * (offset + i) + 2] |= 16;
                 if (AtlasVegetation_IsTree(id))
                 {
                     int part = AtlasVegetation_Part(id);

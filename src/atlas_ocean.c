@@ -53,9 +53,23 @@ u8 AtlasOcean_Height(u16 node)
         for(s32 dy=-radius;dy<=radius;dy++)for(s32 dx=-radius;dx<=radius;dx++)
         {
             if(dx!=-radius && dx!=radius && dy!=-radius && dy!=radius)continue;
-            if(Land(x+dx,y+dy))return radius==1?110+noise%9:75+noise%24;
+            if(!Land(x+dx,y+dy))continue;
+            // Keep every corner of a mixed land/sea interpolation cell
+            // unchanged. Only the second ring can widen the outer shelf.
+            if(radius==1)return 110+noise%9;
+            if(AtlasWorld_Generation()<33)return 75+noise%24;
+            // Broad shelves grade into steeper margins without the abrupt
+            // modulo reset at noise 24. Even the highest shelf stays wet.
+            return 62+noise+(noise>>1);
         }
-    return 6+noise+Ridge(x,y);
+    unsigned ridge=Ridge(x,y);
+    if(AtlasWorld_Generation()<33)return 6+noise+ridge;
+    // Flatten abyssal plains and steepen the basin flanks. Shelves and
+    // floors use the same periodic field. Keep the old ridge centerlines
+    // for island-chain placement, with a lower axial trough between crests.
+    unsigned floor=6+((noise*noise*3)>>6);
+    if(ridge==44)ridge=26;
+    return floor+ridge;
 }
 u8 AtlasOcean_MacroNoise(u16 node,u32 salt)
 {
