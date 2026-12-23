@@ -423,6 +423,32 @@ static void ConfirmBlock(struct AtlasDuel *duel, struct ObjectEvent *a, struct O
     AtlasField_Signal(duel->support.owner.slot,FOLLOWER_EMOTION_LOVE);
 }
 
+// A Pyroar may protect a familiar Litleo instead of attacking alongside
+// it. The pride-inspired tendency is directional, not a relationship or
+// automatic enlistment. Supporter has already checked the helper's own
+// allegiance and current eligibility; the extra preference needs both
+// individuals' calm recognition and a currently visible threat.
+static bool PrideProtection(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster *r,
+                            struct ObjectEvent **actors, struct ObjectEvent *a)
+{
+    const struct AtlasSupport *s=&duel->support;
+    unsigned i=s->owner.slot,k=s->side,j=duel->pair[k].slot;
+    if (r->slots[i].key.species!=SPECIES_PYROAR || r->slots[j].key.species!=SPECIES_LITLEO
+     || r->slots[i].key.layer!=ATLAS_LAYER_SURFACE || r->slots[j].key.layer!=ATLAS_LAYER_SURFACE
+     || AtlasBehavior_Owner(i,s->owner.generation)!=a
+     || AtlasBehavior_Owner(j,duel->pair[k].generation)!=actors[k]
+     || AtlasBehavior_Owner(duel->pair[k^1].slot,duel->pair[k^1].generation)!=actors[k^1]
+     || AtlasField_Calm(i,j)<FAMILIAR || AtlasField_Calm(j,i)<FAMILIAR
+     || AtlasField_Wary(i,j) || AtlasField_Wary(j,i)
+     || duel->action[k^1].phase!=DUEL_WINDUP || duel->action[k^1].targetsSupport
+     || duel->action[k^1].missed) return FALSE;
+    struct ObjectEvent *ally=actors[k], *enemy=actors[k^1];
+    return AtlasField_Habitable(a,a->currentCoords.x,a->currentCoords.y)
+        && AtlasField_Habitable(ally,ally->currentCoords.x,ally->currentCoords.y)
+        && AtlasField_Sees(a,ally->currentCoords.x-a->currentCoords.x,ally->currentCoords.y-a->currentCoords.y)
+        && AtlasField_Sees(a,enemy->currentCoords.x-a->currentCoords.x,enemy->currentCoords.y-a->currentCoords.y);
+}
+
 // Helpers act after the principals reserve movement. Stay outside their
 // firing corridor and prefer a side angle to chasing down the same lane.
 static void SupportPlan(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster *r, struct ObjectEvent **actors,
@@ -451,7 +477,8 @@ static void SupportPlan(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
         AtlasIntent_Offer(&b->intent,INTENT_FACE,Toward(sideX,sideY),FALSE);
         return;
     }
-    bool defend=hp<=9 || (b->temper==AR_STEADY && duel->action[k^1].phase==DUEL_WINDUP);
+    bool defend=hp<=9 || (b->temper==AR_STEADY && duel->action[k^1].phase==DUEL_WINDUP)
+        || PrideProtection(duel,r,actors,a);
     struct ObjectEvent *goal=defend ? ally : enemy;
     int x=a->currentCoords.x, y=a->currentCoords.y;
     int dx=goal->currentCoords.x-x, dy=goal->currentCoords.y-y;

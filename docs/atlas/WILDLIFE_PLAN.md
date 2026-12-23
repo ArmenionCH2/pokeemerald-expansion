@@ -276,9 +276,9 @@ directed roles), real observation progression to reciprocal familiarity,
 both land and aquatic native Think/Action fixtures (including surface
 water), refusal of stranger/unilateral/wary/injured/blocked/stale moves,
 leader non-reversal, unchanged same-species rules and 97,200 spacing
-properties. Fifteen sanitizer groups passed. Protection, group attacks,
-literal attachment and long-distance migration remain separate future
-work; this batch implements guidance/association, not those behaviors.
+properties. Fifteen sanitizer groups passed. This cooperation batch qualified
+guidance/association only; the later protective preference is described under
+Third actor support. Literal attachment and long-distance migration remain future work.
 
 On the production ROM, `--tour cooperation` observes naturally born
 Litleo and Pyroar in the first Gold Blooms neighborhood on seed
@@ -354,6 +354,19 @@ Run `python3 dev_scripts/test_atlas_emulator.py --tour social` for a fixed-clock
 | STRIKE | Release together | The remaining lifetime is the time to impact. A ready helper with at least 24 ticks left can synchronize. Otherwise its own attack takes 36 ticks. Interruption and dodging cancel unread timing calls. |
 | RETREAT | I am withdrawing | An active helper can accompany the speaker for 60 ticks on surrender or 120 after injury. |
 | FOOD | I discovered food | A familiar hungry land resident can turn toward the caller for 48 active ticks; no hidden patch location, automatic food claim or movement is granted. |
+| RIVAL | I observed and evaded a rival | For 36 active ticks, an eligible familiar peer can turn toward the caller. No opponent identity, movement command, attack, or shared sight is granted. |
+
+A RIVAL call originates only from the native rivalry action-permit path after the
+caller, opponent, visibility and chosen escape or cornered facing action have
+been revalidated. It uses the existing voice, not a new queue. Active urgent
+calls take precedence; repeated rivalry actions cannot reset an active warning.
+Both individuals must already recognize one another (ten calm observations each),
+with no warning memory, live ownership, matching layer and aquatic category,
+habitable endpoints and current local range at emission and reception. Aquatic
+warnings also require a continuous loaded water ray; land warnings can carry
+around cover. Hearing only grants a
+non-walking alert toward the caller; ordinary local perception is still required
+for any subsequent threat decision. The listener does not echo the message.
 
 Hearing uses Manhattan distance of up to five tiles at emission. A listener must already recognize the caller as familiar. Facing and walls affect vision independently. A call does not compel a response. Food disputes and combat still share local encounter state for collision, aim and safety. These messages are transient and have no text or audio assets. The FOOD cue is host-tested; native presentation and field route verification are pending.
 
@@ -452,6 +465,7 @@ After the warning, a healthy, unafraid, non-timid third actor within five tiles 
 
 - A music bubble signals joining. The helper can approach or turn toward its goal, yielding movement priority to either principal. The two principals can use the helper’s position when scoring flanks.
 - A friend at 9 HP or below takes priority for protection. A steady helper also prefers protection during an enemy windup. A heart marks a 60-tick guard beside the friend. It reduces one incoming hit by up to 2 HP, leaving at least 1 damage, then recovers for 96 ticks.
+- A Pyroar already eligible as a helper can additionally favor guarding a familiar Litleo at healthy HP when it personally sees the Litleo and its opponent winding up an attack at it. This pride-inspired preference is directional and needs mutual calm, no wary memory, exact current ownership and habitable surface tiles. It does not establish kinship, enroll a helper, grant invulnerability or alter generic support eligibility. A shot already aimed at the helper or already missed is not this special protection trigger.
 - Otherwise the helper seeks clear contact or a cardinal firing lane. Anger signals a 36-tick attack. If the friend is already aiming with at least 24 ticks left, the helper times its release to coincide. The target can move out of the locked shot. A hit adds 2 damage before injury and gray overflow are evaluated. The helper recovers for 96 ticks after a hit or miss. The old automatic flanking bonus is removed.
 - Only one contest runs. The outnumbered fighter may switch to the helper at the start of a new attack. Helpers cannot recruit others.
 
@@ -581,3 +595,17 @@ Run `python3 dev_scripts/test_atlas.py --case vitals` for the isolated rule chec
 | 5. Continuity | Review persistent IDs, bounded save records and stock ownership. Apply I08 only to aggregate population intent. | Leaving and returning cannot duplicate a companion or refill a consumed resource. Never grant an unseen population knowledge of the player. |
 
 For each stage add host traces of frame, stable identity, observation, goal, chosen step and outcome. Replay identical inputs twice, including a longitude seam and a native reset. On ARM compare link maps and measure frame time on a crowded scrolling route with weather. In mGBA capture the silent, noisy and retreat cases and check ordinary maps, cave entry, climbing and swimming for regressions. Reject missed frame deadlines or input stalls. Keep scheduling, movement ownership, save decisions and integration review with the lead.
+
+### Protection and communication qualification
+
+The guard-preference and RIVAL message are implemented and host-qualified.
+Run `python3 dev_scripts/test_atlas.py --case protection --case signal_native --case calls`
+for controlled decision and action contracts. For exact-ROM field evidence,
+use `--tour pride-guard` and `--tour rival-warning` with
+`dev_scripts/test_atlas_emulator.py`; the separate `-fixture` variants use
+only disposable habitat substitutions. The native production warning has
+been observed from one Pidgey to another at mutual calm 10/10, distance two.
+Neither a full listener response nor a specialized Pyroar guard was witnessed
+in the bounded routes. Do not count these searches as passed. See the
+[architecture audit](ARCHITECTURE_AUDIT.md#protective-instincts-and-rival-warnings-2026-12-24)
+for measured memory and the pre-existing duel route failure.

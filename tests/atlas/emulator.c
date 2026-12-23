@@ -1879,8 +1879,10 @@ static int landFoodTour(unsigned berry)
 // receipt identity/direction; no actor creation or memory mutation.
 static uint32_t rivalryAddr,rivalryMapX,rivalryMapY;
 static unsigned seenApproach,seenEscape,observedPending,observedAccepted,detailCount,escapeOnly;
-static bool coastRivalry;
-static bool rivalryDone(void){return seenEscape && (escapeOnly || seenApproach);}
+static bool coastRivalry,warningTour,warningFixture,prideFixture;
+static uint32_t warningCalls,warningRelations,warningBrains,warningEmote;
+static unsigned warningSent,warningAddressed,warningHeard;
+static bool rivalryDone(void){return warningTour ? warningHeard!=0 : seenEscape && (escapeOnly || seenApproach);}
 struct HuntPrevious
 {
     uint32_t owner,target;
@@ -1959,6 +1961,123 @@ static void observeRivalry(void)
         *h=(struct HuntPrevious){.owner=ownerGen,.target=targetGen,.mode=mode,.direction=dir,.counted=1};
     }
 }
+// Observe a complete voice generation and its pending audience before the
+// listener consumes it, followed by a stationary, correctly oriented alert.
+struct WarningSeen
+{
+    uint32_t caller,listener;
+    unsigned remaining,face,intentDir,intentBits;
+    int x,y;
+};
+static struct WarningSeen warningPrev[3][3];
+static unsigned warningLast[3],warningLastGen[3],warningValidated[3];
+static unsigned actorDirection(unsigned i)
+{
+    uint32_t a=objectsAddr+36*core->busRead8(core,rosterAddr+28*i+20);
+    return core->busRead8(core,a+0x18)&15;
+}
+static unsigned towards(int dx,int dy)
+{
+    return abs(dx)>abs(dy)?(dx<0?3:4):dy?(dy<0?2:1):dx?(dx<0?3:4):0;
+}
+static void observeWarning(void)
+{
+    struct LayerView l=observeLayers();
+    if(incompleteSince){memset(warningPrev,0,sizeof warningPrev);memset(warningValidated,0,sizeof warningValidated);return;}
+    struct ActorView v=actors();
+    for(unsigned i=0;i<3;i++)
+    {
+        uint32_t p=warningCalls+8*i;
+        uint32_t gen=core->busRead32(core,p);
+        unsigned kind=core->busRead8(core,p+6),remaining=core->busRead8(core,p+7);
+        unsigned audience=core->busRead8(core,p+4);
+        if(kind==6 && remaining)
+        {
+            if(!(v.mask&(1u<<i))||v.generation[i]!=gen){warningValidated[i]=0;continue;}
+            assert(remaining<=36 && !(audience&(1u<<i)));
+            // Fresh native voice, corroborated by its accepted escape receipt.
+            uint32_t r=rivalryAddr+12*i;
+            unsigned target=core->busRead8(core,r+8);
+            unsigned fresh=gen!=warningLastGen[i]||remaining>warningLast[i];
+            if(fresh)warningValidated[i]=0;
+            if(fresh && target<3 && target!=i && (v.mask&(1u<<target)) &&
+                v.generation[target]==core->busRead32(core,r+4) &&
+                rivalryPair(l.native[target].species,l.native[i].species) &&
+                l.native[target].layer==l.native[i].layer &&
+                core->busRead32(core,r)==gen && core->busRead8(core,r+9)==1 && core->busRead8(core,r+11)>=2 && core->busRead8(core,r+11)<=3)
+            {
+                warningSent++;warningValidated[i]=1;
+                if(audience)warningAddressed++;
+                printf("NATIVE rival warning emitted species=%u generation=%u lifetime=%u audience=%u\n",l.native[i].species,gen,remaining,audience);
+                if(warningSent==1)shot("build/atlas-emulator/rival-warning-emitted.ppm");
+            }
+            for(unsigned j=0;j<3;j++)
+            {
+                struct WarningSeen *h=&warningPrev[i][j];
+                unsigned live=(v.mask&(1u<<j))&&core->busRead32(core,warningCalls+8*j)==v.generation[j];
+                unsigned calm=core->busRead8(core,warningRelations+4*(3*j+i));
+                unsigned reverse=core->busRead8(core,warningRelations+4*(3*i+j));
+                unsigned wary=core->busRead8(core,warningRelations+4*(3*j+i)+2)|
+                    core->busRead8(core,warningRelations+4*(3*i+j)+2);
+                int dx=huntDelta(huntX(v.x[i]),huntX(v.x[j])),dy=huntY(v.y[i])-huntY(v.y[j]);
+                unsigned compatible=live && l.native[i].layer==l.native[j].layer &&
+                    layerFish(l.native[i].species)==layerFish(l.native[j].species) && calm>=10 && reverse>=10 && !wary;
+                uint32_t brain=warningBrains+28*j;
+                unsigned intentDir=core->busRead8(core,brain+26),intentBits=core->busRead8(core,brain+27);
+                unsigned direction=towards(dx,dy);
+                if(warningValidated[i] && fresh && live && (audience&(1u<<j)))
+                {
+                    printf("NATIVE pending warning caller slot=%u species=%u gen=%u listener slot=%u species=%u gen=%u reciprocal calm=%u,%u wary=%u layer=%u distance=%d\n",
+                           i,l.native[i].species,gen,j,l.native[j].species,v.generation[j],calm,reverse,wary,l.native[j].layer,abs(dx)+abs(dy));
+                }
+                if(warningValidated[i] && live && h->caller==gen && h->listener==v.generation[j] &&
+                   !(audience&(1u<<j)) && remaining<=h->remaining)
+                {
+                    printf("NATIVE audience bit cleared caller=%u listener=%u gen=%u,%u remaining=%u calm=%u,%u wary=%u distance=%d stationary=%u face=%u->%u desired=%u intent=%u/%u->%u/%u fear=%u sight=%u noise=%u\n",
+                           l.native[i].species,l.native[j].species,gen,v.generation[j],remaining,calm,reverse,wary,abs(dx)+abs(dy),
+                           h->x==huntX(v.x[j]) && h->y==huntY(v.y[j]),h->face,actorDirection(j),direction,h->intentDir,h->intentBits,intentDir,intentBits,
+                           core->busRead8(core,brain+22),core->busRead8(core,brain+21),core->busRead8(core,brain+20));
+                }
+                if(warningValidated[i] && live && h->caller==gen && h->listener==v.generation[j] &&
+                    !(audience&(1u<<j)) && remaining<=h->remaining &&
+                    compatible && abs(dx)+abs(dy)<=5 && direction &&
+                    h->x==huntX(v.x[j]) && h->y==huntY(v.y[j]))
+                {
+                    unsigned curious=0;
+                    for(unsigned n=0;n<64;n++)
+                    {
+                        uint32_t sprite=spritesAddr+0x44*n;
+                        if((core->busRead8(core,sprite+0x3e)&1) &&
+                            (core->busRead32(core,sprite+0x1c)&~1u)==warningEmote &&
+                            core->busRead16(core,sprite+0x2e)==j &&
+                            core->busRead32(core,sprite+0x30)==v.generation[j] &&
+                            core->busRead8(core,sprite+0x2a)==8)curious=1;
+                    }
+                    if(!core->busRead8(core,brain+22) &&
+                       ((actorDirection(j)==direction && h->face!=direction) ||
+                        (intentDir==direction && (intentBits&31)==8 &&
+                         (h->intentDir!=intentDir || h->intentBits!=intentBits))))
+                    {
+                        warningHeard++;
+                        printf("NATIVE rival warning heard speaker=%u listener=%u generations=%u,%u remaining=%u layer=%u distance=%d mutual familiarity=%u,%u curiosity emote=%u\n",
+                               l.native[i].species,l.native[j].species,gen,v.generation[j],remaining,l.native[i].layer,abs(dx)+abs(dy),calm,reverse,curious);
+                        shot("build/atlas-emulator/rival-warning-heard.ppm");
+                    }
+                }
+                if(warningValidated[i] && compatible && (audience&(1u<<j)) && direction && abs(dx)+abs(dy)<=5)
+                    *h=(struct WarningSeen){gen,v.generation[j],remaining,actorDirection(j),intentDir,intentBits,huntX(v.x[j]),huntY(v.y[j])};
+                else *h=(struct WarningSeen){0};
+            }
+        }
+        else
+        {
+            if(warningValidated[i] && warningLast[i])
+                printf("NATIVE warning expired/replaced caller=%u generation=%u previous lifetime=%u audience now=%u kind=%u\n",i,warningLastGen[i],warningLast[i],audience,kind);
+            memset(warningPrev[i],0,sizeof warningPrev[i]);warningValidated[i]=0;
+        }
+        warningLast[i]=kind==6?remaining:0;warningLastGen[i]=gen;
+    }
+}
 static void detailPair(void)
 {
     if(detailCount>=20 || elapsedFrames%120)return;
@@ -1981,7 +2100,7 @@ static void detailPair(void)
 }
 static void huntFrames(unsigned key,unsigned count)
 {
-    for(unsigned n=0;n<count;n++){frames(key,1);observeRivalry();detailPair();}
+    for(unsigned n=0;n<count && (!warningTour || !rivalryDone());n++){frames(key,1);observeRivalry();if(warningTour)observeWarning();detailPair();}
 }
 static unsigned localRivalPair(void)
 {
@@ -2058,10 +2177,31 @@ static int rivalryTour(bool escape,bool coast)
     layerFault=symbol("sLayerFault");layerMap=symbol("gBackupMapLayout");
     layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
     rivalryAddr=symbol("sRivalry");rivalryMapX=symbol("sMapX");rivalryMapY=symbol("sMapY");
+    if(warningTour)
+    {
+        warningCalls=symbol("sCalls");warningRelations=symbol("sRelations");
+        warningBrains=symbol("sWild");warningEmote=symbol("SpriteCB_AtlasEmote");
+    }
     unsigned savePointer=symbol("gSaveBlock1Ptr"),pairs=0,dir=16,challengers=0,opponents=0;
     unsigned char speciesSeen[2048]={0};
     static const unsigned turns[]={64,128,32,64,16,128,128,16};
     huntFrames(0,180);
+    if(warningFixture)
+    {
+        if(core->busRead32(core,symbol("gAtlasWorldSeed"))!=1704718496)return 3;
+        // Two source-only dry spawn forecasts. A bird and peaceful Hoppip
+        // begin within three tiles, challenger five to eight away. Only
+        // actual native events after normal movement are evidence.
+        foodGeo(36);memset(huntPrevious,0,sizeof huntPrevious);
+        memset(warningPrev,0,sizeof warningPrev);memset(warningValidated,0,sizeof warningValidated);memset(warningLast,0,sizeof warningLast);
+        huntApproach(savePointer,11271020,2340891);
+        if(!rivalryDone())huntFrames(0,2400);
+        if(!rivalryDone())huntApproach(savePointer,11271038,2340834);
+        if(!rivalryDone())huntFrames(0,2400);
+        printf("Controlled rival warnings emitted=%u addressed=%u received with stationary attention=%u\n",warningSent,warningAddressed,warningHeard);
+        if(!warningHeard)return 3;
+        puts("PASS controlled habitat-only native familiar recipient consumed an exact-generation rival warning and directed its attention to the caller");return 0;
+    }
     if(coastRivalry)
     {
         // Source-derived fixture forecasts; only real GEO inspection and normal
@@ -2098,6 +2238,7 @@ static int rivalryTour(bool escape,bool coast)
         }
         foodGeo(36);
         memset(huntPrevious,0,sizeof huntPrevious);
+        memset(warningPrev,0,sizeof warningPrev);memset(warningValidated,0,sizeof warningValidated);memset(warningLast,0,sizeof warningLast);
         huntApproach(savePointer,11271031,2340893);
         // Observe from the west side, away from the challenger’s forward view.
         if(localRivalPair() && !rivalryDone())huntApproach(savePointer,11271022,2340893);
@@ -2125,6 +2266,7 @@ static int rivalryTour(bool escape,bool coast)
         {
             foodGeo(batch==8?36:37);
             memset(huntPrevious,0,sizeof huntPrevious);
+            memset(warningPrev,0,sizeof warningPrev);memset(warningValidated,0,sizeof warningValidated);memset(warningLast,0,sizeof warningLast);
             dir=16;
         }
         uint32_t before=core->busRead32(core,core->busRead32(core,savePointer));
@@ -2151,6 +2293,12 @@ static int rivalryTour(bool escape,bool coast)
         if(batch%20==0)printf("Rivalry survey batch=%u challengers=%u opponent=%u pairs=%u approaches=%u escapes=%u\n",batch,challengers,opponents,pairs,seenApproach,seenEscape);
     }
     printf("Rivalry natural pairs=%u accepted approach movements=%u escapes=%u observed pending=%u attempted accepted=%u\n",pairs,seenApproach,seenEscape,observedPending,observedAccepted);
+    if(warningTour)
+    {
+        printf("Rival warnings emitted=%u addressed=%u received with stationary attention=%u\n",warningSent,warningAddressed,warningHeard);
+        if(!warningHeard)return 3;
+        puts("PASS native familiar recipient consumed an exact-generation rival warning and directed its attention to the caller");return 0;
+    }
     if(!rivalryDone())return 3;
     puts(escapeOnly ? "PASS natural threat recognition and native escape movement, exact live generations" : "PASS natural rivalry approach and escape movements, exact live target and owner generations");
     return 0;
@@ -2187,7 +2335,69 @@ static unsigned mixedPairWanted(unsigned own,unsigned peer)
     if(mixedGroup==3 && own!=SPECIES_REMORAID && own!=SPECIES_MANTINE)return 0;
     return mixedRole(own,peer);
 }
-static unsigned groupDone(void){return groupCount[2]||groupCount[3];}
+static uint32_t protectionDuel,protectionBrains,protectionWounds,protectionEmote;
+static unsigned protectionGuards,protectionDuels,protectionSupport;
+static unsigned previousGuard;
+static unsigned groupDone(void){return mixedGroup==4?protectionGuards!=0:groupCount[2]||groupCount[3];}
+// Wound roster is keyed by the complete birth identity, not a transient
+// slot. A fully recovered resident has no wound record and has maximum HP.
+static unsigned livingHP(unsigned i)
+{
+    unsigned char a[16],b[16];
+    bytes(rosterAddr+28*i,a,sizeof a);
+    for(unsigned k=0;k<6;k++)
+    {
+        uint32_t w=protectionWounds+24*k;
+        bytes(w,b,sizeof b);
+        if(!memcmp(a,b,sizeof a))return core->busRead8(core,w+16);
+    }
+    return 12;
+}
+static void observeProtection(void)
+{
+    struct LayerView l=observeLayers();if(incompleteSince)return;
+    if(!core->busRead8(core,protectionDuel+20)){previousGuard=0;return;}
+    struct ActorView v=actors();
+    unsigned a=core->busRead16(core,protectionDuel+4),b=core->busRead16(core,protectionDuel+12);
+    if(a>=3||b>=3||a==b||!(v.mask&(1u<<a))||!(v.mask&(1u<<b))||
+       v.generation[a]!=core->busRead32(core,protectionDuel)||
+       v.generation[b]!=core->busRead32(core,protectionDuel+8))return;
+    protectionDuels++;
+    // Verified -mabi=apcs-gnu ARM AtlasDuel support=60, support action=8.
+    uint32_t support=protectionDuel+60;
+    unsigned i=core->busRead16(core,support+4),side=core->busRead8(core,support+23);
+    unsigned phase=core->busRead8(core,support+8);
+    if(!core->busRead8(core,support+22)||i>=3||i==a||i==b||side>1||
+       !(v.mask&(1u<<i))||v.generation[i]!=core->busRead32(core,support)){previousGuard=0;return;}
+    protectionSupport++;
+    unsigned j=side?b:a,e=side?a:b;
+    unsigned opposing=protectionDuel+24+12*(side^1);
+    if(phase!=7){previousGuard=0;return;}
+    if(previousGuard || core->busRead8(core,support+9)<58)return;
+    unsigned calm=core->busRead8(core,groupRelations+4*(3*i+j)),reverse=core->busRead8(core,groupRelations+4*(3*j+i));
+    unsigned hp=livingHP(j),temper=core->busRead8(core,protectionBrains+28*i+23);
+    if(l.native[i].species!=SPECIES_PYROAR||l.native[j].species!=SPECIES_LITLEO||
+       hp<=9||livingHP(i)<=6||temper!=2||calm<10||reverse<10||l.layer||
+       core->busRead8(core,groupRelations+4*(3*i+e))>=10||
+       core->busRead8(core,groupRelations+4*(3*i+j)+2)||core->busRead8(core,groupRelations+4*(3*j+i)+2)||
+       core->busRead8(core,opposing)!=2||core->busRead8(core,opposing+9)||
+       core->busRead8(core,opposing+5)||
+       abs((int)v.x[i]-v.x[j])+abs((int)v.y[i]-v.y[j])!=1)return;
+    for(unsigned n=0;n<64;n++)
+    {
+        uint32_t sprite=spritesAddr+0x44*n;
+        if(!(core->busRead8(core,sprite+0x3e)&1)||
+           (core->busRead32(core,sprite+0x1c)&~1u)!=protectionEmote||
+           core->busRead16(core,sprite+0x2e)!=i||
+           core->busRead32(core,sprite+0x30)!=v.generation[i]||
+           core->busRead8(core,sprite+0x2a)!=6)continue;
+        protectionGuards++;previousGuard=1;
+        printf("NATIVE pride guard Pyroar=%u Litleo=%u opponent=%u hp=%u familiarity=%u,%u helper temperament=%u live slots=%u,%u,%u\n",
+               v.generation[i],v.generation[j],l.native[e].species,hp,calm,reverse,temper,i,j,e);
+        shot("build/atlas-emulator/pride-guard.ppm");
+        break;
+    }
+}
 static void observeGroup(void)
 {
     struct LayerView l=observeLayers();if(incompleteSince)return;struct ActorView v=actors();
@@ -2264,9 +2474,9 @@ static unsigned groupPair(void)
 }
 static void groupFrames(unsigned key,unsigned count)
 {
-    for(unsigned t=0;t<count;t++)
+    for(unsigned t=0;t<count && (mixedGroup!=4 || !groupDone());t++)
     {
-        frames(key,1);observeGroup();
+        frames(key,1);observeGroup();if(mixedGroup==4)observeProtection();
         if(mixedGroup && t%24==0)
         {
             struct LayerView l=observeLayers();if(incompleteSince)continue;
@@ -2302,7 +2512,7 @@ static void groupApproach(uint32_t savePointer,int tx,int ty)
         save=core->busRead32(core,savePointer);
         int nx=huntX((int16_t)core->busRead16(core,save)+7),ny=huntY((int16_t)core->busRead16(core,save+2)+7);
         if(x==nx&&y==ny){if(++stalled>8)break;}else stalled=0;
-        if(groupPair()){groupCandidates++;groupFrames(0,360);}
+        if(groupPair() && (!prideFixture || d<8)){groupCandidates++;groupFrames(0,360);}
     }
 }
 static int groupTour(unsigned mixed)
@@ -2311,6 +2521,11 @@ static int groupTour(unsigned mixed)
     layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");layerFault=symbol("sLayerFault");
     layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
     rivalryMapX=symbol("sMapX");rivalryMapY=symbol("sMapY");groupAddr=symbol("sGroup");groupRelations=symbol("sRelations");
+    if(mixedGroup==4)
+    {
+        protectionDuel=symbol("sDuel");protectionBrains=symbol("sWild");
+        protectionWounds=symbol("sWounds");protectionEmote=symbol("SpriteCB_AtlasEmote");
+    }
     static const unsigned sites[]={14,49,36,37};static const unsigned dirs[]={16,128,32,64,16,64,32,128};
     uint32_t save=symbol("gSaveBlock1Ptr");
     groupFrames(0,180);
@@ -2337,16 +2552,32 @@ static int groupTour(unsigned mixed)
         if(!groupDone())return 3;
         puts("PASS native aquatic directed cooperation after mutual familiarity, verified movement");return 0;
     }
+    if(prideFixture)
+    {
+        if(core->busRead32(core,symbol("gAtlasWorldSeed"))!=2928217779)return 3;
+        foodGeo(38);memset(groupPrev,0,sizeof groupPrev);groupFrames(0,240);
+        // Actual dry birth/flower forecasts from source, not injected actor
+        // coordinates. Three native life identities are selected from the
+        // disposable habitat-only fixture and must learn normally.
+        groupApproach(save,15445483,2766425);
+        groupFrames(0,2400);
+        if(!groupDone())groupApproach(save,15445494,2766428);
+        if(!groupDone())groupFrames(0,2400);
+        printf("Controlled pride candidates=%u observed=%u mutual max=%u,%u duel frames=%u support frames=%u guards=%u\n",
+               groupCandidates,groupPairsSeen,mixedMaxCalm[0],mixedMaxCalm[1],protectionDuels,protectionSupport,protectionGuards);
+        if(!protectionGuards)return 3;
+        puts("PASS controlled habitat-only native bold Pyroar guards healthy familiar Litleo under a live enemy windup");return 0;
+    }
     if(mixedGroup)
     {
         // Production-roster natural tour: no habitat changes or fabricated
         // actor positions, relationships, or save memory.
         static const unsigned mixedSites[]={38,36,37,49};
-        for(unsigned visit=0;visit<4&&!groupDone();visit++)
+        for(unsigned visit=0;visit<(mixedGroup==4?2:4)&&!groupDone();visit++)
         {
             foodGeo(mixedSites[visit]);
             memset(groupPrev,0,sizeof groupPrev);groupFrames(0,300);
-            if(mixedGroup==1 && visit==0 && core->busRead32(core,symbol("gAtlasWorldSeed"))==2928217779)
+            if((mixedGroup==1||mixedGroup==4) && visit==0 && core->busRead32(core,symbol("gAtlasWorldSeed"))==2928217779)
             {
                 // Actual terrain/selector forecasts on the first Gold Blooms
                 // landing. Native observation and earned familiarity still
@@ -2362,6 +2593,12 @@ static int groupTour(unsigned mixed)
             }
         }
         printf("Mixed group candidates=%u observed snapshots=%u maximum calm=%u,%u separate=%u cohere=%u align=%u\n",groupCandidates,groupPairsSeen,mixedMaxCalm[0],mixedMaxCalm[1],groupCount[1],groupCount[2],groupCount[3]);
+        if(mixedGroup==4)
+        {
+            printf("Protection observed duel frames=%u support frames=%u qualifying bold healthy guard starts=%u\n",protectionDuels,protectionSupport,protectionGuards);
+            if(!protectionGuards)return 3;
+            puts("PASS native bold Pyroar guards healthy familiar Litleo under a live enemy windup");return 0;
+        }
         if(!groupDone())return 3;
         puts("PASS native directed cooperation after mutual familiarity, verified movement");return 0;
     }
@@ -3031,10 +3268,14 @@ int main(int argc,char **argv)
     int landFood=argc==4 && !strcmp(argv[3],"--land-food");
     int cooperation=argc==4 && !strcmp(argv[3],"--cooperation");
     int cooperationWaterFixture=argc==4 && !strcmp(argv[3],"--cooperation-water-fixture");
-    int group=argc==4 && (cooperation || cooperationWaterFixture || !strcmp(argv[3],"--group") || !strncmp(argv[3],"--group-rtc=",12));
+    prideFixture=argc==4 && !strcmp(argv[3],"--pride-guard-fixture");
+    int prideGuard=argc==4 && (prideFixture || !strcmp(argv[3],"--pride-guard"));
+    int group=argc==4 && (prideGuard || cooperation || cooperationWaterFixture || !strcmp(argv[3],"--group") || !strncmp(argv[3],"--group-rtc=",12));
+    warningFixture=argc==4 && !strcmp(argv[3],"--rival-warning-fixture");
+    warningTour=argc==4 && (warningFixture || !strcmp(argv[3],"--rival-warning"));
     int predationEscape=argc==4 && !strcmp(argv[3],"--predation-escape");
     int rivalryCoast=argc==4 && !strcmp(argv[3],"--rivalry-coast");
-    int predation=argc==4 && (rivalryCoast || predationEscape || !strcmp(argv[3],"--predation") || !strncmp(argv[3],"--predation-rtc=",16));
+    int predation=argc==4 && (warningTour || rivalryCoast || predationEscape || !strcmp(argv[3],"--predation") || !strncmp(argv[3],"--predation-rtc=",16));
     int berryFood=argc==4 && !strcmp(argv[3],"--berry-food");
     int dive=argc==4 && !strcmp(argv[3],"--dive");
     int underwater=argc==4 && (!strcmp(argv[3],"--underwater") || !strncmp(argv[3],"--underwater-rtc=",17));
@@ -3098,7 +3339,7 @@ int main(int argc,char **argv)
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
     if(presentation){int result=presentationTour(argv[3]+15);core->deinit(core);return result;}
-    if(group){int result=groupTour(cooperation?1:cooperationWaterFixture?3:0);core->deinit(core);return result;}
+    if(group){int result=groupTour(prideGuard?4:cooperation?1:cooperationWaterFixture?3:0);core->deinit(core);return result;}
     if(predation){int result=rivalryTour(predationEscape,rivalryCoast);core->deinit(core);return result;}
     if(landFood || berryFood){int result=landFoodTour(berryFood);core->deinit(core);return result;}
     if(waterFood){int result=waterFoodTour();core->deinit(core);return result;}

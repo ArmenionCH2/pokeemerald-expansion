@@ -87,6 +87,26 @@ int main(void)
     assert(!AtlasCalls_Receive(&calls,next,first,ATLAS_CALL_FOOD));
     for (unsigned t=0;t<48;t++) AtlasCalls_Tick(&calls);
     assert(!AtlasCalls_Receive(&calls,next,second,ATLAS_CALL_FOOD));
+    // A rival warning can preempt food, never an active urgent call.
+    // Repeated validated escape steps do not extend lifetime or rearm bits.
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_FOOD,48,audience);
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_RIVAL,36,audience);
+    assert(!AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_FOOD));
+    assert(AtlasCalls_Receive(&calls,next,first,ATLAS_CALL_RIVAL)==36);
+    AtlasCalls_Tick(&calls);
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_RIVAL,36,audience);
+    assert(!AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_RIVAL));
+    assert(AtlasCalls_Peek(&calls,next,second,ATLAS_CALL_RIVAL)==35);
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_FOOD,48,audience);
+    assert(!AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_FOOD));
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_HELP,96,audience);
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_RIVAL,36,audience);
+    assert(!AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_RIVAL));
+    assert(AtlasCalls_Receive(&calls,next,first,ATLAS_CALL_HELP)==96);
+    AtlasCalls_Cancel(&calls,next,ATLAS_CALL_HELP);
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_RIVAL,36,audience);
+    for(unsigned t=0;t<36;t++) AtlasCalls_Tick(&calls);
+    assert(!AtlasCalls_Receive(&calls,next,second,ATLAS_CALL_RIVAL));
     printf("Calls: %u slots, %zu bytes, generation turnover and one-shot delivery passed\n",
            (unsigned)N, sizeof(calls));
 }

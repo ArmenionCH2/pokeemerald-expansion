@@ -429,3 +429,69 @@ lore-backed relationships (e.g. Politoed gathering Poliwhirl), while
 keeping independent perception/decision/action and earned individual
 familiarity. Qualify natural marine groups and other group styles before
 claiming general ecosystems.
+
+## Protective instincts and rival warnings (2026-12-24)
+
+An already eligible Pyroar helper can prefer guarding a mutually familiar
+Litleo over attacking when it sees an opponent wind up a hit directed at
+Litleo. This is a specific decision-time bias, not a new combat feature,
+kinship or mandatory alliance. Generic helper selection remains unchanged.
+Native actor ownership, directional sight, existing injury/cooldown and
+collision checks still govern support. No extra save or world-generation data.
+
+The sixth semantic call, RIVAL, uses the existing 24-byte native voice table.
+Only a revalidated rivalry escape or cornered facing action can emit it.
+Current mutual calm, absence of wary memory, exact ownership, local range,
+habitat and layer govern delivery; aquatic callers additionally need a
+continuous water ray. It can turn a listener toward the caller but does not
+transmit enemy coordinates, trigger an attack, or generate a second warning.
+The 36-tick message cannot refresh itself or displace urgent combat calls.
+
+Host qualification: 17 selected sanitizer suites passed (calls, protection,
+signal_native, behavior, group, group_native, diet, relations, encounters,
+bonds, orchard, water_ecology, land_ecology, predation, roam, intent,
+schedule). The controlled combat host setup earns familiarity
+through the actual observation functions before testing the guard: a
+4-point Rock Throw becomes 2 damage to Litleo, both other actors remain at
+12 HP, and guard enters its normal 96-tick recovery. Stranger, asymmetric,
+wary, wrong-facing, target-support, invalid-layer and stale-owner cases
+refuse the specialized preference. The warning fixture tests both land and
+underwater actual Think/Action paths, valid cornered face, direct danger
+priority, no rebroadcast, and range, expiry, health and generation refusals.
+These are host fixtures, not emulator receipts. The separate ten-stranger
+experiment originally failed to link after the group integration due to a
+missing group module; the restored source dependency now passes its ten
+greetings, four distinct listeners and matched silent control.
+
+Final candidate ARM link: 257,904/262,144 B EWRAM (4,240 B free),
+28,648/32,768 B IWRAM, 26,969,344/33,554,432 B linked ROM (+1,496 B).
+ROM SHA-256 `b6defb6d1411ea4b0f629d648eb4e6c3f30e2790870158166d97c99a8da7e8c9`;
+150-species roster and ordered spans verified. No static RAM growth.
+Seven production native regressions passed: same-species group, mixed
+cooperation, rivalry, land-food, water-food, underwater and population.
+The historical `duel` route failed its progression assertion. Rebuilding
+exact previous f6511d1 produced the documented prior ROM hash
+`ddf623f919576bb890f80d13640fa2369e609ad172af39919ff2d5d282e3248e`
+and the same failed assertion on seed 1902609726. This is a pre-existing
+route/qualification issue, not counted as a pass or as a newly introduced
+combat regression.
+
+New native qualification searches are deliberately strict. On the production
+ROM `--tour rival-warning` saw 19 approaches, 26 escapes and one addressed
+RIVAL broadcast from Pidgey (species 16, life generation 34, remaining 35,
+audience mask 2). The initial observer did not establish recipient attention,
+so the tour returned 3 rather than claim end-to-end success. The natural
+`--tour pride-guard` produced mixed cooperation at reciprocal 10/10 calm but
+no duel/support/guard. The habitat-only `pride-guard-fixture` targeted three
+birth cells near Gold Blooms on seed 2928217779, obtained mutual familiarity
+and real movement but zero duels; `rival-warning-fixture`, seed 1704718496,
+obtained no warning. Both return nonzero; none is a passing native end-to-end
+qualification. The copies change only test habitat tables, not actor state,
+relationship state, player saves, production habitat tables or terrain.
+A bounded replay independently reproduced the pending warning: caller
+Pidgey slot 0/life 34, receiver Pidgey slot 1/life 18, distance 2, both
+calm values 10, neither wary, surface layer. This proves a real accepted
+rival action reached the familiar peer's native voice audience, not yet
+an observed response. Prioritize an end-to-end native guard and warning
+response witness (and repair the existing brittle duel route) before
+expanding the cooperation policy to additional species.

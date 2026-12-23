@@ -11,6 +11,7 @@ enum AtlasCallKind
     ATLAS_CALL_STRIKE,
     ATLAS_CALL_RETREAT,
     ATLAS_CALL_FOOD,
+    ATLAS_CALL_RIVAL, // I directly observed a threatening rival.
 };
 
 // One current intent per actor. Keep a fixed listener bitset per voice,

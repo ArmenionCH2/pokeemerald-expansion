@@ -227,10 +227,53 @@ static const struct AtlasSocialFrame *SocialFrame(void)
     return &sFrame;
 }
 
+static bool RivalryFishBlocked(int dx,int dy,void *context);
+
+// Rival warnings need mutual recognition and current local conditions. A
+// listener can hear the caller, not the opponent's position or private intent.
+static bool RivalWarningPeer(unsigned speaker,unsigned listener,struct ObjectEvent *from,struct ObjectEvent *to)
+{
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if (!r || speaker>=ATLAS_ACTOR_ROSTER_CAPACITY || listener>=ATLAS_ACTOR_ROSTER_CAPACITY
+     || speaker==listener || !from || !to
+     || AtlasField_Calm(listener,speaker)<FAMILIAR || AtlasField_Calm(speaker,listener)<FAMILIAR
+     || AtlasField_Wary(listener,speaker) || AtlasField_Wary(speaker,listener)) return FALSE;
+    const struct AtlasActorSpawnKey *a=&r->slots[speaker].key,*b=&r->slots[listener].key;
+    int dx=to->currentCoords.x-from->currentCoords.x,dy=to->currentCoords.y-from->currentCoords.y;
+    int distance=Distance(dx,dy);
+    bool8 fish=AtlasAquatic_Species(a->species);
+    if (!distance || distance>5 || a->layer!=b->layer || fish!=AtlasAquatic_Species(b->species)
+     || !AtlasDuel_Health(a).hp || AtlasDuel_Health(b).hp<=ATLAS_FIELD_INJURY
+     || !AtlasField_Habitable(from,from->currentCoords.x,from->currentCoords.y)
+     || !AtlasField_Habitable(to,to->currentCoords.x,to->currentCoords.y)) return FALSE;
+    // Acoustic calls do not require facing. Aquatic warnings still need a
+    // continuous loaded water ray; two separated pools are not one medium.
+    // Land calls can carry around cover, just as existing acoustic alarms do.
+    u8 dir=Toward(dx,dy);
+    return !fish || AtlasSight_Visible(dx,dy,sX[dir],sY[dir],RivalryFishBlocked,from);
+}
+
+static void CallRivalWarning(unsigned speaker,struct ObjectEvent *from)
+{
+    u32 audience[ATLAS_ACTOR_ROSTER_CAPACITY]={0};
+    bool any=FALSE;
+    for (unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
+    {
+        struct ObjectEvent *to=AtlasBehavior_Owner(i,sWild.brains[i].generation);
+        if (RivalWarningPeer(speaker,i,from,to))
+        {
+            audience[i]=sWild.brains[i].generation;
+            any=TRUE;
+        }
+    }
+    // Use actual live positions instead of a social frame cached before movement.
+    if (any) AtlasCalls_Send(&sCalls,AtlasField_Voice(speaker),ATLAS_CALL_RIVAL,36,audience);
+}
+
 void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration)
 {
     const struct AtlasSocialFrame *frame=SocialFrame();
-    if (i >= ATLAS_ACTOR_ROSTER_CAPACITY || !frame->actors[i].generation) return;
+    if (i >= ATLAS_ACTOR_ROSTER_CAPACITY || !frame->actors[i].generation || kind==ATLAS_CALL_RIVAL) return;
     u32 audience[ATLAS_ACTOR_ROSTER_CAPACITY];
     AtlasSocial_Audience(frame,i,&sRelations,audience);
     AtlasCalls_Send(&sCalls,AtlasField_Voice(i),kind,duration,audience);
@@ -246,7 +289,7 @@ static bool HearSignal(unsigned i, struct ObjectEvent *a, enum AtlasCallKind kin
         if (!other || !AtlasCalls_Receive(&sCalls,AtlasField_Voice(j),AtlasField_Voice(i),kind)) continue;
         int dx=other->currentCoords.x-a->currentCoords.x;
         int dy=other->currentCoords.y-a->currentCoords.y;
-        if (Distance(dx,dy)>5) continue;
+        if (Distance(dx,dy)>5 || (kind==ATLAS_CALL_RIVAL && !RivalWarningPeer(j,i,other,a))) continue;
         AtlasIntent_Offer(&AtlasField_Brain(i)->intent,INTENT_ALERT,Toward(dx,dy),FALSE);
         AtlasField_React(&sWild.brains[i],FOLLOWER_EMOTION_CURIOUS);
         return TRUE;
@@ -257,6 +300,11 @@ static bool HearSignal(unsigned i, struct ObjectEvent *a, enum AtlasCallKind kin
 static bool HearAlarm(unsigned i, struct ObjectEvent *a)
 {
     return HearSignal(i,a,ATLAS_CALL_ALARM);
+}
+
+static bool HearRival(unsigned i, struct ObjectEvent *a)
+{
+    return HearSignal(i,a,ATLAS_CALL_RIVAL);
 }
 
 static bool HearFood(unsigned i, struct ObjectEvent *a)
@@ -567,6 +615,8 @@ unsigned AtlasField_Calm(unsigned i, unsigned j)
 {
     return AtlasRelations_Read(&sRelations,i,j)->calm;
 }
+bool AtlasField_Wary(unsigned i, unsigned j)
+{ return AtlasRelations_Read(&sRelations,i,j)->wary != 0; }
 struct AtlasCalls *AtlasField_Calls(void)
 { return &sCalls; }
 void AtlasField_Claim(struct AtlasDuel *d, unsigned i)
@@ -1021,6 +1071,9 @@ bool8 AtlasBehavior_RivalryPermit(struct ObjectEvent *a,u8 dir,bool8 walk)
     }
     if (walk ? !RivalryStep(a,dx,dy,dir,flee) : Toward(dx,dy)!=dir) return FALSE;
     receipt.walk+=2;*p=receipt; // accepted action, no continued authorization
+    // Emit only after the originally perceived rival and action are revalidated.
+    // Receiving the warning never creates a rivalry receipt or another call.
+    if (flee) CallRivalWarning(i,a);
     return TRUE;
 }
 
@@ -1190,6 +1243,8 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
     else if (!seen && HearAlarm(b-sWild.brains,a))
         return;
     else if (RivalryAction(b,a,TRUE))
+        return;
+    else if (!seen && HearRival(b-sWild.brains,a))
         return;
     else if (!seen && ChallengeRival(b-sWild.brains,a))
         return;

@@ -35,6 +35,7 @@ struct AtlasActorHandle AtlasField_Voice(unsigned i);
 void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration);
 struct Brain *AtlasField_Brain(unsigned i);
 unsigned AtlasField_Calm(unsigned i, unsigned j);
+bool AtlasField_Wary(unsigned i, unsigned j);
 struct AtlasCalls *AtlasField_Calls(void);
 struct AtlasDuel *AtlasField_Encounter(unsigned slot);
 void AtlasField_Claim(struct AtlasDuel *d, unsigned i);

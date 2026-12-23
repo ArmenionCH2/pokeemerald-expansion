@@ -20,7 +20,7 @@ groups = {
     'sight': ['sight'],
     'calls': ['calls'],
     'relations': ['relations'],
-    'sight duel vitals actor_identity tactics calls relations social roam orchard ecology diet water_food land_food group': ['behavior','encounters','bonds','orchard','water_ecology','land_ecology','predation','group_native'],
+    'sight duel vitals actor_identity tactics calls relations social roam orchard ecology diet water_food land_food group': ['behavior','encounters','bonds','orchard','water_ecology','land_ecology','predation','group_native','signal_native','protection'],
     ' '.join(world)+' cave': ['caves'],
     'climate': ['climate','rain33'],
     'region': ['region'],
