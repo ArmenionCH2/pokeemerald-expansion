@@ -393,3 +393,39 @@ passed both Crawdaunt→Krabby and Crawdaunt→Dwebble cases.
 Next: source-backed cross-species social ties (Mantine–Remoraid,
 Pyroar–Litleo, Politoed–Poliwhirl), natural coastal/water rivalry evidence,
 and herd/school qualification; do not broaden hostility by diet.
+
+## Directed species cooperation (2026-12-23)
+
+Two optional mixed-species guide roles complement ordinary same-species
+movement. The ROM-only pair table and two flag bits reuse the existing
+peer view, individual relation and receipt layouts. Both directions of
+calm familiarity must reach ten before mixed guidance; no new allocation,
+save fields, world-generation change or automatic friendship. Existing
+same-species rank conditions and native ownership remain intact.
+
+ARM build: 257,904 / 262,144 B EWRAM (4,240 B free), 28,648 / 32,768 B
+IWRAM, 26,967,848 / 33,554,432 B linked ROM (+640 B over rivalry).
+ROM SHA-256 `ddf623f919576bb890f80d13640fa2369e609ad172af39919ff2d5d282e3248e`;
+linked roster 150 (126 land, 24 aquatic), ordered spans verified.
+
+Fifteen sanitizer host groups passed: group, group_native, diet, calls,
+relations, behavior, encounters, bonds, orchard, water_ecology, land_ecology,
+predation (rivalry legacy name), roam, intent, schedule. The pure policy
+checks all 2,477,476 species combinations; actual Think/Action tests
+cover the land and surface/underwater guide pairs, real mutual calm
+acquisition, stale identity refusal, non-reversal and safety constraints.
+Native production-ROM natural Litleo/Pyroar: three separation and two
+cohesion actions at 10/10 familiarity. Regressions passed same-species
+group, rivalry, land-food, water-food, underwater and population.
+The separate controlled habitat fixture verified two underwater
+Remoraid/Mantine cohesion movements, also after 10/10 calm, with actual
+native rendering and original behavior; natural marine births remain
+unqualified. Two earlier fixture routes failed to encounter eligible
+pairs and were not counted as passes. Physical hardware frame timing is
+still not measured.
+
+Next: protect familiar allies and extend semantic communication using
+lore-backed relationships (e.g. Politoed gathering Poliwhirl), while
+keeping independent perception/decision/action and earned individual
+familiarity. Qualify natural marine groups and other group styles before
+claiming general ecosystems.

@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_group.h"
+#include "constants/species.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -22,8 +23,69 @@ static struct AtlasGroupDecision Check(struct AtlasGroupView *v,struct AtlasGrou
     else assert(a.direction>=1 && a.direction<=4 && (v->legal&(1u<<a.direction)) && a.guide.slot==slot && a.guide.generation==slot+1);
     return a;
 }
+static void MixedRoles(void)
+{
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_REMORAID,SPECIES_MANTINE)==ATLAS_GROUP_ROLE_FOLLOWER);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_MANTINE,SPECIES_REMORAID)==ATLAS_GROUP_ROLE_LEADER);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_LITLEO,SPECIES_PYROAR)==ATLAS_GROUP_ROLE_FOLLOWER);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_PYROAR,SPECIES_LITLEO)==ATLAS_GROUP_ROLE_LEADER);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_MANTINE,SPECIES_GOLDEEN)==ATLAS_GROUP_ROLE_NONE);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_LITLEO,SPECIES_LITLEO)==ATLAS_GROUP_ROLE_NONE);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_PYROAR,SPECIES_POOCHYENA)==ATLAS_GROUP_ROLE_NONE);
+    assert(AtlasGroup_CooperationType(SPECIES_REMORAID)==ATLAS_GROUP_SCHOOL);
+    assert(AtlasGroup_CooperationType(SPECIES_MANTINE)==ATLAS_GROUP_SCHOOL);
+    assert(AtlasGroup_CooperationType(SPECIES_LITLEO)==ATLAS_GROUP_PACK);
+    assert(AtlasGroup_CooperationType(SPECIES_PYROAR)==ATLAS_GROUP_PACK);
+    assert(AtlasGroup_CooperationType(SPECIES_PIKACHU)==ATLAS_GROUP_SOLITARY);
+    unsigned directed=0;
+    for(unsigned a=0;a<=NUM_SPECIES;a++)for(unsigned b=0;b<=NUM_SPECIES;b++)
+    {
+        enum AtlasGroupRole expected=ATLAS_GROUP_ROLE_NONE;
+        if((a==SPECIES_REMORAID&&b==SPECIES_MANTINE)||(a==SPECIES_LITLEO&&b==SPECIES_PYROAR))
+            expected=ATLAS_GROUP_ROLE_FOLLOWER;
+        else if((a==SPECIES_MANTINE&&b==SPECIES_REMORAID)||(a==SPECIES_PYROAR&&b==SPECIES_LITLEO))
+            expected=ATLAS_GROUP_ROLE_LEADER;
+        assert(AtlasGroup_InterSpeciesRole(a,b)==expected);
+        directed+=expected!=ATLAS_GROUP_ROLE_NONE;
+    }
+    assert(directed==4);
+    for(unsigned i=0;i<2;i++)
+    {
+        struct AtlasGroupView v=View();
+        if(i){v.type=ATLAS_GROUP_SCHOOL;v.layer=ATLAS_LAYER_UNDERWATER;}
+        struct AtlasGroupPeer p[2]={Peer(1,200,4,0),Peer(2,10,0,4)};
+        p[0].layer=p[1].layer=v.layer;
+        p[0].flags=ATLAS_GROUP_VISIBLE|ATLAS_GROUP_COMPATIBLE|ATLAS_GROUP_INNATE_GUIDE;
+        Check(&v,p,1,ATLAS_GROUP_NONE,0); // permitted species alone is not friendship
+        p[0].flags|=ATLAS_GROUP_FAMILIAR;
+        // A directed guide is eligible regardless of individual rank; a true
+        // guide takes priority over a generic lower-ranked familiar peer.
+        assert(Check(&v,p,2,ATLAS_GROUP_COHERE,1).direction==4);
+        // An unfamiliar or busy subordinate in the path still prevents
+        // crowding. It is only observed, never an unauthorized guide.
+        p[1].dx=2;p[1].dy=0;p[1].flags=ATLAS_GROUP_VISIBLE|ATLAS_GROUP_COMPATIBLE
+            |ATLAS_GROUP_INNATE_FOLLOWER|ATLAS_GROUP_BUSY;
+        Check(&v,p,2,ATLAS_GROUP_NONE,0);
+        p[0].dx=2;p[0].heading=2;p[0].flags|=ATLAS_GROUP_MOVING;
+        assert(Check(&v,p,1,ATLAS_GROUP_ALIGN,1).direction==2);
+        p[0].dx=5;Check(&v,p,1,ATLAS_GROUP_NONE,0);
+        p[0].dx=4;p[0].flags|=ATLAS_GROUP_BUSY;Check(&v,p,1,ATLAS_GROUP_NONE,0);
+        p[0].flags&=~ATLAS_GROUP_BUSY;p[0].flags|=ATLAS_GROUP_WARY;Check(&v,p,1,ATLAS_GROUP_NONE,0);
+        p[0].flags&=~ATLAS_GROUP_WARY;p[0].layer=!v.layer;Check(&v,p,1,ATLAS_GROUP_NONE,0);
+        p[0].layer=v.layer;p[0].flags&=~ATLAS_GROUP_VISIBLE;Check(&v,p,1,ATLAS_GROUP_NONE,0);
+        p[0].flags|=ATLAS_GROUP_VISIBLE;p[0].id.generation=0;Check(&v,p,1,ATLAS_GROUP_NONE,0);
+        p[0].id.generation=2;p[0].flags|=ATLAS_GROUP_INNATE_FOLLOWER;Check(&v,p,1,ATLAS_GROUP_NONE,0);
+        // The reverse role never follows a subordinate, but can preserve
+        // personal space. Rank cannot inadvertently grant reverse guidance.
+        p[0].flags&=~ATLAS_GROUP_INNATE_GUIDE;p[0].rank=1;Check(&v,p,1,ATLAS_GROUP_NONE,0);
+        p[0].dx=1;Check(&v,p,1,ATLAS_GROUP_SEPARATE,1);
+        p[0].flags&=~ATLAS_GROUP_FAMILIAR;Check(&v,p,1,ATLAS_GROUP_NONE,0);
+    }
+}
+
 int main(void)
 {
+    MixedRoles();
     struct AtlasActorSpawnKey k={.worldSeed=17,.worldX=100,.worldY=-20,.species=5,.generationVersion=34};
     u32 rank=AtlasGroup_Rank(&k);assert(rank==AtlasGroup_Rank(&k));k.worldY++;assert(AtlasGroup_Rank(&k)!=rank);
     struct AtlasGroupView v=View();
@@ -89,5 +151,5 @@ int main(void)
         struct AtlasGroupDecision b=AtlasGroup_Choose(&v,p,2);
         assert(a.action==b.action&&a.direction==b.direction&&a.guide.slot==b.guide.slot&&a.guide.generation==b.guide.generation);
     }
-    printf("PASS %u local group spacing properties, rank monotonicity, visible heading and refusal gates\n",trials);
+    printf("PASS %u local group spacing properties, rank monotonicity, visible heading, directed mixed roles and refusal gates\n",trials);
 }

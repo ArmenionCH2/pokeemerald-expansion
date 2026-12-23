@@ -207,8 +207,8 @@ description of Remoraid schools). Other species retain ordinary
 individual/social behavior. Birth rates, regional pools, three native
 actor slots and 50 resident records are unchanged.
 
-Only current same-species, same-layer native lifetimes within four
-Manhattan tiles qualify, using directional sight and connected-water
+The original same-species cohort policy uses current same-layer native
+lifetimes within four Manhattan tiles, using directional sight and connected-water
 sight for fish. Followers recognize familiar peers (ten calm
 observations), not private intent or distant populations. A stable
 birth-key rank permits following strictly lower ranks, avoiding follow
@@ -246,6 +246,64 @@ the qualified route used source-only candidate forecasts followed by
 real key travel. No ROM/save changes or forced admission. Natural herd,
 school, and alignment remain unobserved; the other style/spacing cases
 are host-tested.
+
+
+### Directed mixed-species cooperation
+
+[Two explicit innate role pairs](../../include/atlas_cooperation_pairs.def)
+supplement the original seven same-species group styles. [Remoraid](https://www.pokemon.com/us/pokedex/223)
+can prefer [Mantine](https://www.pokemon.com/us/pokedex/226) as a guide,
+reflecting its canonical association with Mantine; [Litleo](https://www.pokemon.com/us/pokedex/667)
+can prefer [Pyroar](https://www.pokemon.com/us/pokedex/668) in a pride-inspired
+association. Neither creates a literal attachment, dependence, guaranteed
+pride membership, actual parent/child relationship, or instant friendship.
+
+Species eligibility and individual knowledge are distinct. Existing calm
+observations independently earn familiarity in each direction (ten observations
+each); both are required for mixed guidance, and any wariness stops it.
+Foraging, fear, retreat, injury, encounter/actor ownership, directional sight,
+connected water, a four-tile range and legal native movement remain gates.
+Unfamiliar peers are considered for safe spacing but cannot drive a guided
+step. Leaders can separate to avoid crowding but never pursue designated
+followers through this guidance; generic distant social movement cannot
+bypass the rule. Close greetings remain available. The explicit guide
+edges are acyclic, and same-species guidance still strictly decreases
+birth-key rank. Existing directed memories and group receipts are reused;
+no additional runtime record or save field is required.
+
+The host tests exercise all 2,477,476 species-ID pairs (exactly four
+directed roles), real observation progression to reciprocal familiarity,
+both land and aquatic native Think/Action fixtures (including surface
+water), refusal of stranger/unilateral/wary/injured/blocked/stale moves,
+leader non-reversal, unchanged same-species rules and 97,200 spacing
+properties. Fifteen sanitizer groups passed. Protection, group attacks,
+literal attachment and long-distance migration remain separate future
+work; this batch implements guidance/association, not those behaviors.
+
+On the production ROM, `--tour cooperation` observes naturally born
+Litleo and Pyroar in the first Gold Blooms neighborhood on seed
+2928217779. Exact individual generations 4 and 8 progress from calm
+0/1 to reciprocal 10/10. Three native separation steps (1→2 tiles) and
+two cohesion steps (3→2 tiles) are observed after mutual familiarity.
+The player navigates by ordinary keys to terrain/selector-derived
+forecasts, not injected residents or relationship state.
+
+The aquatic qualification `--tour cooperation-water-fixture` modifies
+only a disposable ROM's habitat tables: land pools disabled, valid
+water pools substituted with Remoraid and Mantine. Original actor birth,
+movement, relationship observation, terrain, breathing and layer logic
+remain native; the fixture is **not evidence of natural marine spawning**.
+On seed 1571784640 the pair earns mutual calm and produces two accepted
+Remoraid→Mantine cohesion movements underwater (layer 1, 3→2 tiles,
+calm 10/10). The first water-only substitution left land actors competing
+for the three slots and no pair was seen; suppressing unrelated land
+pool admission in the test copy and exercising normal dive/redive
+made the controlled encounter observable. No changes to production pools.
+A private land-only substitution trial likewise saw no pair and was
+retired in favor of the successful natural land tour. Natural marine
+co-admission remains unverified: the surveyed inspector shore windows
+did not reach the offshore habitat at the required macro depth.
+
 
 ### Shared food and visible reactions
 

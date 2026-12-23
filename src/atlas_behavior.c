@@ -307,8 +307,12 @@ static bool PeerAction(struct Brain *b, struct ObjectEvent *a, bool avoidance)
             // Native group decisions own distance movement for this cohort;
             // preserve close greeting without making a leader chase followers.
             struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
-            if (d>2 && r && GroupStyle(r->slots[i].key.species)
-             && r->slots[i].key.species==r->slots[j].key.species) continue;
+            if (d>2 && r)
+            {
+                u16 own=r->slots[i].key.species,peer=r->slots[j].key.species;
+                if ((GroupStyle(own) && own==peer)
+                 || AtlasGroup_InterSpeciesRole(own,peer)!=ATLAS_GROUP_ROLE_NONE) continue;
+            }
             // Close friends pause to greet, then resume independent wandering.
             if (d <= 2 && !rel->greet) continue;
             if (rel->greet && !sForage.actor[i].quiet)
@@ -1038,7 +1042,8 @@ static struct AtlasGroupDecision GroupDecision(struct Brain *b,struct ObjectEven
      || a->singleMovementActive || GroupBusy(i,a) || sForage.regroup
      || AtlasDuel_Health(&r->slots[i].key).hp<=ATLAS_FIELD_INJURY) return none;
     const struct AtlasActorSpawnKey *key=&r->slots[i].key;
-    u8 style=GroupStyle(key->species);
+    u8 nativeStyle=GroupStyle(key->species);
+    u8 style=nativeStyle ? nativeStyle : AtlasGroup_CooperationType(key->species);
     if (!style) return none;
     if (gPlayerAvatar.objectEventId<OBJECT_EVENTS_COUNT)
     {
@@ -1057,13 +1062,28 @@ static struct AtlasGroupDecision GroupDecision(struct Brain *b,struct ObjectEven
         struct ObjectEvent *other=AtlasBehavior_Owner(j,sWild.brains[j].generation);
         if (!other) continue;
         const struct AtlasActorSpawnKey *k=&r->slots[j].key;
-        if (k->species!=key->species || k->layer!=key->layer) continue;
+        enum AtlasGroupRole role=AtlasGroup_InterSpeciesRole(key->species,k->species);
+        if (k->layer!=key->layer
+         || AtlasAquatic_Species(k->species)!=AtlasAquatic_Species(key->species)
+         || (role==ATLAS_GROUP_ROLE_NONE && (!nativeStyle || k->species!=key->species))) continue;
         int dx=other->currentCoords.x-a->currentCoords.x,dy=other->currentCoords.y-a->currentCoords.y;
-        if (!Distance(dx,dy) || Distance(dx,dy)>4 || !RivalrySees(a,other,AtlasAquatic_Species(key->species))) continue;
+        if (!Distance(dx,dy) || Distance(dx,dy)>ATLAS_GROUP_RANGE || !RivalrySees(a,other,AtlasAquatic_Species(key->species))) continue;
         unsigned flags=ATLAS_GROUP_VISIBLE|ATLAS_GROUP_COMPATIBLE;
         const struct Relation *rel=AtlasRelations_Read(&sRelations,i,j);
-        if (rel->calm>=FAMILIAR) flags|=ATLAS_GROUP_FAMILIAR;
-        if (rel->wary) flags|=ATLAS_GROUP_WARY;
+        if (role!=ATLAS_GROUP_ROLE_NONE)
+        {
+            // Intrinsic eligibility does not imply an individual relationship.
+            // Both actors must have calmly observed this exact living peer.
+            const struct Relation *reverse=AtlasRelations_Read(&sRelations,j,i);
+            if (rel->calm>=FAMILIAR && reverse->calm>=FAMILIAR) flags|=ATLAS_GROUP_FAMILIAR;
+            if (rel->wary || reverse->wary) flags|=ATLAS_GROUP_WARY;
+            flags|=role==ATLAS_GROUP_ROLE_FOLLOWER ? ATLAS_GROUP_INNATE_GUIDE : ATLAS_GROUP_INNATE_FOLLOWER;
+        }
+        else
+        {
+            if (rel->calm>=FAMILIAR) flags|=ATLAS_GROUP_FAMILIAR;
+            if (rel->wary) flags|=ATLAS_GROUP_WARY;
+        }
         if (GroupBusy(j,other) || AtlasDuel_Health(k).hp<=ATLAS_FIELD_INJURY) flags|=ATLAS_GROUP_BUSY;
         int mx=other->currentCoords.x-other->previousCoords.x,my=other->currentCoords.y-other->previousCoords.y;
         u8 heading=0;

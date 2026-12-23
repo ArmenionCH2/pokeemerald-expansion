@@ -4,7 +4,12 @@
 
 enum AtlasGroupType { ATLAS_GROUP_SOLITARY, ATLAS_GROUP_HERD, ATLAS_GROUP_PACK, ATLAS_GROUP_SCHOOL, ATLAS_GROUP_TYPE_COUNT };
 enum AtlasGroupAction { ATLAS_GROUP_NONE, ATLAS_GROUP_SEPARATE, ATLAS_GROUP_COHERE, ATLAS_GROUP_ALIGN };
-enum AtlasGroupPeerFlags { ATLAS_GROUP_VISIBLE=1, ATLAS_GROUP_COMPATIBLE=2, ATLAS_GROUP_FAMILIAR=4, ATLAS_GROUP_MOVING=8, ATLAS_GROUP_BUSY=16, ATLAS_GROUP_WARY=32 };
+enum AtlasGroupPeerFlags { ATLAS_GROUP_VISIBLE=1, ATLAS_GROUP_COMPATIBLE=2, ATLAS_GROUP_FAMILIAR=4, ATLAS_GROUP_MOVING=8, ATLAS_GROUP_BUSY=16, ATLAS_GROUP_WARY=32, ATLAS_GROUP_INNATE_GUIDE=64, ATLAS_GROUP_INNATE_FOLLOWER=128 };
+/* Innate role is an eligibility relation, never individual familiarity. */
+enum AtlasGroupRole { ATLAS_GROUP_ROLE_NONE, ATLAS_GROUP_ROLE_FOLLOWER, ATLAS_GROUP_ROLE_LEADER };
+enum AtlasGroupRole AtlasGroup_InterSpeciesRole(u16 observer,u16 peer);
+/* For interspecies-only participants; does not enable ordinary same-species groups. */
+u8 AtlasGroup_CooperationType(u16 species);
 enum { ATLAS_GROUP_MAX_PEERS=8, ATLAS_GROUP_RANGE=4, ATLAS_GROUP_SPACING=2 };
 struct AtlasGroupView
 {

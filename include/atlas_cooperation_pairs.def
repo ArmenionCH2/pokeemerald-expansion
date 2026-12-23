@@ -1,0 +1,10 @@
+// Explicit directed social eligibility; no spawned partners or instant bonds.
+// In-game Pokédex: Mantine and Remoraid are often associated;
+// Litleo develops among Pyroar. These directions are Atlas-authored movement
+// roles, not evidence of kinship, friendship or mutual recognition.
+// https://www.pokemon.com/us/pokedex/223
+// https://www.pokemon.com/us/pokedex/226
+// https://www.pokemon.com/us/pokedex/667
+// https://www.pokemon.com/us/pokedex/668
+ATLAS_COOPERATION_PAIR(REMORAID, MANTINE, SCHOOL)
+ATLAS_COOPERATION_PAIR(LITLEO, PYROAR, PACK)

@@ -16,6 +16,13 @@ retreat, fainting and recovery, never Pokémon consumption. This explicit
 decision clarifies the immutable historical FULL_PLAN.md; do not rewrite
 its recovery-provenance bytes. See [the live relationship policy](WILDLIFE_PLAN.md#species-hostility-and-ecological-relationships).
 
+Species compatibility and individual familiarity are separate. An innate
+association can make cooperation possible, not create instant friendship,
+kinship, obedience, dependence, or shared food needs. Earned mutual calm
+and current safety govern optional role-based following; do not fabricate
+relationships to populate a scene. See [mixed-species cooperation](WILDLIFE_PLAN.md#directed-mixed-species-cooperation).
+
+
 
 ## Checking premade tile groups
 

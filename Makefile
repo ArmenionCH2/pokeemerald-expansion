@@ -474,6 +474,7 @@ $(C_BUILDDIR)/atlas_pokemon.o: $(C_SUBDIR)/atlas_pokemon.c $(C_SUBDIR)/data/atla
 # Diet and pair X-macro tables also affect live code; scaninc misses .def.
 $(C_BUILDDIR)/atlas_diet.o: $(C_SUBDIR)/atlas_diet.c include/atlas_diet_species.def include/atlas_land_diet.def include/atlas_rivalry_pairs.def include/atlas_water_species.def
 $(C_BUILDDIR)/atlas_behavior.o: $(C_SUBDIR)/atlas_behavior.c include/atlas_water_species.def include/atlas_group_species.def
+$(C_BUILDDIR)/atlas_group.o: $(C_SUBDIR)/atlas_group.c include/atlas_cooperation_pairs.def
 $(C_BUILDDIR)/atlas_field_native.o: $(C_SUBDIR)/atlas_field_native.c include/atlas_water_species.def
 $(C_BUILDDIR)/atlas_combat.o: $(C_SUBDIR)/atlas_combat.c include/atlas_water_species.def
 $(C_BUILDDIR)/atlas_wildlife.o: $(C_SUBDIR)/atlas_wildlife.c include/atlas_water_species.def

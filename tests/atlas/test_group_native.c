@@ -34,8 +34,151 @@ static void ThinkGroup(void)
     sWild.brains[0].turn=1;
     Think(&sWild.brains[0],&gObjectEvents[1],15,15,25,25);
 }
+static void ResetMixed(bool8 fish)
+{
+    ResetGroup(fish?SPECIES_REMORAID:SPECIES_LITLEO,fish);
+    BindGroup(1,fish?SPECIES_MANTINE:SPECIES_PYROAR,fish?10:14,fish?14:10,
+              fish?DIR_NORTH:DIR_WEST,fish?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE);
+    AtlasRelations_Reset(&sRelations);
+    sInTick=sPublished=FALSE;
+}
+static void ThinkMixed(unsigned i)
+{
+    struct ObjectEvent *a=&gObjectEvents[i+1];
+    sWild.brains[i].turn=1;
+    Think(&sWild.brains[i],a,25-a->currentCoords.x,25-a->currentCoords.y,25,25);
+}
+static void EarnMixed(bool8 fish)
+{
+    ResetMixed(fish);
+    for(unsigned n=0;n<FAMILIAR;n++)
+    {
+        ObservePeers(0,&gObjectEvents[1]);
+        ObservePeers(1,&gObjectEvents[2]);
+    }
+    assert(AtlasField_Calm(0,1)==FAMILIAR && AtlasField_Calm(1,0)==FAMILIAR);
+}
+static void PendingMixed(bool8 fish)
+{
+    EarnMixed(fish);
+    ThinkMixed(0);
+    assert(sGroup[0].state==1 && sGroup[0].action==ATLAS_GROUP_COHERE && sGroup[0].targetSlot==1
+        && sGroup[0].ownerGeneration==1 && sGroup[0].targetGeneration==2);
+}
+static void MixedPairs(void)
+{
+    u8 action;
+    for(unsigned fish=0;fish<2;fish++)
+    {
+        ResetMixed(fish);
+        assert(!AtlasField_Calm(0,1) && !AtlasField_Calm(1,0));
+        ThinkMixed(0);assert(!sGroup[0].state);
+        // Familiarity must be earned by observation, not supplied by species.
+        // One-sided recognition cannot authorize the special guided movement.
+        for(unsigned n=0;n<FAMILIAR;n++)
+        {
+            ObservePeers(0,&gObjectEvents[1]);
+            assert(AtlasField_Calm(0,1)==n+1 && !AtlasField_Calm(1,0));
+            ThinkMixed(0);assert(!sGroup[0].state);
+        }
+        assert(!PeerAction(&sWild.brains[0],&gObjectEvents[1],FALSE));
+        for(unsigned n=0;n<FAMILIAR;n++)
+        {
+            ObservePeers(1,&gObjectEvents[2]);
+            assert(AtlasField_Calm(1,0)==n+1);
+            if(n+1<FAMILIAR){ThinkMixed(0);assert(!sGroup[0].state);}
+        }
+        const struct Relation a=*AtlasRelations_Read(&sRelations,0,1),b=*AtlasRelations_Read(&sRelations,1,0);
+        ThinkMixed(0);
+        assert(sGroup[0].state==1 && sGroup[0].action==ATLAS_GROUP_COHERE && sGroup[0].targetSlot==1);
+        assert(AtlasBehavior_Action(&gObjectEvents[1],&action) && action==8+(fish?DIR_SOUTH:DIR_EAST) && sGroup[0].state==3);
+        assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+        ThinkMixed(1);assert(!sGroup[1].state);
+        assert(!PeerAction(&sWild.brains[1],&gObjectEvents[2],FALSE));
+        assert(!memcmp(&a,AtlasRelations_Read(&sRelations,0,1),sizeof a)
+            && !memcmp(&b,AtlasRelations_Read(&sRelations,1,0),sizeof b));
+        assert(!sForage.actor[0].appetite && !sForage.actor[1].appetite
+            && AtlasDuel_Health(&roster.slots[0].key).hp==ATLAS_FIELD_MAX_HP
+            && AtlasDuel_Health(&roster.slots[1].key).hp==ATLAS_FIELD_MAX_HP);
+
+        // Exercise the actual scheduled tick, not just the observation helper.
+        // Positions remain fixed in this host fixture; movement is accepted via
+        // the real native adapter, not asserted as rendered animation.
+        ResetMixed(fish);
+        bool8 accepted=FALSE;
+        for(unsigned n=0;n<(FAMILIAR+4)*ATLAS_SCHEDULE_TICKS;n++)
+        {
+            bool8 known=AtlasField_Calm(0,1)>=FAMILIAR && AtlasField_Calm(1,0)>=FAMILIAR;
+            AtlasBehavior_Tick(&roster,25,25,NULL,NULL);
+            assert(!sGroup[1].state);
+            if(sGroup[0].state==1)
+            {
+                assert(known && sGroup[0].action==ATLAS_GROUP_COHERE);
+                assert(AtlasBehavior_Action(&gObjectEvents[1],&action) && action==8+(fish?DIR_SOUTH:DIR_EAST));
+                accepted=TRUE;
+                break;
+            }
+        }
+        assert(accepted);
+
+        PendingMixed(fish);sRelations.dense[1][0].calm=FAMILIAR-1;
+        assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+        PendingMixed(fish);sRelations.dense[1][0].wary=MEMORY_TURNS;
+        assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+        EarnMixed(fish);sRelations.dense[0][1].wary=MEMORY_TURNS;ThinkMixed(0);
+        assert(!sGroup[0].state);
+        PendingMixed(fish);gObjectEvents[2].frozen=TRUE;
+        assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+        PendingMixed(fish);assert(AtlasDuel_Hit(&roster.slots[1].key,ATLAS_FIELD_MAX_HP-ATLAS_FIELD_INJURY));
+        assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+        EarnMixed(fish);assert(AtlasDuel_Hit(&roster.slots[0].key,ATLAS_FIELD_MAX_HP-ATLAS_FIELD_INJURY));
+        ThinkMixed(0);assert(!sGroup[0].state);
+        PendingMixed(fish);roster.slots[1].key.layer=!roster.slots[1].key.layer;
+        assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+        PendingMixed(fish);
+        if(fish)gObjectEvents[2].currentCoords.y++;else gObjectEvents[2].currentCoords.x++;
+        assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+        PendingMixed(fish);closed=TRUE;
+        assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+        PendingMixed(fish);roster.slots[1].generation++;roster.slots[1].key.worldX++;
+        assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+        AtlasBehavior_Tick(&roster,25,25,NULL,NULL);
+        assert(AtlasField_Calm(0,1)<FAMILIAR && AtlasField_Calm(1,0)<FAMILIAR);
+        ThinkMixed(0);assert(!sGroup[0].state);
+        EarnMixed(fish);roster.slots[1].key.species=fish?SPECIES_GOLDEEN:SPECIES_POOCHYENA;
+        ThinkMixed(0);assert(!sGroup[0].state);
+        if(fish)
+        {
+            PendingMixed(fish);gObjectEvents[2].currentCoords.x=11;
+            assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+        }
+        else
+        {
+            // No new same-species group style is accidentally assigned by
+            // adding the mixed role to an otherwise solitary species.
+            ResetGroup(SPECIES_LITLEO,FALSE);ThinkMixed(0);assert(!sGroup[0].state);
+            ResetGroup(SPECIES_PYROAR,FALSE);ThinkMixed(0);assert(!sGroup[0].state);
+        }
+    }
+    // Connected surface water uses the same earned relationship, but a
+    // surface fish must not inherit an underwater actor's live receipt.
+    ResetMixed(TRUE);
+    submerged=FALSE;
+    roster.slots[0].key.layer=roster.slots[1].key.layer=ATLAS_LAYER_SURFACE;
+    for(unsigned n=0;n<FAMILIAR;n++)
+    {
+        ObservePeers(0,&gObjectEvents[1]);
+        ObservePeers(1,&gObjectEvents[2]);
+    }
+    assert(AtlasField_Calm(0,1)==FAMILIAR && AtlasField_Calm(1,0)==FAMILIAR);
+    ThinkMixed(0);assert(sGroup[0].state==1 && sGroup[0].action==ATLAS_GROUP_COHERE);
+    assert(AtlasBehavior_Action(&gObjectEvents[1],&action) && action==8+DIR_SOUTH);
+    ThinkMixed(1);assert(!sGroup[1].state);
+}
+
 int main(void)
 {
+    MixedPairs();
     const u16 species[]={SPECIES_BERGMITE,SPECIES_HOUNDOUR,SPECIES_GOLDEEN};
     u8 action=0;
     for(unsigned i=0;i<3;i++)
@@ -60,5 +203,5 @@ int main(void)
     ResetGroup(SPECIES_HOUNDOUR,FALSE);ThinkGroup();AtlasIntent_Offer(&sWild.brains[0].intent,INTENT_FLEE,DIR_SOUTH,TRUE);
     assert(AtlasBehavior_Action(&gObjectEvents[1],&action)&&action==8+DIR_SOUTH&&!sGroup[0].state);
     ResetGroup(SPECIES_HOUNDOUR,FALSE);ThinkGroup();AtlasBehavior_LeaveLayer(NULL);assert(!sGroup[0].state);
-    puts("PASS group native adapter: herd, pack, school, accepted movement, stale handles, visibility, layer, blocked and superseded action");
+    puts("PASS group native adapter: earned mutual calm, directional mixed guidance, herd, pack, school, accepted movement, stale handles, visibility, layer, blocked and superseded action");
 }

@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_group.h"
 #include "atlas_actor_admission.h"
+#include "constants/species.h"
 
 static const s8 sGroupX[]={0,0,0,-1,1},sGroupY[]={0,1,-1,0,0};
 static unsigned Range(int dx,int dy)
@@ -17,6 +18,23 @@ u32 AtlasGroup_Rank(const struct AtlasActorSpawnKey *key)
     h=(h^(h>>15))*0x846CA68Bu;
     return h^(h>>16);
 }
+enum AtlasGroupRole AtlasGroup_InterSpeciesRole(u16 observer,u16 peer)
+{
+#define ATLAS_COOPERATION_PAIR(follower,leader,style) \
+    if (observer==SPECIES_##follower && peer==SPECIES_##leader) return ATLAS_GROUP_ROLE_FOLLOWER; \
+    if (observer==SPECIES_##leader && peer==SPECIES_##follower) return ATLAS_GROUP_ROLE_LEADER;
+#include "atlas_cooperation_pairs.def"
+#undef ATLAS_COOPERATION_PAIR
+    return ATLAS_GROUP_ROLE_NONE;
+}
+u8 AtlasGroup_CooperationType(u16 species)
+{
+#define ATLAS_COOPERATION_PAIR(follower,leader,style) \
+    if (species==SPECIES_##follower || species==SPECIES_##leader) return ATLAS_GROUP_##style;
+#include "atlas_cooperation_pairs.def"
+#undef ATLAS_COOPERATION_PAIR
+    return ATLAS_GROUP_SOLITARY;
+}
 static bool8 HandleValid(struct AtlasActorHandle id)
 {
     return id.generation && id.slot<ATLAS_ACTOR_ROSTER_CAPACITY;
@@ -26,7 +44,8 @@ static bool8 Seen(const struct AtlasGroupView *view,const struct AtlasGroupPeer 
     unsigned required=ATLAS_GROUP_VISIBLE|ATLAS_GROUP_COMPATIBLE;
     return HandleValid(p->id) && p->id.slot!=view->id.slot && p->layer==view->layer
         && (p->flags&required)==required
-        && !(p->flags&~(required|ATLAS_GROUP_FAMILIAR|ATLAS_GROUP_MOVING|ATLAS_GROUP_BUSY|ATLAS_GROUP_WARY))
+        && !(p->flags&~(required|ATLAS_GROUP_FAMILIAR|ATLAS_GROUP_MOVING|ATLAS_GROUP_BUSY|ATLAS_GROUP_WARY|ATLAS_GROUP_INNATE_GUIDE|ATLAS_GROUP_INNATE_FOLLOWER))
+        && (p->flags&(ATLAS_GROUP_INNATE_GUIDE|ATLAS_GROUP_INNATE_FOLLOWER))!=(ATLAS_GROUP_INNATE_GUIDE|ATLAS_GROUP_INNATE_FOLLOWER)
         && Range(p->dx,p->dy)>0 && Range(p->dx,p->dy)<=ATLAS_GROUP_RANGE;
 }
 static bool8 Guide(const struct AtlasGroupPeer *p)
@@ -39,6 +58,20 @@ static bool8 Better(const struct AtlasGroupPeer *p,const struct AtlasGroupPeer *
     if (p->rank!=old->rank) return p->rank<old->rank;
     unsigned d=Range(p->dx,p->dy),previous=Range(old->dx,old->dy);
     return d!=previous ? d<previous : p->id.slot<old->id.slot;
+}
+// Cross-species role edges are directed and acyclic. Within a species,
+// rank must still strictly decrease. Innate roles do not bypass Guide().
+static bool8 CanFollow(const struct AtlasGroupView *v,const struct AtlasGroupPeer *p)
+{
+    if (p->flags&ATLAS_GROUP_INNATE_FOLLOWER) return FALSE;
+    return (p->flags&ATLAS_GROUP_INNATE_GUIDE) || p->rank<v->rank;
+}
+static bool8 BetterGuide(const struct AtlasGroupPeer *p,const struct AtlasGroupPeer *old)
+{
+    if (!old) return TRUE;
+    bool8 innate=!!(p->flags&ATLAS_GROUP_INNATE_GUIDE);
+    bool8 prior=!!(old->flags&ATLAS_GROUP_INNATE_GUIDE);
+    return innate!=prior ? innate : Better(p,old);
 }
 // Every visible compatible peer, even wary or currently busy ones, affects spacing.
 static bool8 Spacing(const struct AtlasGroupPeer *peers,unsigned count,unsigned visible,unsigned dir)
@@ -75,7 +108,7 @@ struct AtlasGroupDecision AtlasGroup_Choose(const struct AtlasGroupView *v,const
         visible|=1u<<i;
         if (!Guide(p)) continue;
         if (Range(p->dx,p->dy)<ATLAS_GROUP_SPACING && Better(p,near)) near=p;
-        if (p->rank<v->rank && Better(p,guide)) guide=p;
+        if (CanFollow(v,p) && BetterGuide(p,guide)) guide=p;
     }
     if (near)
     {

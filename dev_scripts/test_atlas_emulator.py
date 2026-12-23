@@ -13,7 +13,7 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rom',type=Path,default=R/'pokeemerald.gba')
 parser.add_argument('--elf',type=Path,default=R/'pokeemerald.elf')
 parser.add_argument('--save',type=Path,help='Copy a test save; never alter the supplied file')
-parser.add_argument('--tour',choices=['group','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused real-key field tour instead of the complete smoke test')
+parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused real-key field tour instead of the complete smoke test')
 parser.add_argument('--group-rtc',type=int,help='test-only fixed RTC for natural group route')
 parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC override for rivalry route (legacy option name)')
 parser.add_argument('--underwater-rtc',type=int,help='test-only fixed RTC override for underwater route')
@@ -27,7 +27,7 @@ if args.predation_rtc is not None and (args.tour!='predation' or args.predation_
 if args.underwater_rtc is not None and (args.tour!='underwater' or args.underwater_rtc<=0):parser.error('--underwater-rtc requires underwater tour and positive milliseconds')
 if args.wildlife_rtc is not None and (args.tour!='wildlife' or args.wildlife_rtc<=0):parser.error('--wildlife-rtc requires the wildlife tour and positive milliseconds')
 if args.tour and args.snapshot:parser.error('--tour and --snapshot are mutually exclusive')
-if args.tour in ('group','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel') and args.save:parser.error('This tour requires a new game')
+if args.tour in ('group','cooperation','cooperation-water-fixture','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel') and args.save:parser.error('This tour requires a new game')
 out=R/'build/atlas-emulator';out.mkdir(parents=True,exist_ok=True)
 # The native core maps the test ROM/save. Never overwrite them while another
 # check is still running, even if its controlling Python process exits first.
@@ -44,7 +44,7 @@ save_data=args.save.read_bytes() if args.save else None
 if save_data is not None:(out/'atlas.sav').write_bytes(save_data)
 symbols=out/'symbols.txt'
 symbols.write_bytes(subprocess.check_output(['arm-none-eabi-nm',str(args.elf)]))
-if args.tour in ('social','large','large-duel','large-forage'):
+if args.tour in ('social','large','large-duel','large-forage','cooperation-water-fixture'):
     # The greeting route depends on a particular pair in slots 2 and 1.
     # Keep this and the forced large-sheet fixtures land-only. Other
     # tours, including wildlife and aquatic, exercise the production mix.
@@ -61,7 +61,16 @@ if args.tour in ('social','large','large-duel','large-forage'):
 
     with rom.open('r+b') as f:
         f.seek(pool_symbol('sWaterPools', 56)[0])
-        f.write(bytes(56))
+        if args.tour == 'cooperation-water-fixture':
+            import struct
+            # Controlled fixture only: preserve invalid pool, alternate existing aquatic species.
+            f.write(struct.pack('<28H',*([0]*4+[223,226,226,223]*6)))
+            land_off,land_size=pool_symbol('sLandPools')
+            f.seek(land_off)
+            f.write(bytes(land_size))
+            print('CONTROLLED FIXTURE: temporary water species pools substituted and land pools disabled; trust and actor state remain native',flush=True)
+        else:
+            f.write(bytes(56))
 
 if args.tour in ('large','large-duel','large-forage'):
     # Stress only the harness copy. Keep native object creation, movement,
