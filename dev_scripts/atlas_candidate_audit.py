@@ -10,6 +10,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_CATALOG = ROOT/"data/atlas/habitat_expansion_150.csv"
 LAND_300_CATALOG = ROOT/"data/atlas/habitat_expansion_300.csv"
+LAND_400_CATALOG = ROOT/"data/atlas/habitat_expansion_400.csv"
 AQUATIC_CATALOG = ROOT/"data/atlas/water_expansion.csv"
 AQUATIC_HABITATS = {"SEA", "OFFSHORE_SEA", "DEEP_SEA", "RIVER", "LAKE", "COLD_LAKE"}
 
@@ -87,27 +88,43 @@ def audit(rows, prior_species=(), *, aquatic=False):
     return results
 
 def audit_catalog(path):
-    """New catalogues are additions to the original active 150, not substitutes.
+    """Validate additions against the complete preceding milestone.
 
-    Keep the original 62-candidate invocation reproducible even after the
-    subsequent rollout. Direct audit(rows) retains the original baseline
-    semantics for the existing host regression.
+    The exact legacy catalog paths retain their historical audit contexts.
+    The 400 milestone is additive to 324; later candidate files are
+    additive to the full active roster.
     """
     path = Path(path).resolve()
-    prior = []
+    prior_catalogs = ()
     if path != LEGACY_CATALOG.resolve():
-        with LEGACY_CATALOG.open() as f:
-            prior = [r["species"] for r in csv.DictReader(f)]
+        prior_catalogs += (LEGACY_CATALOG,)
+    if path not in (LEGACY_CATALOG.resolve(), LAND_300_CATALOG.resolve()):
+        prior_catalogs += (LAND_300_CATALOG, AQUATIC_CATALOG)
+        if path != LAND_400_CATALOG.resolve():
+            prior_catalogs += (LAND_400_CATALOG,)
+    prior = []
+    for catalog in prior_catalogs:
+        with catalog.open() as f:
+            prior.extend(r["species"] for r in csv.DictReader(f))
     with path.open() as f:
-        results = audit(list(csv.DictReader(f)), prior)
+        rows = list(csv.DictReader(f))
+    for row in rows:
+        if "mask" in row:
+            mask, favorite = int(row["mask"]), int(row["favorite"])
+            require(1 <= mask <= 7 and mask & 1 and favorite in (1, 2, 4) and mask & favorite, row["species"]+" invalid environmental diet")
+    results = audit(rows, prior)
     require(results, "empty candidate catalog")
     return results
+
 
 def audit_aquatic_catalog(path=None):
     """Qualify new swimmers against all 300 previously active default forms."""
     path = Path(path or AQUATIC_CATALOG).resolve()
     prior = []
-    for catalog in (LEGACY_CATALOG, LAND_300_CATALOG):
+    catalogs = (LEGACY_CATALOG, LAND_300_CATALOG)
+    if path != AQUATIC_CATALOG.resolve():
+        catalogs += (LAND_400_CATALOG, AQUATIC_CATALOG)
+    for catalog in catalogs:
         with catalog.open() as f:
             prior.extend(r["species"] for r in csv.DictReader(f))
     with path.open() as f:

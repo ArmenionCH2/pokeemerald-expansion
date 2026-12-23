@@ -32,6 +32,31 @@ def actual_water_pool(water, temperature, basin_height):
     return water
 
 
+def actual_land_pool(row, seed):
+    """Independently replay the birth-pool classification from terrain + seed.
+
+    The coordinate hash matters because coast and upland override the local
+    biome for three of four draws, while extreme cold always wins.
+    """
+    def mix(value):
+        value &= 0xffffffff
+        value = ((value ^ (value >> 16)) * 0x7FEB352D) & 0xffffffff
+        value = ((value ^ (value >> 15)) * 0x846CA68B) & 0xffffffff
+        return value ^ (value >> 16)
+    biome = NAMES[int(row["biome"])].upper()
+    if int(row["temperature"]) < 45 or biome == "TUNDRA":
+        return "TUNDRA"
+    x = int(row["x"]) % 40075000  # ATLAS_WORLD_WIDTH
+    y = int(row["y"])
+    draw = mix(mix(seed ^ (x * 0x9E3779B1) ^ (y * 0x85EBCA77)) ^ 0xDE97B31D)
+    if draw & 3:
+        if int(row["elevation"]) > 195:
+            return "UPLAND"
+        if int(row["landform"]) in (3, 7):  # ATLAS_COAST / ATLAS_ROCK_COAST
+            return "COAST"
+    return biome if biome != "OCEAN" else "GRASSLAND"
+
+
 def audit(out, source, selector):
     constants = ROOT / "include/constants"
     dex = (constants / "pokedex.h").read_text().split("enum NationalDexOrder")[1].split("};")[0]
@@ -83,6 +108,7 @@ def main():
     baseline.add_argument("--baseline88", action="store_true", help="survey the original 88-species roster in an isolated fixture")
     baseline.add_argument("--baseline150", action="store_true", help="survey the original 150-species roster in an isolated fixture")
     baseline.add_argument("--baseline300", action="store_true", help="survey the original 300-species roster (24 water species) in an isolated fixture")
+    baseline.add_argument("--baseline324", action="store_true", help="survey the historical 324-species roster (48 water species) in an isolated fixture")
     baseline.add_argument("--milestone", choices=(200,250), type=int, help="survey an intermediate land rollout in an isolated fixture")
     parser.add_argument("--strict", action="store_true", help="passable dry tiles, separate cold-lake sampling and seam equivalence")
     args = parser.parse_args()
@@ -91,10 +117,11 @@ def main():
     seed = args.seed
     if not 0 <= seed < 2**32:
         parser.error("seed must fit u32")
-    if (args.baseline88 or args.baseline150 or args.baseline300 or args.milestone) and args.include_candidates:
+    if (args.baseline88 or args.baseline150 or args.baseline300 or args.baseline324 or args.milestone) and args.include_candidates:
         parser.error("choose baseline or active roster")
     sources = (atlas_habitats.BASELINE88_SOURCES if args.baseline88 else
                atlas_habitats.BASELINE150_SOURCES if args.baseline150 else
+               atlas_habitats.BASELINE324_SOURCES if args.baseline300 or args.baseline324 or args.milestone else
                atlas_habitats.ACTIVE_SOURCES)
     roster = {}
     for source in sources:
@@ -106,8 +133,8 @@ def main():
                 if row["species"] in roster:
                     raise ValueError(f"duplicate {row['species']}")
                 roster[row["species"]] = row
-    expected_count = 88 if args.baseline88 else 150 if args.baseline150 else 300 if args.baseline300 else args.milestone
-    for name, row in aquatic_rows(baseline=bool(expected_count)):
+    expected_count = 88 if args.baseline88 else 150 if args.baseline150 else 300 if args.baseline300 else 324 if args.baseline324 else args.milestone
+    for name, row in aquatic_rows(baseline=bool(expected_count and expected_count < 324)):
         if name in roster:
             raise ValueError(f"duplicate aquatic species {name}")
         roster[name] = row
@@ -132,7 +159,7 @@ def main():
         if expected_count:
             work = Path(tmp)
             (work / "data").mkdir()
-            (work / "data/atlas_water_habitats.h").write_text(atlas_water_habitats.render(baseline=True))
+            (work / "data/atlas_water_habitats.h").write_text(atlas_water_habitats.render(baseline=expected_count < 324))
             per_habitat = (args.milestone - 150) // 10 if args.milestone else None
             (work / "data/atlas_habitats.h").write_text(
                 atlas_habitats.render(sources, expansion_300_per_habitat=per_habitat))
@@ -143,6 +170,7 @@ def main():
             subprocess.run([exe, str(seed), str(args.sites)] + (["strict"] if args.strict else []), stdout=f, check=True)
     examples = {}
     sites = defaultdict(Counter)
+    pool_counts = defaultdict(Counter)
     with (out / "locations.csv").open() as f:
         for row in csv.DictReader(f):
             water = WATER[int(row["water"])]
@@ -155,19 +183,28 @@ def main():
                 if name not in roster:
                     raise ValueError(f"unregistered selected species {name}")
                 entry = roster[name]
-                expected = entry["habitat"] if entry["habitat"] in atlas_water_habitats.HABITATS else "DRY"
-                actual = actual_water_pool(water, int(row["temperature"]), int(row["basin_height"]))
+                expected = entry["habitat"]
+                actual = actual_land_pool(row, seed) if water == "DRY" else actual_water_pool(water, int(row["temperature"]), int(row["basin_height"]))
                 if expected != actual:
                     raise ValueError(f"{name}: expected {expected}, selected in {actual}")
                 tier = TIERS[int(row["rarity"])]
                 if entry["rarity"] != tier:
                     raise ValueError(f"Wrong tier for {name}")
+                pool_counts[(actual, tier, row["sector"])][name] += 1
                 examples.setdefault(name, [name, species, seed, row["x"], row["y"],
                                            site[0], entry["habitat"], tier])
     with (out / "species_sites.csv").open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["species", "id", "seed", "x", "y", "biome", "pool", "rarity"])
         writer.writerows(examples[name] for name in sorted(examples))
+    # These counts describe the deliberately habitat-stratified survey,
+    # not global occurrence frequency or native gameplay admissions.
+    with (out / "pool_distribution.csv").open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["pool", "rarity", "longitude_sector", "species", "selected_candidates"])
+        for (habitat, tier, sector), counts in sorted(pool_counts.items()):
+            for name, count in sorted(counts.items()):
+                writer.writerow([habitat, tier, sector, name, count])
     total = Counter()
     print(f"Seed {seed}, generation 34, {len(sites)} windows of 96 x 96 tiles")
     for (biome, sector, x, y), counts in sorted(sites.items()):

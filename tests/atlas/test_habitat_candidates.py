@@ -32,6 +32,10 @@ for habitat in atlas_habitats.HABITATS:
     for start in range(0, 15, 5):
         assert all(int(r["milestone"]) == 200 + start * 10 for r in members[start:start+5])
         assert Counter(tiers[start:start+5]) == {"COMMON": 2, "UNCOMMON": 1, "RARE": 1, "VERY_RARE": 1}
+records400 = audit_catalog(atlas_habitats.EXPANSION_400_SOURCE)
+assert len(records400) == 76
+assert all(int(r["milestone"]) == 400 for r in records400)
+assert {r["habitat"] for r in records400} == set(atlas_habitats.HABITATS)
 source = r'''
 #include "global.h"
 #include "atlas_pokemon.h"
@@ -79,14 +83,17 @@ with tempfile.TemporaryDirectory() as td:
     common=[os.environ.get("CC","cc"),"-std=c99","-O1","-g","-Wall","-Wextra","-Werror",
             "-Wno-unused-parameter","-fsanitize=address,undefined","-fno-omit-frame-pointer",
             "-ffunction-sections","-fdata-sections","-Wl,--gc-sections","-Itests/atlas/mocks","-Iinclude"]
-    for sources, per_habitat, count, land, full in (
-        (atlas_habitats.BASELINE88_SOURCES,None,64,"0xa8572938u","0x35c35f26u"),
-        (atlas_habitats.BASELINE150_SOURCES,None,126,"0xb32b6316u","0xf8238830u"),
-        (atlas_habitats.ACTIVE_SOURCES,5,176,"0x0a600713u","0xd52ec06du"),
-        (atlas_habitats.ACTIVE_SOURCES,10,226,"0x8272ec66u","0xce38b7a0u"),
-        (atlas_habitats.ACTIVE_SOURCES,15,276,"0x68c2faadu","0x35909efbu"),
+    for sources, per_habitat, count, baseline_water, land, full in (
+        (atlas_habitats.BASELINE88_SOURCES,None,64,True,"0xa8572938u","0x35c35f26u"),
+        (atlas_habitats.BASELINE150_SOURCES,None,126,True,"0xb32b6316u","0xf8238830u"),
+        (atlas_habitats.BASELINE324_SOURCES,5,176,True,"0x0a600713u","0xd52ec06du"),
+        (atlas_habitats.BASELINE324_SOURCES,10,226,True,"0x8272ec66u","0xce38b7a0u"),
+        (atlas_habitats.BASELINE324_SOURCES,15,276,True,"0x68c2faadu","0x35909efbu"),
+        (atlas_habitats.BASELINE324_SOURCES,None,276,False,"0x68c2faadu","0xd1369cc3u"),
+        (atlas_habitats.ACTIVE_SOURCES,None,352,False,"0x5421074eu","0xedb79960u"),
     ):
-        print(f"Checking {count+24} species",flush=True)
+        print(f"Checking {count+(24 if baseline_water else 48)} species",flush=True)
+        (work / "data/atlas_water_habitats.h").write_text(atlas_water_habitats.render(baseline=baseline_water))
         (work/"data/atlas_habitats.h").write_text(atlas_habitats.render(sources, expansion_300_per_habitat=per_habitat))
         subprocess.run(common+[f"-DEXPECTED_LAND_COUNT={count}",
                               str(work/"atlas_pokemon.c"), str(work/"candidate.c"),

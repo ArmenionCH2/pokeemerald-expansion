@@ -8,9 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data/atlas/habitats.csv"
 EXPANSION_SOURCE = ROOT / "data/atlas/habitat_expansion_150.csv"
 EXPANSION_300_SOURCE = ROOT / "data/atlas/habitat_expansion_300.csv"
+EXPANSION_400_SOURCE = ROOT / "data/atlas/habitat_expansion_400.csv"
 BASELINE88_SOURCES = (SOURCE,)
 BASELINE150_SOURCES = (SOURCE, EXPANSION_SOURCE)
-ACTIVE_SOURCES = (*BASELINE150_SOURCES, EXPANSION_300_SOURCE)
+BASELINE324_SOURCES = (*BASELINE150_SOURCES, EXPANSION_300_SOURCE)
+ACTIVE_SOURCES = (*BASELINE324_SOURCES, EXPANSION_400_SOURCE)
 TARGET = ROOT / "src/data/atlas_habitats.h"
 TIERS = ("COMMON", "UNCOMMON", "RARE", "VERY_RARE")
 HABITATS = ("GRASSLAND", "JUNGLE", "FOREST", "SAVANNA", "DESERT", "TAIGA", "TUNDRA", "WETLAND", "COAST", "UPLAND")
@@ -20,19 +22,23 @@ def render(sources=ACTIVE_SOURCES, *, expansion_300_per_habitat=None):
     """Render ordered rarity spans; optional prefix is for isolated milestone tests."""
     if expansion_300_per_habitat not in (None, 5, 10, 15):
         raise ValueError("unsupported expansion milestone")
-    if expansion_300_per_habitat is not None and EXPANSION_300_SOURCE not in sources:
-        raise ValueError("milestone requires 300 expansion source")
+    if expansion_300_per_habitat is not None and sources != BASELINE324_SOURCES:
+        raise ValueError("historical milestone requires exactly the historical 300 land sources")
     pools = {h: {t: [] for t in TIERS} for h in HABITATS}
     seen = set()
-    symbols = set(re.findall(r"^\s*SPECIES_(\w+) =", (ROOT / "include/constants/species.h").read_text(), re.M))
+    constants = (ROOT / "include/constants/species.h").read_text()
+    ids = dict(re.findall(r"^\s*SPECIES_(\w+)\s*=\s*(\d+)\s*,", constants, re.M))
+    for name, target in re.findall(r"^\s*SPECIES_(\w+)\s*=\s*SPECIES_(\w+)\s*,", constants, re.M):
+        if target in ids:
+            ids[name] = ids[target]
     for source in sources:
         source_counts = {h: 0 for h in HABITATS}
         with source.open() as stream:
             for row in csv.DictReader(stream):
                 habitat, tier, species = row["habitat"], row["rarity"], row["species"]
-                if species not in symbols or species in seen or tier not in TIERS or habitat not in pools:
+                if species not in ids or ids[species] in seen or tier not in TIERS or habitat not in pools:
                     raise ValueError(row)
-                seen.add(species)
+                seen.add(ids[species])
                 source_counts[habitat] += 1
                 if (source == EXPANSION_300_SOURCE and expansion_300_per_habitat is not None
                     and source_counts[habitat] > expansion_300_per_habitat):

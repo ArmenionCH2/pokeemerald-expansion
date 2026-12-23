@@ -445,3 +445,118 @@ ready-to-walk timing 24.846 s New Game and 22.552 s Continue at full GBA speed.
 The random opening in that smoke had no eligible visible wildlife, so its
 movement check was not exercised; separate population and aquatic routes
 provide the native movement evidence. Physical GBA hardware remains untested.
+
+## 400-species terrestrial rollout
+
+The new [400 milestone catalog](../../data/atlas/habitat_expansion_400.csv)
+adds 76 land species, bringing the candidate roster to 352 terrestrial and
+48 aquatic default species. Each row records a broad habitat, rarity,
+environmental resource compatibility, favorite and the rationale with
+authored approximations labeled. Previous 88/150/200/250/300/324 source
+catalogs remain unchanged. No direct species-specific movement capability,
+innate friendship, or new rivalry is implied by this rollout. In particular,
+Zangoose and Seviper share the savanna pool but this is not a new hostility
+implementation; amphibious coastal species admitted on land do not thereby
+acquire swimming or diving.
+
+The 76 additions were independently reviewed across the ten land pools.
+All 76 passed the static default-form graphics, source animation, indexed
+pixels, normal/shiny palette and numeric species identity checks against
+the preceding 324; all have explicit environmental diet profiles and berry
+fallback. The runtime remains a bounded three native actors / 50 residents.
+No Pokémon may be consumed as food.
+
+### Geographic rules audit
+
+The strict survey now checks every selected candidate against an independent
+replay of the actual land pool classifier (cold, coastal/upland override,
+biome and seeded regional selection), as well as water pool, rarity,
+passable terrain and longitude wrap. Historical baselines are reproducible,
+including the 324 roster's original 48 water species. Results:
+
+| Fixed seed | Windows per class | Strict eligible selections | Unique species |
+|---|---:|---:|---:|
+| 3833228140 | 32 | 82,906 | 400/400 |
+| 42 | 32 | 79,627 | 391/400 |
+| 42 | 64 | 153,098 | 392/400 |
+
+The broader seed-42 sample reached all 352 land species. Eight cold-lake
+species were absent in eligible sampled terrain, not removed from the
+roster. All 400 were seen across the two seeds. These results establish
+selector consistency at sampled coordinates, not uniform global abundance,
+natural onscreen encounter frequency, or species-level canon fidelity.
+The [habitat accuracy audit](HABITAT_ACCURACY.md) documents existing broad
+habitat approximations and proposed corrections before further bulk rollout.
+
+The active selector fingerprint is `5421074e/edb79960` for land/full,
+with the original fixed count 30,190/48,304. All seven historical/current
+88/150/200/250/300/324/400 isolated host fixtures passed; 352 prospective
+land species were reached. The 352 diet profiles, existing 48 swimmers,
+encounter handling, land/water food, group movement, warning/communication
+and rally checks passed in focused host ASan/UBSan runs.
+
+Reproduce the static/selector and distribution audits:
+
+```sh
+python3 dev_scripts/atlas_habitats.py --check
+python3 dev_scripts/atlas_candidate_audit.py --catalog data/atlas/habitat_expansion_400.csv
+python3 tests/atlas/test_habitat_candidates.py
+python3 tests/atlas/test_land_diet_catalog.py
+python3 dev_scripts/atlas_fauna.py --seed 3833228140 --sites 32 --strict --require-all
+python3 dev_scripts/atlas_fauna.py --seed 42 --sites 64 --strict
+```
+
+### Linked and native verification
+
+The exact ARM candidate ROM SHA256 is
+`941493026d3c213a28b240e7b6ae13f1dad30951a40196393bca97c9c581229f`;
+ELF SHA256 `01f929edf050d1a29fa48745f404862e540dedc045bef5bc427cbd9017ae6ee3`.
+The linked verifier checked the ordered land/water species and span tables
+against the source catalog: 352+48=400 distinct nonzero default IDs.
+EWRAM remains 257,904 B / 262,144 (4,240 B available); IWRAM 28,648 B /
+32,768 (4,120 B available). Linked ROM 26,974,264 B (+160 B versus 324).
+No save layout, terrain version, native actor cap or resident pool changes.
+
+All 76 newcomers passed controlled native mGBA presentation: 67 initial
+three-species passes and nine singleton retries, zero hard failures. Each
+requires actual actor admission, OAM visibility, expected normal palette
+and source frame hashes, walking animation and same-life map restoration.
+Swadloon has identical source art across all three directional walk pairs:
+two native animation transitions, no differing art, and the remaining
+checks passed. All other 75 newcomers had observed differing walking art.
+These are controlled fixtures, not natural geographic observations.
+
+[Per-species native receipts](ROSTER_400_NATIVE_RECEIPTS.csv), SHA256
+`8a7b94590e4880674a0e43dbfe2f18098f806d20d4d9332b2f2c922fe4b90662`.
+Catalog SHA256 `2b9dd44eb88b897175a95f6002924c3c10320405e885a3b9a9b552d776bf1fd6`.
+
+```sh
+python3 dev_scripts/verify_atlas_roster.py
+python3 dev_scripts/test_atlas_presentation.py --catalog data/atlas/habitat_expansion_400.csv --batch-size 3 --jobs 6 --retry-unobserved
+python3 dev_scripts/test_atlas_emulator.py --tour population
+python3 dev_scripts/test_atlas_emulator.py --tour underwater
+python3 dev_scripts/test_atlas_emulator.py --tour water-food
+```
+
+All three focused stock tours passed: 50 native resident records with at
+most three sprite bindings and 600/600 stationary scheduler advances;
+independent underwater birth/movement, identity retained across re-dive,
+zero unresolved layer transition frames; two detached meals, one native
+meal and resource retention/renewal after 887 display frames.
+
+A natural coast forecast and separate read-only mGBA observer on the exact
+unmodified production ROM confirmed Wiglett (species 1348) in the Isundel
+Continent: RTC 1744718435000, seed 1571784640, birth
+(22114243,-5532751), generation 2; observed at frame 39 (screen 40,72),
+walked from (10,16) to (11,16) in native map coordinates at frame 85,
+31 OAM-visible frames. Stock actor/sprite ownership and palette checks
+passed. This was a geographically coastal **grass** floor, not sandy
+beach, confirming a microhabitat gap. The observer used no pool or actor
+substitutions. The stock broader wildlife tour on the same RTC reached
+two live actors rather than its required three, so its all-three sensory
+assertion failed; it is not counted as passed. Its 25 native returns and
+32 independent offscreen steps are separate observations. Save format
+unchanged; no new full save/load smoke or physical GBA test claimed here.
+
+Next: prioritize the reviewed habitat calibrations in
+[HABITAT_ACCURACY.md](HABITAT_ACCURACY.md) before further bulk expansion.
