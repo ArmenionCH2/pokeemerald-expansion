@@ -17,7 +17,7 @@ int main(void)
     AtlasIntent_Cancel(&move);
     assert(!move.direction && move.walk && !move.source);
     assert(AtlasIntent_Offer(&move,INTENT_IDLE,1,FALSE));
-    move.source=INTENT_SOURCE_PREDATION;
+    move.source=INTENT_SOURCE_RIVALRY;
     assert(AtlasIntent_Offer(&move,INTENT_FLEE,2,TRUE) && !move.source);
     puts("Intent precedence, invalid requests and cancellation passed");
 }

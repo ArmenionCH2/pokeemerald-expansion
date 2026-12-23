@@ -120,7 +120,8 @@ entries share exact geographic identities between native and detached
 wildlife and reserve two entries for native consumers. No persistent
 memory changes are required for 45 authored ROM profiles. All 24
 aquatic choices use species masks; the 21 land profiles and pure
-predator/prey decision helper are experimental, not live restrictions.
+historical predator/prey decision helper were experimental, not live restrictions.
+The later no-consumption policy supersedes those hostile diet roles.
 See the [ecology guide](WILDLIFE_PLAN.md) and [land trait draft](LAND_DIET_DESIGN.md).
 
 Measured ARM link: 257,752 / 262,144 B EWRAM (4,392 B free), 28,648 /
@@ -178,11 +179,12 @@ are evidence-backed proposals, not integrated gameplay features:
   checked native allocation, direct-to-owned-VRAM decoding, and
   frame-streamed raw art (ROM-for-VRAM tradeoff). Keep the three-actor
   cap until native stress tests justify a change.
-- **Food chains:** design bounded, shared diet profiles for berries,
-  plants, algae, plankton, benthic/land invertebrates and prey. A first
-  predator/prey decision helper should select flee/stalk only from
-  observable, reachable, same-layer fresh candidates, not silently
-  introduce damage or creature consumption. Aquatic renewable resources
+- **Environmental resources and species relationships:** use bounded,
+  shared diet profiles for berries, plants, algae, plankton and ambient
+  non-Pokémon benthic/land invertebrates. No Pokémon is eligible food.
+  Species rivalry and territorial movement are independent of hunger and
+  select observable, reachable, same-layer fresh candidates, not omniscient
+  targets. Aquatic renewable resources
   can use eight depletion entries (104 B), six shared with detached
   simulation and two reserved for native actors. Resource identity
   derives from seed/version/coordinate and real verified depth, never
@@ -205,11 +207,12 @@ the speaker. It cannot disclose unseen resource coordinates or override
 urgent calls. Host test confirms sight, audience, urgency, one-shot delivery,
 expiry and no implicit claim. Native behavior coverage required before release.
 
-The user's latest handoff expands the historical plant competition design
-toward diets and predator/prey. Establish ROM-only species ecology data
-first; distinguish actual diet/resource need from visual species type.
-Implement foraging and hunting as bounded intents with perception and
-reachable resource checks, without assuming omniscience. Start with
+The user's latest direction supersedes the historical predation handoff:
+Pokémon never eat one another. Use ROM-only environmental diet profiles
+and separate, lore-informed species relationship data. Foraging and hostile
+movement use bounded intents, perception and reachable resource checks
+without assuming omniscience. Keep hunger out of hostile target selection.
+Start with
 nonlethal contests/withdrawal consistent with the existing health and
 recovery model; permanent population loss rules need explicit design and
 persistence. Keep identity and full simulation for visible actors; nearby
@@ -296,7 +299,11 @@ regressions passed. Details and actual screenshots are captured by
 the native test harness under the ignored build area.
 
 
-## Active native predator/prey movement pilot
+## Historical native predator/prey movement pilot (superseded design)
+
+The original ROM and tests below remain evidence of the movement adapter.
+Their pair and appetite logic do not establish the current non-consumption
+species relationship implementation.
 
 Five explicit direction pairs, evaluated from current visible native
 lifetimes only. One transient 12-byte receipt per slot, with existing
@@ -326,7 +333,7 @@ actual new table was linked. Preserve this dependency for future
 species expansion.
 
 
-### Local group movement and natural stalking qualification
+### Local group movement and historical stalking qualification
 
 Linked ROM: 257,904 / 262,144 B EWRAM (4,240 B free), 28,648 /
 32,768 B IWRAM, 26,967,520 / 33,554,432 B ROM; +36 B EWRAM and
@@ -355,3 +362,34 @@ made the Houndour pair observable. The group native test requires actual
 accepted displacement from matching live generations; host results
 do not certify native herd/school or alignment. Physical hardware timing
 remains unmeasured. No increase in live actor capacity.
+
+## Lore-based species relationship replacement (2026-12-23)
+
+The owner forbids Pokémon consumption. The original movement adapter was
+retained, but its diet-role table and hunger gate were replaced by seven
+explicit directed lore-inspired relationships. Both old creature-food
+IDs always refuse; actual environmental food masks, existing nonlethal
+duels, the 3-slot actor cap and 50-record resident cap remain unchanged.
+See [live wildlife rules](WILDLIFE_PLAN.md#implemented-species-relationship-pilot).
+
+ARM build: 257,904 / 262,144 B EWRAM (4,240 B free), 28,648 / 32,768 B
+IWRAM, 26,967,208 / 33,554,432 B linked ROM (312 B less than the previous
+group build). No save structure or generation change. Exact linked
+ROM SHA-256 `bb3be38909955e29172ec799f905099b08273402ed8cb052ed9148e5e287d2c1`;
+roster verifier confirmed all 150 species and ordered spans.
+
+Fifteen host sanitizer groups passed (group, diet, water_food, land_food,
+behavior, encounters, bonds, orchard, water_ecology, land_ecology,
+predation [legacy name], group_native, roam, intent, schedule). Native
+key-driven tours passed: rivalry, escape-only, group (two Houndour
+cohesion steps), land-food, water-food (renewal, 887 frames), underwater
+(independent layer and safe ascent), population (50 tracks).
+The experimental coastal qualification failed its movement criterion
+on two attempts, including three naturally forecast destinations on
+the second; Crawdaunt was actually admitted but no approved pair movement
+was observed. This remains a qualification gap, not a failing ROM build
+or evidence of completed territory ownership. The native host fixture
+passed both Crawdaunt→Krabby and Crawdaunt→Dwebble cases.
+Next: source-backed cross-species social ties (Mantine–Remoraid,
+Pyroar–Litleo, Politoed–Poliwhirl), natural coastal/water rivalry evidence,
+and herd/school qualification; do not broaden hostility by diet.

@@ -19,8 +19,8 @@ static void Profiles(void)
     {
         struct AtlasDietProfile p=AtlasDiet_Profile(reviewed[i]);
         assert(p.kind!=ATLAS_DIET_UNREVIEWED && p.edible && p.favorites);
-        assert(!(p.favorites&~p.edible) && !(p.hunt&~p.edible));
-        assert(p.hunt ? p.huntAt>=BERRY_HUNGRY && p.huntAt<=BERRY_FULL_HUNGER : !p.huntAt);
+        assert(!(p.favorites&~p.edible));
+        assert(!(p.edible&((1u<<ATLAS_FOOD_SMALL_LAND_PREY)|(1u<<ATLAS_FOOD_FISH_PREY))));
         for (unsigned j=i+1;j<sizeof reviewed/sizeof reviewed[0];j++) assert(reviewed[i]!=reviewed[j]);
         for (unsigned food=0;food<ATLAS_FOOD_COUNT;food++)
             for (unsigned hunger=0;hunger<=BERRY_FULL_HUNGER+1;hunger++)
@@ -39,7 +39,20 @@ static void Profiles(void)
     assert(AtlasDiet_Offer(65535,ATLAS_FOOD_BERRY,1200)==ATLAS_FOOD_REFUSE);
     assert(AtlasDiet_Offer(SPECIES_PIKACHU,ATLAS_FOOD_COUNT,1200)==ATLAS_FOOD_REFUSE);
     assert(AtlasDiet_Offer(SPECIES_LITLEO,ATLAS_FOOD_BERRY,1200)==ATLAS_FOOD_REFUSE);
-    assert(AtlasDiet_Offer(SPECIES_LITLEO,ATLAS_FOOD_SMALL_LAND_PREY,1200)==ATLAS_FOOD_PREFER);
+    assert(AtlasDiet_Offer(SPECIES_LITLEO,ATLAS_FOOD_LAND_INVERTEBRATE,1200)==ATLAS_FOOD_PREFER);
+    assert(AtlasDiet_Offer(SPECIES_SHARPEDO,ATLAS_FOOD_BENTHIC_INVERTEBRATE,1200)==ATLAS_FOOD_PREFER);
+    // The former creature-food IDs are reserved, never edible for any species,
+    // including unreviewed or invalid species and any appetite range.
+    for (unsigned species=0;species<=NUM_SPECIES;species++)
+    {
+        struct AtlasDietProfile p=AtlasDiet_Profile(species);
+        assert(!(p.edible&((1u<<ATLAS_FOOD_SMALL_LAND_PREY)|(1u<<ATLAS_FOOD_FISH_PREY))));
+        for (unsigned hunger=0;hunger<=BERRY_FULL_HUNGER+1;hunger++)
+        {
+            assert(AtlasDiet_Offer(species,ATLAS_FOOD_SMALL_LAND_PREY,hunger)==ATLAS_FOOD_REFUSE);
+            assert(AtlasDiet_Offer(species,ATLAS_FOOD_FISH_PREY,hunger)==ATLAS_FOOD_REFUSE);
+        }
+    }
     assert(AtlasDiet_AquaticResourceMask(SPECIES_CATERPIE)==0);
 }
 
@@ -71,63 +84,93 @@ static void WaterMasks(void)
         assert(matches==1);
     }
 }
-static struct AtlasPreyObservation Prey(unsigned slot,u16 species,unsigned distance)
+static void DirectedPairs(void)
 {
-    return (struct AtlasPreyObservation){.id={.slot=slot,.generation=7},.species=species,
-        .distance=distance,.hp=ATLAS_FIELD_MAX_HP,.flags=ATLAS_PREY_VISIBLE|ATLAS_PREY_REACHABLE};
+    const struct {u16 challenger,opponent;} expected[]={
+        {SPECIES_POOCHYENA,SPECIES_BUNEARY},{SPECIES_POOCHYENA,SPECIES_SENTRET},
+        {SPECIES_POOCHYENA,SPECIES_RATTATA},{SPECIES_POOCHYENA,SPECIES_PIDGEY},
+        {SPECIES_SHARPEDO,SPECIES_REMORAID},
+        {SPECIES_CRAWDAUNT,SPECIES_KRABBY},{SPECIES_CRAWDAUNT,SPECIES_DWEBBLE}
+    };
+    unsigned matched=0;
+    for (unsigned a=0;a<=NUM_SPECIES;a++)
+        for (unsigned b=0;b<=NUM_SPECIES;b++)
+        {
+            bool8 permitted=FALSE;
+            for (unsigned i=0;i<sizeof expected/sizeof expected[0];i++)
+                if (a==expected[i].challenger && b==expected[i].opponent) permitted=TRUE;
+            assert(AtlasRivalry_Threatens(a,b)==permitted);
+            matched+=permitted;
+        }
+    assert(matched==sizeof expected/sizeof expected[0]);
 }
-static void Choice(struct AtlasHuntView *h,struct AtlasPreyObservation *p,unsigned n,
-                   enum AtlasPredationIntent intent,unsigned slot)
+static struct AtlasOpponentObservation Opponent(unsigned slot,u16 species,unsigned distance)
 {
-    struct AtlasPredationChoice c=AtlasPredation_Choose(h,p,n);
+    return (struct AtlasOpponentObservation){.id={.slot=slot,.generation=7},.species=species,
+        .distance=distance,.hp=ATLAS_FIELD_MAX_HP,.flags=ATLAS_OPPONENT_VISIBLE|ATLAS_OPPONENT_REACHABLE};
+}
+static void Choice(struct AtlasRivalView *h,struct AtlasOpponentObservation *p,unsigned n,
+                   enum AtlasRivalryIntent intent,unsigned slot)
+{
+    struct AtlasRivalryChoice c=AtlasRivalry_Choose(h,p,n);
     assert(c.intent==intent);
-    if (intent==ATLAS_PREDATION_NONE) assert(!c.target.generation);
+    if (intent==ATLAS_RIVALRY_NONE) assert(!c.target.generation);
     else assert(c.target.slot==slot && c.target.generation==7);
 }
 static void Decisions(void)
 {
-    struct AtlasHuntView h={.id={.slot=0,.generation=2},.species=SPECIES_LITLEO,.appetite=900,.hp=ATLAS_FIELD_MAX_HP};
-    struct AtlasPreyObservation p[2]={Prey(1,SPECIES_CATERPIE,1),Prey(2,SPECIES_BUNEARY,3)};
-    Choice(&h,p,2,ATLAS_PREDATION_STALK,2);
-    h.appetite=899; Choice(&h,p,2,ATLAS_PREDATION_NONE,0); h.appetite=900;
-    h.hp=ATLAS_FIELD_INJURY; Choice(&h,p,2,ATLAS_PREDATION_NONE,0); h.hp=ATLAS_FIELD_MAX_HP;
-    for (unsigned flag=1;flag<=ATLAS_HUNT_HAS_FOOD;flag<<=1)
-    { h.flags=flag; Choice(&h,p,2,ATLAS_PREDATION_NONE,0); }
+    // Appetite is not part of the rivalry decision interface. Only explicit
+    // species relationships qualify; a dietary category is never a threat.
+    struct AtlasRivalView h={.id={.slot=0,.generation=2},.species=SPECIES_POOCHYENA,.hp=ATLAS_FIELD_MAX_HP};
+    struct AtlasOpponentObservation p[2]={Opponent(1,SPECIES_CATERPIE,1),Opponent(2,SPECIES_BUNEARY,3)};
+    Choice(&h,p,2,ATLAS_RIVALRY_APPROACH,2);
+    h.hp=ATLAS_FIELD_INJURY; Choice(&h,p,2,ATLAS_RIVALRY_NONE,0); h.hp=ATLAS_FIELD_MAX_HP;
+    for (unsigned flag=1;flag<=ATLAS_RIVAL_HAS_FOOD;flag<<=1)
+    { h.flags=flag; Choice(&h,p,2,ATLAS_RIVALRY_NONE,0); }
     h.flags=0;
-    p[1].flags=ATLAS_PREY_VISIBLE; Choice(&h,p,2,ATLAS_PREDATION_STALK,1);
-    p[1]=Prey(2,SPECIES_BUNEARY,3); p[1].flags|=ATLAS_PREY_FAMILIAR; Choice(&h,p,2,ATLAS_PREDATION_STALK,1);
-    p[1]=Prey(2,SPECIES_BUNEARY,3); p[1].flags|=ATLAS_PREY_GUARDED; Choice(&h,p,2,ATLAS_PREDATION_STALK,1);
-    p[1]=Prey(2,SPECIES_BUNEARY,3); p[1].hp=ATLAS_FIELD_INJURY; Choice(&h,p,2,ATLAS_PREDATION_STALK,1);
-    p[1].hp=0; Choice(&h,p,2,ATLAS_PREDATION_STALK,1);
-    p[1]=Prey(2,SPECIES_BUNEARY,3); p[1].flags=ATLAS_PREY_REACHABLE; Choice(&h,p,2,ATLAS_PREDATION_STALK,1);
-    p[1]=Prey(1,SPECIES_BUNEARY,3); p[1].id.generation=8; Choice(&h,p,2,ATLAS_PREDATION_NONE,0);
-    p[1]=Prey(2,SPECIES_CATERPIE,1); Choice(&h,p,2,ATLAS_PREDATION_STALK,1);
-    struct AtlasPreyObservation tmp=p[0];p[0]=p[1];p[1]=tmp; Choice(&h,p,2,ATLAS_PREDATION_STALK,1);
-    p[0]=Prey(0,SPECIES_BUNEARY,1); p[1]=Prey(2,SPECIES_BUNEARY,1);p[1].id.generation=0;
-    Choice(&h,p,2,ATLAS_PREDATION_NONE,0);
-    p[0]=Prey(ATLAS_ACTOR_ROSTER_CAPACITY,SPECIES_BUNEARY,1); p[1]=Prey(1,SPECIES_BUNEARY,0);
-    Choice(&h,p,2,ATLAS_PREDATION_NONE,0);
-    p[0]=Prey(1,SPECIES_CATERPIE,2);p[1]=Prey(2,SPECIES_TAUROS,6);p[1].flags|=ATLAS_PREY_THREATENING;
-    Choice(&h,p,2,ATLAS_PREDATION_FLEE,2);
-    h.species=SPECIES_BUNEARY; h.appetite=0; h.hp=3;
-    p[0]=Prey(1,SPECIES_LITLEO,3);Choice(&h,p,1,ATLAS_PREDATION_FLEE,1);
-    p[0].distance=4;Choice(&h,p,1,ATLAS_PREDATION_NONE,0);
-    p[0].distance=2;p[0].flags|=ATLAS_PREY_FAMILIAR;Choice(&h,p,1,ATLAS_PREDATION_NONE,0);
-    p[0].flags|=ATLAS_PREY_THREATENING;Choice(&h,p,1,ATLAS_PREDATION_FLEE,1);
-    p[0].flags=ATLAS_PREY_THREATENING;Choice(&h,p,1,ATLAS_PREDATION_NONE,0);
-    h.species=SPECIES_SHARPEDO;h.hp=ATLAS_FIELD_MAX_HP;h.appetite=900;h.layer=ATLAS_LAYER_UNDERWATER;
-    p[0]=Prey(1,SPECIES_MAGIKARP,2);p[1]=Prey(2,SPECIES_FINNEON,1);
-    p[0].layer=ATLAS_LAYER_UNDERWATER;Choice(&h,p,2,ATLAS_PREDATION_STALK,1);
-    p[1].layer=ATLAS_LAYER_UNDERWATER;Choice(&h,p,2,ATLAS_PREDATION_STALK,2);
-    p[0]=Prey(1,SPECIES_BUNEARY,1);p[0].layer=ATLAS_LAYER_UNDERWATER;Choice(&h,p,1,ATLAS_PREDATION_NONE,0);
-    h.species=SPECIES_LITLEO;Choice(&h,p,1,ATLAS_PREDATION_NONE,0);
-    h.layer=ATLAS_LAYER_SURFACE;h.appetite=1201;Choice(&h,p,1,ATLAS_PREDATION_NONE,0);
-    h.appetite=1200;Choice(&h,NULL,1,ATLAS_PREDATION_NONE,0);Choice(&h,p,ATLAS_HUNT_MAX_OBSERVATIONS+1,ATLAS_PREDATION_NONE,0);
-    Choice(NULL,p,1,ATLAS_PREDATION_NONE,0);
+    p[1].flags=ATLAS_OPPONENT_VISIBLE; Choice(&h,p,2,ATLAS_RIVALRY_NONE,0);
+    p[1]=Opponent(2,SPECIES_BUNEARY,3); p[1].flags|=ATLAS_OPPONENT_FAMILIAR; Choice(&h,p,2,ATLAS_RIVALRY_NONE,0);
+    p[1]=Opponent(2,SPECIES_BUNEARY,3); p[1].flags|=ATLAS_OPPONENT_GUARDED; Choice(&h,p,2,ATLAS_RIVALRY_NONE,0);
+    p[1]=Opponent(2,SPECIES_BUNEARY,3); p[1].hp=ATLAS_FIELD_INJURY; Choice(&h,p,2,ATLAS_RIVALRY_NONE,0);
+    p[1].hp=0; Choice(&h,p,2,ATLAS_RIVALRY_NONE,0);
+    p[1]=Opponent(2,SPECIES_BUNEARY,3); p[1].flags=ATLAS_OPPONENT_REACHABLE; Choice(&h,p,2,ATLAS_RIVALRY_NONE,0);
+    p[1]=Opponent(1,SPECIES_BUNEARY,3); p[1].id.generation=8; Choice(&h,p,2,ATLAS_RIVALRY_NONE,0);
+    p[0]=Opponent(1,SPECIES_RATTATA,3);p[1]=Opponent(2,SPECIES_PIDGEY,3);
+    Choice(&h,p,2,ATLAS_RIVALRY_APPROACH,1);
+    struct AtlasOpponentObservation tmp=p[0];p[0]=p[1];p[1]=tmp; Choice(&h,p,2,ATLAS_RIVALRY_APPROACH,1);
+    p[0]=Opponent(0,SPECIES_BUNEARY,1);p[1]=Opponent(2,SPECIES_BUNEARY,1);p[1].id.generation=0;
+    Choice(&h,p,2,ATLAS_RIVALRY_NONE,0);
+    p[0]=Opponent(ATLAS_ACTOR_ROSTER_CAPACITY,SPECIES_BUNEARY,1);p[1]=Opponent(1,SPECIES_BUNEARY,0);
+    Choice(&h,p,2,ATLAS_RIVALRY_NONE,0);
+    p[0]=Opponent(1,SPECIES_BUNEARY,2);p[1]=Opponent(2,SPECIES_TAUROS,6);p[1].flags|=ATLAS_OPPONENT_THREATENING;
+    Choice(&h,p,2,ATLAS_RIVALRY_APPROACH,1);
+    h.species=SPECIES_BUNEARY;h.hp=3;
+    p[0]=Opponent(1,SPECIES_POOCHYENA,3);Choice(&h,p,1,ATLAS_RIVALRY_FLEE,1);
+    p[0].distance=4;Choice(&h,p,1,ATLAS_RIVALRY_NONE,0);
+    p[0].distance=2;p[0].flags|=ATLAS_OPPONENT_FAMILIAR;Choice(&h,p,1,ATLAS_RIVALRY_NONE,0);
+    p[0].flags|=ATLAS_OPPONENT_THREATENING;Choice(&h,p,1,ATLAS_RIVALRY_FLEE,1);
+    p[0].species=SPECIES_TAUROS;Choice(&h,p,1,ATLAS_RIVALRY_NONE,0);
+    p[0].species=SPECIES_POOCHYENA;p[0].flags=ATLAS_OPPONENT_THREATENING;Choice(&h,p,1,ATLAS_RIVALRY_NONE,0);
+    h.species=SPECIES_SHARPEDO;h.hp=ATLAS_FIELD_MAX_HP;h.layer=ATLAS_LAYER_UNDERWATER;
+    p[0]=Opponent(1,SPECIES_REMORAID,2);p[1]=Opponent(2,SPECIES_FINNEON,1);
+    Choice(&h,p,2,ATLAS_RIVALRY_NONE,0);
+    p[0].layer=ATLAS_LAYER_UNDERWATER;Choice(&h,p,2,ATLAS_RIVALRY_APPROACH,1);
+    p[1].layer=ATLAS_LAYER_UNDERWATER;Choice(&h,p,2,ATLAS_RIVALRY_APPROACH,1);
+    p[0]=Opponent(1,SPECIES_BUNEARY,1);p[0].layer=ATLAS_LAYER_UNDERWATER;Choice(&h,p,1,ATLAS_RIVALRY_NONE,0);
+    h.species=SPECIES_POOCHYENA;Choice(&h,p,1,ATLAS_RIVALRY_NONE,0);
+    h.layer=ATLAS_LAYER_SURFACE;Choice(&h,NULL,1,ATLAS_RIVALRY_NONE,0);Choice(&h,p,ATLAS_RIVAL_MAX_OBSERVATIONS+1,ATLAS_RIVALRY_NONE,0);
+    Choice(NULL,p,1,ATLAS_RIVALRY_NONE,0);
+    h.species=SPECIES_CRAWDAUNT;h.layer=ATLAS_LAYER_SURFACE;
+    p[0]=Opponent(1,SPECIES_KRABBY,3);p[1]=Opponent(2,SPECIES_DWEBBLE,4);
+    Choice(&h,p,2,ATLAS_RIVALRY_APPROACH,1);
+    p[0].flags=ATLAS_OPPONENT_VISIBLE;Choice(&h,p,2,ATLAS_RIVALRY_APPROACH,2);
+    h.species=SPECIES_KRABBY;p[0]=Opponent(1,SPECIES_CRAWDAUNT,3);
+    Choice(&h,p,1,ATLAS_RIVALRY_FLEE,1);
+    assert(!AtlasRivalry_Threatens(SPECIES_KRABBY,SPECIES_CRAWDAUNT));
 }
 int main(void)
 {
-    Profiles();WaterMasks();Decisions();
-    puts("atlas diet: 47 reviewed profiles, 24 aquatic masks, bounded perception decisions passed");
+    Profiles();WaterMasks();DirectedPairs();Decisions();
+    puts("atlas diet: 47 reviewed profiles, 24 aquatic masks, universal creature-food refusal and explicit rivalry decisions passed");
     return 0;
 }

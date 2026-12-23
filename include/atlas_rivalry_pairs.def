@@ -1,0 +1,17 @@
+// Directed social encounter pilot: intimidation or avoidance, never food.
+// Poochyena's in-repo Pokédex description describes threats and pursuit;
+// Sharpedo's describes an aggressive maritime reputation.
+// https://www.pokemon.com/us/pokedex/poochyena
+// https://www.pokemon.com/us/pokedex/sharpedo
+// These exact opponents are Atlas-authored encounter choices, not official
+// canonical species rivalries, diets, or claims of consumption.
+ATLAS_RIVALRY_PAIR(POOCHYENA, BUNEARY)
+ATLAS_RIVALRY_PAIR(POOCHYENA, SENTRET)
+ATLAS_RIVALRY_PAIR(POOCHYENA, RATTATA)
+// Small ground-encountered bird; flight escape is deferred.
+ATLAS_RIVALRY_PAIR(POOCHYENA, PIDGEY)
+ATLAS_RIVALRY_PAIR(SHARPEDO, REMORAID)
+// Crawdaunt repels intruders. Authored coastal territory conflicts.
+// https://www.pokemon.com/es/pokedex/342
+ATLAS_RIVALRY_PAIR(CRAWDAUNT, KRABBY)
+ATLAS_RIVALRY_PAIR(CRAWDAUNT, DWEBBLE)

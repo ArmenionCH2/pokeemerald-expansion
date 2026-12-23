@@ -8,36 +8,29 @@
 #define FOOD(name) (1u << ATLAS_FOOD_##name)
 #define PLANTS (FOOD(BERRY)|FOOD(LEAF))
 #define INSECTS FOOD(LAND_INVERTEBRATE)
-#define SMALL FOOD(SMALL_LAND_PREY)
-#define FISH FOOD(FISH_PREY)
 #define A FOOD(ALGAE)
 #define P FOOD(PLANKTON)
 #define I FOOD(BENTHIC_INVERTEBRATE)
-#define PROFILE(kind, edible, favorites, hunt, prey, at) { ATLAS_DIET_##kind, edible, favorites, hunt, prey, at }
+#define PROFILE(kind, edible, favorites) { ATLAS_DIET_##kind, edible, favorites }
 #define ATLAS_DIET_GROUPS(X) \
-    X(INSECT, HERBIVORE, PLANTS, FOOD(LEAF), 0, INSECTS, 0) \
-    X(SMALL_PLANT, HERBIVORE, PLANTS, PLANTS, 0, SMALL, 0) \
-    X(PLANT, HERBIVORE, PLANTS, PLANTS, 0, 0, 0) \
-    X(SMALL_OMNI, OMNIVORE, PLANTS|INSECTS, FOOD(BERRY), INSECTS, SMALL, 1200) \
-    X(OMNI, OMNIVORE, PLANTS|INSECTS, FOOD(BERRY), INSECTS, 0, 1200) \
-    X(LAND_HUNTER, CARNIVORE, INSECTS|SMALL, SMALL, INSECTS|SMALL, 0, 900) \
-    X(ALGAE_PLANKTON_FISH, OMNIVORE, A|P, A, 0, FISH, 0) \
-    X(ALGAE_PLANKTON, OMNIVORE, A|P, A, 0, 0, 0) \
-    X(ALGAE_BENTHIC_FISH, OMNIVORE, A|I, I, 0, FISH, 0) \
-    X(ALGAE_BENTHIC, OMNIVORE, A|I, A, 0, 0, 0) \
-    X(PLANKTON_BENTHIC, CARNIVORE, P|I, I, 0, 0, 0) \
-    X(PLANKTON_BENTHIC_FISH, CARNIVORE, P|I, I, 0, FISH, 0) \
-    X(PLANKTON, OMNIVORE, P, P, 0, 0, 0) \
-    X(BENTHIC, CARNIVORE, I, I, 0, 0, 0) \
-    X(FISH_HUNTER, CARNIVORE, I|FISH, FISH, FISH, 0, 900)
+    X(INSECT, HERBIVORE, PLANTS, FOOD(LEAF)) \
+    X(PLANT, HERBIVORE, PLANTS, PLANTS) \
+    X(OMNI, OMNIVORE, PLANTS|INSECTS, FOOD(BERRY)) \
+    X(LAND_INSECTIVORE, CARNIVORE, INSECTS, INSECTS) \
+    X(ALGAE_PLANKTON, OMNIVORE, A|P, A) \
+    X(ALGAE_BENTHIC_PREFERRED, OMNIVORE, A|I, I) \
+    X(ALGAE_BENTHIC, OMNIVORE, A|I, A) \
+    X(PLANKTON_BENTHIC, CARNIVORE, P|I, I) \
+    X(PLANKTON, OMNIVORE, P, P) \
+    X(BENTHIC, CARNIVORE, I, I)
 
 enum DietGroup {
-#define GROUP(group, kind, edible, favorites, hunt, prey, at) DIET_##group,
+#define GROUP(group, kind, edible, favorites) DIET_##group,
     ATLAS_DIET_GROUPS(GROUP)
 #undef GROUP
 };
 static const struct AtlasDietProfile sProfiles[] = {
-#define GROUP(group, kind, edible, favorites, hunt, prey, at) [DIET_##group] = PROFILE(kind, edible, favorites, hunt, prey, at),
+#define GROUP(group, kind, edible, favorites) [DIET_##group] = PROFILE(kind, edible, favorites),
     ATLAS_DIET_GROUPS(GROUP)
 #undef GROUP
 };
@@ -54,13 +47,12 @@ struct AtlasDietProfile AtlasDiet_Profile(u16 species)
 #undef ATLAS_DIET
     default:
         if (SpeciesValid(species))
-            return (struct AtlasDietProfile)PROFILE(UNREVIEWED, FOOD(BERRY), FOOD(BERRY), 0, 0, 0);
+            return (struct AtlasDietProfile)PROFILE(UNREVIEWED, FOOD(BERRY), FOOD(BERRY));
         return (struct AtlasDietProfile){0};
     }
 }
 
-// Independent runtime land profile; experimental hunting decisions still use
-// their authored pilot profile. Compact high nibble = preferred current food.
+// Independent runtime land profile. Compact high nibble = preferred current food.
 static u8 LandDiet(u16 species)
 {
     if (!SpeciesValid(species) || AtlasAquatic_Species(species)) return 0;
@@ -82,7 +74,7 @@ u8 AtlasDiet_AquaticResourceMask(u16 species)
 
 enum AtlasFoodOffer AtlasDiet_Offer(u16 species, unsigned food, unsigned appetite)
 {
-    if (food >= ATLAS_FOOD_COUNT || appetite < BERRY_HUNGRY || appetite > BERRY_FULL_HUNGER)
+    if (food >= ATLAS_FOOD_SMALL_LAND_PREY || appetite < BERRY_HUNGRY || appetite > BERRY_FULL_HUNGER)
         return ATLAS_FOOD_REFUSE;
     struct AtlasDietProfile p=AtlasDiet_Profile(species);
     unsigned bit=1u<<food;
@@ -90,13 +82,12 @@ enum AtlasFoodOffer AtlasDiet_Offer(u16 species, unsigned food, unsigned appetit
     return (p.favorites&bit) ? ATLAS_FOOD_PREFER : ATLAS_FOOD_ACCEPT;
 }
 
-// The broad experimental diet roles do not imply every class combination
-// is a plausible live predator/prey pairing.
-bool8 AtlasDiet_PredatorPair(u16 predator,u16 prey)
+// Species hostility is an authored social relation, never a diet match.
+bool8 AtlasRivalry_Threatens(u16 challenger,u16 opponent)
 {
-#define ATLAS_PREDATION_PAIR(a,b) if (predator==SPECIES_##a && prey==SPECIES_##b) return TRUE;
-#include "atlas_predation_pairs.def"
-#undef ATLAS_PREDATION_PAIR
+#define ATLAS_RIVALRY_PAIR(a,b) if (challenger==SPECIES_##a && opponent==SPECIES_##b) return TRUE;
+#include "atlas_rivalry_pairs.def"
+#undef ATLAS_RIVALRY_PAIR
     return FALSE;
 }
 
@@ -108,28 +99,25 @@ static bool8 ObservationValid(struct AtlasActorHandle id, u16 species, u8 layer,
         && (layer == ATLAS_LAYER_SURFACE || AtlasAquatic_Species(species));
 }
 
-struct AtlasPredationChoice AtlasPredation_Choose(const struct AtlasHuntView *observer,
-    const struct AtlasPreyObservation *observed, unsigned count)
+struct AtlasRivalryChoice AtlasRivalry_Choose(const struct AtlasRivalView *observer,
+    const struct AtlasOpponentObservation *observed, unsigned count)
 {
-    struct AtlasPredationChoice choice={0};
+    struct AtlasRivalryChoice choice={0};
     unsigned bestRank=0, bestDistance=7;
-    if (!observer || (!observed && count) || count > ATLAS_HUNT_MAX_OBSERVATIONS
-        || observer->appetite > BERRY_FULL_HUNGER
+    if (!observer || (!observed && count) || count > ATLAS_RIVAL_MAX_OBSERVATIONS
         || !ObservationValid(observer->id,observer->species,observer->layer,observer->hp)
-        || (observer->flags&~(ATLAS_HUNT_BUSY|ATLAS_HUNT_DANGER|ATLAS_HUNT_HAS_FOOD)))
+        || (observer->flags&~(ATLAS_RIVAL_BUSY|ATLAS_RIVAL_DANGER|ATLAS_RIVAL_HAS_FOOD)))
         return choice;
-    struct AtlasDietProfile own=AtlasDiet_Profile(observer->species);
-    bool8 canHunt=own.hunt && observer->appetite>=own.huntAt
-        && observer->hp>ATLAS_FIELD_INJURY
-        && !(observer->flags&(ATLAS_HUNT_BUSY|ATLAS_HUNT_DANGER|ATLAS_HUNT_HAS_FOOD));
+    bool8 canApproach=observer->hp>ATLAS_FIELD_INJURY
+        && !(observer->flags&(ATLAS_RIVAL_BUSY|ATLAS_RIVAL_DANGER|ATLAS_RIVAL_HAS_FOOD));
     for (unsigned i=0;i<count;i++)
     {
-        const struct AtlasPreyObservation *o=&observed[i];
+        const struct AtlasOpponentObservation *o=&observed[i];
         unsigned rank=0;
-        enum AtlasPredationIntent intent=ATLAS_PREDATION_NONE;
+        enum AtlasRivalryIntent intent=ATLAS_RIVALRY_NONE;
         if (o->id.slot == observer->id.slot || o->layer != observer->layer
-            || !o->distance || o->distance>6 || !(o->flags&ATLAS_PREY_VISIBLE)
-            || (o->flags&~(ATLAS_PREY_VISIBLE|ATLAS_PREY_REACHABLE|ATLAS_PREY_FAMILIAR|ATLAS_PREY_GUARDED|ATLAS_PREY_THREATENING))
+            || !o->distance || o->distance>6 || !(o->flags&ATLAS_OPPONENT_VISIBLE)
+            || (o->flags&~(ATLAS_OPPONENT_VISIBLE|ATLAS_OPPONENT_REACHABLE|ATLAS_OPPONENT_FAMILIAR|ATLAS_OPPONENT_GUARDED|ATLAS_OPPONENT_THREATENING))
             || !ObservationValid(o->id,o->species,o->layer,o->hp)
             || AtlasAquatic_Species(o->species)!=AtlasAquatic_Species(observer->species))
             continue;
@@ -137,21 +125,20 @@ struct AtlasPredationChoice AtlasPredation_Choose(const struct AtlasHuntView *ob
         for (unsigned j=0;j<count;j++)
             if (i!=j && o->id.slot==observed[j].id.slot) ambiguous=TRUE;
         if (ambiguous) continue;
-        struct AtlasDietProfile other=AtlasDiet_Profile(o->species);
-        if (o->flags&ATLAS_PREY_THREATENING)
+        bool8 fearOf=AtlasRivalry_Threatens(o->species,observer->species);
+        if (fearOf && (o->flags&ATLAS_OPPONENT_THREATENING))
         {
-            rank=4; intent=ATLAS_PREDATION_FLEE;
+            rank=3; intent=ATLAS_RIVALRY_FLEE;
         }
-        else if (o->distance<=3 && !(o->flags&ATLAS_PREY_FAMILIAR) && (own.prey&other.hunt))
+        else if (fearOf && o->distance<=3 && !(o->flags&ATLAS_OPPONENT_FAMILIAR))
         {
-            rank=3; intent=ATLAS_PREDATION_FLEE;
+            rank=2; intent=ATLAS_RIVALRY_FLEE;
         }
-        else if (canHunt && o->species!=observer->species && o->hp>ATLAS_FIELD_INJURY
-            && (o->flags&ATLAS_PREY_REACHABLE) && !(o->flags&(ATLAS_PREY_FAMILIAR|ATLAS_PREY_GUARDED))
-            && (other.prey&own.hunt))
+        else if (canApproach && AtlasRivalry_Threatens(observer->species,o->species)
+            && o->hp>ATLAS_FIELD_INJURY
+            && (o->flags&ATLAS_OPPONENT_REACHABLE) && !(o->flags&(ATLAS_OPPONENT_FAMILIAR|ATLAS_OPPONENT_GUARDED)))
         {
-            rank=(other.prey&own.favorites) ? 2 : 1;
-            intent=ATLAS_PREDATION_STALK;
+            rank=1; intent=ATLAS_RIVALRY_APPROACH;
         }
         if (rank && (rank>bestRank || (rank==bestRank && (o->distance<bestDistance
             || (o->distance==bestDistance && o->id.slot<choice.target.slot)))))

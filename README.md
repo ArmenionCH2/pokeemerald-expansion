@@ -104,7 +104,9 @@ underwater wildlife and retained resident identities. Submerged wildlife
 can now eat renewable algae, plankton and benthic resources according
 to its species diet; this shares the bounded resident simulation. Land
 wildlife retains its berry fallback and can also seek compatible leaf/seed
-and ambient invertebrate food on verified vegetation.
+and ambient invertebrate food on verified vegetation. Pokémon are never
+food for other Pokémon; species hostility follows separate lore-informed
+relationships, territoriality and individual behavior.
 
 This repository is the development home: **ArmenionCH2/pokeemerald-expansion**.
 The full game vision is [FULL_PLAN.md](docs/atlas/FULL_PLAN.md). It includes goals

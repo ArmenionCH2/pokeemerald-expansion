@@ -36,12 +36,12 @@ added. The visible creature displays an existing happy emote.
 
 The current implementation does not add visible food icons, apply
 favorite ranking in the live selector, simulate distant aquatic food
-sites individually or enable capture/consumption of other Pokémon.
+sites individually. Pokémon are never an edible resource, alive or fainted.
 Surface berry behavior is unchanged. [Land diet design](LAND_DIET_DESIGN.md)
 records proposed profiles for all 126 active land species; special
 resources and strict land diets need separate implemented alternatives.
-The later bounded predator/prey pilot activates stalking/escape movement
-only; see the dedicated section below.
+Hostile species relationships are distinct from dietary resources; see the
+relationship policy and historical movement qualification below.
 
 Run `python3 dev_scripts/test_atlas.py --case diet --case water_food --case water_ecology`
 for exact diet masks, capacity, depth, renewal, same-layer restrictions,
@@ -74,8 +74,8 @@ timer. Harvest resets hunger and displays the existing happy reaction;
 leaf/seed and ambient invertebrate sites regrow in 600 and 900 unlocked
 ticks respectively. Berry site capacities, existing food calls, cultivation
 and warning logic remain unchanged. No resource-specific graphics or
-save fields were added. The world design still distinguishes the
-speculative predator-prey helper from live behavior.
+save fields were added. Environmental diet and hunger remain separate
+from the species-hostility relationship policy.
 
 Run `python3 dev_scripts/test_atlas.py --case land_food --case land_habitat --case land_ecology`
 for complete species coverage, masks, actual stream classifier against
@@ -87,7 +87,66 @@ a second naturally generated bloom-clearing route verified actual berry
 consumption by Pidgey and Buneary. The strict historical contested-warning
 and cultivation trace remains a separate qualification gap.
 
-### Active predator recognition and stalking pilot
+### Species hostility and ecological relationships
+
+Current project direction (2026-12-23): Pokémon never eat other Pokémon.
+Hunger affects foraging and resource competition only. Use explicit species
+relationships inspired by Pokémon lore, territory, fear and rivalry;
+do not infer hostility from a dietary class. Keep movement nonlethal,
+perception-limited, same-layer, generation-verified, and subject to existing
+safety, food and combat priorities. No new save or population limits are
+needed for the first relationship replacement.
+
+#### Implemented species relationship pilot
+
+The explicit [relationship catalog](../../include/atlas_rivalry_pairs.def)
+defines seven directed, lore-inspired challenge/avoidance relationships:
+Poochyena approaches Buneary, Sentret, Rattata or Pidgey based on its
+[intimidating temperament](https://www.pokemon.com/us/pokedex/poochyena);
+Sharpedo threatens Remoraid in water based on its
+[territorial reputation](https://www.pokemon.com/us/pokedex/sharpedo);
+Crawdaunt challenges Krabby and Dwebble based on its
+[defense of territory](https://www.pokemon.com/es/pokedex/342).
+These exact counterpart selections are Atlas-authored, not claims of named
+canonical species rivalries. Territory ownership, boundaries, and remembered
+home ranges are not implemented by this pilot.
+
+The chooser has no appetite field and never derives threat from a diet mask.
+Species relationship direction (challenger vs opponent), sight, familiarity,
+health, and movement eligibility determine approach or avoidance. Actual
+resource claims, escape, injury and existing encounter actions retain their
+priorities. The native receipt is still 12 bytes per slot and the two-byte
+intent ABI is unchanged. Existing nonlethal duel rules remain independently
+authorized; rivalry itself issues only movement/facing, not damage, feeding,
+or an automated duel.
+
+Both former creature-food IDs are reserved and refused by every profile.
+Land and water environmental resource masks are unchanged. Host tests covered
+3,783,896 food-offer calls across all 1,574 species-ID values and appetites
+0–1201; all 2,477,476 directed species-ID combinations admit exactly seven
+pairs. The real Think/Action host fixture covers land, aquatic and new
+Crawdaunt coastal behavior at multiple appetite values, including changing
+appetite between request and execution. Fifteen sanitizer-backed regression
+groups passed. The historical CLI names `--case predation` and
+`--tour predation` remain aliases; use `--tour rivalry` for the live
+key-driven qualification.
+
+The linked ROM passed both natural rivalry routes on seed 1704718496:
+eight Poochyena→Pidgey approach movements and thirteen Pidgey escape
+movements, with real native actor/generation and displacement checks.
+Poochyena approached at appetite 301–505, well below the retired 900
+threshold. The accepted moves stop at a two-tile approach distance.
+The strict `--tour rivalry-coast` experiment visited three naturally
+forecast coastal neighborhoods, including admitted Crawdaunt at two
+sites, but did not observe qualifying simultaneous opponents/movement.
+Crawdaunt and Sharpedo relationship adapters pass host tests only;
+native coastal/aquatic relationship qualification remains open.
+
+#### Historical predation movement pilot (superseded design)
+
+The following measurements describe the earlier ROM, not the current
+relationship rules. Retain as evidence of native approach/escape mechanics
+only; old pair selection and hunger authorization are retired by this policy.
 
 Live native actors now use five explicit directional ecological pair
 hypotheses: Poochyena toward Buneary, Sentret, Rattata or Pidgey, and
@@ -161,7 +220,7 @@ ones, constrain spacing; the step must be legal and must not crowd
 another peer. This is local movement, not a guaranteed formation.
 
 The decision runs at most every other scheduled turn, after existing
-danger, feeding, combat, retreat and predator priorities. Nearby
+danger, feeding, combat, retreat and hostile-relationship priorities. Nearby
 player movement still takes precedence. Same-cohort distant generic
 friend movement is skipped to avoid reciprocal pursuit; close
 greetings remain available. The native callback recomputes the decision

@@ -3,6 +3,20 @@
 [Independent implementation queue](INSTANT_QUEUE.md) covers isolated rules, file ownership and review gates.
 [Architecture and hardware audit](ARCHITECTURE_AUDIT.md) covers the runtime budgets, independent underwater population candidate, presentation gates and regression evidence.
 
+## Current ecology direction (owner decision, 2026-12-23)
+
+Pokémon are never food for other Pokémon. Hunger drives environmental
+foraging and resource competition (berries, vegetation, algae, plankton
+and ambient non-Pokémon invertebrates), not attacks on other Pokémon.
+Hostility follows Pokémon-authentic species rivalries, natural enemies,
+territoriality, temperament, individual relationships and self-defense.
+Prefer official Pokédex characterization, with design adaptations clearly
+labeled; conflicts lead to warnings, avoidance, nonlethal combat,
+retreat, fainting and recovery, never Pokémon consumption. This explicit
+decision clarifies the immutable historical FULL_PLAN.md; do not rewrite
+its recovery-provenance bytes. See [the live relationship policy](WILDLIFE_PLAN.md#species-hostility-and-ecological-relationships).
+
+
 ## Checking premade tile groups
 
 Before assigning an Atlas terrain role, inspect a premade map at gameplay

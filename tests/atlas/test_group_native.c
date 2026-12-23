@@ -12,7 +12,7 @@ static void BindGroup(unsigned i,u16 species,int x,int y,u8 face,u8 layer)
 static void ResetGroup(u16 species,bool8 fish)
 {
     memset(&roster,0,sizeof roster);memset(gObjectEvents,0,sizeof gObjectEvents);memset(gSprites,0,sizeof gSprites);
-    memset(&sWild,0,sizeof sWild);memset(&sForage,0,sizeof sForage);memset(sGroup,0,sizeof sGroup);memset(sPredation,0,sizeof sPredation);
+    memset(&sWild,0,sizeof sWild);memset(&sForage,0,sizeof sForage);memset(sGroup,0,sizeof sGroup);memset(sRivalry,0,sizeof sRivalry);
     memset(&sRelations,0,sizeof sRelations);memset(&sCalls,0,sizeof sCalls);memset(&sRetreat,0,sizeof sRetreat);
     memset(sDuel,0,sizeof sDuel);AtlasBehavior_ResetFarm();AtlasDuel_Reset();
     gAtlasWorldSeed=17;sForage.seed=17;wall=closed=locked=flower=landCover=0;
