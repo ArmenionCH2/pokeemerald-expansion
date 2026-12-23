@@ -14,10 +14,12 @@ groups = {
     'vitals': ['vitals'],
     'diet actor_identity': ['diet'],
     'water_food': ['water_food'],
+    'land_food diet actor_identity': ['land_food'],
+    'tiles_data': ['land_habitat'],
     'sight': ['sight'],
     'calls': ['calls'],
     'relations': ['relations'],
-    'sight duel vitals actor_identity tactics calls relations social roam orchard ecology diet water_food': ['behavior','encounters','bonds','orchard','water_ecology'],
+    'sight duel vitals actor_identity tactics calls relations social roam orchard ecology diet water_food land_food': ['behavior','encounters','bonds','orchard','water_ecology','land_ecology'],
     ' '.join(world)+' cave': ['caves'],
     'climate': ['climate','rain33'],
     'region': ['region'],
@@ -31,7 +33,7 @@ groups = {
     ' '.join(world): ['ocean33','drain33','planet33','ascent34','slopes','taiga','foliage','visible_banks','ground_junctions','grove_spacing','grove_seam','stream31','landing31','tall_cover','restore','restore_stream','dry_stream','crown_repair','reed_repair','dry_rules','shore','tile_rules','terrain','river_spawn','swim','ford','lilies','regional','biome_art','groves','bank_flowers','crossing','opening','cascades','passes','plan','geo','stream','stream_wrap','ground_presentation','marsh_groups','landing_repair','lake_inlets','confluences','connected_relief','foothills','ocean_generation','relief_generation','bank_generation','erosion_generation','bathymetry','island_generation','volcano','rock_ground','estuary_generation','small_network','floodplain_generation','creek_generation','dune_tiles','dune_generation','material_edges','rock_sand','rock_snow','snow_sand','mesa','headwater_generation','headwater_stream','coast_tiles','coast_generation','coast_stream','karst_stream','karst_search','karst','canyon','canyon_stream','wet_floodplain','wet_floodplain_stream','distributary','distributary_stream','frame_division','climate_transport','vegetation','undergrowth','blooms','ice','sand_corners','material_corners','pair_corners','low_hills','low_hills_water'],
     'habitat': ['habitat_equivalence'],
     'mountain tiles tiles_data': ['atlas_tiles'],
-    '': ['intent','schedule','stream_polar','stream_frontier_native','stream_poison_native','metatile_roles','water_equivalence','water_junctions','bank_profile','canyon_profile','wet_floodplain_profile','estuary_profile','floodplain_profile','creek_profile','creek_budget','headwater_budget','distributary_budget'],
+    '': ['graphics_guard','intent','schedule','stream_polar','stream_frontier_native','stream_poison_native','metatile_roles','water_equivalence','water_junctions','bank_profile','canyon_profile','wet_floodplain_profile','estuary_profile','floodplain_profile','creek_profile','creek_budget','headwater_budget','distributary_budget'],
     'plan climate': ['plan_cache_native'],
     ' '.join(world)+' place': ['lake_identity','river_identity','plan_storage'],
 }
@@ -39,6 +41,8 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--case',action='append',choices=sorted(case for cases in groups.values() for case in cases),
                     help='Run a named contract; repeat for multiple cases. Default: complete suite.')
 selected=parser.parse_args().case
+if not selected or 'land_food' in selected:
+    subprocess.run(['python3', 'tests/atlas/test_land_diet_catalog.py'], cwd=R, check=True)
 if not selected or 'atlas_pokemon' in selected:
     subprocess.run(['python3', 'dev_scripts/atlas_habitats.py', '--check'], cwd=R, check=True)
     subprocess.run(['python3', 'tests/atlas/test_habitat_candidates.py'], cwd=R, check=True)

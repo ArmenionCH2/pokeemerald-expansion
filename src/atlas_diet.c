@@ -59,6 +59,22 @@ struct AtlasDietProfile AtlasDiet_Profile(u16 species)
     }
 }
 
+// Independent runtime land profile; experimental hunting decisions still use
+// their authored pilot profile. Compact high nibble = preferred current food.
+static u8 LandDiet(u16 species)
+{
+    if (!SpeciesValid(species) || AtlasAquatic_Species(species)) return 0;
+    switch (species)
+    {
+#define ATLAS_LAND_DIET(species, mask, favorite) case SPECIES_##species: return (mask)|((favorite)<<4);
+#include "atlas_land_diet.def"
+#undef ATLAS_LAND_DIET
+    default: return 0x11; // compatibility until reviewed
+    }
+}
+u8 AtlasDiet_LandResourceMask(u16 species) { return LandDiet(species)&7; }
+u8 AtlasDiet_LandFavorites(u16 species) { return LandDiet(species)>>4; }
+
 u8 AtlasDiet_AquaticResourceMask(u16 species)
 {
     return AtlasAquatic_Species(species) ? (AtlasDiet_Profile(species).edible >> ATLAS_FOOD_ALGAE) & 7u : 0;

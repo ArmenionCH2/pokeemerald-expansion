@@ -114,6 +114,25 @@ bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y)
     return AtlasSwim_Water(entry) && map[y * 35 + x] == entry;
 }
 
+// Resource sites must be real ready vegetation, not camera-only overlay art,
+// dry-looking placeholders or terrain awaiting a stream rebase.
+u8 AtlasStream_LandFoodHabitat(const u16 *map,s32 x,s32 y)
+{
+    if (!sActive || !map || map!=sMap || (u32)x>=35 || (u32)y>=34) return 0;
+    s32 at=Index(sMapX+x,sMapY+y);
+    if (at<0 || !(sEntries[at]&READY)) return 0;
+    u16 entry=sEntries[at]&0x3FFF;
+    if (map[y*35+x]!=entry || (entry&0xFC00)!=PACK_ELEVATION(3)
+        || (sSemantics[at]&0x0F)) return 0;
+    unsigned id=entry&1023,behavior=AtlasRules_Attributes(entry)&255;
+    if ((id==METATILE_General_TallGrass && behavior==MB_TALL_GRASS)
+     || (id>=ATLAS_UNDERGROWTH_FIRST && id<ATLAS_UNDERGROWTH_FIRST+ATLAS_UNDERGROWTH_COUNT && behavior==MB_NORMAL)
+     || (id==ATLAS_NATURE_MARSH_GRASS && behavior==MB_ATLAS_REEDS)
+     || (id==ATLAS_MARSH_ROOT && behavior==MB_NORMAL))
+        return 6; // leaf/seed and ambient invertebrate; same runtime diet bits
+    return 0;
+}
+
 // A seeded row per twelve-tile band keeps neighboring crossings separated.
 // Every tile of a span uses the same row, including across the longitude seam.
 s32 AtlasFord_Row(s32 y)

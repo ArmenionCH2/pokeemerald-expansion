@@ -20,6 +20,7 @@
 #include "atlas_orchard.h"
 #include "atlas_diet.h"
 #include "atlas_water_food.h"
+#include "atlas_land_food.h"
 #include "atlas_world.h"
 #include "atlas_social.h"
 #include "atlas_relations.h"
@@ -53,6 +54,7 @@ enum PatchPhase { DISCOVERED, CONTESTED, FEEDING };
 static EWRAM_DATA struct AtlasOrchard sOrchard = {0};
 _Static_assert(sizeof(sOrchard)<=292, "Berry beds and resident hunger");
 static EWRAM_DATA struct AtlasWaterFood sWaterFood = {0};
+static EWRAM_DATA struct AtlasLandFood sLandFood = {0};
 
 // Only tracked, harvested plants need an overlay. Ordinary ripe wild
 // sites retain the terrain's existing animated flowers.
@@ -73,6 +75,7 @@ void AtlasBehavior_ResetFarm(void)
 {
     memset(&sOrchard,0,sizeof(sOrchard));
     memset(&sWaterFood,0,sizeof(sWaterFood));
+    memset(&sLandFood,0,sizeof(sLandFood));
 }
 
 void AtlasBehavior_NewResident(u8 id)
@@ -125,6 +128,12 @@ static u16 DiveDepth(int x,int y)
     return DiveGround(x,y) ? AtlasStream_Depth(gBackupMapLayout.map,x,y) : 0;
 }
 
+static u8 LandHabitat(int x,int y)
+{
+    return !AtlasSwim_Submerged() && FarmGround(x,y)
+        ? AtlasStream_LandFoodHabitat(gBackupMapLayout.map,x,y) : 0;
+}
+
 void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
                              struct AtlasBonds *history, int x, int y,
                              AtlasRoamPermit permit, void *context)
@@ -133,7 +142,7 @@ void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
     const struct AtlasFarmView view={
         .x=x,.y=y,.layer=layer,.reserved=sForage.active,.patchX=sForage.x,.patchY=sForage.y,
         .clear=layer==ATLAS_LAYER_UNDERWATER ? DiveGround : FarmGround,.flower=Flower,
-        .water=&sWaterFood,.depth=DiveDepth,.permit=permit,.context=context,
+        .water=&sWaterFood,.depth=DiveDepth,.land=&sLandFood,.landHabitat=LandHabitat,.permit=permit,.context=context,
     };
     AtlasEcology_Poll(&sOrchard,pool,t,history,&view);
 }
@@ -419,6 +428,53 @@ static bool WaterForage(struct Brain *b, struct ObjectEvent *a, int dx, int dy, 
                 return TRUE;
             }
         }
+    return FALSE;
+}
+
+// A bounded alternative to the legacy flower/berry process. A creature
+// never claims a second resource while interested in a contested berry.
+// Prefer nearby food, then the species' preferred choice at equal distance.
+static bool LandForage(struct Brain *b,struct ObjectEvent *a,int dx,int dy,int px,int py)
+{
+    unsigned i=b-sWild.brains;
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    struct Forager *f=&sForage.actor[i];
+    if (AtlasSwim_Submerged() || !r || i>=ATLAS_ACTOR_ROSTER_CAPACITY
+        || AtlasBehavior_Owner(i,b->generation)!=a || b->fear || b->noise
+        || f->interest || f->avoid || sForage.regroup || f->appetite<BERRY_HUNGRY
+        || AtlasField_Encounter(i)) return FALSE;
+    const struct AtlasActorSpawnKey *key=&r->slots[i].key;
+    if (key->layer!=ATLAS_LAYER_SURFACE || !(AtlasDiet_LandResourceMask(key->species)&ATLAS_LAND_FOOD_ALL))
+        return FALSE;
+    for (unsigned distance=0;distance<=3;distance++)
+    {
+        unsigned best=0,bestOffer=0,bestHabitat=0;
+        s32 bestX=0,bestY=0;
+        for (unsigned dir=DIR_SOUTH;dir<=(distance?DIR_EAST:DIR_SOUTH);dir++)
+        {
+            int ox=sX[dir]*distance,oy=sY[dir]*distance;
+            s32 wx=AtlasRoam_X(px-dx+ox),wy=py-dy+oy;
+            if (!AtlasLandFood_Candidate(&sLandFood,wx,wy,key->layer)
+             || (distance && !AtlasField_Sees(a,ox,oy))
+             || (distance>1 && !AtlasField_Legal(a,dir))) continue;
+            unsigned habitat=LandHabitat(a->currentCoords.x+ox,a->currentCoords.y+oy);
+            unsigned offer=AtlasLandFood_Offer(&sLandFood,wx,wy,key->layer,habitat,key->species,f->appetite,FALSE);
+            if (offer>bestOffer)
+            {
+                best=dir;bestOffer=offer;bestHabitat=habitat;bestX=wx;bestY=wy;
+            }
+        }
+        if (!best) continue;
+        if (distance<=1)
+        {
+            if (!AtlasLandFood_Pick(&sLandFood,bestX,bestY,key->layer,bestHabitat,key->species,f->appetite,FALSE)) continue;
+            f->appetite=0;f->quiet=0;b->rest=144;
+            AtlasField_React(b,FOLLOWER_EMOTION_HAPPY);
+            return TRUE;
+        }
+        AtlasIntent_Offer(&b->intent,INTENT_FORAGE,best,TRUE);
+        return TRUE;
+    }
     return FALSE;
 }
 
@@ -805,6 +861,8 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
         return;
     else if (!seen && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && Forage(b,a,dx,dy,px,py))
         return;
+    else if ((!seen || Distance(dx,dy)>2) && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && LandForage(b,a,dx,dy,px,py))
+        return;
     else if (!seen && HearFood(b-sWild.brains,a))
         return;
     else if (!seen && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && Tend(b,a,dx,dy,px,py))
@@ -905,6 +963,8 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
     AtlasOrchard_Tick(&sOrchard);
     AtlasWaterFood_SetWorld(&sWaterFood,gAtlasWorldSeed,AtlasWorld_Generation());
     AtlasWaterFood_Tick(&sWaterFood,1);
+    AtlasLandFood_SetWorld(&sLandFood,gAtlasWorldSeed,AtlasWorld_Generation());
+    AtlasLandFood_Tick(&sLandFood,1);
     if (sForage.wait) sForage.wait--;
     if (sForage.regroup) sForage.regroup--;
     for (unsigned n=0; n<ENCOUNTERS; n++)

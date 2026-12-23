@@ -4,6 +4,7 @@
 #include "atlas_relations.h"
 #include "atlas_diet.h"
 #include "atlas_water_food.h"
+#include "atlas_land_food.h"
 
 // Detached residents only act on the currently buffered map. A busy
 // visible patch is reserved for the native warning and battle controller.
@@ -119,6 +120,36 @@ static bool8 WaterMeal(const struct AtlasFarmView *view, struct AtlasTrack *t,
     return FALSE;
 }
 
+// Detached land neighbors share exact stock with visible wildlife, while
+// existing contested berry claims and tend behavior retain priority.
+static bool8 LandMeal(const struct AtlasFarmView *view,struct AtlasTrack *t,
+                      struct AtlasOrchard *farm,u8 id,unsigned hunger)
+{
+    if (!view->land || !view->landHabitat || !(AtlasDiet_LandResourceMask(t->species)&ATLAS_LAND_FOOD_ALL))
+        return FALSE;
+    static const s8 dx[]={0,-1,1,0,0},dy[]={0,0,0,-1,1};
+    unsigned best=5,bestOffer=0,bestHabitat=0;
+    for (unsigned i=0;i<5;i++)
+    {
+        s32 x=AtlasRoam_X(t->x+dx[i]),y=t->y+dy[i];
+        int lx=view->x+dx[i],ly=view->y+dy[i];
+        if (!AtlasLandFood_Candidate(view->land,x,y,t->layer) || !Available(view,x,y) || !view->clear(lx,ly))
+            continue;
+        unsigned habitat=view->landHabitat(lx,ly);
+        unsigned offer=AtlasLandFood_Offer(view->land,x,y,t->layer,habitat,t->species,hunger,TRUE);
+        if (offer>bestOffer)
+        {
+            best=i;bestOffer=offer;bestHabitat=habitat;
+        }
+    }
+    if (best==5 || !AtlasLandFood_Pick(view->land,AtlasRoam_X(t->x+dx[best]),t->y+dy[best],
+                                     t->layer,bestHabitat,t->species,hunger,TRUE))
+        return FALSE;
+    farm->hunger[id-1]=1;
+    t->wait=150;
+    return TRUE;
+}
+
 void AtlasEcology_Poll(struct AtlasOrchard *farm, struct AtlasRoam *pool, struct AtlasTrack *t,
                        struct AtlasBonds *history, const struct AtlasFarmView *view)
 {
@@ -132,6 +163,8 @@ void AtlasEcology_Poll(struct AtlasOrchard *farm, struct AtlasRoam *pool, struct
     {
         Meet(view,pool,t,history);
         if (t->layer==ATLAS_LAYER_SURFACE && t->wait<=ATLAS_TRACKS && Farm(view,pool,t,farm,id,hunger>=BERRY_HUNGRY)) return;
+        if (t->layer==ATLAS_LAYER_SURFACE && t->wait<=ATLAS_TRACKS && hunger>=BERRY_HUNGRY
+         && LandMeal(view,t,farm,id,hunger)) return;
         if (t->layer==ATLAS_LAYER_UNDERWATER && t->wait<=ATLAS_TRACKS && hunger>=BERRY_HUNGRY
          && WaterMeal(view,t,farm,id)) return;
     }

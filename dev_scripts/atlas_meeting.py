@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'build/meeting'
 OUT.mkdir(parents=True, exist_ok=True)
 exe = OUT / 'meeting'
-modules = ['sight','duel','vitals','actor_identity','tactics','calls','relations','social','roam','orchard','ecology','diet','water_food']
+modules = ['sight','duel','vitals','actor_identity','tactics','calls','relations','social','roam','orchard','ecology','diet','water_food','land_food']
 subprocess.run([os.getenv('CC','cc'), '-DATLAS_MEETING_TEST', '-std=c99', '-O1',
                 '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',
                 '-fsanitize=address,undefined', '-Itests/atlas/mocks', '-Iinclude',

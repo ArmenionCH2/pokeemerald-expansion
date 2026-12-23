@@ -25,6 +25,7 @@ u16 AtlasOrchard_Appetite(struct AtlasOrchard *farm, u8 id, const struct AtlasAc
 
 struct AtlasBonds;
 struct AtlasWaterFood;
+struct AtlasLandFood;
 struct AtlasFarmView
 {
     int x,y;
@@ -35,6 +36,8 @@ struct AtlasFarmView
     bool8 (*flower)(int x,int y);
     struct AtlasWaterFood *water;
     u16 (*depth)(int x,int y);
+    struct AtlasLandFood *land;
+    u8 (*landHabitat)(int x,int y);
     AtlasRoamPermit permit;
     void *context;
 };

@@ -48,6 +48,8 @@ void AtlasStream_Tick(s32 x, s32 y, s32 localX, s32 localY);
 void AtlasStream_Reset(void);
 /* Read an already rendered ring entry; never generate, schedule or mark a visit. */
 bool8 AtlasStream_ReadSemantics(s32 x,s32 y,u16 *out);
+/* Verified current loaded vegetation, compressed leaf/invertebrate mask. */
+u8 AtlasStream_LandFoodHabitat(const u16 *map,s32 x,s32 y);
 extern u32 gAtlasCacheHits, gAtlasCacheMisses;
 bool8 AtlasMountain_PassAxis(s32 x, s32 y, s32 *cx, s32 *cy);
 u8 AtlasMountain_Relief(s32 x, s32 y, const struct AtlasCell *cell);

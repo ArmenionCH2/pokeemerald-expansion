@@ -1,11 +1,14 @@
-# Land dietary design review (draft)
+# Land dietary design and runtime projection
 
 All 126 active land species appear once, checked against the two active
 habitat CSV catalogs. This is an authored ecology proposal, not an
-official biology specification or a live gameplay feature. The 21
-land profiles in the experimental diet helper are a separate pilot.
-Current land berry behavior remains unchanged until accessible
-alternatives have been implemented and qualified.
+official biology specification. The runtime table now projects berry,
+leaf/seed and ambient land invertebrates into three bits; all species
+retain berry compatibility. 18 accept all three foods, 42 berries and
+invertebrates, 39 berries and leaves, and 27 berries alone. The first
+available listed preference is the preferred current resource. The
+21 land profiles used in the experimental predation helper remain
+separate. Other categories below are deferred, not live foods.
 
 Resource codes, in preference order:
 

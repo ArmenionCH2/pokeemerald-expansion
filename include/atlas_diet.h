@@ -18,6 +18,9 @@ struct AtlasDietProfile
 /* Authored ecological design, not official species biology. Unreviewed species
  * keep the legacy berry-only policy. Masks contain 1<<AtlasFoodKind. */
 struct AtlasDietProfile AtlasDiet_Profile(u16 species);
+// Runtime land mask: berry=1, leaf/seed=2, ambient invertebrates=4.
+u8 AtlasDiet_LandResourceMask(u16 species);
+u8 AtlasDiet_LandFavorites(u16 species);
 u8 AtlasDiet_AquaticResourceMask(u16 species); // algae=1, plankton=2, benthic=4
 /* Isolated policy; existing berry-only simulation is not changed until actual
  * accessible alternative resources are connected. No food is consumed here. */

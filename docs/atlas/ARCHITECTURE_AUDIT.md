@@ -254,3 +254,43 @@ Remaining design phases after the above: geography/tile refinement (preserve
 legacy seeds); durable player/creature relationships; species-assisted
 transport; compact deterministic persistence within SRAM; civilization
 and progression only after core ecology is stable.
+
+## Terrestrial diet and renewable food milestone
+
+The 126 active land species have a separate compressed runtime food
+profile. All retain berries as a fallback; leaf/seed and ambient
+invertebrates are additional options. The implementation adds a six-record
+80-byte depletion pool separate from the orchard and water pool.
+Vegetation eligibility reads exact current READY stream entries and
+native attributes, not regenerated terrain or visual decoration.
+Native searches are bounded to 13 cells per scheduled turn; detached
+searches are bounded to five. Host tests verify all profile membership,
+terrain classification, exact regrowth and actual visible/detached
+adapter transactions, including species refusal, wrong layer and
+existing berry-claim priority.
+
+The isolated graphics-guard header and host regression model now
+exercise compressed resource planning, heap-fit checks, exact sheet
+and palette state, and ownership-aware cache release. This is
+preparatory only: the native loader and admission cap are unchanged.
+
+
+Measured native ARM link: 257,832 / 262,144 B EWRAM (4,312 B free),
+28,648 / 32,768 B IWRAM, 26,959,872 / 33,554,432 B unpadded ROM.
+ROM SHA-256 `ff8b254a4484e3c9638d2f68c94acf21678e83177ff987d30b362f8a8daa05a1`.
+Linked production roster still contains 150 species. Eleven host
+groups, the separate land ecology test, seven additional named host regression groups,
+and the ten-actor meeting replay passed.
+
+Native land-food tour (seed 2928217779) observed a naturally admitted
+Psyduck, generation 2, on verified vegetation, consuming ambient
+invertebrates: encoded hunger 1193 to 1, depletion 900 ticks. The
+separate key-driven berry tour (seed 1704718496, GEO bloom clearing
+choice 36) observed Pidgey and Buneary eat real berry sites with their
+same native life, hunger 1069/1170 to 1 and depletion 600 ticks. This
+requalifies native berry consumption, not the old specific
+warning/contested timing, tended crop cycle or all three crop sprites;
+the previous failing strict tour is preserved. Water feeding and
+regrowth, independent underwater identity, 50-track population, and native wildlife perception/movement
+regressions passed. Details and actual screenshots are captured by
+the native test harness under the ignored build area.

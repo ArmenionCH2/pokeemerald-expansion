@@ -55,6 +55,38 @@ resource survived surfacing, then regenerated after 887 display frames
 with 887 ticks remaining at surfacing. Detached feeding is host-tested,
 not a native observation in that route.
 
+### Terrestrial food alternatives
+
+The live terrestrial diet table projects all 126 land species into
+berries (universal fallback), leaves/seeds and ambient invertebrates.
+No individual Pokémon is consumed or damaged by these food handlers.
+Six independently renewable depletion records (80 B) reserve the last
+two for native consumers. A ready ring tile must be verified as ordinary
+dry green, passable cover (native tall grass, understory, marsh grasses
+or roots). Flowers, water, cave entrances, stale tiles, collision, ice
+and unresolved streaming entries cannot become alternative resources.
+
+The current decision checks up to 13 cardinal cells, prioritizes the
+existing berry claim and encounter logic, and prefers a species'
+preferred food within equal distance. Detached residents check at most
+five current/adjacent cells; alternate sites share exactly one depletion
+timer. Harvest resets hunger and displays the existing happy reaction;
+leaf/seed and ambient invertebrate sites regrow in 600 and 900 unlocked
+ticks respectively. Berry site capacities, existing food calls, cultivation
+and warning logic remain unchanged. No resource-specific graphics or
+save fields were added. The world design still distinguishes the
+speculative predator-prey helper from live behavior.
+
+Run `python3 dev_scripts/test_atlas.py --case land_food --case land_habitat --case land_ecology`
+for complete species coverage, masks, actual stream classifier against
+native tile attributes, resource bounds and shared visible/detached
+transactions. The `land-food` and `berry-food` native tours seek actual
+natural feeding events without synthetic actor or terrain state. The
+first verified native route showed Psyduck consuming ambient invertebrates;
+a second naturally generated bloom-clearing route verified actual berry
+consumption by Pidgey and Buneary. The strict historical contested-warning
+and cultivation trace remains a separate qualification gap.
+
 ### Shared food and visible reactions
 
 Stage 2 uses one active patch among the three loaded actors. A hungry Pokémon searches up to five Manhattan tiles for a visible flowering plant. Each eligible flower starts with one wild berry. Hunger rises to 1,200 and food seeking starts at 600. Actors have to notice a patch for themselves. A sighting stays relevant for 72 unlocked ticks. Escape from the player takes priority.

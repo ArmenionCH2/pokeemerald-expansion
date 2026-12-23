@@ -20,7 +20,7 @@ static struct ObjectEvent {
 static struct Sprite { int inUse, data[1], x2, y2; } gSprites[MAX_SPRITES];
 static struct { int objectEventId, flags, tileTransitionState; } gPlayerAvatar;
 static struct { u16 *map; } gBackupMapLayout;
-static int wall, locked, flower, waterColumn;
+static int wall, locked, flower, waterColumn, landCover, landCoverY;
 #ifndef ATLAS_MEETING_TEST
 static int closed, openField;
 #endif
@@ -57,5 +57,6 @@ s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nx, s32 ny) { return 0; }
 bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y) { return waterColumn && x==waterColumn && y>=0 && y<34 && !wall; }
 bool8 AtlasStream_Diveable(const u16 *map, s32 x, s32 y) { return AtlasStream_Swimmable(map,x,y); }
 u16 AtlasStream_Depth(const u16 *map, s32 x, s32 y) { return AtlasStream_Diveable(map,x,y) ? 3 : 0; }
+u8 AtlasStream_LandFoodHabitat(const u16 *map,s32 x,s32 y) { return landCover && x==landCover && y==landCoverY && !MapGridGetCollisionAt(x,y) ? 6 : 0; }
 static bool8 submerged;
 bool8 AtlasSwim_Submerged(void) { return submerged; }
