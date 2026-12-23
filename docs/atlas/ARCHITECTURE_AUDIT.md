@@ -111,7 +111,45 @@ a surface-water save and cold Continue (22.251 emulated seconds). All
 14 selected host groups passed, and linked roster verification confirms
 126 land + 24 aquatic, unchanged ordering. ROM SHA-256:
 `5a8893d1fc063c53b59f661b65a51f4dbb3cf9304716b7eb66351b29de7781f5`.
-Underwater food and spontaneous underwater combat are separate work.
+That milestone did not include underwater food or spontaneous underwater combat.
+
+## Renewable aquatic food and diet milestone
+
+One bounded aquatic depletion pool is now active (104 B). Its eight
+entries share exact geographic identities between native and detached
+wildlife and reserve two entries for native consumers. No persistent
+memory changes are required for 45 authored ROM profiles. All 24
+aquatic choices use species masks; the 21 land profiles and pure
+predator/prey decision helper are experimental, not live restrictions.
+See the [ecology guide](WILDLIFE_PLAN.md) and [land trait draft](LAND_DIET_DESIGN.md).
+
+Measured ARM link: 257,752 / 262,144 B EWRAM (4,392 B free), 28,648 /
+32,768 B IWRAM, 26,955,432 / 33,554,432 B ROM. The first native meal
+and renewal tour passed with ordinary gameplay inputs. Host tests prove
+exact shared stock, species refusal, inaccessible depth/layer, capacity
+and regrowth. Existing 88/150 selector fingerprints are unchanged.
+Canonical-longitude hash and scan counter optimizations preserve all
+boundary results; CPU cycle improvement has not yet been measured.
+The ROM was rebuilt byte-for-byte (SHA-256
+`c972e5e629318c623ff6b91d31ce29d4a2683ef1b60f99802eed24851914f83e`).
+Native underwater, dive, aquatic, population and wildlife regressions
+passed. Host land forage, ten-actor meeting and up-to-64-slot population
+contracts passed. The old fixed-clock native land-forage route did not
+produce the expected crop: stage mask 0, tended 0. Rebuilding the exact
+published parent ROM (SHA-256 `5a8893d1fc063c53b59f661b65a51f4dbb3cf9304716b7eb66351b29de7781f5`)
+and running the identical tour reproduced the same assertion. This is
+a pre-existing route qualification gap, not a verified new regression;
+keep the original test strict and requalify the land route separately.
+
+The next graphics hardening review modeled the existing first-fit heap
+allocator across 1,403,713 output plus scratch layout cases, with zero
+mismatches for its proposed read-only capacity preflight. This is
+model evidence, not native testing. A future patch should use the same
+checked acquisition for initial spawn and menu restore, validate the
+exact tile tag/range/palette binding, preserve borrowed shared resources,
+clear newly acquired unused resources on refusal, and handle valid tile
+zero during retirement. Native fault-injection and natural presentation
+tests must qualify that patch before raising the actor cap.
 
 ## Next development investigations
 

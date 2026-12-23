@@ -50,10 +50,12 @@ static struct AtlasActorAdmissionRoster roster;
 struct AtlasActorAdmissionRoster *AtlasActorRuntime_PeekRoster(void) { return &roster; }
 bool8 AtlasWorld_IsActive(void) { return TRUE; }
 bool8 AtlasWorld_InCave(void) { return FALSE; }
+u16 AtlasWorld_Generation(void) { return 34; }
 void AtlasWorld_GetPosition(s32 *x, s32 *y) { *x = longitude; *y = 10; }
 s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nx, s32 ny) { return 0; }
 
 bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y) { return waterColumn && x==waterColumn && y>=0 && y<34 && !wall; }
 bool8 AtlasStream_Diveable(const u16 *map, s32 x, s32 y) { return AtlasStream_Swimmable(map,x,y); }
+u16 AtlasStream_Depth(const u16 *map, s32 x, s32 y) { return AtlasStream_Diveable(map,x,y) ? 3 : 0; }
 static bool8 submerged;
 bool8 AtlasSwim_Submerged(void) { return submerged; }

@@ -91,7 +91,8 @@ static void Survey(const struct RoamView *view, u16 version)
 {
     if (sRoam.count==ATLAS_TRACKS) return;
     unsigned tile=sSurvey;
-    sSurvey=(sSurvey+137)%(35*34);
+    sSurvey+=137;
+    if (sSurvey>=35*34) sSurvey-=35*34;
     int x=tile%35, y=tile/35;
     int dx=x-view->x, dy=y-view->y;
     if (dx>=-7 && dx<=7 && dy>=-5 && dy<=5) return;
@@ -332,7 +333,7 @@ static void WildlifeTick(void)
     else
     {
         dx=(sScan%15)-7; dy=(sScan/15)-5;
-        sScan=(sScan+1)%165;
+        if (++sScan==165) sScan=0;
         if (dx>=-1 && dx<=1 && dy>=-1 && dy<=1) return;
         if ((s64)x+dx > 2147483647LL || (s64)x+dx < -2147483648LL) return;
         x+=dx; y+=dy;

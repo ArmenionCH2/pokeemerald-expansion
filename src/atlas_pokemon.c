@@ -18,11 +18,22 @@ static u32 Mix(u32 value)
     return value ^ (value >> 16);
 }
 
+static inline s32 CanonicalX(s32 x)
+{
+    // Ordinary scan coordinates are already canonical. ARM7TDMI has no
+    // integer divide instruction; reserve the modulo for seam/extended X.
+    if ((u32)x >= ATLAS_WORLD_WIDTH)
+    {
+        x %= ATLAS_WORLD_WIDTH;
+        if (x < 0)
+            x += ATLAS_WORLD_WIDTH;
+    }
+    return x;
+}
+
 static u32 PositionHash(s32 x, s32 y, u32 seed)
 {
-    x %= ATLAS_WORLD_WIDTH;
-    if (x < 0)
-        x += ATLAS_WORLD_WIDTH;
+    x = CanonicalX(x);
     return Mix(seed ^ (u32)x * 0x9E3779B1u ^ (u32)y * 0x85EBCA77u);
 }
 
@@ -86,9 +97,7 @@ static u16 RegionalSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell *cell,
 
     // Same dominant species throughout a 65,536-tile region. Three of
     // four draws use it. The rest sample the whole local tier uniformly.
-    x %= ATLAS_WORLD_WIDTH;
-    if (x < 0)
-        x += ATLAS_WORLD_WIDTH;
+    x = CanonicalX(x);
     u32 region = Mix(seed ^ ((u32)x >> 16) * 0x9E3779B1u
                      ^ ((u32)(y + ATLAS_WORLD_HALF_HEIGHT) >> 16) * 0x85EBCA77u
                      ^ (u32)habitat * 0xC2B2AE35u ^ rarity);

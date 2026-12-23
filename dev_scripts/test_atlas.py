@@ -12,10 +12,12 @@ OUT.mkdir(parents=True, exist_ok=True)
 world = ['terrain','mountain','tiles','tiles_data','stream','plan','climate','region','habitat','water','geo','ocean']
 groups = {
     'vitals': ['vitals'],
+    'diet actor_identity': ['diet'],
+    'water_food': ['water_food'],
     'sight': ['sight'],
     'calls': ['calls'],
     'relations': ['relations'],
-    'sight duel vitals actor_identity tactics calls relations social roam orchard ecology': ['behavior','encounters','bonds','orchard'],
+    'sight duel vitals actor_identity tactics calls relations social roam orchard ecology diet water_food': ['behavior','encounters','bonds','orchard','water_ecology'],
     ' '.join(world)+' cave': ['caves'],
     'climate': ['climate','rain33'],
     'region': ['region'],

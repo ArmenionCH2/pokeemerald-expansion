@@ -1648,6 +1648,143 @@ static int underwaterTour(void)
     return 0;
 }
 
+// Production-ROM feeding evidence. Observe exact resident identity and
+// genuine depletion, not a hunger drop on admission/replacement.
+struct WaterMealView
+{
+    struct LayerView layer;
+    struct { uint32_t x,y; unsigned remaining; } food[8];
+    struct { uint32_t x,y,generation; unsigned hunger,live; } resident[50];
+    unsigned valid;
+};
+static uint32_t mealStock,mealOrchard;
+static struct WaterMealView previousMeal;
+static unsigned visibleMeals,detachedMeals,mealSlot;
+static uint32_t mealX,mealY;
+static unsigned dietMask(unsigned species)
+{
+    switch(species)
+    {
+    case SPECIES_FINNEON:case SPECIES_LAPRAS:case SPECIES_MAGIKARP:case SPECIES_POLIWAG:case SPECIES_LOTAD:return 3;
+    case SPECIES_BARBOACH:case SPECIES_FEEBAS:case SPECIES_MARILL:return 5;
+    case SPECIES_TENTACOOL:case SPECIES_HORSEA:case SPECIES_GOLDEEN:case SPECIES_DRATINI:case SPECIES_REMORAID:case SPECIES_CHINCHOU:return 6;
+    case SPECIES_WAILMER:case SPECIES_MANTINE:case SPECIES_CLAMPERL:case SPECIES_CLOYSTER:return 2;
+    case SPECIES_SHARPEDO:case SPECIES_LANTURN:case SPECIES_RELICANTH:case SPECIES_SPHEAL:case SPECIES_SEEL:case SPECIES_DEWGONG:return 4;
+    default:return 0;
+    }
+}
+static void observeMeal(void)
+{
+    struct WaterMealView now={0};
+    now.layer=observeLayers();
+    if(incompleteSince)return;
+    now.valid=1;
+    for(unsigned i=0;i<8;i++)
+    {
+        uint32_t p=mealStock+12*i;
+        now.food[i].x=core->busRead32(core,p);
+        now.food[i].y=core->busRead32(core,p+4);
+        now.food[i].remaining=core->busRead16(core,p+8);
+        assert(now.food[i].remaining<=900);
+        if(now.food[i].remaining)
+        {
+            assert(now.food[i].x<40075000);
+            for(unsigned j=0;j<i;j++)assert(!now.food[j].remaining || now.food[j].x!=now.food[i].x || now.food[j].y!=now.food[i].y);
+        }
+    }
+    for(unsigned i=0;i<now.layer.count;i++)
+    {
+        uint32_t p=layerRoam+24*i;
+        now.resident[i].x=core->busRead32(core,p+8);
+        now.resident[i].y=core->busRead32(core,p+12);
+        now.resident[i].hunger=core->busRead16(core,mealOrchard+192+2*i);
+        now.resident[i].live=core->busRead8(core,p+22);
+        assert(now.resident[i].hunger<=1201);
+        unsigned n=nativeKey(&now.layer,now.layer.resident[i]);
+        if(n)now.resident[i].generation=now.layer.generation[n-1];
+    }
+    if(previousMeal.valid)
+    {
+        for(unsigned i=0;i<8;i++)
+        {
+            unsigned stock=now.food[i].remaining;
+            if(stock<295 || (previousMeal.food[i].remaining>5 && previousMeal.food[i].x==now.food[i].x && previousMeal.food[i].y==now.food[i].y))continue;
+            assert(now.layer.layer==1);
+            if(!previousMeal.layer.layer)continue;
+            for(unsigned j=0;j<now.layer.count;j++)
+            {
+                struct LayerKey key=now.layer.resident[j];
+                unsigned prior=layerFind(&previousMeal.layer,key);
+                if(!prior || key.layer!=1)continue;
+                prior--;
+                if(previousMeal.resident[prior].hunger<601 || now.resident[j].hunger>5 || !now.resident[j].hunger)continue;
+                int x=(int)now.resident[j].x-(int)now.food[i].x;
+                if(x>20037500)x-=40075000;
+                if(x<-20037500)x+=40075000;
+                int y=(int32_t)now.resident[j].y-(int32_t)now.food[i].y;
+                if(abs(x)+abs(y)>1)continue;
+                unsigned kind=stock>850?4:stock>550?1:stock>250&&stock<=300?2:0;
+                assert(kind && (dietMask(key.species)&kind));
+                if(now.resident[j].live && previousMeal.resident[prior].live &&
+                   now.resident[j].generation && now.resident[j].generation==previousMeal.resident[prior].generation)
+                {
+                    visibleMeals++;
+                    printf("NATIVE MEAL species=%u generation=%u birth=%u,%d stock=%u hunger=%u->%u\n",key.species,now.resident[j].generation,key.x,(int32_t)key.y,stock,previousMeal.resident[prior].hunger,now.resident[j].hunger);
+                    mealSlot=i;mealX=now.food[i].x;mealY=now.food[i].y;
+                    shot("build/atlas-emulator/water-food-visible.ppm");
+                }
+                else if(!now.resident[j].live && !previousMeal.resident[prior].live)
+                {
+                    detachedMeals++;
+                    printf("DETACHED MEAL species=%u birth=%u,%d stock=%u hunger=%u->%u\n",key.species,key.x,(int32_t)key.y,stock,previousMeal.resident[prior].hunger,now.resident[j].hunger);
+                }
+            }
+        }
+    }
+    previousMeal=now;
+}
+static void mealFrames(unsigned key,unsigned count)
+{
+    for(unsigned i=0;i<count;i++){frames(key,1);observeMeal();}
+}
+static int waterFoodTour(void)
+{
+    layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");
+    layerFault=symbol("sLayerFault");layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
+    mealStock=symbol("sWaterFood");mealOrchard=symbol("sOrchard");
+    mealFrames(0,240);mealFrames(34,100);mealFrames(130,140);mealFrames(34,130);mealFrames(0,60);
+    assert(core->busRead8(core,symbol("sSwimming")));
+    mealFrames(1,4);mealFrames(0,20);
+    assert(core->busRead16(core,layerBreath)>550);
+    mealFrames(34,48);mealFrames(0,12);
+    assert(core->busRead16(core,layerBreath));
+    for(unsigned dive=0;dive<5 && !visibleMeals;dive++)
+    {
+        // Permit real decisions for the full safe breath window.
+        for(unsigned t=0;t<480 && core->busRead16(core,layerBreath) && !visibleMeals;t++)mealFrames(0,1);
+        if(visibleMeals)break;
+        if(core->busRead16(core,layerBreath)){mealFrames(1,4);mealFrames(0,24);}
+        assert(!core->busRead16(core,layerBreath));
+        mealFrames(0,90);
+        mealFrames(1,4);mealFrames(0,24);
+        assert(core->busRead16(core,layerBreath)>500);
+    }
+    printf("Water meals visible=%u detached=%u\n",visibleMeals,detachedMeals);
+    if(!visibleMeals)return 3;
+    if(core->busRead16(core,layerBreath)){mealFrames(1,4);mealFrames(0,24);}
+    assert(!core->busRead16(core,layerBreath));
+    uint32_t site=mealStock+12*mealSlot;
+    unsigned remaining=core->busRead16(core,site+8);
+    assert(remaining && core->busRead32(core,site)==mealX && core->busRead32(core,site+4)==mealY);
+    unsigned wait=0;
+    while(core->busRead16(core,site+8) && wait<1000){mealFrames(0,1);wait++;}
+    assert(wait<1000 && !core->busRead16(core,site+8));
+    printf("Resource retained after rising, then regenerated after %u display frames (remaining=%u)\n",wait,remaining);
+    puts("PASS naturally spawned native fish ate a renewable underwater resource, exact birth and binding retained");
+
+    return 0;
+}
+
 static void aquaticTour(void)
 {
     unsigned layout=symbol("gBackupMapLayout"), swimming=symbol("sSwimming");
@@ -2277,6 +2414,7 @@ int main(int argc,char **argv)
     core->setVideoBuffer(core,pixels,240);assert(mCoreLoadFile(core,argv[1]));assert(mCoreAutoloadSave(core));
     int presentation=argc==4 && !strncmp(argv[3],"--presentation=",15);
     int population=argc==4 && !strcmp(argv[3],"--population");
+    int waterFood=argc==4 && !strcmp(argv[3],"--water-food");
     int dive=argc==4 && !strcmp(argv[3],"--dive");
     int underwater=argc==4 && (!strcmp(argv[3],"--underwater") || !strncmp(argv[3],"--underwater-rtc=",17));
     int aquatic=argc==4 && !strcmp(argv[3],"--aquatic");
@@ -2285,7 +2423,7 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(presentation || underwater || dive || aquatic || large || population || wildlife || forage || social || duel)
+    if(presentation || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel)
     {
         core->rtc.override=RTC_FIXED;
         core->rtc.value=duel ? 1744718465000LL : (social || wildlife) ? 1744718405000LL : forage ? 1744718479000LL : 1744718435000LL;
@@ -2329,6 +2467,7 @@ int main(int argc,char **argv)
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
     if(presentation){int result=presentationTour(argv[3]+15);core->deinit(core);return result;}
+    if(waterFood){int result=waterFoodTour();core->deinit(core);return result;}
     if(underwater){int result=underwaterTour();core->deinit(core);return result;}
     if(dive || aquatic || large || population || wildlife || forage || social || duel)
     {

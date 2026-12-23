@@ -10,6 +10,51 @@ The [field adapter](../../src/atlas_behavior.c) rotates a decision opportunity e
 
 Run `python3 dev_scripts/test_atlas.py --case sight --case behavior --case actor_runtime` for the host contracts and `sh tools/atlas-rules/check.sh response` for I03. Run `python3 dev_scripts/test_atlas_emulator.py --tour wildlife` for a 1,600-frame mGBA fixture with a fixed clock. For a manual check, approach from behind, then run past the same area. Check for turning before flight and watch the other two actors keep moving. These timings are simulation ticks. Real elapsed time depends on frame load.
 
+### Independent aquatic resource diets
+
+Submerged wildlife now shares eight renewable depletion records for
+algae, plankton and benthic invertebrates (104 bytes, two records reserved
+for visible wildlife). Eligible sites are deterministic by world seed,
+generation and wrapped coordinate; 1/16 of coordinates are candidates.
+Only loaded, diveable ordinary water and verified depth qualify. Shallow
+water favors algae, intermediate water mixes food types, and deeper
+water contains plankton and benthic resources. No food resource is
+inferred from camera-only seabed decoration.
+
+All 24 aquatic species have authored diet masks; the pure diet catalog
+also contains 21 experimental land profiles. The live underwater
+decision visits at most 13 nearby cells per scheduled turn.
+A hungry conscious creature that is not fleeing, alarmed or in a combat
+encounter may approach a visible food source, or eat from its own or
+an adjacent tile. A detached underwater resident may eat from its own
+or one adjacent verified tile only when the same layer is loaded.
+A single successful harvest resets that resident's hunger and starts
+the shared site's 300/600/900 unlocked-tick countdown (plankton/algae/
+benthic respectively). Native and detached actors cannot consume the
+same depleted site; no persistent hunger or food storage in flash is
+added. The visible creature displays an existing happy emote.
+
+The current implementation does not add visible food icons, apply
+favorite ranking in the live selector, simulate distant aquatic food
+sites individually or enable hunting and consumption of other Pokémon.
+Surface berry behavior is unchanged. [Land diet design](LAND_DIET_DESIGN.md)
+records proposed profiles for all 126 active land species; special
+resources and strict land diets need separate implemented alternatives.
+The bounded, perception-only predator/prey helper is tested but not wired
+to live behavior.
+
+Run `python3 dev_scripts/test_atlas.py --case diet --case water_food --case water_ecology`
+for exact diet masks, capacity, depth, renewal, same-layer restrictions,
+shared visible/detached stock and hunger behavior. Run
+`python3 dev_scripts/test_atlas_emulator.py --tour water-food` to see
+real native feeding and regrowth. The fixed river route (seed 1571784640)
+observed a naturally admitted Goldeen (species 118) with the same birth
+key and generation through consumption of a benthic food site: resident
+hunger 1201 (encoded full) to 1 (encoded satisfied). The depleted
+resource survived surfacing, then regenerated after 887 display frames
+with 887 ticks remaining at surfacing. Detached feeding is host-tested,
+not a native observation in that route.
+
 ### Shared food and visible reactions
 
 Stage 2 uses one active patch among the three loaded actors. A hungry Pokémon searches up to five Manhattan tiles for a visible flowering plant. Each eligible flower starts with one wild berry. Hunger rises to 1,200 and food seeking starts at 600. Actors have to notice a patch for themselves. A sighting stays relevant for 72 unlocked ticks. Escape from the player takes priority.

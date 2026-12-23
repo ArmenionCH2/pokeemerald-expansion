@@ -24,6 +24,7 @@ bool8 AtlasOrchard_Tend(struct AtlasOrchard *farm, s32 x, s32 y);
 u16 AtlasOrchard_Appetite(struct AtlasOrchard *farm, u8 id, const struct AtlasActorSpawnKey *key, unsigned elapsed);
 
 struct AtlasBonds;
+struct AtlasWaterFood;
 struct AtlasFarmView
 {
     int x,y;
@@ -32,6 +33,8 @@ struct AtlasFarmView
     s32 patchX,patchY;
     bool8 (*clear)(int x,int y);
     bool8 (*flower)(int x,int y);
+    struct AtlasWaterFood *water;
+    u16 (*depth)(int x,int y);
     AtlasRoamPermit permit;
     void *context;
 };

@@ -2,6 +2,8 @@
 #include "atlas_orchard.h"
 #include "atlas_duel.h"
 #include "atlas_relations.h"
+#include "atlas_diet.h"
+#include "atlas_water_food.h"
 
 // Detached residents only act on the currently buffered map. A busy
 // visible patch is reserved for the native warning and battle controller.
@@ -91,6 +93,32 @@ static bool8 Farm(const struct AtlasFarmView *view, struct AtlasRoam *pool, stru
     return FALSE;
 }
 
+// Detached creatures can consume only locally verified, adjacent resources.
+// No underwater search, consumption, or communication across unloaded layers.
+static bool8 WaterMeal(const struct AtlasFarmView *view, struct AtlasTrack *t,
+                      struct AtlasOrchard *farm, u8 id)
+{
+    if (!view->water || !view->depth) return FALSE;
+    u8 diet=AtlasDiet_AquaticResourceMask(t->species);
+    if (!diet) return FALSE;
+    static const s8 dx[]={0,-1,1,0,0},dy[]={0,0,0,-1,1};
+    for (unsigned i=0;i<5;i++)
+    {
+        s32 x=AtlasRoam_X(t->x+dx[i]),y=t->y+dy[i];
+        int lx=view->x+dx[i],ly=view->y+dy[i];
+        if (!AtlasWaterFood_Candidate(view->water,x,y,t->layer)
+         || !view->clear(lx,ly)) continue;
+        unsigned depth=view->depth(lx,ly);
+        if (AtlasWaterFood_Pick(view->water,x,y,t->layer,depth,diet,TRUE))
+        {
+            farm->hunger[id-1]=1;
+            t->wait=150;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 void AtlasEcology_Poll(struct AtlasOrchard *farm, struct AtlasRoam *pool, struct AtlasTrack *t,
                        struct AtlasBonds *history, const struct AtlasFarmView *view)
 {
@@ -104,6 +132,8 @@ void AtlasEcology_Poll(struct AtlasOrchard *farm, struct AtlasRoam *pool, struct
     {
         Meet(view,pool,t,history);
         if (t->layer==ATLAS_LAYER_SURFACE && t->wait<=ATLAS_TRACKS && Farm(view,pool,t,farm,id,hunger>=BERRY_HUNGRY)) return;
+        if (t->layer==ATLAS_LAYER_UNDERWATER && t->wait<=ATLAS_TRACKS && hunger>=BERRY_HUNGRY
+         && WaterMeal(view,t,farm,id)) return;
     }
     AtlasRoam_Step(pool,t,TRUE,ATLAS_TRACKS,view->permit,view->context);
 }

@@ -100,7 +100,9 @@ characters. The runtime retains at most three native wildlife actors and
 50 resident records; the roster count is not a simultaneous sprite count.
 Surface and underwater residents have separate identities in this shared
 budget. The river dive/surface/re-dive native tour verifies actual
-underwater wildlife and retained resident identities.
+underwater wildlife and retained resident identities. Submerged wildlife
+can now eat renewable algae, plankton and benthic resources according
+to its species diet; this shares the bounded resident simulation.
 
 This repository is the development home: **ArmenionCH2/pokeemerald-expansion**.
 The full game vision is [FULL_PLAN.md](docs/atlas/FULL_PLAN.md). It includes goals
