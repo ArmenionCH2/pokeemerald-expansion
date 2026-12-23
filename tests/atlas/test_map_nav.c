@@ -1,0 +1,211 @@
+#include "global.h"
+#include "atlas_world.h"
+#include "atlas_map_nav.h"
+#include <assert.h>
+#include <limits.h>
+#include <stdio.h>
+
+static struct AtlasMapPin World(u8 layer, s32 x, s32 y)
+{
+    return (struct AtlasMapPin){ .layer = layer, .x = x, .y = y };
+}
+
+static struct AtlasMapPin Cave(s32 anchorX, s32 anchorY, s32 x, s32 y)
+{
+    return (struct AtlasMapPin){ .layer = ATLAS_DISCOVERY_CAVE, .x = x, .y = y,
+                                 .caveX = anchorX, .caveY = anchorY };
+}
+
+static void Pins(void)
+{
+    struct AtlasSaveState state, before, loaded;
+    struct AtlasMapPin a, b, decoded;
+    AtlasState_Init(&state, 47);
+    assert(AtlasMapNav_Selected(&state) == ATLAS_PIN_NONE);
+    a = World(ATLAS_DISCOVERY_SURFACE, -1, 5);
+    assert(AtlasMapNav_Add(&state, &a) == 0);
+    assert(AtlasMapNav_Selected(&state) == ATLAS_PIN_NONE);
+    assert(AtlasMapNav_Get(&state, 0, &decoded));
+    assert(decoded.x == ATLAS_WORLD_WIDTH - 1 && decoded.y == 5);
+    assert(decoded.caveX == 0 && decoded.caveY == 0);
+    b = World(ATLAS_DISCOVERY_SURFACE, ATLAS_WORLD_WIDTH - 1, 5);
+    b.caveX = INT_MAX; b.caveY = INT_MIN; // irrelevant outside caves
+    before = state;
+    assert(AtlasMapNav_Find(&state, &b) == 0);
+    assert(AtlasMapNav_Add(&state, &b) == 0);
+    assert(!memcmp(&state, &before, sizeof(state)));
+
+    b = World(ATLAS_DISCOVERY_UNDERWATER, -1, 5);
+    assert(AtlasMapNav_Add(&state, &b) == 1); // Same tile, different layer.
+    a = Cave(-1, 5, 10, 2);
+    assert(AtlasMapNav_Add(&state, &a) == 2);
+    b = Cave(ATLAS_WORLD_WIDTH - 1, 5, 10, 2);
+    assert(AtlasMapNav_Find(&state, &b) == 2);
+    b.caveY++; // Different cave, same local tile.
+    assert(AtlasMapNav_Add(&state, &b) == 3);
+
+    // Pins are merely user markers, not exploration.
+    assert(!AtlasState_Explored(&state, ATLAS_WORLD_WIDTH - 1, 5));
+    assert(AtlasMapNav_Select(&state, 2));
+    assert(AtlasMapNav_Selected(&state) == 2);
+    before = state;
+    b = World(ATLAS_DISCOVERY_SURFACE, 99, 99);
+    assert(AtlasMapNav_Add(&state, &b) == -1);
+    assert(!memcmp(&state, &before, sizeof(state))); // No eviction.
+    assert(!AtlasMapNav_Select(&state, ATLAS_MAP_PIN_COUNT));
+    assert(!AtlasMapNav_Delete(&state, ATLAS_PIN_NONE));
+    assert(!memcmp(&state, &before, sizeof(state)));
+
+    // Exact binary copy models saved-state persistence after reload;
+    // actual native flash integration is a separate emulator contract.
+    memcpy(&loaded, &state, sizeof(loaded));
+    assert(AtlasState_Valid(&loaded, 47));
+    assert(AtlasMapNav_Selected(&loaded) == 2);
+    assert(AtlasMapNav_Get(&loaded, 2, &decoded));
+    assert(decoded.layer == ATLAS_DISCOVERY_CAVE && decoded.x == 10 && decoded.y == 2
+        && decoded.caveX == ATLAS_WORLD_WIDTH - 1 && decoded.caveY == 5);
+
+    assert(AtlasMapNav_Delete(&loaded, 2));
+    assert(AtlasMapNav_Selected(&loaded) == ATLAS_PIN_NONE);
+    assert(!AtlasMapNav_Get(&loaded, 2, &decoded));
+    assert(!AtlasMapNav_Select(&loaded, 2));
+    assert(!AtlasMapNav_Delete(&loaded, 2));
+    assert(AtlasMapNav_Add(&loaded, &b) == 2); // Reuse explicit removal.
+    assert(AtlasMapNav_Select(&loaded, 2));
+    assert(AtlasMapNav_Select(&loaded, ATLAS_PIN_NONE));
+    assert(AtlasMapNav_Selected(&loaded) == ATLAS_PIN_NONE);
+    assert(AtlasMapNav_Get(&loaded, 2, &decoded)); // Clearing destination retains pin.
+    assert(AtlasState_Valid(&loaded, 47));
+}
+
+static void Invalid(void)
+{
+    struct AtlasSaveState state, before;
+    struct AtlasMapPin p;
+    struct AtlasMapGuide guide;
+    AtlasState_Init(&state, 1);
+    before = state;
+    p = World(ATLAS_DISCOVERY_SURFACE, 0, ATLAS_WORLD_HALF_HEIGHT);
+    assert(AtlasMapNav_Add(&state, &p) == -1);
+    p.y = -ATLAS_WORLD_HALF_HEIGHT - 1;
+    assert(AtlasMapNav_Add(&state, &p) == -1);
+    p = Cave(0, 0, -1, 0);
+    assert(AtlasMapNav_Add(&state, &p) == -1);
+    p.x = 20;
+    assert(AtlasMapNav_Add(&state, &p) == -1);
+    p = Cave(0, ATLAS_WORLD_HALF_HEIGHT, 0, 0);
+    assert(AtlasMapNav_Add(&state, &p) == -1);
+    p = World(255, 0, 0);
+    assert(AtlasMapNav_Add(&state, &p) == -1);
+    assert(AtlasMapNav_Add(&state, NULL) == -1);
+    assert(AtlasMapNav_Add(NULL, &p) == -1);
+    assert(AtlasMapNav_Find(&state, NULL) == -1);
+    assert(!AtlasMapNav_Guide(&state, NULL, &guide));
+    assert(!AtlasMapNav_Guide(&state, &p, NULL));
+    assert(!AtlasMapNav_Get(&state, 0, NULL));
+    assert(!AtlasMapNav_Select(NULL, ATLAS_PIN_NONE));
+    assert(!memcmp(&state, &before, sizeof(state)));
+
+    p = World(ATLAS_DISCOVERY_SURFACE, INT_MIN, -ATLAS_WORLD_HALF_HEIGHT);
+    assert(AtlasMapNav_Add(&state, &p) == 0);
+    s32 expected = INT_MIN % ATLAS_WORLD_WIDTH;
+    if (expected < 0) expected += ATLAS_WORLD_WIDTH;
+    assert(AtlasMapNav_Get(&state, 0, &p));
+    assert(p.x == expected && p.y == -ATLAS_WORLD_HALF_HEIGHT);
+    assert(AtlasState_Valid(&state, 1));
+}
+
+static void Guides(void)
+{
+    struct AtlasSaveState state, before;
+    struct AtlasMapGuide guide;
+    struct AtlasMapPin from, to;
+    AtlasState_Init(&state, 99);
+    from = World(ATLAS_DISCOVERY_SURFACE, ATLAS_WORLD_WIDTH - 2, 10);
+    to = World(ATLAS_DISCOVERY_SURFACE, 1, 6);
+    assert(AtlasMapNav_Add(&state, &to) == 0);
+    assert(AtlasMapNav_Select(&state, 0));
+    before = state;
+    assert(AtlasMapNav_Guide(&state, &from, &guide));
+    assert(guide.dx == 3 && guide.dy == -4 && guide.distance == 5);
+    assert(guide.status == ATLAS_MAP_GUIDE_DIRECT && guide.bearing == ATLAS_MAP_BEARING_NE);
+    from = World(ATLAS_DISCOVERY_UNDERWATER, from.x, from.y);
+    assert(AtlasMapNav_Guide(&state, &from, &guide));
+    assert(guide.status == ATLAS_MAP_GUIDE_OTHER_LAYER && guide.bearing == ATLAS_MAP_BEARING_NONE
+        && guide.distance == 0);
+    assert(!memcmp(&state, &before, sizeof(state))); // Guide reads only.
+
+    to = Cave(ATLAS_WORLD_WIDTH - 1, 5, 10, 2);
+    assert(AtlasMapNav_Add(&state, &to) == 1);
+    assert(AtlasMapNav_Select(&state, 1));
+    from = World(ATLAS_DISCOVERY_SURFACE, 0, 1);
+    assert(AtlasMapNav_Guide(&state, &from, &guide));
+    assert(guide.status == ATLAS_MAP_GUIDE_ENTRANCE && guide.dx == -1 && guide.dy == 4
+        && guide.distance == 4 && guide.bearing == ATLAS_MAP_BEARING_S);
+    from = Cave(-1, 5, 7, 6);
+    assert(AtlasMapNav_Guide(&state, &from, &guide));
+    assert(guide.status == ATLAS_MAP_GUIDE_DIRECT && guide.dx == 3 && guide.dy == -4
+        && guide.distance == 5 && guide.bearing == ATLAS_MAP_BEARING_NE);
+    from.caveY++;
+    assert(AtlasMapNav_Guide(&state, &from, &guide));
+    assert(guide.status == ATLAS_MAP_GUIDE_OTHER_CAVE && guide.bearing == ATLAS_MAP_BEARING_NONE
+        && guide.distance == 0);
+}
+
+static void Geometry(void)
+{
+    struct AtlasSaveState state;
+    struct AtlasMapGuide guide;
+    struct AtlasMapPin from, to;
+    static const s32 offsets[][2] = {
+        {0,-3},{3,-3},{3,0},{3,3},{0,3},{-3,3},{-3,0},{-3,-3},{0,0}
+    };
+    AtlasState_Init(&state, 3);
+    from = World(ATLAS_DISCOVERY_SURFACE, 100, 100);
+    for (u8 i = 0; i < 9; i++)
+    {
+        to = World(ATLAS_DISCOVERY_SURFACE, from.x + offsets[i][0], from.y + offsets[i][1]);
+        assert(AtlasState_SetPin(&state, 0, &to));
+        assert(AtlasMapNav_Select(&state, 0));
+        assert(AtlasMapNav_Guide(&state, &from, &guide));
+        assert(guide.bearing == i);
+    }
+
+    // Exercise worst-case antipodal longitude/pole deltas and many
+    // deterministic pairs against a square-distance oracle. No floats.
+    from = World(ATLAS_DISCOVERY_SURFACE, 0, -ATLAS_WORLD_HALF_HEIGHT);
+    to = World(ATLAS_DISCOVERY_SURFACE, ATLAS_WORLD_WIDTH/2, ATLAS_WORLD_HALF_HEIGHT - 1);
+    assert(AtlasState_SetPin(&state, 0, &to));
+    assert(AtlasMapNav_Guide(&state, &from, &guide));
+    assert(guide.dx == ATLAS_WORLD_WIDTH/2 && guide.dy == 2*ATLAS_WORLD_HALF_HEIGHT - 1);
+    assert(guide.bearing == ATLAS_MAP_BEARING_SE);
+    u32 rng = 17;
+    for (u32 i = 0; i < 2000; i++)
+    {
+        rng = rng*1664525u + 1013904223u;
+        from.x = rng % ATLAS_WORLD_WIDTH;
+        rng = rng*1664525u + 1013904223u;
+        from.y = (s32)(rng % (2*ATLAS_WORLD_HALF_HEIGHT)) - ATLAS_WORLD_HALF_HEIGHT;
+        rng = rng*1664525u + 1013904223u;
+        to.x = rng % ATLAS_WORLD_WIDTH;
+        rng = rng*1664525u + 1013904223u;
+        to.y = (s32)(rng % (2*ATLAS_WORLD_HALF_HEIGHT)) - ATLAS_WORLD_HALF_HEIGHT;
+        assert(AtlasState_SetPin(&state, 0, &to));
+        assert(AtlasMapNav_Guide(&state, &from, &guide));
+        assert(guide.dx >= -ATLAS_WORLD_WIDTH/2 && guide.dx <= ATLAS_WORLD_WIDTH/2);
+        assert(((s64)from.x + guide.dx - to.x) % ATLAS_WORLD_WIDTH == 0);
+        assert(guide.dy == to.y - from.y);
+        u64 squared = (u64)((s64)guide.dx*guide.dx + (s64)guide.dy*guide.dy);
+        u64 d = guide.distance;
+        assert(d*d <= squared && (d+1)*(d+1) > squared);
+    }
+}
+
+int main(void)
+{
+    Pins();
+    Invalid();
+    Guides();
+    Geometry();
+    puts("Persistent bounded pins, wrapped coordinates, independent caves/layers and nonrouting guidance passed");
+}

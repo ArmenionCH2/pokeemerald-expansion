@@ -337,7 +337,7 @@ static void BuildNormalStartMenu(void)
 {
     if (AtlasWorld_IsActive())
     {
-        if (!AtlasWorld_InCave()) AddStartMenuAction(MENU_ACTION_ATLAS_MAP);
+        AddStartMenuAction(MENU_ACTION_ATLAS_MAP);
         AddStartMenuAction(MENU_ACTION_SAVE);
         AddStartMenuAction(MENU_ACTION_OPTION);
 #ifndef NDEBUG

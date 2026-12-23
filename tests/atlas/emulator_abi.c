@@ -54,3 +54,17 @@ OFFSET(AtlasSupport, action, 8);
 OFFSET(AtlasSupport, active, 22);
 OFFSET(AtlasSupport, side, 23);
 _Static_assert(DUEL_GUARD != DUEL_BLOCK, "Guard and block are distinct phases");
+
+/* Exported v3 journal byte layout observed by map-revamp native tour. */
+#include "atlas_state.h"
+SIZE(AtlasSaveState, 1456);
+OFFSET(AtlasSaveState, magic, 0);
+OFFSET(AtlasSaveState, seed, 4);
+OFFSET(AtlasSaveState, seconds, 8);
+OFFSET(AtlasSaveState, version, 12);
+OFFSET(AtlasSaveState, frames, 14);
+OFFSET(AtlasSaveState, count, 15);
+OFFSET(AtlasSaveState, journal, 16);
+
+OFFSET(SaveBlock1, vars, 0x139c);
+OFFSET(SaveBlock1, pos, 0);

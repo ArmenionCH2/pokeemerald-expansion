@@ -1,0 +1,213 @@
+# Exploration atlas revamp
+
+Owner decisions (2026-12-24): prioritize the map before the next wildlife
+expansion. One pannable atlas with semantic zoom, coarse unexplored
+coastlines, separate discovery by layer, dynamic sight-based discovery,
+manual pins and destination guidance. Permanent coarse exploration
+history with adaptive fine detail under real cartridge save constraints.
+No teleportation or route generation through unseen terrain.
+
+## Player experience
+
+- World / continent scale: show the macro outline of unknown land and
+  ocean; do not reveal unknown inland rivers, mountains, biomes or names.
+- Region / local scale: show appropriately detailed terrain only where
+  discovered. Unexplored is black. Distinguish previously explored but
+  generalized areas from exact detailed records; a historic mark is not a
+  certificate that every point in its cell was visited.
+- The existing eight zoom scales provide intermediate levels; zoom/pan
+  changes presentation only. Use labels at a scale where they are useful,
+  do not display an undiscovered location's name.
+- Surface, underwater and individual caves have independent discovery.
+  Start on the current layer, allow switching between known layers.
+- The current location and selected pin are separate markers. Direction
+  and straight-line tile distance are guidance, not a path or a guarantee
+  of traversal. Cave-local coordinates must be scoped to their actual
+  surface entrance; a different cave is not navigable as the same local map.
+
+## Engineering constraints
+
+The current production map already implements incremental drawing, eight
+scales, longitude wrap, panning, exact visited-tile rendering, a center
+action and a debug-only admin overlay. Reuse the real terrain and native
+window pipeline. The planner owns an existing 96×48 macro grid; read-only
+coastline outlines may use macro height, never detailed hidden geography.
+Zoom and map viewing must not mark exploration or change the world seed,
+generation, wildlife population, or save position.
+
+The previous 400-species build uses 257,904/262,144 B EWRAM and
+28,648/32,768 B IWRAM. Save state v2 is 1,456 bytes including the
+1,440-byte journal. Exact planet-wide history, all cave tiles and unlimited
+pins cannot fit. Use fixed-size per-layer coarse discovery masks, bounded
+fine records and a small bounded pin table. Only exact records reveal
+fine terrain. Generalized history must be explicitly distinguishable,
+and no earlier coarse discovery may be lost during routine compaction.
+Keep existing save block size, protect original seed/clock and validate
+supported older journal versions on migration; reject unknown schemas.
+No raw flash sectors or emulator-only RAM.
+
+Discovery comes from actual native world positions and layer, never map
+panning, preview sampling, administrative inspection or a teleport's
+untraversed interval. Bound reveal work per update and base the local
+radius on actual traversal/visibility/elevation. Cave admission and
+medium changes reset discovery context; retain the surface anchor and
+cave-local coordinate distinction.
+
+## Release gates
+
+1. Host tests: old valid migration, bad version/corruption, exact and
+   approximate distinction, no lost coarse discovery when full, dateline
+   and poles, independent layer/cave identities, pin limit and persistent
+   selection, distance and bearing, bounded reveal scheduling.
+2. Actual linked ARM ROM: save ABI, EWRAM/IWRAM/ROM fit, no roster change.
+3. Native mGBA: open the player map, pan and zoom unknown territory,
+   inspect the fog states, switch layers, create/select/remove pins,
+   save/reset/Continue, and verify the actual state has not been changed
+   except by exploration and deliberate pin actions. Verify cave entry,
+   return, diving/re-diving, and existing debug inspections.
+4. Review screenshots and frame pacing, disclose any failed/unobserved
+   paths separately, and retain physical hardware as its own qualification.
+
+The approved visual concept is a design reference rather than a screenshot
+of the game or a promise of the precise illustrated coastline.
+
+## V3 storage and interaction contract
+
+The 1,440-byte payload is partitioned into 967 bytes of adaptive exact
+records, 432 bytes of coarse history (three 48×24 bitmaps, one per
+surface/underwater/cave layer), four compact ten-byte pin slots and one
+destination byte. The header stays 16 bytes: total 1,456. Coarse coverage
+means at least one location in that cell was observed. At high zoom these
+are neutral marks, and at close zoom an approximate-history indication
+must not be interpreted as observed terrain. The cave history bitmap is
+a geographic summary of caves visited somewhere in the macro cell; exact
+cave-local records are keyed by the canonical entrance coordinates and
+are bounded. If an old exact cave record is compacted, it cannot regenerate
+the individual cave fog merely from its macro bit. A pinned cave can
+still be accessed for pin management without inventing its lost detail.
+
+V1 is first converted to its compact V2 representation in place.
+Migration to V3 captures every old exact surface visit's coarse history
+before discarding only enough older detail to fit the smaller fine
+journal. No player terrain, seed or position is regenerated. V3
+compaction discards oldest modified exact records first, never coarse
+history or pin slots. Inexact coarse history is not an exact query
+result. Unknown or invalid save versions are rejected.
+
+Existing controls: D-pad moves the map cursor (one tile at the most
+detailed level), L/R zooms, A opens cursor pin actions, START returns to
+the actual player layer/location, SELECT switches discovery layers, and
+B exits or cancels. L+SELECT is developer-only admin mode, with START
+cycling diagnostic layers. Cave archive shows regional history and known
+entrances, with separate local cave views. Pins may be placed in fog
+without revealing it. Ambiguous same-pixel pin matches require closer
+zoom rather than deleting an arbitrary pin. Four slots is an actual
+storage limit, not an eviction policy.
+
+Discovery uses bounded Manhattan rings from the actual occupied tile:
+walk radius 3, walking at elevated terrain height 180+ radius 5
+(200+ radius 6), surface swimming radius 4, submerged and cave radius 2.
+Heights are existing planner values, not meters. Solid target faces
+can be discovered, but do not reveal beyond blocked rays or corners;
+underwater only water cells qualify. At most eight candidates per frame,
+center first, with up to four compact chunk writes and a small recent
+mask to avoid repeated expensive scans; stationary completed positions
+do not continually re-record. These are empirical initial gameplay
+parameters, not unlimited line-of-sight or implementation of flying.
+
+Renderer uses the current eight zoom distances (1, 4, 20, 100, 1,000,
+10,000, 100,000, world-fit tiles per sample), grouping them into semantic
+Local/Region/Continent/World categories. At local tile-scale, actual
+explored metatile classes drive small map glyphs. The neutral world
+outline is drawn incrementally from the already resident macro plan;
+fine terrain sampling has its own budget and never samples unexplored
+points to fabricate detail.
+
+### Continuous movement regression
+
+An initial integrated ROM revealed when the player stopped, but a real
+held-key trace exposed unrecorded intermediate tiles. The native camera
+updates after the world tick, and holding a direction can initiate the
+next step before camera offsets return to zero. Requiring settled camera
+and avatar transition state simultaneously was therefore incorrect.
+
+The corrected discovery origin uses the authoritative native actor's
+previous coordinate during a valid cardinal stride (the last occupied
+tile), or its completed current coordinate when the two agree. The camera
+save position must match one of those endpoints; malformed stale bindings,
+noncardinal jumps, unsupported actions and unready terrain are refused.
+The world's chunk/local offset conversion handles adjacent apron tiles
+and canonical longitude; cave-local geometry remains anchored to the
+actual entrance. No predicted or interpolated path is recorded.
+
+Native held-key walk/run/swim trace on the final linked candidate:
+27/27 distinct authoritative occupied tiles recorded exactly, including
+a chunk boundary crossing; maximum seven new exact tiles in a frame,
+within the eight-candidate budget. The old trace ended with 96 exact
+tiles but missing intermediate occupancy; the corrected one ended at
+218. This is a real input-driven comparator, not a claim of unlimited
+precise history. Physical dateline movement was not exercised in this
+trace; the host contracts exercise wrap arithmetic. Trace SHA256
+`d4a5287e0ffdf89f3f31b64307c869a4b054512b5f4bfc046390d517f38f5163`.
+
+### ARM memory and bounded scheduling
+
+Final candidate ROM SHA256
+`58a2a16414d4c1967b83057177b84ea960e7e5879b45e84363ce860adf6c71e0`,
+ELF SHA256
+`d9431a0ec1c8561888532d86acb92e78eaf4b5ed00da2e1fab084e60aab32928`.
+Linked EWRAM 257,904/262,144 bytes (4,240 free), IWRAM 28,752/32,768
+(4,016 free), linked ROM 26,988,144 bytes. Relative to 400 baseline:
+EWRAM unchanged, IWRAM +104 B, ROM +13,880 B. The linked roster verifier
+confirmed the same ordered 352 land + 48 aquatic species.
+All focused host state/codec/weather/discovery/navigation/cave tests
+passed, as did prior selector fingerprints, terrain restore, swim,
+stream and world-wrap regression tests. Sanitized final discovery test
+also passed after the held-travel fix.
+
+The actual final population tour reached all 50 resident records,
+at most three sprite bindings, and 600/600 stationary scheduler
+advances. The held-discovery fix also incurs more work during travel:
+the fixed population route reaches 50 at display frame 5,882 versus
+5,417 on the intermediate build with the missed-travel bug. These are
+emulator display-frame measurements, not a measured physical GBA FPS
+claim. Further travel-frame optimization is worthwhile; do not trade
+correctly recorded exploration for an artificially faster broken route.
+
+### Final native mGBA qualification
+
+All three focused tours passed on the exact final ROM (above):
+
+- `python3 dev_scripts/test_atlas_emulator.py --tour map-revamp`:
+  eight selectable zooms, unknown black local area after panning 96 tiles,
+  world outline, pin in fog without revelation, pin add/select/clear/remove,
+  actual direction/distance, nonmutating map view, real walking discovery,
+  21/21 completed positions during a held run/swim route (peak seven new
+  exact tiles per frame), independent natural underwater discovery,
+  surfacing with retained underwater records and selected pin, actual
+  native Save/reset/Continue (21.464 emulated GBA seconds) with matching
+  terrain, position, seed and discovery. Close zooms drew in 34 display
+  frames from key input in the observer; broad zooms about 162–164.
+- `--tour caves`: seed 2022020917, 23-step path to farthest reachable
+  cave tile (137 open tiles), independent cave fog and real encoded local
+  pin plus entrance, native Save/Continue (18.685 seconds) matching terrain,
+  position, seed and discovery, climb back to original surface and open
+  the known cave through the archive without mutating discovery.
+- `--tour map-v2-continue-fixture`: explicitly controlled disposable
+  version-2 records (current position and dateline/polar boundary).
+  Actual native Save and cold Continue migrate to version 3, retaining
+  seed/time, both exact tiles, coarse history, empty other layers and
+  pins. No user save or synthetic production gameplay was involved.
+- `--tour population`: 50 resident records and three native sprite
+  bindings maximum, 600/600 stationary advances, independently confirmed
+  with the same unmodified linked ROM.
+
+Earlier native observer failures were traced to ambiguous local ELF
+symbols and post-cave menu input readiness; corrected test observers
+retained the corresponding assertions. The earlier genuine held-motion
+discovery gap was corrected and retested above. An intermediate UI
+revision also removed viewport-wide coarse stipple that made fresh
+unexplored local terrain appear archived. Native screenshots verified
+black unknown terrain, coastline outline, local pins, cave and dive
+views, and a contiguous explored surface path after Continue. Physical
+GBA performance and indefinite exact cave-local history are not claimed.

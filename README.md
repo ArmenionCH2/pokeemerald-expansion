@@ -132,8 +132,13 @@ in inherited engine documentation. `make release -j4` omits Atlas developer map
 access and geographic teleport tools. Neither target produces an official game.
 
 In Atlas: START opens the menu; WORLD MAP uses D-pad to pan, L/R to zoom,
-A to center on the player and B to return. Unknown terrain stays black. Development
-builds allow SELECT to toggle the admin map and START to cycle terrain, elevation,
+A for pin actions, SELECT to switch discovery layers, START to center on the player
+and B to return. Eight zoom scales group into World/Continent/Region/Local detail.
+Unexplored terrain stays black, with coarse coastline outlines only at broad zoom.
+Gray history marks indicate approximate prior exploration; four persistent pins
+provide compass direction and straight-line tile distance. See the
+[map design and verification](docs/atlas/MAP_REVAMP.md). Development
+builds allow L+SELECT to toggle the admin map and START to cycle terrain, elevation,
 temperature, humidity, soil moisture, drainage, weather-front, regional-relief and local-relief layers. GEO TP
 in the start menu can find landforms, waters and forest/desert/tundra/wetland
 locations, plus regional plateaus. Its fourth page also finds a sand/grass boundary
@@ -146,7 +151,7 @@ A seventh page finds flowering clearings, including separate purple/gold targets
 In a Generation 30 or later world, open **GEO TP** and press **L** from the
 first entry to reach **Cave mouth** on page nine. The inspector leaves
 you two tiles south of the opening. Walk one tile north and press **A**.
-World Map and GEO TP are available again after climbing out.
+World Map is available underground with its own discovery layer; GEO TP becomes available again after climbing out.
 
 For a bank-to-bank swim, open **GEO TP**, press **L** from the first
 entry and move down twice to swim west or three times to swim north.
@@ -185,7 +190,7 @@ Warm, moist forest clearings also contain walkable native leafy undergrowth.
 Warm clearings also vary flower colors with soil moisture: humid sites can have
 purple blossoms and moderately dry sites gold. The color variants animate with native
 flower frames; mirrored plants move half a cycle apart. These visual updates work on existing saves without regenerating terrain.
-The exploration journal has a fixed save capacity and warns when space is low.
+Exploration uses a fixed save budget: permanent coarse history plus adaptive exact detail; older fine records can compact. Keep important destinations with pins. Unknown save formats remain rejected.
 Use a fresh save for this port; back up saves from other engines/versions.
 
 Engine documentation remains in `docs/`, [FEATURES.md](FEATURES.md),

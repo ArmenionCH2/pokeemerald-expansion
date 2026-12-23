@@ -984,7 +984,7 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   the regenerated terrain and restores a blocked interior position to the
   ladder landing. Older generations ignore the variable. No new save sector
   is involved. The clock advances underground while surface discovery,
-  weather, wildlife, World Map and GEO TP are suspended.
+  weather, wildlife and GEO TP are suspended. The player World Map now has independent cave-local exploration.
   Run `python3 dev_scripts/test_atlas.py --case caves` for deterministic
   layouts, flood-fill coverage, surface searches and streamed tile checks.
   Run `python3 dev_scripts/test_atlas_emulator.py --tour caves` on a fresh
@@ -996,19 +996,20 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   Version 4 also labels connected ocean/sea components using a tagged existing
   node field, without increasing permanent plan storage.
   Restore validates them and the seed. Unknown Atlas formats fail closed.
-  Saves from the old engine still need a fresh world. This port's version-1
-  journal upgrades losslessly in memory on Continue; it is written on the next Save.
+  Saves from the old engine still need a fresh world. This port's historical version-1 and version-2 journals upgrade in memory on
+  Continue, preserving permanent coarse history and exact records as space
+  permits; the migrated journal is written on the next Save.
 - The original optional recipe cache wrote sectors 28–31. Expansion owns these
   sectors and its per-sector SaveBlock3 extension. The port deliberately uses
   native save blocks and reconstructs terrain from the seed. Do not enable the
   raw-flash backend from the recovery patch.
 - `AtlasSaveState` lives in SaveBlock3, subject to the engine's compile-time save
-  budget assertion. Version 2 uses the same 1456 bytes: lossless row/column
+  budget assertion. Historical version 2 uses the same 1456 bytes: lossless row/column
   intervals or exact bitmaps preserve every recorded tile. Up to 130 compact
   chunks fit; highly fragmented coverage fits fewer (at least 25 maximum-size
   entries). It never evicts earlier visits; an update that cannot fit is refused
   without mutation. The map warns when space is low. This is bounded exploration
-  persistence, not unlimited planet history.
+  persistence, not unlimited planet history. Version 3 retains that fixed allocation with permanent coarse layer history, bounded adaptive exact records and four pins; see [map revamp](MAP_REVAMP.md) for the current policy and migration tests.
 - The saved clock advances during overworld simulation, pauses in menus, and
   saturates instead of wrapping. Regional weather is deterministic from
   seed, place, saved time and climate. A longitude-periodic field drifts and blends
@@ -1268,8 +1269,8 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   changing collision, elevation or normal-ground behavior. They retain native
   animation references and fill the remaining two secondary metatile slots (512/512); future
   catalog expansion needs reuse/bank planning, not an out-of-range tile index.
-- The player map projects only genuinely visited tiles at every zoom. Admin-map
-  reads never mark discovery. START cycles nine diagnostic layers in admin view.
+- The player map reveals exact terrain only for genuinely observed tiles; high zoom also shows neutral coarse coastline outlines and coarse history. Admin-map
+  reads never mark discovery. L+SELECT toggles debug admin; START cycles nine diagnostic layers in admin view.
   Distant admin pixels summarize macro notes; close views use final terrain, with
   resumable water preparation and bounded sampling work to preserve input response.
   Large terrain/elevation/basin views overlay major macro drainage paths with a

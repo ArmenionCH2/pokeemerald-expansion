@@ -22,6 +22,8 @@ bool8 AtlasTerrain_FindSpawn(s32 *x, s32 *y);
 bool8 AtlasTerrain_RepairLanding(s32 *x,s32 *y);
 s32 AtlasTerrain_FloorDiv(s32 n, s32 d);
 bool8 AtlasWorld_InCave(void);
+/* Exact surface entrance identity plus local cave coordinates, active cave only. */
+bool8 AtlasWorld_GetCavePosition(s32 *anchorX,s32 *anchorY,s32 *localX,s32 *localY);
 bool8 AtlasWorld_TryCave(void);
 bool8 AtlasWorld_IsActive(void);
 bool8 AtlasWorld_SaveValid(void);

@@ -3,7 +3,9 @@
 #include "field_camera.h"
 #include "atlas_world.h"
 #include "atlas_cave.h"
+#include "atlas_discovery.h"
 #include "constants/weather.h"
+#include "constants/event_object_movement.h"
 #include "constants/map_types.h"
 #include "atlas_plan.h"
 #include "random.h"
@@ -64,6 +66,22 @@ static void SurfaceAnchor(s32 *x, s32 *y)
     unsigned local = VarGet(VAR_ATLAS_CAVE_ANCHOR) - 1;
     *x = ReadCoord(VAR_ATLAS_CHUNK_X_LOW) * 20 + (s32)(local % 20);
     *y = ReadCoord(VAR_ATLAS_CHUNK_Y_LOW) * 20 + (s32)(local / 20);
+}
+
+bool8 AtlasWorld_GetCavePosition(s32 *anchorX,s32 *anchorY,s32 *localX,s32 *localY)
+{
+    if (!anchorX || !anchorY || !localX || !localY || !AtlasWorld_IsActive()
+        || !AtlasWorld_InCave() || VarGet(VAR_ATLAS_CAVE_ANCHOR)>400)
+        return FALSE;
+    s32 cx=ReadCoord(VAR_ATLAS_CHUNK_X_LOW),cy=ReadCoord(VAR_ATLAS_CHUNK_Y_LOW);
+    if (cx<0 || cx>=ATLAS_WORLD_WIDTH/20 || cy< -ATLAS_WORLD_HALF_HEIGHT/20
+        || cy>=ATLAS_WORLD_HALF_HEIGHT/20 || (u16)gSaveBlock1Ptr->pos.x>=20
+        || (u16)gSaveBlock1Ptr->pos.y>=20)
+        return FALSE;
+    SurfaceAnchor(anchorX,anchorY);
+    *localX=gSaveBlock1Ptr->pos.x;
+    *localY=gSaveBlock1Ptr->pos.y;
+    return TRUE;
 }
 
 const struct MapHeader *AtlasWorld_Header(const struct MapHeader *base)
@@ -138,6 +156,237 @@ static void TickAtlasClock(void)
 }
 
 static EWRAM_DATA bool8 sBedVisible = FALSE;
+static struct AtlasDiscoveryCursor sDiscovery;
+#define DISCOVERY_SIDE (2*ATLAS_DISCOVERY_RADIUS_MAX+1)
+static u16 sDiscoverySeen[DISCOVERY_SIDE];
+extern bool8 gAtlasMapActive;
+
+static void ResetDiscovery(void)
+{
+    sDiscovery.valid=FALSE;
+    memset(sDiscoverySeen,0,sizeof(sDiscoverySeen));
+}
+
+static s32 DiscoveryDeltaX(s32 x,s32 center)
+{
+    s32 delta=x-center;
+    if(delta>ATLAS_WORLD_WIDTH/2) delta-=ATLAS_WORLD_WIDTH;
+    if(delta< -ATLAS_WORLD_WIDTH/2) delta+=ATLAS_WORLD_WIDTH;
+    return delta;
+}
+
+static bool8 SameDiscoveryLayer(const struct AtlasDiscoverySite *a,const struct AtlasDiscoverySite *b)
+{
+    return a->seed==b->seed && a->layer==b->layer && a->caveX==b->caveX && a->caveY==b->caveY;
+}
+
+static s32 DiscoveryStepX(const struct AtlasDiscoverySite *a,const struct AtlasDiscoverySite *b)
+{
+    return a->layer==ATLAS_DISCOVERY_CAVE?a->x-b->x:DiscoveryDeltaX(a->x,b->x);
+}
+
+static void ShiftDiscoverySeen(const struct AtlasDiscoverySite *site)
+{
+    if(!sDiscovery.valid || !SameDiscoveryLayer(site,&sDiscovery.site))
+    {
+        memset(sDiscoverySeen,0,sizeof(sDiscoverySeen));return;
+    }
+    s32 dx=DiscoveryStepX(site,&sDiscovery.site),dy=site->y-sDiscovery.site.y;
+    if(!dx && !dy) return;
+    if(dx< -1 || dx>1 || dy< -1 || dy>1)
+    {
+        memset(sDiscoverySeen,0,sizeof(sDiscoverySeen));return;
+    }
+
+    // A recently recorded tile stays recorded as the one-tile neighborhood
+    // shifts. Skip its costly journal scan; hidden/unready rays are not cached.
+    u16 rows[DISCOVERY_SIDE]={0};
+    for(s32 i=0;i<DISCOVERY_SIDE;i++)
+    {
+        s32 old=i+dy;
+        if((u32)old>=DISCOVERY_SIDE) continue;
+        rows[i]=(dx>=0?sDiscoverySeen[old]>>dx:sDiscoverySeen[old]<<-dx)
+            & ((1u<<DISCOVERY_SIDE)-1);
+    }
+    memcpy(sDiscoverySeen,rows,sizeof(rows));
+}
+
+static enum AtlasDiscoveryTile DiscoveryTile(s32 dx,s32 dy,void *context)
+{
+    const struct AtlasDiscoverySite *site=context;
+    s32 x=site->x+dx,y=site->y+dy,cx,cy;
+    if(site->layer==ATLAS_DISCOVERY_CAVE)
+    {
+        if((u32)x>=20 || (u32)y>=20) return ATLAS_DISCOVERY_TILE_VOID;
+        cx=x+MAP_OFFSET;cy=y+MAP_OFFSET;
+    }
+    else
+    {
+        u16 ignored;
+        if(y< -ATLAS_WORLD_HALF_HEIGHT || y>=ATLAS_WORLD_HALF_HEIGHT) return ATLAS_DISCOVERY_TILE_VOID;
+        // Use the live loaded camera neighborhood, not global terrain
+        // queries or remote hydrology preparation.
+        if(!AtlasStream_ReadSemantics(x,y,&ignored)) return ATLAS_DISCOVERY_TILE_PENDING;
+        cx=DiscoveryDeltaX(x,ReadCoord(VAR_ATLAS_CHUNK_X_LOW)*20)+MAP_OFFSET;
+        cy=y-ReadCoord(VAR_ATLAS_CHUNK_Y_LOW)*20+MAP_OFFSET;
+    }
+    if((u32)cx>=gBackupMapLayout.width || (u32)cy>=gBackupMapLayout.height)
+        return ATLAS_DISCOVERY_TILE_VOID;
+    u16 tile=gBackupMapLayout.map[(u32)cy*gBackupMapLayout.width+cx];
+    if(site->layer!=ATLAS_DISCOVERY_CAVE && tile==0x3401)
+        return ATLAS_DISCOVERY_TILE_PENDING;
+    bool8 water=site->layer!=ATLAS_DISCOVERY_CAVE && AtlasSwim_Water(tile);
+    if(site->layer==ATLAS_DISCOVERY_UNDERWATER)
+        return water?ATLAS_DISCOVERY_TILE_OPEN:ATLAS_DISCOVERY_TILE_VOID;
+    if((tile&0xC00) && !water)
+        return ATLAS_DISCOVERY_TILE_SOLID;
+    return ATLAS_DISCOVERY_TILE_OPEN;
+}
+
+struct DiscoveryFieldFrame
+{
+    struct AtlasDiscoverySite site;
+    // A radius <=6 fits at most two adjacent 20-tile chunks on each
+    // surface axis. Caves always have one local 20x20 map.
+    struct AtlasDiscoveryChunk chunks[4];
+    struct {s8 dx,dy;u8 chunk;} marks[ATLAS_DISCOVERY_FRAME_BUDGET];
+    u8 count,marked;
+};
+
+static enum AtlasDiscoverySight DiscoverySight(s32 dx,s32 dy,void *context)
+{
+    struct DiscoveryFieldFrame *frame=context;
+    const struct AtlasDiscoverySite *site=&frame->site;
+    if(sDiscoverySeen[dy+ATLAS_DISCOVERY_RADIUS_MAX]&(1u<<(dx+ATLAS_DISCOVERY_RADIUS_MAX)))
+        return ATLAS_DISCOVERY_HIDDEN; // already recorded; skip repeated ray
+    return AtlasDiscovery_CheckSight(dx,dy,(dx || dy) && site->layer!=ATLAS_DISCOVERY_UNDERWATER,
+        DiscoveryTile,&frame->site);
+}
+
+static void DiscoveryMark(s32 dx,s32 dy,void *context)
+{
+    struct DiscoveryFieldFrame *frame=context;
+    const struct AtlasDiscoverySite *site=&frame->site;
+    s32 x=site->x+dx,y=site->y+dy,cx,cy;
+    if(site->layer==ATLAS_DISCOVERY_CAVE)
+    {
+        cx=site->caveX;cy=site->caveY;
+    }
+    else
+    {
+        if(x<0) x+=ATLAS_WORLD_WIDTH;
+        if(x>=ATLAS_WORLD_WIDTH) x-=ATLAS_WORLD_WIDTH;
+        cx=x/20;cy=AtlasTerrain_FloorDiv(y,20);
+        x-=cx*20;y-=cy*20;
+    }
+    if((u32)x>=20 || (u32)y>=20 || frame->marked>=ATLAS_DISCOVERY_FRAME_BUDGET) return;
+    unsigned i=0;
+    while(i<frame->count && (frame->chunks[i].x!=cx || frame->chunks[i].y!=cy)) i++;
+    if(i==frame->count)
+    {
+        if(i>=ARRAY_COUNT(frame->chunks)) return;
+        frame->count++;
+        memset(&frame->chunks[i],0,sizeof(frame->chunks[i]));
+        frame->chunks[i].x=cx;frame->chunks[i].y=cy;frame->chunks[i].layer=site->layer;
+    }
+    unsigned bit=(unsigned)y*20+x;
+    frame->chunks[i].tiles[bit/8]|=1u<<(bit%8);
+    frame->marks[frame->marked].dx=dx;
+    frame->marks[frame->marked].dy=dy;
+    frame->marks[frame->marked].chunk=i;
+    frame->marked++;
+}
+
+static void CommitDiscovery(struct DiscoveryFieldFrame *frame)
+{
+    // Merge each touched chunk once, avoiding one journal decode/encode per
+    // individual visible tile. The recent window remembers only successful
+    // durable marks; rejected/corrupt updates are never pretended discovered.
+    for(unsigned i=0;i<frame->count;i++)
+        if(AtlasState_MarkChunk(&gSaveBlock3Ptr->atlas,&frame->chunks[i]))
+            for(unsigned m=0;m<frame->marked;m++)
+                if(frame->marks[m].chunk==i)
+                    sDiscoverySeen[frame->marks[m].dy+ATLAS_DISCOVERY_RADIUS_MAX]
+                        |=1u<<(frame->marks[m].dx+ATLAS_DISCOVERY_RADIUS_MAX);
+}
+
+static bool8 DiscoveryCardinalStride(u8 action)
+{
+    return (action>=MOVEMENT_ACTION_WALK_SLOW_DOWN && action<=MOVEMENT_ACTION_WALK_NORMAL_RIGHT)
+        || (action>=MOVEMENT_ACTION_WALK_FAST_DOWN && action<=MOVEMENT_ACTION_WALK_FAST_RIGHT)
+        || (action>=MOVEMENT_ACTION_WALK_FASTER_DOWN && action<=MOVEMENT_ACTION_WALK_FASTER_RIGHT)
+        || (action>=MOVEMENT_ACTION_PLAYER_RUN_DOWN && action<=MOVEMENT_ACTION_PLAYER_RUN_RIGHT)
+        || (action>=MOVEMENT_ACTION_WALK_SLOW_STAIRS_DOWN && action<=MOVEMENT_ACTION_WALK_SLOW_STAIRS_RIGHT);
+}
+
+static void DiscoverField(void)
+{
+    struct AtlasDiscoverySite site={.seed=gAtlasWorldSeed};
+    if(gAtlasMapActive || !gBackupMapLayout.map || gBackupMapLayout.width!=35
+        || gBackupMapLayout.height!=34 || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT)
+        return;
+    const struct ObjectEvent *player=&gObjectEvents[gPlayerAvatar.objectEventId];
+    if(!player->active || !player->isPlayer || (u16)gSaveBlock1Ptr->pos.x>=20
+        || (u16)gSaveBlock1Ptr->pos.y>=20)
+        return;
+
+    // Normal, running, swimming and graded steps shift previousCoords to
+    // currentCoords at the moment their sprite takes its final native pixel.
+    // The next held movement may start before camera offsets reach zero or
+    // avatar transition state catches up. Only the previous coordinate is
+    // already occupied during a cardinal stride; do not discover a claimed
+    // destination early or guess a path across a warp.
+    s32 gx,gy;
+    if(!AtlasDiscovery_OccupiedTile(player->previousCoords.x,player->previousCoords.y,
+        player->currentCoords.x,player->currentCoords.y,
+        gSaveBlock1Ptr->pos.x+MAP_OFFSET,gSaveBlock1Ptr->pos.y+MAP_OFFSET,
+        DiscoveryCardinalStride(player->movementActionId),
+        !gFieldCamera.x && !gFieldCamera.y && gPlayerAvatar.tileTransitionState!=T_TILE_TRANSITION,
+        &gx,&gy))
+        return;
+    if((u32)gx>=35 || (u32)gy>=34) return;
+
+    if(AtlasWorld_InCave())
+    {
+        s32 ignoredX,ignoredY;
+        if(!AtlasWorld_GetCavePosition(&site.caveX,&site.caveY,&ignoredX,&ignoredY)) return;
+        site.x=gx-MAP_OFFSET;site.y=gy-MAP_OFFSET;
+        if((u32)site.x>=20 || (u32)site.y>=20) return;
+        site.layer=ATLAS_DISCOVERY_CAVE;
+        site.radius=AtlasDiscovery_Radius(ATLAS_DISCOVERY_INSIDE_CAVE,0);
+    }
+    else
+    {
+        // Object coordinates shift together with the camera on a chunk
+        // transition. A previous tile can lie in the apron of the new chunk.
+        s32 cx=ReadCoord(VAR_ATLAS_CHUNK_X_LOW),cy=ReadCoord(VAR_ATLAS_CHUNK_Y_LOW);
+        if(cx<0 || cx>=ATLAS_WORLD_WIDTH/20 || cy< -ATLAS_WORLD_HALF_HEIGHT/20
+            || cy>=ATLAS_WORLD_HALF_HEIGHT/20) return;
+        site.x=cx*20+gx-MAP_OFFSET;
+        site.y=cy*20+gy-MAP_OFFSET;
+        if(site.x<0) site.x+=ATLAS_WORLD_WIDTH;
+        if(site.x>=ATLAS_WORLD_WIDTH) site.x-=ATLAS_WORLD_WIDTH;
+        if(site.y< -ATLAS_WORLD_HALF_HEIGHT || site.y>=ATLAS_WORLD_HALF_HEIGHT) return;
+        u16 semantics;
+        if(!AtlasStream_ReadSemantics(site.x,site.y,&semantics)) return;
+        site.layer=AtlasSwim_Submerged()?ATLAS_DISCOVERY_UNDERWATER:ATLAS_DISCOVERY_SURFACE;
+        if(sDiscovery.valid && SameDiscoveryLayer(&site,&sDiscovery.site)
+            && site.x==sDiscovery.site.x && site.y==sDiscovery.site.y)
+            site.radius=sDiscovery.site.radius;
+        else
+        {
+            unsigned motion=site.layer==ATLAS_DISCOVERY_UNDERWATER?ATLAS_DISCOVERY_DIVE:
+                AtlasSwim_RequiresStroke(gx,gy)?ATLAS_DISCOVERY_SWIM:ATLAS_DISCOVERY_WALK;
+            site.radius=AtlasDiscovery_Radius(motion,semantics>>8);
+        }
+    }
+    if(DiscoveryTile(0,0,&site)!=ATLAS_DISCOVERY_TILE_OPEN) return;
+    ShiftDiscoverySeen(&site);
+    struct DiscoveryFieldFrame frame;
+    frame.site=site;frame.count=frame.marked=0;
+    AtlasDiscovery_Poll(&sDiscovery,&site,ArePlayerFieldControlsLocked(),DiscoverySight,DiscoveryMark,&frame);
+    CommitDiscovery(&frame);
+}
 
 void AtlasWorld_Tick(void)
 {
@@ -147,6 +396,7 @@ void AtlasWorld_Tick(void)
         if (AtlasWorld_InCave())
         {
             if (!ArePlayerFieldControlsLocked()) TickAtlasClock();
+            DiscoverField();
             return;
         }
         AtlasSwim_Update();
@@ -169,7 +419,7 @@ void AtlasWorld_Tick(void)
                 if (GetSavedWeather()!=weather) SetWeather(weather);
             }
         }
-        AtlasState_Visit(&gSaveBlock3Ptr->atlas, x, y);
+        DiscoverField();
     }
 }
 void AtlasWorld_Move(u8 direction)
@@ -191,6 +441,7 @@ void AtlasWorld_NewGame(void)
     u32 seed = ((u32)Random() << 16) ^ Random() ^ gMain.vblankCounter1;
     AtlasSwim_Surface();
     AtlasStream_Reset();
+    ResetDiscovery();
     VarSet(VAR_ATLAS_CAVE_ANCHOR, 0);
     WriteCoord(VAR_ATLAS_SEED_LOW, seed);
     AtlasDuel_Reset();
@@ -209,6 +460,7 @@ u32 AtlasWorld_ReadSeed(void)
 }
 bool8 AtlasWorld_RestoreGeneration(void)
 {
+    ResetDiscovery();
     AtlasSwim_Surface();
     return AtlasWorld_SetGeneration(VarGet(VAR_ATLAS_GENERATION));
 }
@@ -244,6 +496,7 @@ void AtlasWorld_GetPosition(s32 *x, s32 *y)
 }
 static void ReloadAt(s32 localX, s32 localY)
 {
+    ResetDiscovery();
     AtlasSwim_Surface();
     AtlasStream_Reset();
     SetWarpDestination(MAP_GROUP(MAP_ATLAS_WORLD), MAP_NUM(MAP_ATLAS_WORLD), WARP_ID_NONE, localX, localY);

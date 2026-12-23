@@ -15,6 +15,8 @@
 #include "../../include/atlas_duel.h"
 #include "../../include/atlas_calls.h"
 #include "../../include/atlas_intent.h"
+#include "../../include/atlas_state.h"
+#include "../../include/atlas_world.h"
 static color_t pixels[240*160];
 static struct mCore *core;
 static const char *symbolFile;
@@ -25,6 +27,12 @@ static unsigned weatherMask;
 static uint32_t creationStateAddr,planStageAddr;
 static unsigned generationProfile[14],profilingGeneration;
 static void featureColdContinue(unsigned type);
+static void caveMapCheck(const char *path);
+static void mapCaveArchiveCheck(void);
+static void mapSnapshot(struct AtlasSaveState *state);
+static unsigned mapExactCount(const struct AtlasSaveState *state,unsigned layer);
+static void mapCheckHistoryLayer(const struct AtlasSaveState *a,const struct AtlasSaveState *b,unsigned layer);
+static void waitForStartMenu(void);
 struct ActorView { uint32_t generation[3]; uint16_t x[3], y[3]; unsigned mask; };
 
 /* Pinned ARM layouts: AtlasActorAdmissionSlot=28, ObjectEvent=0x24,
@@ -73,9 +81,20 @@ static void quiet(struct mLogger *l,int cat,enum mLogLevel level,const char *fmt
 static struct mLogger logger={quiet,0};
 static uint32_t symbol(const char *name)
 {
+    // The linked symbol list is immutable for one observer process. Cache
+    // successful lookups so frame-by-frame checks do not repeatedly scan
+    // an eight-megabyte nm listing.
+    static struct {uint32_t addr;char name[200];} cache[512];
+    static unsigned count;
+    for(unsigned i=0;i<count;i++)if(!strcmp(cache[i].name,name))return cache[i].addr;
     FILE *f=fopen(symbolFile,"r");unsigned addr;char type,word[200];assert(f);
     while (fscanf(f,"%x %c %199s",&addr,&type,word)==3)
-        if (!strcmp(word,name)) {fclose(f);return addr;}
+        if (!strcmp(word,name))
+        {
+            fclose(f);
+            if(count<512){cache[count].addr=addr;strcpy(cache[count++].name,word);}
+            return addr;
+        }
     fprintf(stderr,"missing symbol %s\n",name);abort();
 }
 static void frames(unsigned keys,unsigned count)
@@ -530,6 +549,8 @@ static void caveTour(uint32_t savePointer)
     assert(localPosition(savePointer)==50 && (caveTile(30)&1023)==176);
     assert(!actors().mask);
     printf("PASS entered through the cliff mouth, ladder in view, no surface actors\n");
+    caveMapCheck("build/atlas-emulator/map-cave-entry.ppm");
+    struct AtlasSaveState caveEntry,caveFar;mapSnapshot(&caveEntry);
 
     // Discover a path using only the loaded map, independent of the generator.
     int queue[400]={50}, parent[400], path[400], count=1, length=0;
@@ -559,13 +580,21 @@ static void caveTour(uint32_t savePointer)
         if (i==length/2) shot("build/atlas-emulator/chamber.ppm");
     }
     printf("PASS visited farthest cave tile after %d steps, all %d open tiles reachable\n",length,count);
+    caveMapCheck("build/atlas-emulator/map-cave-far.ppm");
+    mapSnapshot(&caveFar);
+    assert(mapExactCount(&caveFar,ATLAS_DISCOVERY_CAVE)>mapExactCount(&caveEntry,ATLAS_DISCOVERY_CAVE));
+    assert(mapExactCount(&caveFar,ATLAS_DISCOVERY_SURFACE)==mapExactCount(&caveEntry,ATLAS_DISCOVERY_SURFACE));
+    mapCheckHistoryLayer(&caveFar,&caveEntry,ATLAS_DISCOVERY_SURFACE);
+    mapCheckHistoryLayer(&caveFar,&caveEntry,ATLAS_DISCOVERY_UNDERWATER);
     featureColdContinue(48);
+    caveMapCheck("build/atlas-emulator/map-cave-continue.ppm");
     for (int i=0;i<length;i++) caveStep(savePointer,-path[i]);
     frames(64,8);frames(0,24);press(1);settle();frames(0,60);
     assert(localPosition(savePointer)==surface);
     for (int i=0;i<400;i++) assert(terrain[i]==caveTile(i));
     shot("build/atlas-emulator/returned.ppm");
     printf("PASS climbed back to original position and matching surface terrain\n");
+    mapCaveArchiveCheck();
 }
 
 // Predict the signed step independently from the ROM's ready tiles and semantics.
@@ -1175,7 +1204,7 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
             assert(core->busRead8(core,symbol("gAtlasMapActive")));
             uint32_t journal=core->busRead32(core,symbol("gSaveBlock3Ptr"));
             bytes(journal,before,sizeof(before));
-            if(!core->busRead8(core,symbol("sAdminView")))press(4);
+            if(!core->busRead8(core,symbol("sAdminView")))press(512|4); // L+SELECT developer map
             unsigned targetZoom=type==5?4:type==27?2:3,targetLayer=type==5?1:(type==21 || type==33 || type==34)?4:(type==23 || type==26 || type==28 || type==30 || type==32 || type==33 || type==34 || type==35)?8:0;
             for(unsigned i=0;core->busRead8(core,symbol("sAtlasMapZoom"))!=targetZoom && i<8;i++)press(core->busRead8(core,symbol("sAtlasMapZoom"))<targetZoom?256:512);
             for(unsigned i=0;core->busRead8(core,symbol("sAtlasMapLayer"))!=targetLayer && i<9;i++)press(8);
@@ -1222,7 +1251,7 @@ static void featureColdContinue(unsigned type)
     char label[80],path[120];
     unsigned char before[1456],after[1456];uint16_t tiles[117];
     uint32_t savePointer=symbol("gSaveBlock1Ptr"),journalPointer=symbol("gSaveBlock3Ptr");
-    saveGame(type==48 ? 0 : 1);
+    saveGame(1); // World Map is now available in caves, too.
     uint16_t featureOwner=(type==2 || type==3 || type==11)?core->busRead16(core,symbol("sAtlasPlaceTracker")+6):0;
     if(type==2 || type==3 || type==11)assert(featureOwner);
     uint32_t save=core->busRead32(core,savePointer),journal=core->busRead32(core,journalPointer);
@@ -3109,25 +3138,33 @@ static unsigned presentationOam(uint32_t sprite,uint32_t expectedTable,unsigned 
     }
     return 1;
 }
-static void waitForStartMenu(void)
+static bool8 startMenuReady(void)
 {
     uint32_t main=symbol("gMain"),field=symbol("CB2_Overworld");
     uint32_t tasks=symbol("gTasks"),task=symbol("Task_ShowStartMenu");
     uint32_t lock=symbol("sLockFieldControls"),fade=symbol("gPaletteFade");
-    unsigned i;
-    for(i=0;i<600;i++)
+    if(core->busRead32(core,main+4)==(field|1) &&
+       core->busRead8(core,lock) && !(core->busRead32(core,fade+12)&0x80000000u))
+        for(unsigned t=0;t<16;t++)
+        {
+            uint32_t q=tasks+40*t;
+            if(core->busRead8(core,q+4) && core->busRead32(core,q)==(task|1)
+             && core->busRead16(core,q+8)==1)return TRUE;
+        }
+    return FALSE;
+}
+static void waitForStartMenu(void)
+{
+    for(unsigned i=0;i<600;i++)
     {
-        if(core->busRead32(core,main+4)==(field|1) &&
-           core->busRead8(core,lock) && !(core->busRead32(core,fade+12)&0x80000000u))
-            for(unsigned t=0;t<16;t++)
-            {
-                uint32_t q=tasks+40*t;
-                if(core->busRead8(core,q+4) && core->busRead32(core,q)==(task|1)
-                 && core->busRead16(core,q+8)==1)return;
-            }
+        if(startMenuReady())return;
         frames(0,1);
     }
-    assert(i<600);
+    shot("build/atlas-emulator/start-menu-failure.ppm");
+    fprintf(stderr,"Start menu timeout: CB2=%08x lock=%u fade=%08x\n",
+        core->busRead32(core,symbol("gMain")+4),core->busRead8(core,symbol("sLockFieldControls")),
+        core->busRead32(core,symbol("gPaletteFade")+12));
+    assert(FALSE);
 }
 static uint32_t fixtureCall(const char *name,const uint32_t *args,unsigned count);
 static int presentationTour(const char *manifest,int waterLayer,unsigned alternate)
@@ -3353,6 +3390,7 @@ presentationReport:;
 #include "emulator_protection.inc"
 #include "emulator_duel.inc"
 #include "emulator_rally.inc"
+#include "emulator_map.inc"
 
 int main(int argc,char **argv)
 {
@@ -3372,6 +3410,8 @@ int main(int argc,char **argv)
     int deepPresentation=argc==4 && (!strncmp(argv[3],"--deep-presentation=",20)||deepAlt);
     int presentation=argc==4 && (!strncmp(argv[3],"--presentation=",15)||waterPresentation||deepPresentation);
     int population=argc==4 && !strcmp(argv[3],"--population");
+    int mapRevamp=argc==4 && !strcmp(argv[3],"--map-revamp");
+    int mapV2Fixture=argc==4 && !strcmp(argv[3],"--map-v2-continue-fixture");
     int waterFood=argc==4 && !strcmp(argv[3],"--water-food");
     int landFood=argc==4 && (!strcmp(argv[3],"--land-food") || !strncmp(argv[3],"--land-food-rtc=",16));
     int cooperation=argc==4 && !strcmp(argv[3],"--cooperation");
@@ -3398,7 +3438,7 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel)
+    if(presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture)
     {
         core->rtc.override=RTC_FIXED;
         core->rtc.value=(rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally) ? 1744718405000LL : (forage || berryFood || predation) ? 1744718479000LL : 1744718435000LL;
@@ -3456,6 +3496,8 @@ int main(int argc,char **argv)
     printf("WORLD SEED %u\n",core->busRead32(core,symbol("gAtlasWorldSeed")));
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
+    if(mapRevamp){mapRevampTour(sav1);core->deinit(core);return 0;}
+    if(mapV2Fixture){mapV2ContinueFixture(sav1);core->deinit(core);return 0;}
     if(rally){int result=rallyTour(rallyFixture);core->deinit(core);return result;}
     if(prideControlled){int result=prideControlledTour();core->deinit(core);return result;}
     if(duelControlled){int result=duelControlledTour();core->deinit(core);return result;}
@@ -3628,7 +3670,7 @@ int main(int argc,char **argv)
     press(1);frames(0,90); // WORLD MAP
     assert(core->busRead8(core,mapActive));
     bytes(statePtr,before,sizeof(before));shot("build/atlas-emulator/player-map.ppm");
-    press(4);frames(0,180);shot("build/atlas-emulator/admin-map.ppm"); // SELECT admin
+    press(512|4);frames(0,180);shot("build/atlas-emulator/admin-map.ppm"); // L+SELECT admin
     for (unsigned zoom=0;zoom<7;zoom++) {press(256);assert(core->busRead8(core,symbol("sAtlasMapZoom"))==zoom+1);} // whole longitude span
     frames(0,420); // finish coarse raster and resumable macro-river overlay
     assert(core->busRead16(core,symbol("sAtlasMapRiver"))==4608);

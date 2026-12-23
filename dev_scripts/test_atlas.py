@@ -26,6 +26,8 @@ groups = {
     'region': ['region'],
     'place': ['place'],
     'state weather': ['state','state_codec','weather'],
+    'state map_nav weather': ['map_nav'],
+    'discovery': ['discovery'],
     'pokemon': ['atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint'],
     'actor_identity roam': ['roam'],
     'actor_identity': ['atlas_actor_identity', 'actor_identity_property'],

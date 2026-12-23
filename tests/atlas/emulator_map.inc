@@ -1,0 +1,480 @@
+/* Key-driven map tests on the linked production ROM. No state injection.
+ * Discovery data is snapshotted through the native SaveBlock3 pointer; UI
+ * checks use palette colors sampled from the actual rendered framebuffer. */
+static void mapSnapshot(struct AtlasSaveState *state)
+{
+    bytes(core->busRead32(core,symbol("gSaveBlock3Ptr")),state,sizeof(*state));
+    assert(state->magic==ATLAS_STATE_MAGIC && state->version==ATLAS_STATE_VERSION);
+}
+static void nativeWorldPosition(s32 *x,s32 *y,bool8 caveAnchor)
+{
+    uint32_t save=core->busRead32(core,symbol("gSaveBlock1Ptr")),vars=save+0x139c;
+    s32 cx=(s32)(core->busRead16(core,vars+2*0xfb)|(u32)core->busRead16(core,vars+2*0xfc)<<16);
+    s32 cy=(s32)(core->busRead16(core,vars+2*0xfd)|(u32)core->busRead16(core,vars+2*0xfe)<<16);
+    unsigned lx=core->busRead16(core,save),ly=core->busRead16(core,save+2);
+    if(caveAnchor)
+    {
+        unsigned anchor=core->busRead16(core,vars+2*0xf7);
+        assert(anchor>=1 && anchor<=400);
+        lx=(anchor-1)%20;ly=(anchor-1)/20;
+    }
+    *x=(cx*20+(s32)lx)%ATLAS_WORLD_WIDTH;
+    if(*x<0)*x+=ATLAS_WORLD_WIDTH;
+    *y=cy*20+(s32)ly;
+}
+static unsigned countBits(const u8 *data,unsigned size)
+{
+    unsigned count=0;
+    for(unsigned i=0;i<size;i++)for(unsigned b=0;b<8;b++)count+=(data[i]>>b)&1;
+    return count;
+}
+static unsigned mapHistoryCount(const struct AtlasSaveState *state,unsigned layer)
+{
+    assert(layer<ATLAS_DISCOVERY_LAYER_COUNT);
+    return countBits(state->journal+ATLAS_HISTORY_OFFSET+layer*ATLAS_HISTORY_BYTES,ATLAS_HISTORY_BYTES);
+}
+static void mapCheckHistoryLayer(const struct AtlasSaveState *a,const struct AtlasSaveState *b,unsigned layer)
+{
+    assert(!memcmp(a->journal+ATLAS_HISTORY_OFFSET+layer*ATLAS_HISTORY_BYTES,
+                   b->journal+ATLAS_HISTORY_OFFSET+layer*ATLAS_HISTORY_BYTES,ATLAS_HISTORY_BYTES));
+}
+static unsigned readJournal16(const u8 *p) { return p[0] | (p[1]<<8); }
+static unsigned readJournal24(const u8 *p) { return readJournal16(p) | (p[2]<<16); }
+static uint32_t readJournal32(const u8 *p) { return readJournal24(p) | ((uint32_t)p[3]<<24); }
+static unsigned mapExactCount(const struct AtlasSaveState *state,unsigned layer)
+{
+    unsigned at=0,count=0;
+    for(unsigned i=0;i<state->count;i++)
+    {
+        assert(at+7<=ATLAS_DISCOVERY_BYTES);
+        const u8 *p=state->journal+at;
+        unsigned kind=readJournal24(p)>>22;
+        assert(kind<ATLAS_DISCOVERY_LAYER_COUNT);
+        unsigned h=kind==ATLAS_DISCOVERY_CAVE?8:7,fmt=p[h-1],runs=fmt&127,n=0;
+        assert(runs<=12 && fmt!=128);
+        unsigned size=h+(runs?runs*4:50);
+        assert(at+size<=ATLAS_DISCOVERY_BYTES);
+        if(runs)
+        {
+            for(unsigned j=0;j<runs;j++)
+            {
+                unsigned first=readJournal16(p+h+4*j),last=readJournal16(p+h+4*j+2);
+                assert(first<=last && last<400);
+                n+=last-first+1;
+            }
+        }
+        else n=countBits(p+h,50);
+        assert(n>0 && n<=400);
+        if(kind==layer) count+=n;
+        at+=size;
+    }
+    return count;
+}
+static void mapCheckDiscovery(const struct AtlasSaveState *a,const struct AtlasSaveState *b)
+{
+    // The running field clock can advance on the frame entering the menu,
+    // but neither the seed nor discovery/pins may change.
+    assert(!memcmp(a,b,8) && a->version==b->version && a->count==b->count);
+    assert(!memcmp(a->journal,b->journal,sizeof(a->journal)));
+}
+static void mapWait(void)
+{
+    uint32_t pass=symbol("sMapPass");
+    unsigned f=0;
+    while(core->busRead8(core,pass)!=3 && f++<1800)frames(0,1);
+    if(f>=1800)
+        fprintf(stderr,"Map renderer timeout: pass=%u zoom=%u\n",core->busRead8(core,pass),core->busRead8(core,symbol("sAtlasMapZoom")));
+    assert(f<1800);
+    frames(0,2);
+}
+static void mapOpen(unsigned expectedLayer)
+{
+    uint32_t active=symbol("gAtlasMapActive"),cursor=symbol("sStartMenuCursorPos");
+    // Field transitions (notably cave exits) can leave a just-restored
+    // avatar busy even after fade/field lock clear. Wait, then retry only
+    // while the native field is actually unlocked, never toggle an open menu.
+    settle();frames(0,30);
+    for(unsigned attempt=0;!startMenuReady() && attempt<4;attempt++)
+    {
+        if(core->busRead32(core,symbol("gMain")+4)==(symbol("CB2_Overworld")|1)
+           && !core->busRead8(core,symbol("sLockFieldControls")))press(8);
+        for(unsigned f=0;f<120 && !startMenuReady();f++)frames(0,1);
+    }
+    waitForStartMenu();
+    for(unsigned i=0;core->busRead8(core,cursor)!=0 && i<8;i++)press(64);
+    assert(!core->busRead8(core,cursor));
+    press(1);
+    for(unsigned f=0;!core->busRead8(core,active) && f<600;f++)frames(0,1);
+    assert(core->busRead8(core,active));
+    assert(core->busRead8(core,symbol("sDiscoveryLayer"))==expectedLayer);
+    mapWait();
+}
+static void mapClose(void)
+{
+    press(2);
+    waitForStartMenu();
+    assert(!core->busRead8(core,symbol("gAtlasMapActive")));
+    press(2);settle();frames(0,30);
+}
+static unsigned mapColorCount(unsigned palIndex)
+{
+    /* mGBA 32-bit color expands each RGB555 component; compare upper bits.
+     * Sample cell interiors, avoiding the center cursor's one-pixel line. */
+    unsigned c=core->busRead16(core,symbol("sPlayerPalette")+palIndex*2),n=0;
+    for(unsigned y=29;y<128;y+=4)
+        for(unsigned x=9;x<232;x+=4)
+        {
+            unsigned p=pixels[y*240+x];
+            unsigned native=((p>>3)&31)|((p>>6)&(31<<5))|((p>>9)&(31<<10));
+            n+=native==c;
+        }
+    return n;
+}
+static unsigned mapExactColors(void)
+{
+    return mapColorCount(2)+mapColorCount(3)+mapColorCount(4)+mapColorCount(5)
+           +mapColorCount(6)+mapColorCount(7)+mapColorCount(13)+mapColorCount(14);
+}
+static void mapRecenter(void)
+{
+    press(8);mapWait();
+}
+static void mapZoom(unsigned target)
+{
+    uint32_t zoom=symbol("sAtlasMapZoom");
+    for(unsigned i=0;core->busRead8(core,zoom)!=target && i<8;i++)
+    {
+        unsigned start=elapsedFrames;
+        press(core->busRead8(core,zoom)<target?256:512);
+        mapWait();
+        printf("Map zoom %u completed in %u GBA display frames from key input\n",core->busRead8(core,zoom),elapsedFrames-start);
+    }
+    assert(core->busRead8(core,zoom)==target);
+}
+static void mapPinMenu(unsigned action);
+static void caveMapCheck(const char *path)
+{
+    struct AtlasSaveState before,after;
+    mapSnapshot(&before);
+    assert(mapHistoryCount(&before,ATLAS_DISCOVERY_CAVE));
+    assert(mapExactCount(&before,ATLAS_DISCOVERY_CAVE)>1);
+    mapOpen(ATLAS_DISCOVERY_CAVE);
+    shot(path);
+    assert(mapExactColors()>0 && mapColorCount(0)>0);
+    mapSnapshot(&after);mapCheckDiscovery(&before,&after);
+    // Cave pins retain entrance identity plus local tile, not a fabricated world point.
+    s32 anchorX,anchorY;nativeWorldPosition(&anchorX,&anchorY,TRUE);
+    u32 cx=anchorX,cy=anchorY;
+    uint32_t save=core->busRead32(core,symbol("gSaveBlock1Ptr"));
+    unsigned lx=core->busRead16(core,save),ly=core->busRead16(core,save+2);
+    assert(lx<20 && ly<20);
+    assert(core->busRead32(core,symbol("sAtlasMapCursorX"))==lx && core->busRead32(core,symbol("sAtlasMapCursorY"))==ly);
+    mapPinMenu(0);mapSnapshot(&after);
+    unsigned selected=after.journal[ATLAS_DESTINATION_OFFSET];
+    assert(selected>=1 && selected<=ATLAS_MAP_PIN_COUNT);
+    const u8 *p=after.journal+ATLAS_PIN_OFFSET+(selected-1)*ATLAS_PIN_BYTES;
+    assert(readJournal32(p)==cx && readJournal32(p+4)==cy && readJournal16(p+8)==(3|((lx+ly*20)<<2)));
+    assert(!memcmp(before.journal,after.journal,ATLAS_PIN_OFFSET));
+    mapPinMenu(1);mapSnapshot(&after);mapCheckDiscovery(&before,&after);
+    mapClose();
+    puts("PASS cave player map opens on cave layer, shows visited terrain and unseen fog without changing journal");
+}
+static void mapCaveArchiveCheck(void)
+{
+    struct AtlasSaveState before,after;
+    shot("build/atlas-emulator/map-cave-archive-field.ppm");
+    mapOpen(ATLAS_DISCOVERY_SURFACE);mapSnapshot(&before);
+    press(4);mapWait();
+    assert(core->busRead8(core,symbol("sDiscoveryLayer"))==ATLAS_DISCOVERY_UNDERWATER);
+    press(4);mapWait();
+    assert(core->busRead8(core,symbol("sDiscoveryLayer"))==ATLAS_DISCOVERY_CAVE);
+    assert(core->busRead8(core,symbol("sCaveOverview")));
+    shot("build/atlas-emulator/map-cave-archive.ppm");
+    press(1);mapWait(); // cursor is centered on the entrance just exited
+    assert(core->busRead8(core,symbol("sDiscoveryLayer"))==ATLAS_DISCOVERY_CAVE);
+    assert(!core->busRead8(core,symbol("sCaveOverview")) && mapExactColors());
+    shot("build/atlas-emulator/map-cave-archive-local.ppm");
+    mapSnapshot(&after);assert(!memcmp(&before,&after,sizeof(before)));
+    mapRecenter();assert(core->busRead8(core,symbol("sDiscoveryLayer"))==ATLAS_DISCOVERY_SURFACE);
+    mapClose();
+    puts("PASS surface player opens known cave from separate archive without revealing any terrain");
+}
+static void mapPinMenu(unsigned action)
+{
+    press(1);
+    assert(core->busRead8(core,symbol("sPinPanel")));
+    for(unsigned i=0;core->busRead8(core,symbol("sPinAction"))!=action && i<4;i++)press(128);
+    assert(core->busRead8(core,symbol("sPinAction"))==action);
+    press(1);mapWait();
+    assert(!core->busRead8(core,symbol("sPinPanel")));
+}
+static unsigned mapExactSurfaceAt(const struct AtlasSaveState *state,s32 x,s32 y);
+static struct {s32 x,y;} heldPath[256];
+static unsigned heldCount,heldMax,heldPrevious;
+static void mapHeldTravel(unsigned keys,unsigned duration)
+{
+    uint32_t avatar=symbol("gPlayerAvatar");
+    for(unsigned i=0;i<duration;i++)
+    {
+        frames(keys,1);
+        s32 x,y;nativeWorldPosition(&x,&y,FALSE);
+        unsigned id=core->busRead8(core,avatar+5);assert(id<16);
+        uint32_t obj=objectsAddr+id*0x24;
+        uint32_t save=core->busRead32(core,symbol("gSaveBlock1Ptr"));
+        // Native previousCoords remains the last completed tile during a
+        // stride; save position can already name the target of that stride.
+        x+=(s16)core->busRead16(core,obj+0x14)-(s16)core->busRead16(core,save)-7;
+        y+=(s16)core->busRead16(core,obj+0x16)-(s16)core->busRead16(core,save+2)-7;
+        if(x<0)x+=ATLAS_WORLD_WIDTH;
+        if(x>=ATLAS_WORLD_WIDTH)x-=ATLAS_WORLD_WIDTH;
+        unsigned n=0;
+        while(n<heldCount && (heldPath[n].x!=x || heldPath[n].y!=y))n++;
+        if(n==heldCount)
+        {
+            assert(heldCount<256);
+            heldPath[n].x=x;heldPath[n].y=y;heldCount++;
+        }
+        struct AtlasSaveState sample;mapSnapshot(&sample);
+        unsigned total=mapExactCount(&sample,ATLAS_DISCOVERY_SURFACE);
+        if(heldPrevious && total>=heldPrevious && total-heldPrevious>heldMax)
+            heldMax=total-heldPrevious;
+        heldPrevious=total;
+    }
+}
+static void mapRevampTour(uint32_t savePointer)
+{
+    struct AtlasSaveState initial,view,afterWalk,beforeDive,afterDive,afterSurface;
+    mapSnapshot(&initial);
+    assert(mapHistoryCount(&initial,ATLAS_DISCOVERY_SURFACE)>0);
+    unsigned initialTiles=mapExactCount(&initial,ATLAS_DISCOVERY_SURFACE);
+    assert(initialTiles>1 && initialTiles<=85);
+    assert(!mapHistoryCount(&initial,ATLAS_DISCOVERY_UNDERWATER));
+    assert(!mapHistoryCount(&initial,ATLAS_DISCOVERY_CAVE));
+    mapOpen(ATLAS_DISCOVERY_SURFACE);
+    mapSnapshot(&view);
+    mapCheckDiscovery(&initial,&view);
+    initial=view; // freeze the exact clock at map entry for subsequent read-only checks
+    assert(mapExactColors()>0 && mapColorCount(0)>0);
+    shot("build/atlas-emulator/map-local.ppm");
+    /* Move the cursor, not the player. Distance exceeds the allowed sight
+     * radius and the local window. No fine terrain may appear remotely. */
+    s32 playerX,playerY;nativeWorldPosition(&playerX,&playerY,FALSE);
+    // At zoom1 (4 tiles/cell) each discrete right tap pans eight cells.
+    // Three taps move 96 tiles; zooming back must not recenter or uncover.
+    mapZoom(1);for(unsigned i=0;i<3;i++)press(16);mapZoom(0);mapWait();
+    assert(core->busRead32(core,symbol("sAtlasMapCursorX"))==(u32)(playerX+96)%ATLAS_WORLD_WIDTH);
+    assert((s32)core->busRead32(core,symbol("sAtlasMapCursorY"))==playerY);
+    assert(mapExactColors()==0 && mapColorCount(0)>0);
+    shot("build/atlas-emulator/map-unknown-region.ppm");
+    mapSnapshot(&view);assert(!memcmp(&initial,&view,sizeof(initial)));
+    mapPinMenu(0);mapSnapshot(&view);
+    assert(view.journal[ATLAS_DESTINATION_OFFSET]==1);
+    const u8 *remotePin=view.journal+ATLAS_PIN_OFFSET;
+    assert(readJournal32(remotePin)==(u32)(playerX+96)%ATLAS_WORLD_WIDTH && (s32)readJournal32(remotePin+4)==playerY);
+    assert(!memcmp(initial.journal,view.journal,ATLAS_PIN_OFFSET));
+    assert(!mapExactColors()); // pinning an unknown region does not reveal it
+    shot("build/atlas-emulator/map-pin-in-fog.ppm");
+    mapPinMenu(1);
+    mapSnapshot(&view);assert(!memcmp(&initial,&view,sizeof(initial)));
+    mapRecenter();
+    for(unsigned z=1;z<=7;z++)
+    {
+        mapZoom(z);
+        char path[80];snprintf(path,sizeof(path),"build/atlas-emulator/map-zoom-%u.ppm",z);
+        shot(path);
+    }
+    assert(mapColorCount(12)>0); // public coarse continent outline
+    mapSnapshot(&view);assert(!memcmp(&initial,&view,sizeof(initial)));
+    puts("PASS eight native zoom levels, unknown local terrain stays black, world outline visible, map viewing read-only");
+    mapZoom(0);mapRecenter();
+    // Set, clear selection, reselect and remove a pin using only UI actions.
+    press(16);mapWait();
+    uint32_t pinX=(playerX+1)%ATLAS_WORLD_WIDTH,pinY=(u32)playerY;
+    mapPinMenu(0);
+    mapSnapshot(&view);
+    assert(view.journal[ATLAS_DESTINATION_OFFSET]==1);
+    const u8 *p=view.journal+ATLAS_PIN_OFFSET;
+    assert(readJournal32(p)==pinX && readJournal32(p+4)==pinY && readJournal16(p+8)==1);
+    assert(!memcmp(initial.journal,view.journal,ATLAS_PIN_OFFSET));
+    mapPinMenu(2);
+    mapSnapshot(&view);
+    assert(!view.journal[ATLAS_DESTINATION_OFFSET]);
+    assert(readJournal16(view.journal+ATLAS_PIN_OFFSET+8)==1);
+    mapPinMenu(0);mapPinMenu(1);
+    mapSnapshot(&view);
+    assert(!view.journal[ATLAS_DESTINATION_OFFSET]);
+    assert(!readJournal16(view.journal+ATLAS_PIN_OFFSET+8));
+    mapPinMenu(0);mapRecenter();
+    mapSnapshot(&view);assert(view.journal[ATLAS_DESTINATION_OFFSET]==1);
+    unsigned char selected[ATLAS_MAP_PIN_COUNT*ATLAS_PIN_BYTES+1];
+    memcpy(selected,view.journal+ATLAS_PIN_OFFSET,sizeof(selected));
+    assert(!memcmp(initial.journal,view.journal,ATLAS_PIN_OFFSET));
+    initial=view; // subsequent viewing must preserve the user's pin, too.
+    shot("build/atlas-emulator/map-pin-guide.ppm");
+    puts("PASS native cursor pins add/select, clear selection, remove, reselect and guide without exploration mutation");
+    /* The player opens a different layer via SELECT. Viewing it cannot
+     * fabricate underwater history or render actual underwater terrain. */
+    press(4);mapWait();
+    assert(core->busRead8(core,symbol("sDiscoveryLayer"))==ATLAS_DISCOVERY_UNDERWATER);
+    assert(!mapExactColors());
+    shot("build/atlas-emulator/map-undiscovered-underwater.ppm");
+    mapSnapshot(&view);assert(!memcmp(&initial,&view,sizeof(initial)));
+    mapClose();
+    /* Natural walking path of the fixed riverbank start; no GEO TP. */
+    int start=localPosition(savePointer);
+    for(unsigned step=0;step<8;step++)
+    {
+        int pos=localPosition(savePointer);
+        for(unsigned f=0;localPosition(savePointer)==pos && f<100;f++)frames(16,1);
+        frames(0,32);
+        assert(localPosition(savePointer)==pos/20*20+(pos%20+1)%20);
+    }
+    assert(localPosition(savePointer)!=start);
+    mapSnapshot(&afterWalk);
+    assert(mapExactCount(&afterWalk,ATLAS_DISCOVERY_SURFACE)>initialTiles);
+    assert(!mapExactCount(&afterWalk,ATLAS_DISCOVERY_UNDERWATER) && !mapExactCount(&afterWalk,ATLAS_DISCOVERY_CAVE));
+    mapCheckHistoryLayer(&initial,&afterWalk,ATLAS_DISCOVERY_UNDERWATER);
+    mapCheckHistoryLayer(&initial,&afterWalk,ATLAS_DISCOVERY_CAVE);
+    puts("PASS genuine field movement records discovery, unlike map panning");
+    /* Return eastward walk to known spawn via matching west steps, then
+     * use the already qualified river dive route. */
+    // Actual route is supplied by fixed RTC. Move back to exact spawn first.
+    for(unsigned step=0;step<8;step++)
+    {
+        int pos=localPosition(savePointer);
+        for(unsigned f=0;localPosition(savePointer)==pos && f<100;f++)frames(32,1);
+        frames(0,32);
+        assert(localPosition(savePointer)==pos/20*20+(pos%20+19)%20);
+    }
+    frames(0,60);assert(localPosition(savePointer)==start);
+    mapHeldTravel(34,100);mapHeldTravel(130,140);mapHeldTravel(34,130);mapHeldTravel(0,60);
+    struct AtlasSaveState held;mapSnapshot(&held);
+    unsigned occupiedExact=0;
+    for(unsigned i=0;i<heldCount;i++)
+        occupiedExact+=mapExactSurfaceAt(&held,heldPath[i].x,heldPath[i].y);
+    printf("Held travel: %u/%u completed positions exact, peak %u new tiles/frame\n",occupiedExact,heldCount,heldMax);
+    assert(heldCount>=10 && occupiedExact==heldCount && heldMax<=8);
+
+    assert(core->busRead8(core,symbol("sSwimming")));
+    mapSnapshot(&beforeDive);
+    assert(!mapHistoryCount(&beforeDive,ATLAS_DISCOVERY_UNDERWATER));
+    frames(1,4);frames(0,60);
+    assert(core->busRead16(core,symbol("sBreath"))>400);
+    mapSnapshot(&afterDive);
+    assert(mapHistoryCount(&afterDive,ATLAS_DISCOVERY_UNDERWATER)>0);
+    mapCheckHistoryLayer(&beforeDive,&afterDive,ATLAS_DISCOVERY_SURFACE);
+    assert(mapExactCount(&beforeDive,ATLAS_DISCOVERY_SURFACE)==mapExactCount(&afterDive,ATLAS_DISCOVERY_SURFACE));
+    assert(mapExactCount(&afterDive,ATLAS_DISCOVERY_UNDERWATER)>1);
+    mapCheckHistoryLayer(&beforeDive,&afterDive,ATLAS_DISCOVERY_CAVE);
+    mapOpen(ATLAS_DISCOVERY_UNDERWATER);
+    assert(mapExactColors()>0);
+    shot("build/atlas-emulator/map-underwater.ppm");
+    mapSnapshot(&view);assert(!memcmp(view.journal,afterDive.journal,sizeof(view.journal)));
+    mapClose();
+    frames(1,4);frames(0,60);
+    assert(!core->busRead16(core,symbol("sBreath")));
+    mapSnapshot(&afterSurface);
+    mapCheckHistoryLayer(&afterDive,&afterSurface,ATLAS_DISCOVERY_UNDERWATER);
+    mapOpen(ATLAS_DISCOVERY_SURFACE);
+    mapClose();
+    puts("PASS natural dive opens independent underwater discovery map; surfacing retains underwater history");
+    /* Test save/Continue with native flash, without introducing a test
+     * journal, modified seed, or teleport. */
+    featureColdContinue(50);
+    mapSnapshot(&view);
+    mapCheckHistoryLayer(&afterSurface,&view,ATLAS_DISCOVERY_UNDERWATER);
+    assert(!memcmp(selected,view.journal+ATLAS_PIN_OFFSET,sizeof(selected)));
+    mapOpen(ATLAS_DISCOVERY_SURFACE);shot("build/atlas-emulator/map-pins-continue.ppm");mapClose();
+    puts("PASS map revamp: separate surface/underwater discovery retained by native save and Continue");
+}
+
+static unsigned mapExactSurfaceAt(const struct AtlasSaveState *state,s32 x,s32 y)
+{
+    assert(x>=0 && x<ATLAS_WORLD_WIDTH && y>=-ATLAS_WORLD_HALF_HEIGHT && y<ATLAS_WORLD_HALF_HEIGHT);
+    s32 cx=x/20,cy=y>=0?y/20:(y-19)/20;
+    unsigned tile=(y-cy*20)*20+x%20;
+    unsigned at=0;
+    for(unsigned i=0;i<state->count;i++)
+    {
+        const u8 *p=state->journal+at;
+        assert(at+7<=ATLAS_DISCOVERY_BYTES);
+        unsigned packed=readJournal24(p),kind=packed>>22;
+        assert(kind<ATLAS_DISCOVERY_LAYER_COUNT);
+        unsigned h=kind==ATLAS_DISCOVERY_CAVE?8:7,fmt=p[h-1],runs=fmt&127;
+        unsigned size=h+(runs?runs*4:50);
+        assert(runs<=12 && at+size<=ATLAS_DISCOVERY_BYTES);
+        if(kind==ATLAS_DISCOVERY_SURFACE && (s32)(packed&0x3fffff)==cx
+          && (s32)readJournal24(p+3)-ATLAS_WORLD_HALF_HEIGHT/20==cy)
+        {
+            if(!runs)return (p[h+tile/8]>>(tile%8))&1;
+            unsigned t=fmt&128?(tile%20)*20+tile/20:tile;
+            for(unsigned j=0;j<runs;j++)
+                if(t>=readJournal16(p+h+4*j) && t<=readJournal16(p+h+4*j+2))return 1;
+            return 0;
+        }
+        at+=size;
+    }
+    return 0;
+}
+static unsigned mapHistoryAt(const struct AtlasSaveState *state,unsigned layer,s32 x,s32 y)
+{
+    unsigned col=(u64)(u32)x*ATLAS_HISTORY_WIDTH/ATLAS_WORLD_WIDTH;
+    unsigned row=(u64)(u32)(y+ATLAS_WORLD_HALF_HEIGHT)*ATLAS_HISTORY_HEIGHT/(2u*ATLAS_WORLD_HALF_HEIGHT);
+    unsigned bit=row*ATLAS_HISTORY_WIDTH+col;
+    return (state->journal[ATLAS_HISTORY_OFFSET+layer*ATLAS_HISTORY_BYTES+bit/8]>>(bit%8))&1;
+}
+static void journalWrite24(u8 *p,unsigned value)
+{
+    p[0]=value;p[1]=value>>8;p[2]=value>>16;
+}
+static void legacyTileEntry(u8 *p,s32 x,s32 y)
+{
+    s32 cy=y>=0?y/20:(y-19)/20;
+    unsigned tile=(y-cy*20)*20+x%20;
+    journalWrite24(p,x/20);journalWrite24(p+3,cy+ATLAS_WORLD_HALF_HEIGHT/20);
+    p[6]=1; // v2 one row-major inclusive interval
+    p[7]=p[9]=tile;p[8]=p[10]=tile>>8;
+}
+static void mapV2ContinueFixture(uint32_t savePointer)
+{
+    /* Explicit controlled fixture, not natural exploration evidence: use a
+     * disposable new game, replace only its journal with valid v2 bytes,
+     * use the real Save menu to produce valid native sectors, then cold
+     * Continue through the actual migration path. No supplied player save. */
+    struct AtlasSaveState legacy,after;
+    mapSnapshot(&legacy);
+    (void)savePointer;
+    s32 x,y;nativeWorldPosition(&x,&y,FALSE);
+    const s32 rx=ATLAS_WORLD_WIDTH-1,ry=-ATLAS_WORLD_HALF_HEIGHT;
+    assert(x/20!=rx/20 || y/20!=ry/20);
+    legacy.version=2;legacy.count=2;
+    memset(legacy.journal,0,sizeof(legacy.journal));
+    legacyTileEntry(legacy.journal,x,y);legacyTileEntry(legacy.journal+11,rx,ry);
+    uint32_t address=core->busRead32(core,symbol("gSaveBlock3Ptr"));
+    for(unsigned i=0;i<sizeof(legacy);i++)core->busWrite8(core,address+i,((const u8*)&legacy)[i]);
+    puts("CONTROLLED V2 migration fixture: two exact historical tiles, one at the current position and one seam/polar boundary. Disposable save only.");
+    saveGame(1);
+    bytes(core->busRead32(core,symbol("gSaveBlock3Ptr")),&legacy,sizeof(legacy));
+    assert(legacy.version==2 && legacy.count==2);
+    core->reset(core);
+    unsigned began=0,f;
+    for(f=0;f<18000;f++)
+    {
+        unsigned keys=f<1200 && f%60<2?((f%120<60)?8:1):0;
+        frames(keys,1);
+        if(!began && core->busRead8(core,creationStateAddr)==1)began=elapsedFrames;
+        if(f>120 && core->busRead8(core,creationStateAddr)==3)break;
+    }
+    assert(f<18000 && began);settle();frames(0,60);
+    mapSnapshot(&after);
+    assert(after.seed==legacy.seed && after.seconds>=legacy.seconds);
+    assert(mapExactSurfaceAt(&after,x,y) && mapExactSurfaceAt(&after,rx,ry));
+    assert(mapHistoryAt(&after,ATLAS_DISCOVERY_SURFACE,x,y));
+    assert(mapHistoryAt(&after,ATLAS_DISCOVERY_SURFACE,rx,ry));
+    assert(!mapHistoryCount(&after,ATLAS_DISCOVERY_UNDERWATER) && !mapHistoryCount(&after,ATLAS_DISCOVERY_CAVE));
+    assert(!after.journal[ATLAS_DESTINATION_OFFSET]);
+    for(unsigned i=0;i<ATLAS_MAP_PIN_COUNT*ATLAS_PIN_BYTES;i++)assert(!after.journal[ATLAS_PIN_OFFSET+i]);
+    mapOpen(ATLAS_DISCOVERY_SURFACE);mapZoom(7);
+    shot("build/atlas-emulator/map-migrated-v2.ppm");mapClose();
+    puts("PASS controlled v2 native Save/reset/Continue: seed/time, exact tiles, coarse history preserved; independent layers and pins empty");
+}
