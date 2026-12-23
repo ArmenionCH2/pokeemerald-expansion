@@ -185,14 +185,9 @@ static void CheckRegionalDominance(void)
 
 static void CheckWater(void)
 {
-    static const u16 pools[][4] = {
-        [ATLAS_SEA]={SPECIES_TENTACOOL,SPECIES_FINNEON,SPECIES_HORSEA,SPECIES_LAPRAS},
-        [ATLAS_RIVER]={SPECIES_MAGIKARP,SPECIES_GOLDEEN,SPECIES_BARBOACH,SPECIES_FEEBAS},
-        [ATLAS_LAKE]={SPECIES_POLIWAG,SPECIES_MARILL,SPECIES_LOTAD,SPECIES_DRATINI},
-        [4]={SPECIES_REMORAID,SPECIES_WAILMER,SPECIES_MANTINE,SPECIES_SHARPEDO},
-        [5]={SPECIES_CHINCHOU,SPECIES_CLAMPERL,SPECIES_LANTURN,SPECIES_RELICANTH},
-        [6]={SPECIES_SPHEAL,SPECIES_SEEL,SPECIES_DEWGONG,SPECIES_CLOYSTER}
-    };
+    enum { ATLAS_OFFSHORE_SEA = ATLAS_LAKE + 1, ATLAS_DEEP_SEA, ATLAS_COLD_LAKE };
+#include "../../src/data/atlas_water_habitats.h"
+    bool8 covered[(sizeof(sWaterPools)/sizeof(*sWaterPools))] = {0};
     // Both sides of each basin and temperature boundary.
     static const struct { unsigned form, elevation, temperature, pool; } cases[] = {
         {ATLAS_SEA,112,140,1}, {ATLAS_SEA,111,140,4},
@@ -204,18 +199,28 @@ static void CheckWater(void)
         unsigned w=cases[i].form;
         struct AtlasCell cell=Cell(w==ATLAS_SEA ? ATLAS_OCEAN : ATLAS_WETLAND,cases[i].temperature,255,w,ATLAS_PLAIN,cases[i].elevation);
         unsigned seen=0;
+        for (unsigned layer = ATLAS_LAYER_SURFACE; layer <= ATLAS_LAYER_UNDERWATER; layer++)
         for (int x=-100000;x<100000;x++)
         {
             struct AtlasPokemonSpawn a,b;
-            if (!AtlasPokemon_SelectBasin(x,0,123,&cell,cases[i].elevation,&a)) continue;
-            assert(a.rarity<4 && a.species==pools[cases[i].pool][a.rarity] && AtlasAquatic_Species(a.species));
+            if (!AtlasPokemon_SelectBasinLayer(x,0,123,&cell,cases[i].elevation,layer,&a)) continue;
+            assert(a.rarity<4 && AtlasAquatic_Species(a.species));
+            unsigned begin = sWaterPoolStarts[cases[i].pool][a.rarity];
+            unsigned end = sWaterPoolStarts[cases[i].pool][a.rarity+1];
+            unsigned j = begin;
+            while (j < end && sWaterPools[j] != a.species) j++;
+            assert(j < end);
+            covered[j] = TRUE;
             assert(a.graphicsId==(OBJ_EVENT_MON | a.species));
-            assert(AtlasPokemon_SelectBasin(x+ATLAS_WORLD_WIDTH,0,123,&cell,cases[i].elevation,&b) && b.species==a.species);
+            assert(AtlasPokemon_SelectBasinLayer(x+ATLAS_WORLD_WIDTH,0,123,&cell,cases[i].elevation,layer,&b) && b.species==a.species && b.rarity==a.rarity);
             seen|=1u<<a.rarity;
         }
         assert(seen==15);
     }
+    for (unsigned j = 0; j < (sizeof(sWaterPools)/sizeof(*sWaterPools)); j++) assert(covered[j]);
+    assert((sizeof(sWaterPools)/sizeof(*sWaterPools))==48);
     assert(!AtlasAquatic_Species(SPECIES_WOOPER));
+    puts("PASS aquatic habitat boundaries, both population layers and every expanded water species");
 }
 
 static u32 LayerLegacyMix(u32 v)

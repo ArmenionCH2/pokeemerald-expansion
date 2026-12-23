@@ -121,11 +121,21 @@ static unsigned WaterPool(const struct AtlasCell *cell, u8 basinHeight)
     return cell->waterform;
 }
 
-static const u16 sWaterPools[][4] = {
-#define ATLAS_FISH(form, a, b, c, d) [ATLAS_##form] = {SPECIES_##a, SPECIES_##b, SPECIES_##c, SPECIES_##d},
-#include "atlas_water_species.def"
-#undef ATLAS_FISH
-};
+#include "data/atlas_water_habitats.h"
+
+static u16 WaterSpecies(const struct AtlasCell *cell, u8 basinHeight, u32 hash, u8 rarity)
+{
+    const u16 *starts = sWaterPoolStarts[WaterPool(cell, basinHeight)];
+    u16 begin = starts[rarity], count = starts[rarity + 1] - begin;
+    // The original four-tier catalog had one species in each span. Retain
+    // its exact result when replayed; expanded spans draw independently
+    // of the birth probability, rarity and surface/underwater hash.
+    if (!count)
+        return SPECIES_NONE;
+    if (count == 1)
+        return sWaterPools[begin];
+    return sWaterPools[begin + Mix(hash ^ 0x6A09E667u) % count];
+}
 
 bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, unsigned layer, struct AtlasPokemonSpawn *out)
 {
@@ -156,7 +166,7 @@ bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCe
         species = RegionalSpecies(x, y, seed, cell, hash, rarity);
     else
     {
-        species = sWaterPools[WaterPool(cell, basinHeight)][rarity];
+        species = WaterSpecies(cell, basinHeight, hash, rarity);
         if (species == SPECIES_NONE) return FALSE;
     }
     out->species = species;

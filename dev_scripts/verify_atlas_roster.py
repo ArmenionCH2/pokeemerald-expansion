@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 import atlas_habitats
+import atlas_water_habitats
 
 ROOT=Path(__file__).resolve().parents[1]
 def verify(rom,elf):
@@ -37,10 +38,9 @@ def verify(rom,elf):
             tier_ids=[ids[r["species"]] for r in rows if r["habitat"]==habitat and r["rarity"]==tier]
             if not tier_ids:raise ValueError(f"empty {habitat}/{tier}")
             expected_land.extend(tier_ids);expected_starts.append(len(expected_land))
-    expected_water=[0]*4
-    for line in (ROOT/"include/atlas_water_species.def").read_text().splitlines():
-        if line.startswith("ATLAS_FISH("):
-            expected_water.extend(ids[n] for n in line[11:-1].split(", ")[1:])
+    water_names, water_starts = atlas_water_habitats.spans()
+    expected_water = [ids[n] for n in water_names]
+    expected_water_starts = [n for row in water_starts for n in row]
     nm=subprocess.check_output(["arm-none-eabi-nm","-S",str(elf)],text=True)
     def read(symbol):
         matches=[line.split() for line in nm.splitlines() if line.endswith(" "+symbol)]
@@ -51,12 +51,12 @@ def verify(rom,elf):
             raise ValueError("invalid ROM span "+symbol)
         return list(struct.unpack("<"+"H"*(size//2),data[offset:offset+size]))
     for symbol,expected in (("sLandPools",expected_land),("sLandPoolStarts",expected_starts),
-                            ("sWaterPools",expected_water)):
+                            ("sWaterPools",expected_water),("sWaterPoolStarts",expected_water_starts)):
         if read(symbol)!=expected:raise ValueError("stale or incorrect linked table "+symbol)
-    all_ids=expected_land+expected_water[4:]
+    all_ids=expected_land+expected_water
     if len(set(all_ids))!=len(all_ids) or 0 in all_ids:raise ValueError("duplicate or zero species")
     return dict(rom_sha256=hashlib.sha256(data).hexdigest(),land=len(expected_land),
-                aquatic=len(expected_water)-4,total=len(all_ids),ordered_spans_verified=True)
+                aquatic=len(expected_water),total=len(all_ids),ordered_spans_verified=True)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)

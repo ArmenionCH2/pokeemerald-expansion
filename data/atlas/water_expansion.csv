@@ -1,0 +1,25 @@
+habitat,rarity,species,mask,favorite,reason
+SEA,COMMON,LUVDISC,3,1,Shallow coastal coral habitat; environmental algae and plankton.
+SEA,UNCOMMON,CLAUNCHER,6,4,Marine crustacean swimmer; plankton and ambient benthic resources.
+SEA,RARE,SEADRA,6,4,Horsea family shallow sea and nest defense; environmental benthos.
+SEA,VERY_RARE,STARMIE,5,1,Coastal wave habitat; algae and benthic resource approximation.
+RIVER,COMMON,BUIZEL,6,4,Freshwater swimmer; plankton and ambient benthic resources.
+RIVER,UNCOMMON,CARVANHA,6,4,River shoals; competition and territoriality separate from resource feeding.
+RIVER,RARE,SEAKING,6,4,Riverbed spawning habitat; environmental plankton and benthos.
+RIVER,VERY_RARE,WHISCASH,5,4,Muddy river bed; algae and ambient benthic resources.
+LAKE,COMMON,TYMPOLE,3,1,Freshwater tadpole; algae and plankton.
+LAKE,UNCOMMON,PALPITOAD,5,4,Freshwater amphibious species represented here in aquatic role only.
+LAKE,RARE,SEISMITOAD,5,4,Lake and marsh affinity; aquatic role only.
+LAKE,VERY_RARE,MILOTIC,5,4,Lake-bottom habitat; environmental algae and benthos.
+OFFSHORE_SEA,COMMON,MANTYKE,2,2,Ocean surface swimmer; Remoraid association does not confer instant trust.
+OFFSHORE_SEA,UNCOMMON,FINIZEN,6,4,Free-swimming maritime dolphin; ambient water resources.
+OFFSHORE_SEA,RARE,CLAWITZER,6,4,Marine jet-propelled swimmer; plankton and benthic resources.
+OFFSHORE_SEA,VERY_RARE,ALOMOMOLA,6,4,Open sea swimmer; potential social care remains separate.
+DEEP_SEA,COMMON,FRILLISH,6,2,Deep marine jellyfish; environmental plankton and benthos.
+DEEP_SEA,UNCOMMON,LUMINEON,6,2,Deep-sea fish; plankton and ambient benthos.
+DEEP_SEA,RARE,HUNTAIL,6,4,Deep-pressure adapted fish; ambient benthic food proxy.
+DEEP_SEA,VERY_RARE,JELLICENT,6,2,Deep sea and seafloor lore; environmental plankton and benthos.
+COLD_LAKE,COMMON,SHELLDER,2,2,Cold-water bivalve adapted to existing Cloyster lake pool; saltwater lore noted.
+COLD_LAKE,UNCOMMON,SEALEO,4,4,Cold-water and ice floe affinity; ambient benthic food proxy.
+COLD_LAKE,RARE,FLOATZEL,6,4,Freshwater otter swimmer; cooler lake is authored habitat choice.
+COLD_LAKE,VERY_RARE,WALREIN,4,4,Cold-water and icy habitat; ambient benthos.

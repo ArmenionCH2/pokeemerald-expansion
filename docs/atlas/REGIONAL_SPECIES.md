@@ -154,7 +154,7 @@ python3 dev_scripts/atlas_fauna.py --seed 42 --strict --sites 32
 python3 dev_scripts/test_atlas.py --case atlas_pokemon --case atlas_pokemon_boundaries
 ```
 
-Find `locations.csv` and `coverage.csv` under `build/fauna/<seed>/active300/` (or `baseline88/`, `baseline150/` for isolated historical rosters). Without the optional preprocessed file the graphics columns are unchecked. Location species ID zero indicates rejection. The selector_reference column now records generated pool membership. Expanded runs write to the sites-N subdirectory. species_sites.csv lists the first selected coordinate per species.
+Find `locations.csv` and `coverage.csv` under `build/fauna/<seed>/active324/` (or `baseline88/`, `baseline150/`, `baseline300/` for isolated historical rosters). Without the optional preprocessed file the graphics columns are unchecked. Location species ID zero indicates rejection. The selector_reference column now records generated pool membership. Expanded runs write to the sites-N subdirectory. species_sites.csv lists the first selected coordinate per species.
 
 ## Historical field log before the land pilot
 
@@ -240,7 +240,8 @@ cold-lake pool not sampled on this route. The union covers all 300; these
 are selector/terrain reachability receipts, not 300 natural gameplay
 sightings. Repeat the stage surveys with `atlas_fauna.py --milestone 200`
 or `--milestone 250`, and the historical roster with `--baseline150`.
-The active 300 path is the default. Existing 88/150 fingerprint tests are
+The 300 path was the default at this milestone (`--baseline300` now
+replays it). Existing 88/150 fingerprint tests are
 separate isolated source-reconstruction contracts, not changed expectations.
 
 The linked candidate ROM `02c6b2335076e37561db9b2665916eb3b28947e6df5d00165f98aee8e82e4e4e`
@@ -306,3 +307,141 @@ generation version, save schema, or combat/relationship policies.
 Next priority: assess additional aquatic species with independent habitat
 and movement eligibility, exact native presentation, and underwater
 food/behavior regression coverage; then continue to the 500-species gate.
+
+## 300 → 324 aquatic biodiversity expansion
+
+The independent surface/underwater resident system shares the existing
+50-record cache and three native actors. This expansion doubles the water
+roster from 24 to 48 (276 land + 48 aquatic = 324). It does not allocate
+additional records, palettes, sprites, or save fields. The original four
+species per habitat remain in `include/atlas_water_species.def`; the new
+source is [water_expansion.csv](../../data/atlas/water_expansion.csv).
+The generator creates flat ROM-only water spans and compile-time aquatic
+membership/diet definitions. Each habitat/rank span can now contain more
+than one species, preserving the 70/22/7/1 rarity roll and the 10-per-1000
+birth gate. A separate deterministic hash chooses the member. A one-entry
+span returns the historical member exactly. No change to the land selector,
+world generation version, depth/temperature thresholds or layer identity.
+
+| Birth habitat | New common | New uncommon | New rare | New very rare |
+| --- | --- | --- | --- | --- |
+| Coastal sea | Luvdisc | Clauncher | Seadra | Starmie |
+| River | Buizel | Carvanha | Seaking | Whiscash |
+| Warmer lake | Tympole | Palpitoad | Seismitoad | Milotic |
+| Offshore sea | Mantyke | Finizen | Clawitzer | Alomomola |
+| Deep sea | Frillish | Lumineon | Huntail | Jellicent |
+| Cooler lake | Shellder | Sealeo | Floatzel | Walrein |
+
+The six pools use the existing geographic classifier, not a new climate
+simulation. The cold-lake pool includes adapted marine species consistent
+with its historic roster; this is an Atlas habitat design decision, not a
+claim of canon freshwater ecology. Amphibious species selected here have
+the existing aquatic movement role only. New masks contain only algae,
+plankton and ambient benthic resources; no Pokémon can be consumed. Deep
+sea entries accept plankton or benthos, including when algae is unavailable.
+Favorites are metadata; the native resource search retains the original
+first-compatible-resource ordering. All 24 original diet profiles remain
+unchanged. Surface fish still do not use the underwater resource circuit.
+No automatic cross-species friendship, kinship, prey targeting or special
+healing capabilities were introduced.
+
+Static audit passed all 24 default-form 32×32 graphics chains, animation
+references, each nonempty indexed frame and 16-entry normal/shiny palettes.
+Clauncher and Clawitzer use eight-frame asymmetric sheets; Frillish and
+Jellicent have shiny-embedded source art with separately declared normal
+palettes. The remaining 22 have normal embedded art. Actual native
+presentation is a separate gate for both surface and underwater layers.
+
+The compiled selector preserves the 300 land fingerprint `68c2faad`;
+active combined fingerprint `d1369cc3` (30,190 land; 48,304 total selections).
+A strict actual terrain survey with seed 3833228140, 32 windows per class,
+reached 324/324 using 82,906 selections and exact depth/temperature pool
+checks. Seed 42 reached 316/324 using 79,627 selections, missing only the
+entire eight-member cooler lake pool; both seeds together cover 324/324.
+These are terrain/selector receipts rather than natural visible sightings.
+
+Rebuild or audit the table with:
+
+```sh
+python3 dev_scripts/atlas_water_habitats.py --check
+python3 dev_scripts/atlas_candidate_audit.py --aquatic
+python3 tests/atlas/test_aquatic_catalog.py
+python3 dev_scripts/test_atlas.py --case atlas_pokemon --case atlas_pokemon_boundaries --case habitat_fingerprint --case diet --case water_ecology --case encounters
+python3 dev_scripts/atlas_fauna.py --seed 3833228140 --sites 32 --strict --require-all
+```
+
+The exact linked candidate ROM SHA256 is
+`101135ed10d08edd64ba2e0e3208153150190b7126aa79e5c379bcc462fb725b`.
+The linked verifier reads all four land/water data and span symbols from
+the ARM ELF/ROM: 276 land, 48 water, 324 unique default species. EWRAM
+257,904 B (4,240 B free), IWRAM 28,648 B (4,120 B free), ROM 26,974,104 B
+(+3,768 B versus the 300-species link; all added data/code in ROM).
+
+Nine focused ASan/UBSan ecology/behavior suites passed: diet, water_food,
+land_food, encounters, water_ecology, rivalry, group_native, signal_native
+and rally_native. The native water ecology host adapters test every new
+species's compatible resource use, visible/detached stock depletion and
+exact renewal. Historical 88/150/200/250/300 isolated fingerprints and the
+previous strict 300 survey remain unchanged. The production 324-ROM
+population tour reached 50 resident records, at most three native actors,
+and 600/600 stationary full-pool scheduler advances.
+
+Natural mGBA routes on RTC 1744718435000 / seed 1571784640, without habitat
+substitutions, passed surface swim, dive, re-dive and renewable underwater
+resource use. Visible Buizel (418) moved underwater and its resident identity
+survived resurfacing and re-diving. Two detached Buizel ate verified ambient
+water resources (hunger 1085→1 and 1201→1); native Goldeen (118) ate one,
+with the resource surviving ascent and regenerating 887 display frames
+later. The layer attachment observer found zero unresolved frames. The
+prior land cooperation and controlled Remoraid/Mantine water fixture also
+passed using their historical selector spans; neither result establishes a
+new innate relationship.
+
+### Two-layer native presentation qualification
+
+All 24 additions qualified in both surface and underwater mode: **48/48
+species/layer receipts**, zero hard failures. The initial fixed river route
+qualified 20 surface and 23 underwater entries. Four surface cases
+(Seadra, Starmie, Seaking, Shellder) had visible correct sprites but did not
+show a walking animation in the bounded initial route. Clawitzer showed
+underwater animation but missed the same-life map restoration window.
+All five passed alternate key-driven routes; none were counted before
+observed. The disposable fixtures replace only species pool values, not
+actor state or terrain. The actual native water habitat check, sprite
+allocation, expected source frame hashes, OAM and normal palette bindings,
+verified movement animation, same-generation map restoration and post-menu
+visibility are required. For an observed walk pair with identical source
+pixels (e.g. Luvdisc facing north), an actual tile-frame transition with
+exact matching source pair is accepted and recorded separately from art
+changes; this does not certify all directions. The land gate is unchanged.
+
+Reproduce initial and retry tests (candidate ROM/ELF must match):
+
+```sh
+python3 dev_scripts/test_atlas_presentation.py --aquatic --layer surface --batch-size 1 --jobs 6
+python3 dev_scripts/test_atlas_presentation.py --aquatic --layer underwater --batch-size 1 --jobs 6
+python3 dev_scripts/test_atlas_presentation.py --aquatic --layer surface --alternate-route --batch-size 1 --jobs 4 SEADRA STARMIE SEAKING SHELLDER
+python3 dev_scripts/test_atlas_presentation.py --aquatic --layer underwater --alternate-route --batch-size 1 CLAWITZER
+```
+
+The native results qualify real swimmer presentation/identity and controlled
+water placement, not natural sightings across all six geographic habitats.
+Next: increase land and aquatic biodiversity toward 500 with these reusable
+spans, or separately qualify offshore/deep/cold-lake natural traversal and
+introduce more species-specific ecology without fabricating relationships.
+
+The [per-species/two-layer native receipts](ROSTER_324_NATIVE_RECEIPTS.csv)
+record exactly 48 passing cases, route and all evidence counters, plus ROM,
+ELF, catalog and observer-source hashes per run. Receipt CSV SHA256
+`0e5b9a74f34ff19bc2161bfe595da05529b2f7fbf78ebccdb6c49720a221c5e2`;
+catalog SHA256 `a3a19c056e93ebb12a5424cf7c55a9d096df0d56d0ff2ba613d62faf9886a596`.
+All surface receipts include movement animation (one Luvdisc identical-art
+case); all underwater receipts include differing source art movement. Native
+reflections below underwater sprites are preexisting presentation polish,
+not evidence of a failed actor or palette binding.
+
+Native save/reset/Continue smoke preserved seed, map position and discovery;
+ready-to-walk timing 24.846 s New Game and 22.552 s Continue at full GBA speed.
+The random opening in that smoke had no eligible visible wildlife, so its
+movement check was not exercised; separate population and aquatic routes
+provide the native movement evidence. Physical GBA hardware remains untested.

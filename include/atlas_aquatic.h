@@ -8,9 +8,9 @@ static inline bool8 AtlasAquatic_Species(u16 species)
 {
     switch (species)
     {
-#define ATLAS_FISH(form, a, b, c, d) case SPECIES_##a: case SPECIES_##b: case SPECIES_##c: case SPECIES_##d:
-#include "atlas_water_species.def"
-#undef ATLAS_FISH
+#define ATLAS_AQUATIC_SPECIES(species) case SPECIES_##species:
+#include "atlas_water_species_active.def"
+#undef ATLAS_AQUATIC_SPECIES
         return TRUE;
     default:
         return FALSE;

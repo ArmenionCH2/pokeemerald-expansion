@@ -22,7 +22,7 @@ int main(int argc, char **argv)
     unsigned seen[3][SITE_COUNT] = {0};
     unsigned count = 0;
     enum { W=384, H=192 };
-    puts("sector,biome,center_x,center_y,x,y,temperature,moisture,elevation,landform,water,species_id,rarity");
+    puts("sector,biome,center_x,center_y,x,y,temperature,moisture,elevation,landform,water,species_id,rarity,basin_height");
     for (unsigned i=0; i<W*H+ATLAS_PLAN_COUNT*(strict?2:1) && count<sites*3*(strict?SITE_COUNT:SITE_COUNT-1); i++)
     {
         unsigned k=(i*7919)%(W*H), sector=(k%W)/(W/3);
@@ -83,9 +83,16 @@ int main(int argc, char **argv)
                 bool8 other=AtlasPokemon_SelectWorld(x-ATLAS_WORLD_WIDTH,y,seed,&cell,&alias);
                 if(ok!=other || (ok && (spawn.species!=alias.species || spawn.rarity!=alias.rarity || spawn.graphicsId!=alias.graphicsId)))return 2;
             }
-            printf("%u,%u,%d,%d,%d,%d,%u,%u,%u,%u,%u,%u,%d\n",sector,biome,cx,cy,x,y,
+            u8 basinHeight = ATLAS_PLAN_SEA;
+            if (water == ATLAS_SEA && gAtlasPlanReady)
+            {
+                struct AtlasPlanSample plan;
+                AtlasPlan_SampleDetail(x, y, &plan);
+                basinHeight = plan.height;
+            }
+            printf("%u,%u,%d,%d,%d,%d,%u,%u,%u,%u,%u,%u,%d,%u\n",sector,biome,cx,cy,x,y,
                    cell.temperature,cell.moisture,cell.elevation,cell.landform,cell.waterform,
-                   spawn.species,ok ? (int)spawn.rarity : -1);
+                   spawn.species,ok ? (int)spawn.rarity : -1,basinHeight);
         }
     }
     return fflush(stdout)!=0;

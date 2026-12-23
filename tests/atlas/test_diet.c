@@ -13,8 +13,10 @@ static void Profiles(void)
 #define ATLAS_DIET(species, group) SPECIES_##species,
 #include "atlas_diet_species.def"
 #undef ATLAS_DIET
+#define ATLAS_WATER_DIET(species, mask, favorite) SPECIES_##species,
+#include "atlas_water_diet_expansion.def"
+#undef ATLAS_WATER_DIET
     };
-    assert(sizeof reviewed/sizeof reviewed[0]==47);
     for (unsigned i=0;i<sizeof reviewed/sizeof reviewed[0];i++)
     {
         struct AtlasDietProfile p=AtlasDiet_Profile(reviewed[i]);
@@ -58,17 +60,20 @@ static void Profiles(void)
 
 static void WaterMasks(void)
 {
-    const struct {u16 species;u8 mask;} expected[]={
-        {SPECIES_FINNEON,3},{SPECIES_LAPRAS,3},{SPECIES_MAGIKARP,3},{SPECIES_POLIWAG,3},{SPECIES_LOTAD,3},
-        {SPECIES_BARBOACH,5},{SPECIES_FEEBAS,5},{SPECIES_MARILL,5},
-        {SPECIES_TENTACOOL,6},{SPECIES_HORSEA,6},{SPECIES_GOLDEEN,6},{SPECIES_DRATINI,6},{SPECIES_REMORAID,6},{SPECIES_CHINCHOU,6},
-        {SPECIES_WAILMER,2},{SPECIES_MANTINE,2},{SPECIES_CLAMPERL,2},{SPECIES_CLOYSTER,2},
-        {SPECIES_SHARPEDO,4},{SPECIES_LANTURN,4},{SPECIES_RELICANTH,4},{SPECIES_SPHEAL,4},{SPECIES_SEEL,4},{SPECIES_DEWGONG,4}
+    const struct {u16 species;u8 mask,favorite;} expected[]={
+        {SPECIES_FINNEON,3,1},{SPECIES_LAPRAS,3,1},{SPECIES_MAGIKARP,3,1},{SPECIES_POLIWAG,3,1},{SPECIES_LOTAD,3,1},
+        {SPECIES_BARBOACH,5,4},{SPECIES_FEEBAS,5,4},{SPECIES_MARILL,5,1},
+        {SPECIES_TENTACOOL,6,4},{SPECIES_HORSEA,6,4},{SPECIES_GOLDEEN,6,4},{SPECIES_DRATINI,6,4},{SPECIES_REMORAID,6,4},{SPECIES_CHINCHOU,6,4},
+        {SPECIES_WAILMER,2,2},{SPECIES_MANTINE,2,2},{SPECIES_CLAMPERL,2,2},{SPECIES_CLOYSTER,2,2},
+        {SPECIES_SHARPEDO,4,4},{SPECIES_LANTURN,4,4},{SPECIES_RELICANTH,4,4},{SPECIES_SPHEAL,4,4},{SPECIES_SEEL,4,4},{SPECIES_DEWGONG,4,4},
+#define ATLAS_WATER_DIET(species, mask, favorite) { SPECIES_##species, mask, favorite },
+#include "atlas_water_diet_expansion.def"
+#undef ATLAS_WATER_DIET
     };
     const u16 active[]={
-#define ATLAS_FISH(form,a,b,c,d) SPECIES_##a,SPECIES_##b,SPECIES_##c,SPECIES_##d,
-#include "atlas_water_species.def"
-#undef ATLAS_FISH
+#define ATLAS_AQUATIC_SPECIES(species) SPECIES_##species,
+#include "atlas_water_species_active.def"
+#undef ATLAS_AQUATIC_SPECIES
     };
     assert(sizeof active/sizeof active[0]==sizeof expected/sizeof expected[0]);
     for (unsigned i=0;i<sizeof active/sizeof active[0];i++)
@@ -80,8 +85,24 @@ static void WaterMasks(void)
                 matches++;
                 assert(AtlasAquatic_Species(active[i]));
                 assert(AtlasDiet_AquaticResourceMask(active[i])==expected[j].mask);
+                struct AtlasDietProfile profile=AtlasDiet_Profile(active[i]);
+                assert(profile.edible==(expected[j].mask<<ATLAS_FOOD_ALGAE));
+                assert(profile.favorites==(expected[j].favorite<<ATLAS_FOOD_ALGAE));
+                assert(AtlasDiet_LandResourceMask(active[i])==0);
+                assert(AtlasDiet_LandFavorites(active[i])==0);
             }
         assert(matches==1);
+        for (unsigned j=i+1;j<sizeof active/sizeof active[0];j++)
+            assert(active[i]!=active[j]);
+    }
+    // Membership must not accidentally switch any land/amphibious species.
+    for (unsigned species=0;species<=NUM_SPECIES;species++)
+    {
+        bool8 member=FALSE;
+        for (unsigned i=0;i<sizeof active/sizeof active[0];i++)
+            if (species==active[i]) member=TRUE;
+        assert(AtlasAquatic_Species(species)==member);
+        if (!member) assert(AtlasDiet_AquaticResourceMask(species)==0);
     }
 }
 static void DirectedPairs(void)
@@ -171,6 +192,6 @@ static void Decisions(void)
 int main(void)
 {
     Profiles();WaterMasks();DirectedPairs();Decisions();
-    puts("atlas diet: 47 reviewed profiles, 24 aquatic masks, universal creature-food refusal and explicit rivalry decisions passed");
+    puts("atlas diet: reviewed profiles, all aquatic masks/favorites, universal creature-food refusal and explicit rivalry decisions passed");
     return 0;
 }

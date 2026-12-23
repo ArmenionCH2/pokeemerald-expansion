@@ -94,9 +94,8 @@ Press **A** in open water at least three meters deep to dive. Press **A**
 again to surface. Watch the air gauge and check depth in **Start → GEO TP**.
 Try **Coast** or **Lake shore** to compare regional swimmers. Offshore
 and deep ocean basins have distinct wildlife, as do cooler lakes.
-The active [regional roster](docs/atlas/REGIONAL_SPECIES.md) contains 300 default
-species (276 land and 24 aquatic), including 150 additional qualified
-overworld characters. The runtime retains at most three native wildlife actors and
+The active [regional roster](docs/atlas/REGIONAL_SPECIES.md) contains 324 default
+species (276 land and 48 aquatic), including 24 additional swimmers. The runtime retains at most three native wildlife actors and
 50 resident records; the roster count is not a simultaneous sprite count.
 Surface and underwater residents have separate identities in this shared
 budget. The river dive/surface/re-dive native tour verifies actual

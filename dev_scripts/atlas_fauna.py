@@ -5,6 +5,7 @@ import csv
 import re
 import shutil
 import atlas_habitats
+import atlas_water_habitats
 import subprocess
 import tempfile
 from pathlib import Path
@@ -17,13 +18,18 @@ WATER = ("DRY", "SEA", "RIVER", "LAKE")
 TIERS = ("COMMON", "UNCOMMON", "RARE", "VERY_RARE")
 
 
-def aquatic_rows():
-    for line in (ROOT / "include/atlas_water_species.def").read_text().splitlines():
-        if line.startswith("ATLAS_FISH("):
-            habitat, *names = line[11:-1].split(", ")
-            habitat = habitat.split("_")[-1]
-            for name, tier in zip(names, TIERS, strict=True):
-                yield name, {"habitat": habitat, "rarity": tier}
+def aquatic_rows(*, baseline=False):
+    for row in atlas_water_habitats.rows(baseline=baseline):
+        yield row["species"], row
+
+
+def actual_water_pool(water, temperature, basin_height):
+    if water == "SEA":
+        drop = 121 - basin_height  # ATLAS_PLAN_SEA
+        return "DEEP_SEA" if drop >= 32 else "OFFSHORE_SEA" if drop >= 10 else "SEA"
+    if water == "LAKE" and temperature < 135:
+        return "COLD_LAKE"
+    return water
 
 
 def audit(out, source, selector):
@@ -76,6 +82,7 @@ def main():
     baseline = parser.add_mutually_exclusive_group()
     baseline.add_argument("--baseline88", action="store_true", help="survey the original 88-species roster in an isolated fixture")
     baseline.add_argument("--baseline150", action="store_true", help="survey the original 150-species roster in an isolated fixture")
+    baseline.add_argument("--baseline300", action="store_true", help="survey the original 300-species roster (24 water species) in an isolated fixture")
     baseline.add_argument("--milestone", choices=(200,250), type=int, help="survey an intermediate land rollout in an isolated fixture")
     parser.add_argument("--strict", action="store_true", help="passable dry tiles, separate cold-lake sampling and seam equivalence")
     args = parser.parse_args()
@@ -84,7 +91,7 @@ def main():
     seed = args.seed
     if not 0 <= seed < 2**32:
         parser.error("seed must fit u32")
-    if (args.baseline88 or args.baseline150 or args.milestone) and args.include_candidates:
+    if (args.baseline88 or args.baseline150 or args.baseline300 or args.milestone) and args.include_candidates:
         parser.error("choose baseline or active roster")
     sources = (atlas_habitats.BASELINE88_SOURCES if args.baseline88 else
                atlas_habitats.BASELINE150_SOURCES if args.baseline150 else
@@ -99,11 +106,11 @@ def main():
                 if row["species"] in roster:
                     raise ValueError(f"duplicate {row['species']}")
                 roster[row["species"]] = row
-    for name, row in aquatic_rows():
+    expected_count = 88 if args.baseline88 else 150 if args.baseline150 else 300 if args.baseline300 else args.milestone
+    for name, row in aquatic_rows(baseline=bool(expected_count)):
         if name in roster:
             raise ValueError(f"duplicate aquatic species {name}")
         roster[name] = row
-    expected_count = 88 if args.baseline88 else 150 if args.baseline150 else args.milestone
     if expected_count and len(roster) != expected_count:
         raise ValueError("unexpected isolated roster size")
     out = ROOT / "build/fauna" / str(seed)
@@ -115,6 +122,8 @@ def main():
         out = out / "strict"
     if (ROOT / "src/data/atlas_habitats.h").read_text() != atlas_habitats.render():
         raise ValueError("production habitat header is stale")
+    if atlas_water_habitats.TARGET.read_text() != atlas_water_habitats.render():
+        raise ValueError("production aquatic habitat header is stale")
     out.mkdir(parents=True, exist_ok=True)
     names = audit(out, args.species_source, set(roster))
     with tempfile.TemporaryDirectory() as tmp:
@@ -123,6 +132,7 @@ def main():
         if expected_count:
             work = Path(tmp)
             (work / "data").mkdir()
+            (work / "data/atlas_water_habitats.h").write_text(atlas_water_habitats.render(baseline=True))
             per_habitat = (args.milestone - 150) // 10 if args.milestone else None
             (work / "data/atlas_habitats.h").write_text(
                 atlas_habitats.render(sources, expansion_300_per_habitat=per_habitat))
@@ -145,9 +155,10 @@ def main():
                 if name not in roster:
                     raise ValueError(f"unregistered selected species {name}")
                 entry = roster[name]
-                expected = entry["habitat"] if entry["habitat"] in WATER else "DRY"
-                if expected != water:
-                    raise ValueError(f"{name} on {water}")
+                expected = entry["habitat"] if entry["habitat"] in atlas_water_habitats.HABITATS else "DRY"
+                actual = actual_water_pool(water, int(row["temperature"]), int(row["basin_height"]))
+                if expected != actual:
+                    raise ValueError(f"{name}: expected {expected}, selected in {actual}")
                 tier = TIERS[int(row["rarity"])]
                 if entry["rarity"] != tier:
                     raise ValueError(f"Wrong tier for {name}")

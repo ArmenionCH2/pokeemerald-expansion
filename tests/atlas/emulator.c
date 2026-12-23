@@ -1455,9 +1455,9 @@ static unsigned layerFish(unsigned species)
 {
     switch(species)
     {
-#define ATLAS_FISH(form,a,b,c,d) case SPECIES_##a: case SPECIES_##b: case SPECIES_##c: case SPECIES_##d:
-#include "../../include/atlas_water_species.def"
-#undef ATLAS_FISH
+#define ATLAS_AQUATIC_SPECIES(name) case SPECIES_##name:
+#include "../../include/atlas_water_species_active.def"
+#undef ATLAS_AQUATIC_SPECIES
         return 1;
     default:return 0;
     }
@@ -1686,6 +1686,9 @@ static unsigned dietMask(unsigned species)
     case SPECIES_TENTACOOL:case SPECIES_HORSEA:case SPECIES_GOLDEEN:case SPECIES_DRATINI:case SPECIES_REMORAID:case SPECIES_CHINCHOU:return 6;
     case SPECIES_WAILMER:case SPECIES_MANTINE:case SPECIES_CLAMPERL:case SPECIES_CLOYSTER:return 2;
     case SPECIES_SHARPEDO:case SPECIES_LANTURN:case SPECIES_RELICANTH:case SPECIES_SPHEAL:case SPECIES_SEEL:case SPECIES_DEWGONG:return 4;
+#define ATLAS_WATER_DIET(species, mask, favorite) case SPECIES_##species: return (mask);
+#include "../../include/atlas_water_diet_expansion.def"
+#undef ATLAS_WATER_DIET
     default:return 0;
     }
 }
@@ -2667,9 +2670,9 @@ static void aquaticTour(void)
             int fish=0;
             switch(species)
             {
-#define ATLAS_FISH(form, a, b, c, d) case SPECIES_##a: case SPECIES_##b: case SPECIES_##c: case SPECIES_##d:
-#include "../../include/atlas_water_species.def"
-#undef ATLAS_FISH
+#define ATLAS_AQUATIC_SPECIES(name) case SPECIES_##name:
+#include "../../include/atlas_water_species_active.def"
+#undef ATLAS_AQUATIC_SPECIES
                 fish=1;
             }
             assert(fish==(id>=512 && id<887));
@@ -3046,11 +3049,11 @@ struct PresentationTarget
 {
     unsigned species, width, admitted, visible, animated, art, restored, shownAfterRestore;
     uint32_t pictures, animationTable, normalPalette, expected[8];
-    unsigned frameCount, requiresArtChange, paletteVerified;
+    unsigned frameCount, requiresArtChange, paletteVerified, identicalWalk;
 };
 static unsigned qualified(const struct PresentationTarget *a)
 {
-    return a->admitted && a->visible && a->animated && (a->art || !a->requiresArtChange) && a->restored && a->shownAfterRestore && a->paletteVerified;
+    return a->admitted && a->visible && a->animated && (a->art || a->identicalWalk || !a->requiresArtChange) && a->restored && a->shownAfterRestore && a->paletteVerified;
 }
 struct PresentationLast
 {
@@ -3126,7 +3129,8 @@ static void waitForStartMenu(void)
     }
     assert(i<600);
 }
-static int presentationTour(const char *manifest)
+static uint32_t fixtureCall(const char *name,const uint32_t *args,unsigned count);
+static int presentationTour(const char *manifest,int waterLayer,unsigned alternate)
 {
     struct PresentationTarget p[3]={{0}};
     struct PresentationLast last[3]={{0}};
@@ -3146,18 +3150,71 @@ static int presentationTour(const char *manifest)
     assert(feof(in) && n);fclose(in);
     uint32_t mapActive=symbol("gAtlasMapActive"),cursor=symbol("sStartMenuCursorPos"),oamTable=symbol("sOamTables_32x32");
     uint32_t faded=symbol("gPlttBufferFaded"),unfaded=symbol("gPlttBufferUnfaded"),fade=symbol("gPaletteFade"),bitmap=symbol("sSpriteTileAllocBitmap");
+    uint32_t swim=0;
+    unsigned waterStarts=0, waterCycles=0;
+    if(waterLayer>=0)
+    {
+        layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");
+        layerFault=symbol("sLayerFault");layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");
+        layerCamera=symbol("sAtlasCameraUpdating");swim=symbol("sSwimming");
+        // Same key-only river swim used by the existing aquatic/group tours.
+        layerFrames(0,240);layerFrames(34,100);layerFrames(130,140);layerFrames(34,130);layerFrames(0,60);
+        if(!core->busRead8(core,swim))goto presentationReport;
+        if(waterLayer)
+        {
+            layerFrames(1,4);layerFrames(0,20);
+            if(core->busRead16(core,layerBreath)<=550)goto presentationReport;
+            checkBed(1);
+            layerFrames(34,48);layerFrames(0,12);
+        }
+        printf("PRESENTATION WATER route=%s native swimming, disposable habitat pools only\n",waterLayer?"underwater":"surface");
+    }
     for(unsigned t=0;t<6800;t++)
     {
         static const unsigned dirs[]={16,128,32,64};
         unsigned key=t<180?0:t<220?64:t<300?0:t<370?128:t<450?0:t<520?16:t<600?0:dirs[(t-600)/140%4];
         if(t>=3200)key=t%300<240?16:128;
+        if(waterLayer>=0)
+        {
+            // Keep the ordinary river route. Long, stationary windows give
+            // swimmers time to move into the visible screen on their own.
+            key=(t%300<260)?0:((t/300)&1?16:32);
+            // Bounded alternate route with all four ordinary movement
+            // directions; preserves the same native habitat and proof gate.
+            if(alternate)key=t%200<64?dirs[(t/200)%4]:0;
+            unsigned air=core->busRead16(core,layerBreath);
+            if(waterLayer&&air<(alternate?80:100)&&waterCycles<12)
+            {
+                memset(last,0,sizeof(last));memset(walkGeneration,0,sizeof(walkGeneration));
+                memset(walkArt,0,sizeof(walkArt));memset(restoredGeneration,0,sizeof(restoredGeneration));
+                if(air){layerFrames(1,4);layerFrames(0,20);}
+                if(!core->busRead16(core,layerBreath)&&core->busRead8(core,swim))
+                {
+                    layerFrames(1,4);layerFrames(0,20);waterCycles++;
+                    if(core->busRead16(core,layerBreath)>550){checkBed(1);layerFrames(34,48);layerFrames(0,12);}
+                }
+            }
+        }
         frames(key?key|2:0,1);
+        if(waterLayer>=0)
+        {
+            struct LayerView lv=observeLayers();
+            if(core->busRead8(core,layerUpdating)||core->busRead8(core,layerCamera)
+               ||lv.layer!=(unsigned)waterLayer||!core->busRead8(core,swim))
+            {memset(last,0,sizeof(last));continue;}
+            if(!waterStarts++)checkBed(waterLayer);
+        }
         struct ActorView v=actors();unsigned live=0,distinct=0,needMap=0;
         for(unsigned i=0;i<3;i++)
         {
             if(!(v.mask&(1u<<i))) { memset(&last[i],0,sizeof(last[i])); walkGeneration[i]=0;walkArt[i]=0;continue; }
             if(walkGeneration[i]!=v.generation[i]) { walkGeneration[i]=0; walkArt[i]=0; }
             unsigned q=presentationIndex(p,n,presentationSpecies(i));struct PresentationTarget *a=&p[q];
+            if(waterLayer>=0)
+            {
+                assert(layerFish(a->species));
+                assert((core->busRead32(core,rosterAddr+28*i+4)>>27&3)==(unsigned)waterLayer);
+            }
             a->admitted++;live++;distinct|=1u<<q;
             unsigned sprite=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*i+21);
             assert(core->busRead32(core,sprite+0x0c)==a->pictures);
@@ -3202,7 +3259,14 @@ static int presentationTour(const char *manifest)
                 match&=c==core->busRead16(core,faded+0x200+palette*32+k*2);
                 normalMatch&=core->busRead16(core,unfaded+0x200+palette*32+k*2)==core->busRead16(core,a->normalPalette+k*2);
             }
-            if(!ink || !colors || !match)continue;
+            if(!ink || !colors || !match || (waterLayer>=0&&!normalMatch))continue;
+            if(waterLayer>=0&&(!a->visible||restoredGeneration[i]==v.generation[i]))
+            {
+                unsigned obj=objectsAddr+36*core->busRead8(core,rosterAddr+28*i+20);
+                // Read-only native habitat predicate verifies the ready
+                // stream and actual loaded map, not merely tile artwork.
+                assert(fixtureCall("AtlasField_Habitable",(const uint32_t[]){obj,v.x[i],v.y[i]},3));
+            }
             unsigned frameIndex=(tile-start)/16-1;
             assert(frameIndex<a->frameCount && hash==a->expected[frameIndex]);
             if(!a->visible){snprintf(path,sizeof(path),"build/atlas-emulator/presentation-%u.ppm",a->species);shot(path);}
@@ -3210,13 +3274,31 @@ static int presentationTour(const char *manifest)
             a->paletteVerified|=normalMatch;
             if(restoredGeneration[i]==v.generation[i])
             {
-                if(!a->shownAfterRestore){snprintf(path,sizeof(path),"build/atlas-emulator/restored-%u.ppm",a->species);shot(path);}
+                if(!a->shownAfterRestore)
+                {
+                    if(waterLayer>=0)checkBed(waterLayer);
+                    snprintf(path,sizeof(path),"build/atlas-emulator/restored-%u.ppm",a->species);shot(path);
+                }
                 a->shownAfterRestore++;
             }
             unsigned animNum=core->busRead8(core,sprite+0x2a);
             if(last[i].generation==v.generation[i] && animNum>=4 && animNum<8 && last[i].anim==animNum)
             {
-                if(last[i].tile!=tile-start){a->animated++;walkGeneration[i]=v.generation[i];}
+                if(last[i].tile!=tile-start)
+                {
+                    a->animated++;walkGeneration[i]=v.generation[i];
+                    // Some aquatic direction pairs have truly identical
+                    // source art, even when other directions differ. Count
+                    // an exact source pair tile transition, not fake pixel
+                    // change. Only observed directions are certified.
+                    if(waterLayer>=0 && last[i].tile>=16 && !(last[i].tile%16))
+                    {
+                        unsigned previousFrame=last[i].tile/16-1;
+                        if(previousFrame<a->frameCount && (previousFrame^1u)==frameIndex
+                           && a->expected[previousFrame]==a->expected[frameIndex] && last[i].hash==hash)
+                        {a->identicalWalk++;walkArt[i]=1;}
+                    }
+                }
                 if(last[i].hash!=hash){a->art++;walkArt[i]=1;}
             }
             last[i]=(struct PresentationLast){v.generation[i],hash,tile-start,animNum};
@@ -3224,9 +3306,11 @@ static int presentationTour(const char *manifest)
         }
         if(live>maxLive)maxLive=live;
         unsigned sheets=__builtin_popcount(distinct);if(sheets>maxDistinct)maxDistinct=sheets;
-        if(needMap && t>=nextMap)
+        if(needMap && t>=nextMap && (waterLayer!=1||core->busRead16(core,layerBreath)>(alternate?120:200)))
         {
-            frames(0,32);settle();press(8);waitForStartMenu();
+            frames(0,32);settle();
+            if(waterLayer>=0 && (!!core->busRead16(core,layerBreath)!=(unsigned)waterLayer))continue;
+            press(8);waitForStartMenu();
             struct ActorView before=actors();
             for(unsigned i=0;core->busRead8(core,cursor)!=0 && i<8;i++)press(64);
             assert(core->busRead8(core,cursor)==0);
@@ -3234,6 +3318,7 @@ static int presentationTour(const char *manifest)
             assert(core->busRead8(core,mapActive));
             press(2);waitForStartMenu();assert(!core->busRead8(core,mapActive));
             struct ActorView after=actors();
+            if(waterLayer>=0)assert(!!core->busRead16(core,layerBreath)==(unsigned)waterLayer);
             for(unsigned i=0;i<3;i++)if(before.mask&(1u<<i))
             {
                 assert((after.mask&(1u<<i)) && after.generation[i]==before.generation[i]);
@@ -3250,11 +3335,14 @@ static int presentationTour(const char *manifest)
         for(unsigned i=0;i<n;i++)complete&=qualified(&p[i]);
         if(complete && t>=1200)break;
     }
+presentationReport:;
     unsigned passed=1;
     for(unsigned i=0;i<n;i++)
     {
         unsigned ok=qualified(&p[i]);
-        printf("PRESENTATION species=%u admitted=%u oam_ink=%u anim_change=%u art_change=%u restored=%u post_restore=%u normal_palette=%u %s\n",p[i].species,p[i].admitted,p[i].visible,p[i].animated,p[i].art,p[i].restored,p[i].shownAfterRestore,p[i].paletteVerified,ok?"PASS":"UNOBSERVED");
+        printf("PRESENTATION species=%u admitted=%u oam_ink=%u anim_change=%u art_change=%u restored=%u post_restore=%u normal_palette=%u",p[i].species,p[i].admitted,p[i].visible,p[i].animated,p[i].art,p[i].restored,p[i].shownAfterRestore,p[i].paletteVerified);
+        if(waterLayer>=0)printf(" medium=water layer=%s identical_art_walk=%u",waterLayer?"underwater":"surface",p[i].identicalWalk);
+        printf(" %s\n",ok?"PASS":"UNOBSERVED");
         passed&=ok;
     }
     printf("PRESENTATION PRESSURE peak_live=%u peak_distinct_sheets=%u\n",maxLive,maxDistinct);
@@ -3278,7 +3366,11 @@ int main(int argc,char **argv)
     tileTags=symbol("sSpriteTileRangeTags");tileRanges=symbol("sSpriteTileRanges");paletteTags=symbol("sSpritePaletteTags");
     core=mCoreFind(argv[1]);assert(core&&core->init(core));mCoreInitConfig(core,NULL);
     core->setVideoBuffer(core,pixels,240);assert(mCoreLoadFile(core,argv[1]));assert(mCoreAutoloadSave(core));
-    int presentation=argc==4 && !strncmp(argv[3],"--presentation=",15);
+    int waterAlt=argc==4 && !strncmp(argv[3],"--water-presentation-alt=",25);
+    int deepAlt=argc==4 && !strncmp(argv[3],"--deep-presentation-alt=",24);
+    int waterPresentation=argc==4 && (!strncmp(argv[3],"--water-presentation=",21)||waterAlt);
+    int deepPresentation=argc==4 && (!strncmp(argv[3],"--deep-presentation=",20)||deepAlt);
+    int presentation=argc==4 && (!strncmp(argv[3],"--presentation=",15)||waterPresentation||deepPresentation);
     int population=argc==4 && !strcmp(argv[3],"--population");
     int waterFood=argc==4 && !strcmp(argv[3],"--water-food");
     int landFood=argc==4 && (!strcmp(argv[3],"--land-food") || !strncmp(argv[3],"--land-food-rtc=",16));
@@ -3367,7 +3459,7 @@ int main(int argc,char **argv)
     if(rally){int result=rallyTour(rallyFixture);core->deinit(core);return result;}
     if(prideControlled){int result=prideControlledTour();core->deinit(core);return result;}
     if(duelControlled){int result=duelControlledTour();core->deinit(core);return result;}
-    if(presentation){int result=presentationTour(argv[3]+15);core->deinit(core);return result;}
+    if(presentation){int result=presentationTour(argv[3]+(waterAlt?25:deepAlt?24:waterPresentation?21:deepPresentation?20:15),waterPresentation?0:deepPresentation?1:-1,waterAlt||deepAlt);core->deinit(core);return result;}
     if(group){int result=groupTour(prideGuard?4:cooperation?1:cooperationWaterFixture?3:0);core->deinit(core);return result;}
     if(predation){int result=rivalryTour(predationEscape,rivalryCoast);core->deinit(core);return result;}
     if(landFood || berryFood){int result=landFoodTour(berryFood);core->deinit(core);return result;}

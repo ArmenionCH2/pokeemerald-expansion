@@ -17,19 +17,23 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from atlas_candidate_audit import audit_catalog, LEGACY_CATALOG
+from atlas_candidate_audit import audit_catalog, audit_aquatic_catalog, LEGACY_CATALOG
 
 ROOT = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("species", nargs="*", help="optional candidate species names")
 p.add_argument("--rom", type=Path, default=ROOT/"pokeemerald.gba")
 p.add_argument("--elf", type=Path, default=ROOT/"pokeemerald.elf")
-p.add_argument("--catalog", type=Path, default=LEGACY_CATALOG, help="candidate addition CSV; defaults to original 62")
+p.add_argument("--catalog", type=Path, help="candidate addition CSV; default original 62 (land) or water_expansion.csv (aquatic)")
+p.add_argument("--aquatic", action="store_true", help="qualify only water-admitted candidates")
+p.add_argument("--layer", choices=("surface","underwater"), default="surface")
+p.add_argument("--alternate-route",action="store_true",help="bounded alternate four-direction aquatic key route")
 p.add_argument("--batch-size", type=int, choices=(1,2,3), default=3)
 p.add_argument("--batch-index", type=int)
 p.add_argument("--jobs", type=int, choices=range(1,7), default=1)
 p.add_argument("--retry-unobserved", action="store_true", help="retry only missing observations as single-species fixtures")
 a = p.parse_args()
+if not a.aquatic and (a.layer!="surface" or a.alternate_route):p.error("--layer underwater and --alternate-route require --aquatic")
 rom, elf = a.rom.resolve(), a.elf.resolve()
 # Verify that symbols identify the exact ROM before deriving fixture offsets.
 with tempfile.TemporaryDirectory() as tmp:
@@ -38,8 +42,8 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([str(ROOT/"tools/gbafix/gbafix"),str(rebuilt),"-p","--silent"],check=True)
     if hashlib.sha256(rebuilt.read_bytes()).digest()!=hashlib.sha256(rom.read_bytes()).digest():
         p.error("ROM does not match ELF")
-catalog = a.catalog.resolve()
-records = audit_catalog(catalog)
+catalog = (a.catalog or (ROOT/"data/atlas/water_expansion.csv" if a.aquatic else LEGACY_CATALOG)).resolve()
+records = audit_aquatic_catalog(catalog) if a.aquatic else audit_catalog(catalog)
 catalog_hash=hashlib.sha256(catalog.read_bytes()).hexdigest()
 indexed = {r["species"]:r for r in records}
 chosen = a.species or list(indexed)
@@ -85,7 +89,26 @@ land,water,spans=map(span,("sLandPools","sWaterPools","sLandPoolStarts"))
 for i,x in enumerate((land,water,spans)):
     for y in (land,water,spans)[i+1:]:
         if x[0]<y[0]+y[1] and y[0]<x[0]+x[1]:p.error("overlapping table symbols")
-if spans[1]!=100 or water[1]!=56:p.error("unexpected pool layout")
+if spans[1]!=100:p.error("unexpected land pool layout")
+hasWaterSpans=any(x.endswith(" sWaterPoolStarts") for x in sized.splitlines())
+if hasWaterSpans:
+    waterSpans=span("sWaterPoolStarts")
+    if waterSpans[1]!=70 or any(waterSpans[0]<x[0]+x[1] and x[0]<waterSpans[0]+waterSpans[1] for x in (land,water,spans)):
+        p.error("invalid water pool span symbol")
+    with rom.open("rb") as f:
+        f.seek(waterSpans[0]);wstarts=struct.unpack("<35H",f.read(70))
+        f.seek(water[0]);wold=struct.unpack("<"+"H"*(water[1]//2),f.read(water[1]))
+    if wstarts[:5]!=(0,)*5 or wstarts[-1]!=len(wold) or not all(wold):p.error("invalid water pool bounds")
+    for h in range(1,7):
+        wr=wstarts[5*h:5*h+5]
+        if wr[0]!=wstarts[5*h-1] or any(x>=y for x,y in zip(wr,wr[1:])):p.error("invalid water rarity spans")
+else:
+    if water[1]!=56:p.error("unexpected legacy water pool layout")
+    with rom.open("rb") as f:
+        f.seek(water[0]);legacyWater=struct.unpack("<28H",f.read(56))
+    if legacyWater[:4]!=(0,)*4 or not all(legacyWater[4:]):p.error("invalid legacy water pool entries")
+    # Legacy fixed-width row 0 is dry and must remain zero.
+    wstarts=None
 with rom.open("rb") as f:
     f.seek(spans[0]);starts=struct.unpack("<50H",f.read(spans[1]))
     f.seek(land[0]);old=struct.unpack("<"+"H"*(land[1]//2),f.read(land[1]))
@@ -125,11 +148,27 @@ def run(batch):
             replacements.extend(batch[(i+h+tier)%len(batch)][0] for i in range(end-begin))
     assert(len(replacements)==len(old))
     with fixture.open("r+b") as f:
-        f.seek(land[0]);f.write(struct.pack("<"+"H"*len(old),*replacements))
-        f.seek(water[0]);f.write(bytes(water[1]))
+        if a.aquatic:
+            f.seek(land[0]);f.write(bytes(land[1]))
+            waterValues=[]
+            if wstarts is None:
+                waterValues=[0]*4+[batch[i%len(batch)][0] for i in range(24)]
+            else:
+                for h in range(1,7):
+                    row=wstarts[5*h:5*h+5]
+                    for tier,(begin,end) in enumerate(zip(row,row[1:])):
+                        waterValues.extend(batch[(i+h+tier)%len(batch)][0] for i in range(end-begin))
+            if len(waterValues)*2!=water[1]:raise ValueError("invalid water fixture size")
+            f.seek(water[0]);f.write(struct.pack("<"+"H"*len(waterValues),*waterValues))
+        else:
+            f.seek(land[0]);f.write(struct.pack("<"+"H"*len(old),*replacements))
+            f.seek(water[0]);f.write(bytes(water[1]))
     log=folder/"result.log"
+    option="--presentation="
+    if a.aquatic:
+        option=("--water-presentation" if a.layer=="surface" else "--deep-presentation")+("-alt=" if a.alternate_route else "=")
     with log.open("w") as stream:
-        try:status=subprocess.run([str(exe),str(fixture),str(symbols),"--presentation="+str(manifest)],
+        try:status=subprocess.run([str(exe),str(fixture),str(symbols),option+str(manifest)],
                                   cwd=folder,stdout=stream,stderr=subprocess.STDOUT,timeout=600,pass_fds=(lock.fileno(),)).returncode
         except subprocess.TimeoutExpired:status="timeout"
     lines=log.read_text(errors="replace").splitlines()
@@ -145,7 +184,7 @@ def run(batch):
             try:
                 kv=dict(field.split("=",1) for field in fields[1:-1])
                 species=int(kv["species"])
-                if species in receipts or fields[-1] not in ("PASS","UNOBSERVED"):
+                if species in receipts or fields[-1] not in ("PASS","UNOBSERVED") or (a.aquatic and (kv.get("medium")!="water" or kv.get("layer")!=a.layer)):
                     receipt_error=True
                 receipts[species]=dict(kv,result=fields[-1])
             except (ValueError, KeyError):
@@ -169,7 +208,7 @@ qualified={species for r in all_results if r["status"] in (0,3) for species,rece
 wanted={r[0] for group in groups for r in group}
 hard=[r for r in all_results if r["status"] not in (0,3)]
 report=dict(rom_sha256=rom_hash,elf_sha256=elf_hash,harness_sha256=harness_hash,
-            catalog=str(catalog),catalog_sha256=catalog_hash,
+            catalog=str(catalog),catalog_sha256=catalog_hash,medium="water" if a.aquatic else "land",layer=a.layer,alternate_route=a.alternate_route,
             requested=sorted(wanted),qualified=sorted(qualified),unobserved=sorted(wanted-qualified),
             hard_failures=[r["batch"] for r in hard],results=all_results)
 (out/"qualification.json").write_text(json.dumps(report,indent=2)+"\n")

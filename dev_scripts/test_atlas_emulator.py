@@ -22,7 +22,7 @@ parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC overrid
 parser.add_argument('--underwater-rtc',type=int,help='test-only fixed RTC override for underwater route')
 parser.add_argument('--wildlife-rtc',type=int,help='test-only fixed RTC override for the wildlife route')
 parser.add_argument('--land-food-rtc',type=int,help='test-only fixed RTC override for natural land food route')
-parser.add_argument('--legacy150',action='store_true',help='replay the prior 150-species land roster in a disposable new-game ROM copy')
+parser.add_argument('--legacy150',action='store_true',help='replay the prior 150-species roster in a disposable new-game ROM copy')
 parser.add_argument('--snapshot',type=Path,help='Dump the live journal after world entry instead of the full smoke test')
 args=parser.parse_args()
 # Historical CLI aliases remain supported.
@@ -102,19 +102,53 @@ if args.legacy150 or args.tour in land_water_patch_tours:
             f.seek(offset);f.write(struct.pack(f'<{size//2}H',*(values+[0]*(size//2-len(values)))))
             f.seek(spans);f.write(struct.pack('<50H',*legacy_starts))
         print('CONTROLLED LEGACY150 COPY: prior land selector spans; production roster untouched',flush=True)
-if args.tour in land_water_patch_tours:
-    with rom.open('r+b') as f:
-        f.seek(pool_symbol('sWaterPools', 56)[0])
-        if args.tour == 'cooperation-water-fixture':
-            import struct
-            # Controlled fixture only: preserve invalid pool, alternate existing aquatic species.
-            f.write(struct.pack('<28H',*([0]*4+[223,226,226,223]*6)))
-            land_off,land_size=pool_symbol('sLandPools')
-            f.seek(land_off)
-            f.write(bytes(land_size))
-            print('CONTROLLED FIXTURE: temporary water species pools substituted and land pools disabled; trust and actor state remain native',flush=True)
-        else:
-            f.write(bytes(56))
+# Expanded water tables retain their old tier member first. Historical
+# fixtures replay the old one-per-tier selector, with no production mutation.
+if args.legacy150 or args.tour in land_water_patch_tours:
+    water_off,water_size=pool_symbol('sWaterPools')
+    expanded=any(x.endswith(' sWaterPoolStarts') for x in nm.splitlines())
+    if expanded:
+        start_off,_=pool_symbol('sWaterPoolStarts',70)
+        if water_size%2:parser.error('Odd water pool size')
+        with rom.open('rb') as f:
+            f.seek(start_off);water_starts=struct.unpack('<35H',f.read(70))
+            f.seek(water_off);water_old=struct.unpack(f'<{water_size//2}H',f.read(water_size))
+        if water_starts[:5]!=(0,)*5 or water_starts[-1]!=len(water_old) or not all(water_old):
+            parser.error('Unexpected expanded water pool layout')
+        old24=[];historical_starts=[0]*5
+        for h in range(1,7):
+            row=water_starts[5*h:5*h+5]
+            if row[0]!=water_starts[5*h-1] or any(a>=b for a,b in zip(row,row[1:])):
+                parser.error('Invalid expanded water rarity spans')
+            historical_starts.extend(range(len(old24),len(old24)+5))
+            old24.extend(water_old[row[t]] for t in range(4))
+        if len(set(old24))!=24:parser.error('Invalid historical water members')
+        # Verify the actual first member against the pinned historical list.
+        source=(R/'include/constants/species.h').read_text()
+        ids={n:int(v) for n,v in re.findall(r"^\s*SPECIES_(\w+)\s*=\s*(\d+)\s*,",source,re.M)}
+        for name,target in re.findall(r"^\s*SPECIES_(\w+)\s*=\s*SPECIES_(\w+)\s*,",source,re.M):
+            if target in ids:ids[name]=ids[target]
+        order=[]
+        for line in (R/'include/atlas_water_species.def').read_text().splitlines():
+            if line.startswith('ATLAS_FISH('):order.extend(line[11:-1].split(', ')[1:])
+        if len(order)!=24 or old24!=[ids[n] for n in order]:parser.error('Historical water members mismatch')
+        if args.legacy150 or args.tour=='cooperation-water-fixture':
+            values=([223,226,226,223]*6 if args.tour=='cooperation-water-fixture' else old24)
+            with rom.open('r+b') as f:
+                f.seek(water_off);f.write(struct.pack(f'<{water_size//2}H',*(values+[0]*(water_size//2-24))))
+                f.seek(start_off);f.write(struct.pack('<35H',*historical_starts))
+    elif water_size!=56:
+        parser.error('Unexpected legacy water pool layout')
+    if args.tour in land_water_patch_tours:
+        with rom.open('r+b') as f:
+            if args.tour == 'cooperation-water-fixture':
+                if not expanded:
+                    f.seek(water_off);f.write(struct.pack('<28H',*([0]*4+[223,226,226,223]*6)))
+                land_off,land_size=pool_symbol('sLandPools')
+                f.seek(land_off);f.write(bytes(land_size))
+                print('CONTROLLED FIXTURE: temporary water species pools substituted and land pools disabled; trust and actor state remain native',flush=True)
+            else:
+                f.seek(water_off);f.write(bytes(water_size))
 
 if args.tour in ('pride-guard-fixture','rival-warning-fixture','pride-controlled','rally-fixture'):
     # Substitute only deterministic habitat species entries of the disposable

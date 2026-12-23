@@ -34,6 +34,15 @@ static const struct AtlasDietProfile sProfiles[] = {
     ATLAS_DIET_GROUPS(GROUP)
 #undef GROUP
 };
+// Expansion rows carry water-local resource bits, not Pokémon food IDs.
+#define WATER_DIET_BITS(mask) ((mask) << ATLAS_FOOD_ALGAE)
+#define ATLAS_WATER_DIET(species, mask, favorite) \
+    _Static_assert((mask) > 0 && (mask) <= 7 && \
+        ((favorite)==1 || (favorite)==2 || (favorite)==4) && \
+        ((mask)&(favorite)), "Invalid aquatic diet: " #species);
+#include "atlas_water_diet_expansion.def"
+#undef ATLAS_WATER_DIET
+
 static bool8 SpeciesValid(u16 species)
 {
     return species > SPECIES_NONE && species < NUM_SPECIES;
@@ -45,6 +54,13 @@ struct AtlasDietProfile AtlasDiet_Profile(u16 species)
 #define ATLAS_DIET(species, group) case SPECIES_##species: return sProfiles[DIET_##group];
 #include "atlas_diet_species.def"
 #undef ATLAS_DIET
+#define ATLAS_WATER_DIET(species, mask, favorite) case SPECIES_##species: \
+        return (struct AtlasDietProfile){ \
+            .kind = (mask)==1 ? ATLAS_DIET_HERBIVORE : \
+                    ((mask)&1 || (mask)==2) ? ATLAS_DIET_OMNIVORE : ATLAS_DIET_CARNIVORE, \
+            .edible=WATER_DIET_BITS(mask), .favorites=WATER_DIET_BITS(favorite) };
+#include "atlas_water_diet_expansion.def"
+#undef ATLAS_WATER_DIET
     default:
         if (SpeciesValid(species))
             return (struct AtlasDietProfile)PROFILE(UNREVIEWED, FOOD(BERRY), FOOD(BERRY));

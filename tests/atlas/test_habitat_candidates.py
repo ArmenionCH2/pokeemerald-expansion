@@ -12,10 +12,15 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "dev_scripts"))
 import atlas_habitats
 from atlas_candidate_audit import audit_catalog
-from atlas_fauna import aquatic_rows
+import atlas_water_habitats
 
-aquatic = list(aquatic_rows())
-assert len(aquatic) == len({name for name, _ in aquatic}) == 24
+subprocess.run([sys.executable, "dev_scripts/atlas_water_habitats.py", "--check"], cwd=ROOT, check=True)
+legacy_aquatic = atlas_water_habitats.legacy_rows()
+assert len(legacy_aquatic) == len({r["species"] for r in legacy_aquatic}) == 24
+aquatic = atlas_water_habitats.rows()
+assert len(aquatic) == len({r["species"] for r in aquatic}) == 48
+for h in atlas_water_habitats.HABITATS:
+    assert Counter(r["rarity"] for r in aquatic if r["habitat"] == h) == dict.fromkeys(atlas_water_habitats.TIERS, 2)
 
 assert len(audit_catalog(atlas_habitats.EXPANSION_SOURCE)) == 62
 records = audit_catalog(atlas_habitats.EXPANSION_300_SOURCE)
@@ -68,6 +73,7 @@ int main(void)
 with tempfile.TemporaryDirectory() as td:
     work = Path(td)
     (work / "data").mkdir()
+    (work / "data/atlas_water_habitats.h").write_text(atlas_water_habitats.render(baseline=True))
     shutil.copyfile(ROOT / "src/atlas_pokemon.c", work / "atlas_pokemon.c")
     (work / "candidate.c").write_text(source)
     common=[os.environ.get("CC","cc"),"-std=c99","-O1","-g","-Wall","-Wextra","-Werror",

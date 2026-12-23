@@ -47,6 +47,7 @@ if not selected or 'land_food' in selected:
 if not selected or 'atlas_pokemon' in selected:
     subprocess.run(['python3', 'dev_scripts/atlas_habitats.py', '--check'], cwd=R, check=True)
     subprocess.run(['python3', 'tests/atlas/test_habitat_candidates.py'], cwd=R, check=True)
+    subprocess.run(['python3', 'tests/atlas/test_aquatic_catalog.py'], cwd=R, check=True)
 for modules, cases in groups.items():
     for case in cases:
         if selected and case not in selected:continue

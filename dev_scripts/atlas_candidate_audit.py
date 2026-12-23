@@ -9,6 +9,9 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_CATALOG = ROOT/"data/atlas/habitat_expansion_150.csv"
+LAND_300_CATALOG = ROOT/"data/atlas/habitat_expansion_300.csv"
+AQUATIC_CATALOG = ROOT/"data/atlas/water_expansion.csv"
+AQUATIC_HABITATS = {"SEA", "OFFSHORE_SEA", "DEEP_SEA", "RIVER", "LAKE", "COLD_LAKE"}
 
 def require(ok, msg):
     if not ok:
@@ -26,7 +29,7 @@ def palette(path):
     require(all(len(rgb) == 3 and all(0 <= c <= 255 for c in rgb) for rgb in colors), str(path))
     return colors
 
-def audit(rows, prior_species=()):
+def audit(rows, prior_species=(), *, aquatic=False):
     src = "\n".join(p.read_text() for p in sorted((ROOT/"src/data/pokemon/species_info").glob("gen_*_families.h")))
     parts = re.split(r"^\s*\[SPECIES_(\w+)\]\s*=", src, flags=re.M)
     bodies = dict(zip(parts[1::2], parts[2::2]))
@@ -42,7 +45,7 @@ def audit(rows, prior_species=()):
     for line in (ROOT/"include/atlas_water_species.def").read_text().splitlines():
         if line.startswith("ATLAS_FISH("):
             baseline.update(line[11:-1].split(", ")[1:])
-    habitats = {r["habitat"] for r in base}
+    habitats = AQUATIC_HABITATS if aquatic else {r["habitat"] for r in base}
     tiers = {"COMMON", "UNCOMMON", "RARE", "VERY_RARE"}
     def resolve(n):
         return ids.get(n, ids.get(aliases.get(n)))
@@ -100,12 +103,30 @@ def audit_catalog(path):
     require(results, "empty candidate catalog")
     return results
 
+def audit_aquatic_catalog(path=None):
+    """Qualify new swimmers against all 300 previously active default forms."""
+    path = Path(path or AQUATIC_CATALOG).resolve()
+    prior = []
+    for catalog in (LEGACY_CATALOG, LAND_300_CATALOG):
+        with catalog.open() as f:
+            prior.extend(r["species"] for r in csv.DictReader(f))
+    with path.open() as f:
+        rows = list(csv.DictReader(f))
+    for row in rows:
+        mask, favorite = int(row["mask"]), int(row["favorite"])
+        require(0 < mask <= 7 and favorite in (1, 2, 4) and (favorite & mask), row["species"]+" invalid environmental diet")
+        require(row["habitat"] != "DEEP_SEA" or (mask & 6), row["species"]+" no deep-water resource")
+    results = audit(rows, prior, aquatic=True)
+    require(results, "empty aquatic candidate catalog")
+    return results
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalog", type=Path, default=LEGACY_CATALOG)
+    parser.add_argument("--catalog", type=Path)
+    parser.add_argument("--aquatic", action="store_true")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
-    results = audit_catalog(args.catalog)
+    results = audit_aquatic_catalog(args.catalog) if args.aquatic else audit_catalog(args.catalog or LEGACY_CATALOG)
     if args.json:
         print(json.dumps(results, indent=2))
     else:

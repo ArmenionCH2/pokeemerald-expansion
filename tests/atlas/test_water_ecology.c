@@ -13,6 +13,58 @@ static unsigned Poll(struct AtlasRoam *p,struct AtlasTrack*t,struct AtlasBonds*h
     AtlasBehavior_Offscreen(p,t,h,t->x,t->y,NoStep,NULL);
     return sOrchard.hunger[t-p->tracks];
 }
+// Use real WaterForage, not a synthetic diet check, on a deterministic
+// compatible environmental resource for each newly reviewed swimmer.
+static void ExpansionMeals(void)
+{
+    const struct {u16 species;u8 diet;} additions[]={
+#define ATLAS_WATER_DIET(species, mask, favorite) {SPECIES_##species, mask},
+#include "atlas_water_diet_expansion.def"
+#undef ATLAS_WATER_DIET
+    };
+    for(unsigned i=0;i<sizeof additions/sizeof additions[0];i++)
+    {
+        unsigned y=0, kind=0;
+        memset(&sWaterFood,0,sizeof sWaterFood);
+        for(unsigned seed=1;seed<=64 && !kind;seed++)
+        {
+            AtlasWaterFood_SetWorld(&sWaterFood,seed,34);
+            for(y=2;y<31;y++)
+            {
+                kind=AtlasWaterFood_Kind(&sWaterFood,10,y,ATLAS_LAYER_UNDERWATER,3)&additions[i].diet;
+                if(kind) break;
+            }
+        }
+        assert(kind && y<31);
+        struct AtlasActorSpawnKey key;
+        assert(AtlasActor_MakeSpawnKeyLayer(&key,sWaterFood.seed,10,y,additions[i].species,34,ATLAS_LAYER_UNDERWATER));
+        roster.slots[0].key=key;
+        gObjectEvents[1].currentCoords.x=10;
+        gObjectEvents[1].currentCoords.y=y;
+        sForage.actor[0].appetite=900;
+        assert(AtlasWaterFood_Available(&sWaterFood,10,y,key.layer,3,additions[i].diet,FALSE));
+        submerged=FALSE;
+        assert(!WaterForage(&sWild.brains[0],&gObjectEvents[1],15,25-y,25,25));
+        submerged=TRUE;
+        assert(WaterForage(&sWild.brains[0],&gObjectEvents[1],15,25-y,25,25));
+        assert(sForage.actor[0].appetite==0);
+        assert(!AtlasWaterFood_Available(&sWaterFood,10,y,key.layer,3,additions[i].diet,FALSE));
+
+        // A detached individual follows the same diet and cannot feed on
+        // an already depleted site. Restore its own compatible site after
+        // renewal, retaining normal layer and identity validation.
+        struct AtlasRoam pool={0};
+        struct AtlasBonds history={0};
+        struct AtlasTrack *track=AtlasRoam_Attach(&pool,&key,10,y);
+        assert(track);
+        track->live=FALSE;
+        sOrchard.hunger[0]=1201;
+        AtlasWaterFood_Tick(&sWaterFood,900);
+        assert(AtlasWaterFood_Available(&sWaterFood,10,y,key.layer,3,additions[i].diet,TRUE));
+        assert(Poll(&pool,track,&history)==1);
+        assert(!AtlasWaterFood_Available(&sWaterFood,10,y,key.layer,3,additions[i].diet,TRUE));
+    }
+}
 int main(void)
 {
     struct AtlasRoam p={0};struct AtlasBonds h={0};struct AtlasActorSpawnKey k;
@@ -52,6 +104,7 @@ int main(void)
     sForage.actor[0].appetite=900;
     assert(!WaterForage(&sWild.brains[0],&gObjectEvents[1],15,15,25,25));
     assert(sForage.actor[0].appetite==900&&Remaining()==600);
+    ExpansionMeals();
     puts("PASS visible/detached water meals share stock; wrong layer, species, inaccessible depth, live remote and exact recovery guarded");
     return 0;
 }

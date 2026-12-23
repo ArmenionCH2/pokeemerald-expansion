@@ -39,6 +39,30 @@ int main(void)
     waterColumn=11;
     struct ObjectEvent *fish=&gObjectEvents[1];
     assert(!AtlasField_Legal(fish,DIR_NORTH));
+    // Every active aquatic default enters the same native habitat and
+    // combat adapters; verify both layers and stale identity refusals.
+    const u16 swimmers[]={
+#define ATLAS_AQUATIC_SPECIES(species) SPECIES_##species,
+#include "atlas_water_species_active.def"
+#undef ATLAS_AQUATIC_SPECIES
+    };
+    for(unsigned i=0;i<sizeof swimmers/sizeof swimmers[0];i++)
+    {
+        roster.slots[0].key.species=swimmers[i];
+        assert(Style(swimmers[i])==STYLE_WATER);
+        assert(AtlasField_SurfaceLayer(swimmers[i],11,10,ATLAS_LAYER_SURFACE));
+        assert(!AtlasField_SurfaceLayer(swimmers[i],12,10,ATLAS_LAYER_SURFACE));
+        assert(AtlasField_Legal(fish,DIR_NORTH) && !AtlasField_Legal(fish,DIR_EAST));
+        assert(AtlasBehavior_WaterStep(fish,11,9));
+        submerged=TRUE;
+        assert(!AtlasBehavior_WaterStep(fish,11,9)); // old surface ownership
+        roster.slots[0].key.layer=ATLAS_LAYER_UNDERWATER;
+        assert(AtlasField_Legal(fish,DIR_NORTH) && !AtlasField_Legal(fish,DIR_EAST));
+        assert(AtlasBehavior_WaterStep(fish,11,9));
+        assert(!AtlasField_SurfaceLayer(swimmers[i],12,10,ATLAS_LAYER_UNDERWATER));
+        roster.slots[0].key.layer=ATLAS_LAYER_SURFACE;
+        submerged=FALSE;
+    }
     roster.slots[0].key.species=SPECIES_GOLDEEN;
     assert(AtlasField_Legal(fish,DIR_NORTH) && !AtlasField_Legal(fish,DIR_EAST));
     assert(AtlasField_ClearLane(11,10,0,-2,fish,NULL));
