@@ -11,6 +11,7 @@ OUT = R / 'build/atlas-tests'
 OUT.mkdir(parents=True, exist_ok=True)
 world = ['terrain','mountain','tiles','tiles_data','stream','plan','climate','region','habitat','water','geo','ocean']
 groups = {
+    'group actor_identity': ['group'],
     'vitals': ['vitals'],
     'diet actor_identity': ['diet'],
     'water_food': ['water_food'],
@@ -19,7 +20,7 @@ groups = {
     'sight': ['sight'],
     'calls': ['calls'],
     'relations': ['relations'],
-    'sight duel vitals actor_identity tactics calls relations social roam orchard ecology diet water_food land_food': ['behavior','encounters','bonds','orchard','water_ecology','land_ecology','predation'],
+    'sight duel vitals actor_identity tactics calls relations social roam orchard ecology diet water_food land_food group': ['behavior','encounters','bonds','orchard','water_ecology','land_ecology','predation','group_native'],
     ' '.join(world)+' cave': ['caves'],
     'climate': ['climate','rain33'],
     'region': ['region'],

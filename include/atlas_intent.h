@@ -9,7 +9,7 @@ enum AtlasPriority
     INTENT_FACE, INTENT_POSITION, INTENT_RESCUE, INTENT_EVADE, INTENT_FLEE
 };
 
-enum AtlasIntentSource { INTENT_SOURCE_ORDINARY, INTENT_SOURCE_PREDATION };
+enum AtlasIntentSource { INTENT_SOURCE_ORDINARY, INTENT_SOURCE_PREDATION, INTENT_SOURCE_GROUP };
 
 struct __attribute__((packed)) AtlasIntent
 {

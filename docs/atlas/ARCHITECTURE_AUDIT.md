@@ -324,3 +324,34 @@ force recompilation (including aquatic table readers). The corrected
 ROM changed SHA, and the native escape trace was observed after the
 actual new table was linked. Preserve this dependency for future
 species expansion.
+
+
+### Local group movement and natural stalking qualification
+
+Linked ROM: 257,904 / 262,144 B EWRAM (4,240 B free), 28,648 /
+32,768 B IWRAM, 26,967,520 / 33,554,432 B ROM; +36 B EWRAM and
++3,736 B ROM from the predator pilot. Native roster 150 species
+(126 land, 24 aquatic), three actors and 50 resident records unchanged.
+ROM SHA-256
+`5b5925c92a60088991a7def75a8adfba3aacdcb9c8ab3dc05bdf809de3160ad6`.
+
+Seven reviewed same-species cohorts use two local peer observations in
+the native 3-slot roster, bounded directional sight and legal one-step
+native movement. See WILDLIFE_PLAN for the authored style and exact
+eligibility. One-shot group receipts consume 12 B per native slot and
+reuse the existing intent source bits. No save changes or additional
+graphics allocation.
+
+Host verification: 13 sanitizer-backed contract groups (including
+97,200 group spacing cases and three representative native-adapter
+styles, existing ecology, predation, encounters, scheduler and bonds).
+The actual candidate linked ROM passed natural Houndour cohesion on
+seed 2928217779 (distances 4→3→2), strict natural predation on seed
+1704718496 (three stalking steps and eight escapes), escape-only
+(three), land-food, water-food, independent underwater and 50-track
+population checks. Three exploratory group routes did not meet the
+movement criterion; targeted source-derived natural birth forecasts
+made the Houndour pair observable. The group native test requires actual
+accepted displacement from matching live generations; host results
+do not certify native herd/school or alignment. Physical hardware timing
+remains unmeasured. No increase in live actor capacity.

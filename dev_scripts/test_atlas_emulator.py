@@ -13,17 +13,19 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rom',type=Path,default=R/'pokeemerald.gba')
 parser.add_argument('--elf',type=Path,default=R/'pokeemerald.elf')
 parser.add_argument('--save',type=Path,help='Copy a test save; never alter the supplied file')
-parser.add_argument('--tour',choices=['predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused real-key field tour instead of the complete smoke test')
+parser.add_argument('--tour',choices=['group','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused real-key field tour instead of the complete smoke test')
+parser.add_argument('--group-rtc',type=int,help='test-only fixed RTC for natural group route')
 parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC override for predator/prey route')
 parser.add_argument('--underwater-rtc',type=int,help='test-only fixed RTC override for underwater route')
 parser.add_argument('--wildlife-rtc',type=int,help='test-only fixed RTC override for the wildlife route')
 parser.add_argument('--snapshot',type=Path,help='Dump the live journal after world entry instead of the full smoke test')
 args=parser.parse_args()
+if args.group_rtc is not None and (args.tour!='group' or args.group_rtc<=0):parser.error('--group-rtc requires group tour and positive milliseconds')
 if args.predation_rtc is not None and (args.tour!='predation' or args.predation_rtc<=0):parser.error('--predation-rtc requires predation tour and positive milliseconds')
 if args.underwater_rtc is not None and (args.tour!='underwater' or args.underwater_rtc<=0):parser.error('--underwater-rtc requires underwater tour and positive milliseconds')
 if args.wildlife_rtc is not None and (args.tour!='wildlife' or args.wildlife_rtc<=0):parser.error('--wildlife-rtc requires the wildlife tour and positive milliseconds')
 if args.tour and args.snapshot:parser.error('--tour and --snapshot are mutually exclusive')
-if args.tour in ('predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel') and args.save:parser.error('This tour requires a new game')
+if args.tour in ('group','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel') and args.save:parser.error('This tour requires a new game')
 out=R/'build/atlas-emulator';out.mkdir(parents=True,exist_ok=True)
 # The native core maps the test ROM/save. Never overwrite them while another
 # check is still running, even if its controlling Python process exits first.
@@ -91,6 +93,7 @@ if args.tour in ('large','large-duel','large-forage'):
 exe=out/'emulator'
 subprocess.run([os.environ.get('CC','cc'),'-O2',str(R/'tests/atlas/emulator.c'),'-lmgba','-o',str(exe)],check=True)
 option=[str(args.snapshot)] if args.snapshot else ['--'+args.tour] if args.tour else []
+if args.group_rtc is not None:option=['--group-rtc='+str(args.group_rtc)]
 if args.predation_rtc is not None:option=['--predation-rtc='+str(args.predation_rtc)]
 if args.underwater_rtc is not None:option=['--underwater-rtc='+str(args.underwater_rtc)]
 if args.wildlife_rtc is not None:option=['--wildlife-rtc='+str(args.wildlife_rtc)]

@@ -36,12 +36,12 @@ added. The visible creature displays an existing happy emote.
 
 The current implementation does not add visible food icons, apply
 favorite ranking in the live selector, simulate distant aquatic food
-sites individually or enable hunting and consumption of other Pokémon.
+sites individually or enable capture/consumption of other Pokémon.
 Surface berry behavior is unchanged. [Land diet design](LAND_DIET_DESIGN.md)
 records proposed profiles for all 126 active land species; special
 resources and strict land diets need separate implemented alternatives.
-The bounded, perception-only predator/prey helper is tested but not wired
-to live behavior.
+The later bounded predator/prey pilot activates stalking/escape movement
+only; see the dedicated section below.
 
 Run `python3 dev_scripts/test_atlas.py --case diet --case water_food --case water_ecology`
 for exact diet masks, capacity, depth, renewal, same-layer restrictions,
@@ -129,10 +129,64 @@ authored seed and a deterministic natural birth neighborhood:
 Pidgey fled Poochyena three times with the same valid actor/target
 generations and native distances 2→3, 2→3, and 3→4. Use
 `--tour predation-escape` for the escape-only acceptance criterion.
-The strict `--tour predation` still requires both actual native stalking
-and escape; stalking was not observed on the qualified route. Hunter
-food seeking did occur. Do not report native stalking as verified
-from the host tests or the presence of a natural predator pair alone.
+The subsequent group-movement batch qualified the strict `--tour predation`
+on the same seed with normal walking near the natural pair rather than
+running close to them. Poochyena stalked Pidgey three times (6→5, 5→4,
+5→4 Manhattan tiles), and eight native escapes were observed. The
+older escape-only route still passes. Natural stalking is now measured
+for this land pair; aquatic stalking has not yet been observed in native
+gameplay.
+
+### Local herd, pack and school movement
+
+Seven authored same-species cohorts have a bounded group-motion option:
+Bergmite/Snorunt herds, Houndour/Sentret packs, and
+Goldeen/Remoraid/Mantine schools. These profiles are inspired by their
+species descriptions (Sentret cooperative lookout, Houndour pack calls,
+Bergmite and Snorunt groups, Goldeen/Mantine schools and Mantyke's
+description of Remoraid schools). Other species retain ordinary
+individual/social behavior. Birth rates, regional pools, three native
+actor slots and 50 resident records are unchanged.
+
+Only current same-species, same-layer native lifetimes within four
+Manhattan tiles qualify, using directional sight and connected-water
+sight for fish. Followers recognize familiar peers (ten calm
+observations), not private intent or distant populations. A stable
+birth-key rank permits following strictly lower ranks, avoiding follow
+cycles. Separation improves distance from adjacent familiar peers,
+cohesion closes a gap beyond three tiles for herds or two for packs
+and schools, and alignment uses an actually moving guide's observed
+cardinal step. All observed compatible peers, including wary/busy
+ones, constrain spacing; the step must be legal and must not crowd
+another peer. This is local movement, not a guaranteed formation.
+
+The decision runs at most every other scheduled turn, after existing
+danger, feeding, combat, retreat and predator priorities. Nearby
+player movement still takes precedence. Same-cohort distant generic
+friend movement is skipped to avoid reciprocal pursuit; close
+greetings remain available. The native callback recomputes the decision
+and verifies both exact generations, action and direction; cancellation,
+lifecycle changes and unrelated actions revoke the one-shot request.
+Three 12-byte transient receipts use 36 bytes, without additional
+save fields or graphics. No persistent group ownership, coordinated
+attacks, offscreen group movement or population/roster expansion.
+
+Host `--case group` exercises 97,200 local spacing properties, legal
+steps, rank ordering and current headings. `--case group_native`
+exercises the actual Think/Action adapter with representative herd,
+pack and school fixtures, stale target refusal, blocked sight, wrong
+layer, blocked movement and superseded intents. These are host
+contracts, not all-species native gameplay qualification. The native
+`--tour group` observes accepted real displacement in naturally
+generated populations, requiring cohesion or alignment, not mere
+candidate proximity. On seed 2928217779 the test naturally admitted
+two Houndour in taiga and observed two native cohesion movements:
+4→3 and 3→2 tiles, with exact owner/guide generations 8/5. The
+original unfocused routes did not observe group action on three seeds;
+the qualified route used source-only candidate forecasts followed by
+real key travel. No ROM/save changes or forced admission. Natural herd,
+school, and alignment remain unobserved; the other style/spacing cases
+are host-tested.
 
 ### Shared food and visible reactions
 

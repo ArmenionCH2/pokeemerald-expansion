@@ -128,15 +128,24 @@ bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action)
     if (!dir || ArePlayerFieldControlsLocked() || !AtlasWorld_IsActive() || AtlasWorld_InCave())
     {
         AtlasBehavior_PredationClear(i);
+        AtlasBehavior_GroupClear(i);
         return FALSE;
     }
     if (source==INTENT_SOURCE_PREDATION)
     {
+        AtlasBehavior_GroupClear(i);
         if (!AtlasBehavior_PredationPermit(actor,dir,walk)) return FALSE;
         *action=walk?GetWalkNormalMovementAction(dir):GetFaceDirectionMovementAction(dir);
         return TRUE;
     }
     AtlasBehavior_PredationClear(i);
+    if (source==INTENT_SOURCE_GROUP)
+    {
+        if (!AtlasBehavior_GroupPermit(actor,dir,walk)) return FALSE;
+        *action=GetWalkNormalMovementAction(dir);
+        return TRUE;
+    }
+    AtlasBehavior_GroupClear(i);
     *action = walk && AtlasField_Legal(actor, dir) ? GetWalkNormalMovementAction(dir)
                                             : GetFaceDirectionMovementAction(dir);
     return TRUE;

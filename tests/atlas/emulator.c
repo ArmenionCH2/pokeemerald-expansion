@@ -2041,7 +2041,7 @@ static void huntApproach(uint32_t savePointer,int targetX,int targetY)
         if(dist<=1){huntFrames(0,1800);break;}
         unsigned key=huntRouteKey(save,targetX,targetY);
         if(!key){printf("Natural route blocked at %d,%d\n",x,y);break;}
-        huntFrames(key|2,8);huntFrames(0,24);
+        huntFrames((!escapeOnly && (dist<=20 || localPredatorPair())) ? key : key|2,8);huntFrames(0,24);
         save=core->busRead32(core,savePointer);
         int nx=huntX((int16_t)core->busRead16(core,save)+7),ny=huntY((int16_t)core->busRead16(core,save+2)+7);
         if(x==nx&&y==ny){if(++stalled>10)break;}else stalled=0;
@@ -2078,6 +2078,13 @@ static int predationTour(bool escape)
         huntApproach(savePointer,11271031,2340893);
         // Observe from the west side, away from the predator’s forward view.
         if(localPredatorPair() && !predationDone())huntApproach(savePointer,11271022,2340893);
+        if(!escapeOnly && !seenStalk)
+        {
+            // Same real selector, separate nearby naturally forecast hungry
+            // hunter born at (11271045,2340856); prey forecast within four.
+            // Approach from the north without artificial actor or hunger changes.
+            huntApproach(savePointer,11271050,2340852);
+        }
         struct LayerView there=observeLayers();
         for(unsigned i=0;i<there.count;i++)
         {
@@ -2091,9 +2098,9 @@ static int predationTour(bool escape)
     }
     for(unsigned batch=0;batch<20 && !predationDone();batch++)
     {
-        if(batch==70 || batch==170)
+        if(batch==8 || batch==16)
         {
-            foodGeo(batch==70?36:37);
+            foodGeo(batch==8?36:37);
             memset(huntPrevious,0,sizeof huntPrevious);
             dir=16;
         }
@@ -2124,6 +2131,146 @@ static int predationTour(bool escape)
     if(!predationDone())return 3;
     puts(escapeOnly ? "PASS natural predator recognition and native escape movement, exact live generations" : "PASS natural predator/prey native stalking and escape movements, exact live target and owner generations");
     return 0;
+}
+
+// Same native receipt and actual displacement; no fixture mutations for this tour.
+static uint32_t groupAddr;
+static unsigned groupCount[4],groupCandidates,groupPending,groupAccepted;
+struct GroupSeen {uint32_t owner,guide;unsigned target,action,dir,pending,counted,heading;int x,y,gx,gy;};
+static struct GroupSeen groupPrev[3];
+static unsigned groupSpecies(unsigned s)
+{
+    switch(s)
+    {
+#define ATLAS_GROUP(name,style) case SPECIES_##name: return 1;
+#include "../../include/atlas_group_species.def"
+#undef ATLAS_GROUP
+    default: return 0;
+    }
+}
+static unsigned groupDone(void){return groupCount[2]||groupCount[3];}
+static void observeGroup(void)
+{
+    struct LayerView l=observeLayers();if(incompleteSince)return;struct ActorView v=actors();
+    static const int xs[]={0,0,0,-1,1},ys[]={0,1,-1,0,0};
+    for(unsigned i=0;i<3;i++)
+    {
+        uint32_t p=groupAddr+12*i;unsigned j=core->busRead8(core,p+8),act=core->busRead8(core,p+9),dir=core->busRead8(core,p+10),state=core->busRead8(core,p+11);
+        uint32_t owner=core->busRead32(core,p),guide=core->busRead32(core,p+4);struct GroupSeen*h=&groupPrev[i];
+        if(!act){*h=(struct GroupSeen){0};continue;}
+        assert(j<3 && j!=i && act<=3 && dir>=1 && dir<=4 && (state==1||state==3));
+        if(!(v.mask&(1u<<i))||!(v.mask&(1u<<j))||v.generation[i]!=owner||v.generation[j]!=guide){*h=(struct GroupSeen){0};continue;}
+        assert(l.native[i].layer==l.native[j].layer&&l.native[i].species==l.native[j].species&&groupSpecies(l.native[i].species));
+        int x=huntX(v.x[i]),y=huntY(v.y[i]),gx=huntX(v.x[j]),gy=huntY(v.y[j]);
+        unsigned same=h->owner==owner&&h->guide==guide&&h->target==j&&h->action==act&&h->dir==dir;
+        if(state==1)
+        {
+            if(!same||!h->pending||h->counted)
+            {
+                unsigned heading=0;uint32_t obj=objectsAddr+36*core->busRead8(core,rosterAddr+28*j+20);
+                int px=huntX(core->busRead16(core,obj+0x14)),py=huntY(core->busRead16(core,obj+0x16));
+                for(unsigned d=1;d<=4;d++)if(huntDelta(gx,px)==xs[d]&&gy-py==ys[d])heading=d;
+                *h=(struct GroupSeen){.owner=owner,.guide=guide,.target=j,.action=act,.dir=dir,.pending=1,.heading=heading,.x=x,.y=y,.gx=gx,.gy=gy};
+                groupPending++;
+            }
+            continue;
+        }
+        if(same&&h->counted)continue;
+        // Native movement may consume the request before the next frame.
+        // For cohesion/separation, the native previous tile corroborates it.
+        if(!same||!h->pending)
+        {
+            uint32_t obj=objectsAddr+36*core->busRead8(core,rosterAddr+28*i+20);
+            *h=(struct GroupSeen){.owner=owner,.guide=guide,.target=j,.action=act,.dir=dir,
+                .x=huntX(core->busRead16(core,obj+0x14)),.y=huntY(core->busRead16(core,obj+0x16)),.gx=gx,.gy=gy};
+        }
+        groupAccepted++;
+        if(huntDelta(x,h->x)!=xs[dir]||y-h->y!=ys[dir])continue;
+        int before=abs(huntDelta(h->gx,h->x))+abs(h->gy-h->y),after=abs(huntDelta(h->gx,x))+abs(h->gy-y);
+        int current=abs(huntDelta(gx,x))+abs(gy-y);
+        if(!(act==1?(before<2&&after>before):act==2?(before>2&&after>=2&&after<before):(h->pending&&h->heading==dir&&after>=2)))continue;
+        if(current<2)continue;
+        unsigned as=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*i+21),bs=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*j+21);
+        if((core->busRead8(core,as+0x3e)|core->busRead8(core,bs+0x3e))&4)continue;
+        h->counted=1;groupCount[act]++;
+        printf("NATIVE GROUP species=%u action=%u owner=%u guide=%u direction=%u distance=%d->%d current=%d\n",
+               l.native[i].species,act,owner,guide,dir,before,after,current);
+        shot("build/atlas-emulator/group-movement.ppm");
+    }
+}
+static unsigned groupPair(void)
+{
+    struct LayerView l=observeLayers();if(incompleteSince)return 0;
+    for(unsigned i=0;i<3;i++)for(unsigned j=i+1;j<3;j++)
+        if((l.mask&(1u<<i))&&(l.mask&(1u<<j))&&l.native[i].species==l.native[j].species&&groupSpecies(l.native[i].species)) return 1;
+    return 0;
+}
+static void groupFrames(unsigned key,unsigned count)
+{
+    for(unsigned i=0;i<count;i++){frames(key,1);observeGroup();}
+}
+static void groupApproach(uint32_t savePointer,int tx,int ty)
+{
+    unsigned stalled=0;
+    for(unsigned step=0;step<140&&!groupDone();step++)
+    {
+        uint32_t save=core->busRead32(core,savePointer);
+        int x=huntX((int16_t)core->busRead16(core,save)+7),y=huntY((int16_t)core->busRead16(core,save+2)+7);
+        int d=abs(huntDelta(x,tx))+abs(y-ty);
+        if(d<=1)
+        {
+            groupFrames(0,1600);
+            if(groupPair()) {groupCandidates++;groupFrames(0,1400);}
+            break;
+        }
+        unsigned key=huntRouteKey(save,tx,ty);
+        if(!key)break;
+        groupFrames(d>20?key|2:key,d>20?8:16);groupFrames(0,24);
+        save=core->busRead32(core,savePointer);
+        int nx=huntX((int16_t)core->busRead16(core,save)+7),ny=huntY((int16_t)core->busRead16(core,save+2)+7);
+        if(x==nx&&y==ny){if(++stalled>8)break;}else stalled=0;
+        if(groupPair()){groupCandidates++;groupFrames(0,360);}
+    }
+}
+static int groupTour(void)
+{
+    layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");layerFault=symbol("sLayerFault");
+    layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
+    predationMapX=symbol("sMapX");predationMapY=symbol("sMapY");groupAddr=symbol("sGroup");
+    static const unsigned sites[]={14,49,36,37};static const unsigned dirs[]={16,128,32,64,16,64,32,128};
+    uint32_t save=symbol("gSaveBlock1Ptr");
+    groupFrames(0,180);
+    for(unsigned visit=0;visit<4&&!groupDone();visit++)
+    {
+        foodGeo(sites[visit]);memset(groupPrev,0,sizeof groupPrev);groupFrames(0,240);
+        uint32_t ptr=core->busRead32(core,save);
+        printf("Group site=%u origin=%d,%d\n",sites[visit],huntX((int16_t)core->busRead16(core,ptr)+7),huntY((int16_t)core->busRead16(core,ptr+2)+7));
+        if(sites[visit]==49 && core->busRead32(core,symbol("gAtlasWorldSeed"))==2928217779)
+        {
+            // Real source-only terrain/selector forecasts around this taiga
+            // site. Visit by ordinary keys; the actor pool and food priorities
+            // remain untouched. Nearby birth coordinates are not evidence.
+            groupApproach(save,3339520,6596662);
+            groupApproach(save,3339562,6596621);
+            groupApproach(save,3339553,6596592);
+            groupApproach(save,3339505,6596624);
+        }
+        if(sites[visit]==14 && core->busRead32(core,symbol("gAtlasWorldSeed"))==1704718496)
+        {
+            groupApproach(save,2087248,7022171);
+            groupApproach(save,2087248,7022303);
+        }
+        for(unsigned batch=0;batch<8&&!groupDone();batch++)
+        {
+            if(groupPair()){groupCandidates++;groupFrames(0,900);if(groupDone())break;}
+            uint32_t before=core->busRead32(core,core->busRead32(core,save));
+            groupFrames(dirs[batch%8],100);groupFrames(0,180);
+            if(before==core->busRead32(core,core->busRead32(core,save)))groupFrames(dirs[(batch+1)%8],65);
+        }
+    }
+    printf("Group candidates=%u pending=%u accepted samples=%u separate=%u cohere=%u align=%u\n",groupCandidates,groupPending,groupAccepted,groupCount[1],groupCount[2],groupCount[3]);
+    if(!groupDone())return 3;
+    puts("PASS native group movement: same-species exact live generations, natural cohesion/alignment, accepted displacement");return 0;
 }
 
 static void aquaticTour(void)
@@ -2757,6 +2904,7 @@ int main(int argc,char **argv)
     int population=argc==4 && !strcmp(argv[3],"--population");
     int waterFood=argc==4 && !strcmp(argv[3],"--water-food");
     int landFood=argc==4 && !strcmp(argv[3],"--land-food");
+    int group=argc==4 && (!strcmp(argv[3],"--group") || !strncmp(argv[3],"--group-rtc=",12));
     int predationEscape=argc==4 && !strcmp(argv[3],"--predation-escape");
     int predation=argc==4 && (predationEscape || !strcmp(argv[3],"--predation") || !strncmp(argv[3],"--predation-rtc=",16));
     int berryFood=argc==4 && !strcmp(argv[3],"--berry-food");
@@ -2768,10 +2916,15 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(presentation || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel)
+    if(presentation || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=duel ? 1744718465000LL : (social || wildlife || landFood) ? 1744718405000LL : (forage || berryFood || predation) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=duel ? 1744718465000LL : (social || wildlife || landFood || group) ? 1744718405000LL : (forage || berryFood || predation) ? 1744718479000LL : 1744718435000LL;
+        if(group && !strncmp(argv[3],"--group-rtc=",12))
+        {
+            char *end;long long value=strtoll(argv[3]+12,&end,10);
+            assert(end!=argv[3]+12 && !*end && value>0);core->rtc.value=value;
+        }
         if(predation && !strncmp(argv[3],"--predation-rtc=",16))
         {
             char *end;long long value=strtoll(argv[3]+16,&end,10);
@@ -2817,6 +2970,7 @@ int main(int argc,char **argv)
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
     if(presentation){int result=presentationTour(argv[3]+15);core->deinit(core);return result;}
+    if(group){int result=groupTour();core->deinit(core);return result;}
     if(predation){int result=predationTour(predationEscape);core->deinit(core);return result;}
     if(landFood || berryFood){int result=landFoodTour(berryFood);core->deinit(core);return result;}
     if(waterFood){int result=waterFoodTour();core->deinit(core);return result;}

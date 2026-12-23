@@ -1,0 +1,9 @@
+// Authored same-species social movement pilot; no changes to spawn rates.
+// Species descriptions support grouping, not a universal leadership hierarchy.
+ATLAS_GROUP(BERGMITE, HERD)
+ATLAS_GROUP(SNORUNT, HERD)
+ATLAS_GROUP(HOUNDOUR, PACK)
+ATLAS_GROUP(SENTRET, PACK)
+ATLAS_GROUP(GOLDEEN, SCHOOL)
+ATLAS_GROUP(REMORAID, SCHOOL)
+ATLAS_GROUP(MANTINE, SCHOOL)
