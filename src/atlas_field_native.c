@@ -19,10 +19,10 @@
 #include "atlas_field_internal.h"
 #include "../tools/atlas-rules/rules.h"
 
-struct ObjectEvent *AtlasField_Bound(struct AtlasActorAdmissionSlot *slot)
+struct ObjectEvent *AtlasField_BoundAnyLayer(struct AtlasActorAdmissionSlot *slot)
 {
     struct AtlasActorNativeBinding *b = &slot->binding;
-    if (slot->state != ATLAS_ACTOR_LIVE || !slot->bound
+    if (!AtlasActor_LayerValid(slot->key.layer) || slot->state != ATLAS_ACTOR_LIVE || !slot->bound
      || b->objectEventId >= OBJECT_EVENTS_COUNT || b->spriteId >= MAX_SPRITES)
         return NULL;
     struct ObjectEvent *actor = &gObjectEvents[b->objectEventId];
@@ -34,11 +34,39 @@ struct ObjectEvent *AtlasField_Bound(struct AtlasActorAdmissionSlot *slot)
     return actor;
 }
 
-bool8 AtlasField_Surface(u16 species, int x, int y)
+static unsigned CurrentLayer(void)
 {
+    return AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE;
+}
+
+struct ObjectEvent *AtlasField_Bound(struct AtlasActorAdmissionSlot *slot)
+{
+    if(slot->key.layer!=CurrentLayer())return NULL;
+    return AtlasField_BoundAnyLayer(slot);
+}
+
+bool8 AtlasBehavior_IsOtherLayer(struct ObjectEvent *actor)
+{
+    unsigned slot=actor->localId-100;
+    if(slot>=ATLAS_ACTOR_ROSTER_CAPACITY || actor->isPlayer || !AtlasWorld_IsActive())return FALSE;
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    return r && r->slots[slot].key.layer!=CurrentLayer()
+        && AtlasField_BoundAnyLayer(&r->slots[slot])==actor;
+}
+
+bool8 AtlasField_SurfaceLayer(u16 species, int x, int y, unsigned layer)
+{
+    if(!species || !AtlasActor_LayerValid(layer))return FALSE;
+    if(layer==ATLAS_LAYER_UNDERWATER)
+        return AtlasAquatic_Species(species) && AtlasStream_Diveable(gBackupMapLayout.map,x,y);
     if (AtlasAquatic_Species(species))
         return AtlasStream_Swimmable(gBackupMapLayout.map,x,y);
     return !MapGridGetCollisionAt(x,y) && AtlasField_Dry(x,y);
+}
+
+bool8 AtlasField_Surface(u16 species, int x, int y)
+{
+    return AtlasField_SurfaceLayer(species,x,y,ATLAS_LAYER_SURFACE);
 }
 
 static u16 ResidentSpecies(struct ObjectEvent *actor)
@@ -52,19 +80,20 @@ static u16 ResidentSpecies(struct ObjectEvent *actor)
 
 bool8 AtlasBehavior_WaterStep(struct ObjectEvent *actor, s16 x, s16 y)
 {
-    return AtlasAquatic_Species(ResidentSpecies(actor))
-        && AtlasStream_Swimmable(gBackupMapLayout.map,x,y);
+    u16 species=ResidentSpecies(actor);
+    return AtlasAquatic_Species(species) && AtlasField_SurfaceLayer(species,x,y,CurrentLayer());
 }
 
 bool AtlasField_Habitable(struct ObjectEvent *actor, int x, int y)
 {
-    return AtlasField_Surface(ResidentSpecies(actor),x,y);
+    return AtlasField_SurfaceLayer(ResidentSpecies(actor),x,y,CurrentLayer());
 }
 
 bool AtlasField_Blocked(int dx, int dy, void *context)
 {
     struct ObjectEvent *a = context;
     int x=a->currentCoords.x+dx, y=a->currentCoords.y+dy;
+    if(AtlasSwim_Submerged())return !AtlasBehavior_WaterStep(a,x,y);
     return MapGridGetCollisionAt(x,y) && !AtlasBehavior_WaterStep(a,x,y);
 }
 
@@ -125,12 +154,14 @@ bool AtlasField_ClearLane(int x, int y, int dx, int dy, struct ObjectEvent *sour
     for (int step=0; step<n; step++)
     {
         int nx=x+sx, ny=y+sy;
-        if ((MapGridGetCollisionAt(nx,ny) && !AtlasBehavior_WaterStep(source,nx,ny)) || AtlasStream_Grade(gBackupMapLayout.map,x,y,nx,ny))
+        if ((AtlasSwim_Submerged() && !AtlasBehavior_WaterStep(source,nx,ny))
+         || (MapGridGetCollisionAt(nx,ny) && !AtlasBehavior_WaterStep(source,nx,ny))
+         || AtlasStream_Grade(gBackupMapLayout.map,x,y,nx,ny))
             return FALSE;
         for (unsigned j=0; j<OBJECT_EVENTS_COUNT; j++)
         {
             struct ObjectEvent *o = &gObjectEvents[j];
-            if (o->active && o!=source && o!=target && o->currentCoords.x==nx && o->currentCoords.y==ny)
+            if (o->active && o!=source && o!=target && !AtlasBehavior_IsOtherLayer(o) && o->currentCoords.x==nx && o->currentCoords.y==ny)
                 return FALSE;
         }
         x=nx;

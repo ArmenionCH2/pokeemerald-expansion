@@ -28,6 +28,7 @@ struct AtlasFarmView
 {
     int x,y;
     bool8 reserved;
+    u8 layer;
     s32 patchX,patchY;
     bool8 (*clear)(int x,int y);
     bool8 (*flower)(int x,int y);

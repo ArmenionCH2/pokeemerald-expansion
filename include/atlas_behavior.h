@@ -2,12 +2,17 @@
 #define GUARD_ATLAS_BEHAVIOR_H
 
 struct AtlasActorAdmissionRoster;
+struct AtlasActorAdmissionSlot;
+struct ObjectEvent *AtlasField_BoundAnyLayer(struct AtlasActorAdmissionSlot *slot);
 struct ObjectEvent;
 bool8 AtlasBehavior_WaterStep(struct ObjectEvent *actor, s16 x, s16 y);
 struct ObjectEvent *AtlasBehavior_Owner(unsigned slot, u32 generation);
+bool8 AtlasBehavior_IsOtherLayer(struct ObjectEvent *actor);
+void AtlasBehavior_HideEmotes(void);
 void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood);
 #include "atlas_roam.h"
 struct AtlasBonds;
+void AtlasBehavior_LeaveLayer(struct AtlasBonds *history);
 unsigned AtlasBehavior_Crop(unsigned bed, s32 px, s32 py, s16 *dx, s16 *dy);
 void AtlasCrop_Update(s32 px, s32 py);
 void AtlasBehavior_ResetFarm(void);

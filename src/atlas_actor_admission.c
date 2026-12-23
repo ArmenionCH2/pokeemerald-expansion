@@ -6,6 +6,7 @@ static void ClearSlot(struct AtlasActorAdmissionSlot *slot)
 {
     slot->key.worldSeed = 0;
     slot->key.worldX = 0;
+    slot->key.layer = ATLAS_LAYER_SURFACE;
     slot->key.worldY = 0;
     slot->key.species = 0;
     slot->key.generationVersion = 0;
@@ -57,11 +58,8 @@ bool8 AtlasActorAdmission_Reserve(struct AtlasActorAdmissionRoster *roster,
     }
     /* Dynamic Atlas actors must not claim the camera (127), link-player,
      * or player local-ID namespace. Reserve only 1..126. */
-    if (roster == NULL || key == NULL || out == NULL || localId == 0 || localId >= LOCALID_CAMERA
-     || key->species == 0 || key->generationVersion == 0
-     || key->worldX < 0 || key->worldX >= ATLAS_WORLD_WIDTH
-     || key->worldY < -ATLAS_WORLD_HALF_HEIGHT
-     || key->worldY >= ATLAS_WORLD_HALF_HEIGHT)
+    if (roster == NULL || out == NULL || localId == 0 || localId >= LOCALID_CAMERA
+     || !AtlasActor_SpawnKeyValid(key))
         return FALSE;
     for (i = 0; i < ATLAS_ACTOR_ROSTER_CAPACITY; i++)
     {

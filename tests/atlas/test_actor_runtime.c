@@ -6,8 +6,8 @@
 int main(void)
 {
     struct AtlasActorAdmissionRoster *roster = AtlasActorRuntime_GetRoster();
-    struct AtlasActorSpawnKey key = {0x1234, 2, -4, 25, 3};
-    struct AtlasActorSpawnKey key2 = {0x1234, 5, -6, 26, 3};
+    struct AtlasActorSpawnKey key = {.worldSeed=0x1234, .worldX=2, .worldY=-4, .species=25, .generationVersion=3, .layer=ATLAS_LAYER_SURFACE};
+    struct AtlasActorSpawnKey key2 = {.worldSeed=0x1234, .worldX=5, .worldY=-6, .species=26, .generationVersion=3, .layer=ATLAS_LAYER_SURFACE};
     struct AtlasActorNativeBinding native = {3, 4, 5, 7};
     struct AtlasActorNativeBinding native2 = {6, 7, 5, 7};
     struct AtlasActorNativeBinding resolved;

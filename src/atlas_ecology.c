@@ -16,7 +16,7 @@ static void Meet(const struct AtlasFarmView *view, struct AtlasRoam *pool, struc
     for (unsigned j=0; j<pool->count; j++)
     {
         const struct AtlasTrack *peer=&pool->tracks[j];
-        if (peer==t || peer->live) continue;
+        if (peer==t || peer->live || peer->layer!=t->layer) continue;
         int dy=peer->y-t->y;
         if (dy < -1 || dy>1) continue;
         int dx=AtlasRoam_Delta(peer->x,t->x);
@@ -81,7 +81,7 @@ static bool8 Farm(const struct AtlasFarmView *view, struct AtlasRoam *pool, stru
                 struct Route route={view->permit,view->context,AtlasRoam_X(t->x+dx[dir]),t->y+dy[dir]};
                 if (!AtlasRoam_InRange(t,route.x,route.y)
                  || !view->permit(t,route.x,route.y,FALSE,view->context)
-                 || AtlasRoam_Occupied(pool,route.x,route.y)) continue;
+                 || AtlasRoam_OccupiedLayer(pool,route.x,route.y,t->layer)) continue;
                 AtlasRoam_Step(pool,t,TRUE,ATLAS_TRACKS,Approach,&route);
                 return TRUE;
             }
@@ -100,10 +100,10 @@ void AtlasEcology_Poll(struct AtlasOrchard *farm, struct AtlasRoam *pool, struct
     if (!hp) return;
     u8 id=1+(t-pool->tracks);
     unsigned hunger=AtlasOrchard_Appetite(farm,id,&key,ATLAS_TRACKS);
-    if (hp>ATLAS_FIELD_INJURY && view->clear(view->x,view->y))
+    if (t->layer==view->layer && hp>ATLAS_FIELD_INJURY && view->clear(view->x,view->y))
     {
         Meet(view,pool,t,history);
-        if (t->wait<=ATLAS_TRACKS && Farm(view,pool,t,farm,id,hunger>=BERRY_HUNGRY)) return;
+        if (t->layer==ATLAS_LAYER_SURFACE && t->wait<=ATLAS_TRACKS && Farm(view,pool,t,farm,id,hunger>=BERRY_HUNGRY)) return;
     }
     AtlasRoam_Step(pool,t,TRUE,ATLAS_TRACKS,view->permit,view->context);
 }

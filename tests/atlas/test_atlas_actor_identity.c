@@ -46,7 +46,7 @@ static void CheckExtremeCoordsAndIsolation(void)
     {
         const s32 invalidY[] = {INT_MIN, -ATLAS_WORLD_HALF_HEIGHT - 1,
                                 ATLAS_WORLD_HALF_HEIGHT, INT_MAX};
-        struct AtlasActorSpawnKey key = {1, 1, 1, 1, 1};
+        struct AtlasActorSpawnKey key = {.worldSeed=1, .worldX=1, .worldY=1, .species=1, .generationVersion=1, .layer=ATLAS_LAYER_SURFACE};
         for (i = 0; i < sizeof(invalidY) / sizeof(invalidY[0]); i++)
         {
             assert(!AtlasActor_MakeSpawnKey(&key, 123, extremes[i], invalidY[i], 25, 3));
@@ -211,7 +211,7 @@ static void CheckChunkCoordinateCartesianBoundaries(void)
     {
         const s64 latitude = (s64)chunkYs[y] * ATLAS_CHUNK_SIZE + locals[ly];
         s32 canonicalChunkX = chunkXs[x] % wrapChunks;
-        struct AtlasActorSpawnKey key = {9, 9, 9, 9, 9};
+        struct AtlasActorSpawnKey key = {.worldSeed=9, .worldX=9, .worldY=9, .species=9, .generationVersion=9, .layer=ATLAS_LAYER_SURFACE};
         struct AtlasActorSpawnKey direct;
         bool8 ok;
         if (canonicalChunkX < 0)
@@ -283,8 +283,31 @@ static void CheckSeamNeighborhoodSpawnKeys(void)
     printf("PASS: %u distinct native birthplace keys across dateline and negative latitude, with canonical replay\n", checked);
 }
 
+static void CheckLayerIdentity(void)
+{
+    struct AtlasActorSpawnKey s,d,k;
+    assert(AtlasActor_MakeSpawnKey(&s,0,-1,0,25,65535));
+    assert(s.layer==ATLAS_LAYER_SURFACE);
+    assert(AtlasActor_MakeSpawnKeyLayer(&d,0,-1,0,25,65535,ATLAS_LAYER_UNDERWATER));
+    assert(d.worldX==s.worldX && d.worldY==s.worldY && d.species==s.species && d.generationVersion==s.generationVersion);
+    assert(!AtlasActor_SpawnKeyEquals(&s,&d));
+    assert(AtlasActor_MakeSpawnKeyLayer(&k,0,ATLAS_WORLD_WIDTH-1,0,25,65535,ATLAS_LAYER_UNDERWATER));
+    assert(AtlasActor_SpawnKeyEquals(&k,&d));
+    assert(AtlasActor_MakeChunkSpawnKeyLayer(&k,0,-1,0,19,0,25,65535,ATLAS_LAYER_UNDERWATER));
+    assert(AtlasActor_SpawnKeyEquals(&k,&d));
+    for (unsigned layer=ATLAS_LAYER_COUNT;layer<4;layer++)
+    {
+        k=d;k.layer=layer;
+        assert(!AtlasActor_SpawnKeyValid(&k) && !AtlasActor_SpawnKeyEquals(&k,&k));
+        assert(!AtlasActor_MakeSpawnKeyLayer(&k,0,-1,0,25,65535,layer));
+        assert(!k.worldSeed && !k.worldX && !k.worldY && !k.species && !k.generationVersion && !k.layer);
+    }
+    puts("PASS separate birthplace layers, seam alias, full version and invalid layer sentinel");
+}
+
 int main(void)
 {
+    CheckLayerIdentity();
     CheckBirthplaceAndDateline();
     CheckExtremeCoordsAndIsolation();
     CheckIdentityFields();

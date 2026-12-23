@@ -71,7 +71,7 @@ u16 AtlasOrchard_Appetite(struct AtlasOrchard *farm, u8 id, const struct AtlasAc
     if (id && id<=ATLAS_TRACKS && farm->hunger[id-1]) value=farm->hunger[id-1]-1;
     else
     {
-        u32 hash=key->worldSeed ^ (u32)key->worldX*2654435761u ^ (u32)key->worldY*2246822519u ^ key->species;
+        u32 hash=key->worldSeed ^ (u32)key->worldX*2654435761u ^ (u32)key->worldY*2246822519u ^ key->species ^ (u32)key->layer*0x9E3779B1u;
         value=540+((hash>>12)%661);
     }
     value=elapsed>=BERRY_FULL_HUNGER-value ? BERRY_FULL_HUNGER : value+elapsed;

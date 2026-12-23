@@ -33,7 +33,7 @@ bool8 AtlasDuel_CanTrade(const struct AtlasActorSpawnKey *a, const struct AtlasA
     for (unsigned i=0; i<sizeof(sWounds)/sizeof(sWounds[0]); i++)
         if (!sWounds[i].key.species) freeCount++;
     return AtlasActor_SpawnKeyEquals(a,a) && AtlasActor_SpawnKeyEquals(b,b)
-        && !AtlasActor_SpawnKeyEquals(a,b)
+        && a->layer==b->layer && !AtlasActor_SpawnKeyEquals(a,b)
         && freeCount >= (unsigned)(!Find(a) + !Find(b));
 }
 

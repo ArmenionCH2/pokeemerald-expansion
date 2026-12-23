@@ -152,6 +152,14 @@ static void SpriteCB_AtlasCrop(struct Sprite *sprite)
     }
 }
 
+void AtlasDuel_HideLayerOverlays(void)
+{
+    for(unsigned i=0;i<MAX_SPRITES;i++)
+        if(gSprites[i].inUse && (gSprites[i].callback==SpriteCB_AtlasHealth
+          || gSprites[i].callback==SpriteCB_AtlasShot || gSprites[i].callback==SpriteCB_AtlasCrop))
+            gSprites[i].invisible=TRUE;
+}
+
 static void ShowOverlay(unsigned slot, u32 generation, SpriteCallback callback)
 {
     unsigned freeCount=0, crops=0;

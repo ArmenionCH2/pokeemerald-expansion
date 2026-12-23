@@ -37,7 +37,7 @@ The [water catalog](../../include/atlas_water_species.def) contains 24 species. 
 | Warmer lake | Poliwag | Marill | Lotad | Dratini |
 | Cooler lake | Spheal | Seel | Dewgong | Cloyster |
 
-Both the visible scan and background survey use the basin height from the world plan. The terrain cell alone records the waterline. A drop below sea level of 10–31 plan units selects offshore species and 32 or more selects deep species. Lakes below 135 on the internal temperature scale use the cooler pool. These are birth conditions. Diving does not reroll the population, and the depth display also accounts for local banks.
+Both the visible scan and background survey use the basin height from the world plan. The terrain cell alone records the waterline. A drop below sea level of 10–31 plan units selects offshore species and 32 or more selects deep species. Lakes below 135 on the internal temperature scale use the cooler pool. These are birth conditions. The independent population candidate uses separate deterministic surface and underwater birth identities and retains detached records within one bounded pool, rather than rerolling surface residents on descent. The depth display also accounts for local banks.
 
 Each swimmer must be on ordinary water in a loaded, current stream tile. Native steps also check the live roster binding, occupancy and elevation. Connected water allows movement across river mouths. Ice, cascades and dry banks remain unavailable. Aquatic residents skip land berry patches. The pilot assigns water combat tactics to all 24 swimmers. Individual move sets, aquatic food, underwater cover and separate salinity limits are future work.
 

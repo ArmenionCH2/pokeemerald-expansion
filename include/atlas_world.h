@@ -35,6 +35,11 @@ void AtlasWorld_Fill(void);
 void AtlasWorld_Tick(void);
 void AtlasWorld_GetPosition(s32 *x, s32 *y);
 void AtlasWildlife_Tick(void);
+/* Notify the resident pool only after native ownership retirement is confirmed. */
+void AtlasWildlife_OnNativeRetired(unsigned slot);
+void AtlasWildlife_OnNativeClear(void);
+/* Field transition only, before changing dive state; may refuse a dive. */
+bool8 AtlasWildlife_ChangeLayer(unsigned target);
 void AtlasWorld_Move(u8 direction);
 void AtlasWorld_NewGame(void);
 bool8 AtlasStream_RestoreArt(u16 *map, s32 x, s32 y);

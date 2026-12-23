@@ -12,6 +12,7 @@
 #include "atlas_swim.h"
 #include "atlas_climb.h"
 #include "atlas_actor_spawn.h"
+
 #include "event_object_movement.h"
 #include "fieldmap.h"
 #include "script.h"
@@ -30,11 +31,30 @@ static bool8 sRetryFresh;
 
 static u8 sAttached[ATLAS_ACTOR_ROSTER_CAPACITY];
 static u16 sSurvey;
+static bool8 sLayerCooldown, sLayerFault;
+// Explicit transaction boundary for field diagnostics; video-frame probes
+// can interrupt the reconcile/commit sequence before the logical tick ends.
+static EWRAM_DATA volatile bool8 sWildlifeUpdating = FALSE;
+
+void AtlasWildlife_OnNativeRetired(unsigned slot)
+{
+    if (slot>=ATLAS_ACTOR_ROSTER_CAPACITY) return;
+    unsigned id=sAttached[slot];
+    if (id && id<=sRoam.count) sRoam.tracks[id-1].live=FALSE;
+    sAttached[slot]=0;
+}
+
+void AtlasWildlife_OnNativeClear(void)
+{
+    for(unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
+        AtlasWildlife_OnNativeRetired(i);
+}
 
 struct RoamView
 {
     s32 px, py;
     int x, y;
+    unsigned layer;
 };
 
 static bool8 Loaded(int x, int y)
@@ -59,7 +79,8 @@ static bool8 PermitStep(const struct AtlasTrack *t, s32 x, s32 y, bool8 trail, v
     int nx=view->x+AtlasRoam_Delta(x,view->px), ny=view->y+y-view->py;
     int ox=view->x+AtlasRoam_Delta(t->x,view->px), oy=view->y+t->y-view->py;
     if (!Loaded(nx,ny)) return trail;
-    if (!AtlasField_Surface(t->species,nx,ny) || !Vacant(nx,ny)) return FALSE;
+    if (!AtlasField_SurfaceLayer(t->species,nx,ny,t->layer)
+     || (view->layer==t->layer && !Vacant(nx,ny))) return FALSE;
     if (!Loaded(ox,oy)) return trail;
     return !AtlasStream_Grade(gBackupMapLayout.map,ox,oy,nx,ny);
 }
@@ -75,15 +96,15 @@ static void Survey(const struct RoamView *view, u16 version)
     int dx=x-view->x, dy=y-view->y;
     if (dx>=-7 && dx<=7 && dy>=-5 && dy<=5) return;
     s32 wx=AtlasRoam_X(view->px+dx), wy=view->py+dy;
-    if (!AtlasPokemon_IsCandidate(wx,wy,gAtlasWorldSeed) || !Vacant(x,y)
-     || AtlasRoam_Occupied(&sRoam,wx,wy)) return;
+    if (!AtlasPokemon_IsCandidateLayer(wx,wy,gAtlasWorldSeed,view->layer) || !Vacant(x,y)
+     || AtlasRoam_OccupiedLayer(&sRoam,wx,wy,view->layer)) return;
     struct AtlasCell cell;
     struct AtlasPokemonSpawn spawn;
     struct AtlasActorSpawnKey key;
     AtlasTerrain_Sample(wx,wy,&cell);
-    if (!AtlasPokemon_SelectWorld(wx,wy,gAtlasWorldSeed,&cell,&spawn)
-     || !AtlasField_Surface(spawn.species,x,y)
-     || !AtlasActor_MakeSpawnKey(&key,gAtlasWorldSeed,wx,wy,spawn.species,version)
+    if (!AtlasPokemon_SelectWorldLayer(wx,wy,gAtlasWorldSeed,&cell,view->layer,&spawn)
+     || !AtlasField_SurfaceLayer(spawn.species,x,y,view->layer)
+     || !AtlasActor_MakeSpawnKeyLayer(&key,gAtlasWorldSeed,wx,wy,spawn.species,version,view->layer)
      || AtlasRoam_Find(&sRoam,&key)) return;
     struct AtlasTrack *t=AtlasRoam_Attach(&sRoam,&key,wx,wy);
     if (t) t->live=FALSE;
@@ -99,6 +120,7 @@ static void UpdateTracks(struct AtlasActorAdmissionRoster *r, struct RoamView *v
         memset(&sBonds,0,sizeof(sBonds));
         memset(sAttached,0,sizeof(sAttached));
         sScan=sSurvey=sRetryFresh=0;
+        sLayerFault=FALSE;
     }
     // Reconcile only the native slots. Index zero means no cached binding.
     for (unsigned i=0; i<ATLAS_ACTOR_ROSTER_CAPACITY; i++)
@@ -119,13 +141,114 @@ static void UpdateTracks(struct AtlasActorAdmissionRoster *r, struct RoamView *v
         if (!t) continue;
         sAttached[i]=1+(t-sRoam.tracks);
         t->live=TRUE;
-        struct ObjectEvent *a=AtlasBehavior_Owner(i,slot->generation);
+        struct ObjectEvent *a=AtlasField_BoundAnyLayer(slot);
         if (!a || a->singleMovementActive) continue;
         int dx=a->currentCoords.x-view->x, dy=a->currentCoords.y-view->y;
         if (view->py+dy>=-ATLAS_WORLD_HALF_HEIGHT && view->py+dy<ATLAS_WORLD_HALF_HEIGHT)
             AtlasRoam_Record(t,view->px+dx,view->py+dy);
     }
 
+}
+
+static unsigned CurrentLayer(void)
+{
+    return AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE;
+}
+
+static bool8 HasOtherLayer(const struct AtlasActorAdmissionRoster *r,unsigned layer)
+{
+    if(!r)return FALSE;
+    for(unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
+        if(r->slots[i].state!=ATLAS_ACTOR_EMPTY && r->slots[i].key.layer!=layer)return TRUE;
+    return FALSE;
+}
+
+// Preflight every outgoing generation before changing breath. The actual
+// retirement repeats native identity validation and uses flag-free removal.
+// An unfinished pending reservation is not evidence of a removable actor.
+static bool8 ChangeLayer(unsigned target)
+{
+    if(!AtlasActor_LayerValid(target) || !AtlasWorld_IsActive() || AtlasWorld_InCave()
+     || !gAtlasPlanReady || !gSaveBlock1Ptr || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT
+     || !gObjectEvents[gPlayerAvatar.objectEventId].active)return FALSE;
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if(!r)
+    {
+        sLayerCooldown=TRUE;sScan=sSurvey=sRetryFresh=0;return TRUE;
+    }
+    for(unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
+    {
+        struct AtlasActorAdmissionSlot *slot=&r->slots[i];
+        if(slot->state==ATLAS_ACTOR_EMPTY || slot->key.layer==target)continue;
+        if(sLayerFault || slot->state!=ATLAS_ACTOR_LIVE || !slot->bound
+         || !AtlasField_BoundAnyLayer(slot))return FALSE;
+        struct AtlasActorRemovalReceipt receipt;
+        u8 sprite;
+        if(slot->binding.mapNum!=gSaveBlock1Ptr->location.mapNum
+         || slot->binding.mapGroup!=gSaveBlock1Ptr->location.mapGroup
+         || !AtlasActorRuntime_CaptureBound(slot->binding.objectEventId,slot->binding.spriteId,slot->localId,
+                                                 slot->binding.mapNum,slot->binding.mapGroup,&receipt)
+         || receipt.handle.slot!=i || receipt.handle.generation!=slot->generation
+         || !AtlasTryCaptureTransientSpawnReceipt(slot->binding.objectEventId,slot->localId,
+                                     slot->binding.mapNum,slot->binding.mapGroup,&sprite)
+         || sprite!=slot->binding.spriteId)return FALSE;
+    }
+    s32 x,y;
+    AtlasWorld_GetPosition(&x,&y);
+    struct RoamView view={AtlasRoam_X(x),y,gSaveBlock1Ptr->pos.x+MAP_OFFSET,gSaveBlock1Ptr->pos.y+MAP_OFFSET,CurrentLayer()};
+    UpdateTracks(r,&view,AtlasWorld_Generation());
+    AtlasBehavior_LeaveLayer(&sBonds);
+    AtlasDuel_HideLayerOverlays();
+    AtlasBehavior_HideEmotes();
+    // Wait for VBlank to drain any queued copy into the retired tile range
+    // before allocating a replacement actor, even when the layer is empty.
+    sLayerCooldown=TRUE;
+    sScan=sSurvey=sRetryFresh=0;
+    for(unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
+    {
+        struct AtlasActorAdmissionSlot *slot=&r->slots[i];
+        if(slot->state==ATLAS_ACTOR_EMPTY || slot->key.layer==target)continue;
+        struct AtlasActorNativeBinding old=slot->binding;
+        struct AtlasActorHandle handle={.generation=slot->generation,.slot=i};
+        if(AtlasActorSpawn_TryRetireBound(r,handle)!=ATLAS_ACTOR_RETIRE_COMPLETED
+         || gObjectEvents[old.objectEventId].active || gSprites[old.spriteId].inUse)
+        {
+            sLayerFault=TRUE;
+            return FALSE;
+        }
+        AtlasWildlife_OnNativeRetired(i);
+    }
+    sLayerFault=FALSE;
+    return TRUE;
+}
+
+bool8 AtlasWildlife_ChangeLayer(unsigned target)
+{
+    if(sWildlifeUpdating)return FALSE;
+    sWildlifeUpdating=TRUE;
+    bool8 result=ChangeLayer(target);
+    sWildlifeUpdating=FALSE;
+    return result;
+}
+
+// A forced ascent must not leave the player underwater if native ownership
+// unexpectedly fails. Do not retry a stale handle. Hide only exact owners,
+// gate their movement/collision/interaction, and wait for normal native cull.
+static void GuardOtherLayer(struct AtlasActorAdmissionRoster *r,unsigned layer)
+{
+    if(!sLayerFault)
+    {
+        AtlasBehavior_LeaveLayer(&sBonds);
+        sLayerFault=TRUE;
+    }
+    for(unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
+        if(r->slots[i].key.layer!=layer)
+        {
+            struct ObjectEvent *a=AtlasField_BoundAnyLayer(&r->slots[i]);
+            if(a)gSprites[a->spriteId].invisible=TRUE;
+        }
+    AtlasDuel_HideLayerOverlays();
+    AtlasBehavior_HideEmotes();
 }
 
 // SpawnSpecialObjectEvent may return a live object even if its sheet
@@ -154,7 +277,7 @@ static bool8 HasGraphicsSpace(u16 graphicsId)
     return CanAllocSpriteTiles(info->size / TILE_SIZE_4BPP);
 }
 
-void AtlasWildlife_Tick(void)
+static void WildlifeTick(void)
 {
     struct AtlasActorAdmissionRoster *roster;
     struct AtlasPokemonSpawn spawn;
@@ -166,16 +289,21 @@ void AtlasWildlife_Tick(void)
     s32 x,y,dx,dy;
     u16 freeObjects=0,freeSprites=0;
     u32 i, slot;
-    if (!AtlasWorld_IsActive() || AtlasWorld_InCave() || !gAtlasPlanReady || ArePlayerFieldControlsLocked()
+    if (!AtlasWorld_IsActive() || AtlasWorld_InCave() || !gAtlasPlanReady
      || gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT
      || !gObjectEvents[gPlayerAvatar.objectEventId].active) return;
     roster=AtlasActorRuntime_GetRoster();
+    unsigned layer=CurrentLayer();
+    if(HasOtherLayer(roster,layer)){GuardOtherLayer(roster,layer);return;}
+    if(sLayerFault){sLayerFault=FALSE;sLayerCooldown=TRUE;}
     AtlasWorld_GetPosition(&x,&y);
     if (y < -ATLAS_WORLD_HALF_HEIGHT || y >= ATLAS_WORLD_HALF_HEIGHT) return;
     s32 px = AtlasRoam_X(x), py = y;
     u16 version = AtlasWorld_Generation();
-    struct RoamView view={px,py,gSaveBlock1Ptr->pos.x+MAP_OFFSET,gSaveBlock1Ptr->pos.y+MAP_OFFSET};
+    struct RoamView view={px,py,gSaveBlock1Ptr->pos.x+MAP_OFFSET,gSaveBlock1Ptr->pos.y+MAP_OFFSET,layer};
     UpdateTracks(roster,&view,version);
+    if(sLayerCooldown){sLayerCooldown=FALSE;return;}
+    if(ArePlayerFieldControlsLocked())return;
     AtlasBehavior_Tick(roster,x,y,&sBonds,sAttached);
     struct AtlasTrack *remote=AtlasRoam_Next(&sRoam);
     if (remote && !remote->live)
@@ -190,7 +318,7 @@ void AtlasWildlife_Tick(void)
         return;
     }
     // A blocked return must never starve fresh habitat candidates.
-    struct AtlasTrack *returning = sRetryFresh ? NULL : AtlasRoam_Near(&sRoam,px,py);
+    struct AtlasTrack *returning = sRetryFresh ? NULL : AtlasRoam_NearLayer(&sRoam,px,py,layer);
     sRetryFresh = returning != NULL;
     if (returning)
     {
@@ -208,20 +336,20 @@ void AtlasWildlife_Tick(void)
         if (dx>=-1 && dx<=1 && dy>=-1 && dy<=1) return;
         if ((s64)x+dx > 2147483647LL || (s64)x+dx < -2147483648LL) return;
         x+=dx; y+=dy;
-        if (!AtlasPokemon_IsCandidate(x,y,gAtlasWorldSeed))
+        if (!AtlasPokemon_IsCandidateLayer(x,y,gAtlasWorldSeed,layer))
         {
             Survey(&view,version);
             return;
         }
         AtlasTerrain_Sample(x,y,&cell);
-        if (!AtlasPokemon_SelectWorld(x,y,gAtlasWorldSeed,&cell,&spawn)) return;
-        if (!AtlasActor_MakeSpawnKey(&key,gAtlasWorldSeed,x,y,spawn.species,version)) return;
+        if (!AtlasPokemon_SelectWorldLayer(x,y,gAtlasWorldSeed,&cell,layer,&spawn)) return;
+        if (!AtlasActor_MakeSpawnKeyLayer(&key,gAtlasWorldSeed,x,y,spawn.species,version,layer)) return;
         if (AtlasRoam_Find(&sRoam,&key)) return;
-        if (AtlasRoam_Occupied(&sRoam,key.worldX,y)) return;
+        if (AtlasRoam_OccupiedLayer(&sRoam,key.worldX,y,layer)) return;
     }
     object.x=gSaveBlock1Ptr->pos.x+dx;
     object.y=gSaveBlock1Ptr->pos.y+dy;
-    if (!AtlasField_Surface(key.species,object.x+MAP_OFFSET,object.y+MAP_OFFSET)
+    if (!AtlasField_SurfaceLayer(key.species,object.x+MAP_OFFSET,object.y+MAP_OFFSET,layer)
      || !Vacant(object.x+MAP_OFFSET,object.y+MAP_OFFSET)) return;
     for (i=0;i<OBJECT_EVENTS_COUNT;i++)
     {
@@ -253,4 +381,12 @@ void AtlasWildlife_Tick(void)
     else if (result == ATLAS_ACTOR_SPAWN_REJECTED)
         AtlasActorAdmission_Abort(roster,handle);
     // Other failures retain the transaction's conservative ownership policy.
+}
+
+void AtlasWildlife_Tick(void)
+{
+    if(sWildlifeUpdating)return;
+    sWildlifeUpdating=TRUE;
+    WildlifeTick();
+    sWildlifeUpdating=FALSE;
 }

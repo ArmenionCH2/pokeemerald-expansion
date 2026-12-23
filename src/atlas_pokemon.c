@@ -26,13 +26,26 @@ static u32 PositionHash(s32 x, s32 y, u32 seed)
     return Mix(seed ^ (u32)x * 0x9E3779B1u ^ (u32)y * 0x85EBCA77u);
 }
 
-bool8 AtlasPokemon_IsCandidate(s32 x, s32 y, u32 seed)
+static u32 LayerHash(s32 x, s32 y, u32 seed, unsigned layer)
+{
+    u32 hash=PositionHash(x,y,seed);
+    // Match the existing surface population byte-for-byte; underwater has
+    // a separate deterministic birth stream at the same geographic tile.
+    return layer == ATLAS_LAYER_UNDERWATER ? Mix(hash ^ 0xD1B54A35u) : hash;
+}
+
+bool8 AtlasPokemon_IsCandidateLayer(s32 x, s32 y, u32 seed, unsigned layer)
 {
     /* Latitude is bounded; longitude remains cyclic. Do not propose
      * scenery actors beyond either pole, even with a synthetic cell. */
-    if (y < -ATLAS_WORLD_HALF_HEIGHT || y >= ATLAS_WORLD_HALF_HEIGHT)
+    if (!AtlasActor_LayerValid(layer) || y < -ATLAS_WORLD_HALF_HEIGHT || y >= ATLAS_WORLD_HALF_HEIGHT)
         return FALSE;
-    return Mix(PositionHash(x, y, seed) ^ 0xA341316Cu) % 1000 < ATLAS_POKEMON_SPAWN_PER_MILLE;
+    return Mix(LayerHash(x, y, seed, layer) ^ 0xA341316Cu) % 1000 < ATLAS_POKEMON_SPAWN_PER_MILLE;
+}
+
+bool8 AtlasPokemon_IsCandidate(s32 x, s32 y, u32 seed)
+{
+    return AtlasPokemon_IsCandidateLayer(x,y,seed,ATLAS_LAYER_SURFACE);
 }
 
 static enum LandPool LandPoolFor(const struct AtlasCell *cell, u32 draw)
@@ -105,7 +118,7 @@ static const u16 sWaterPools[][4] = {
 #undef ATLAS_FISH
 };
 
-bool8 AtlasPokemon_SelectBasin(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, struct AtlasPokemonSpawn *out)
+bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, unsigned layer, struct AtlasPokemonSpawn *out)
 {
     u32 hash, roll;
     u8 rarity;
@@ -116,12 +129,13 @@ bool8 AtlasPokemon_SelectBasin(s32 x, s32 y, u32 seed, const struct AtlasCell *c
     out->species = SPECIES_NONE;
     out->graphicsId = 0;
     out->rarity = ATLAS_POKEMON_COMMON;
-    if (cell == NULL || y < -ATLAS_WORLD_HALF_HEIGHT
+    if (!AtlasActor_LayerValid(layer) || cell == NULL || y < -ATLAS_WORLD_HALF_HEIGHT
      || y >= ATLAS_WORLD_HALF_HEIGHT || cell->biome > ATLAS_WETLAND
-     || cell->waterform > ATLAS_LAKE || cell->landform > ATLAS_KNOLL)
+     || cell->waterform > ATLAS_LAKE || cell->landform > ATLAS_KNOLL
+     || (layer == ATLAS_LAYER_UNDERWATER && cell->waterform == ATLAS_DRY))
         return FALSE;
 
-    hash = PositionHash(x, y, seed);
+    hash = LayerHash(x, y, seed, layer);
     if (Mix(hash ^ 0xA341316Cu) % 1000 >= ATLAS_POKEMON_SPAWN_PER_MILLE)
         return FALSE;
     roll = Mix(hash ^ 0xC8013EA4u) % 1000;
@@ -140,6 +154,11 @@ bool8 AtlasPokemon_SelectBasin(s32 x, s32 y, u32 seed, const struct AtlasCell *c
     out->graphicsId = OBJ_EVENT_MON | species;
     out->rarity = rarity;
     return TRUE;
+}
+
+bool8 AtlasPokemon_SelectBasin(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, struct AtlasPokemonSpawn *out)
+{
+    return AtlasPokemon_SelectBasinLayer(x,y,seed,cell,basinHeight,ATLAS_LAYER_SURFACE,out);
 }
 
 bool8 AtlasPokemon_Select(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, struct AtlasPokemonSpawn *out)

@@ -13,7 +13,7 @@ enum { T_NOT_MOVING, T_TILE_TRANSITION, T_TILE_CENTER };
 enum { MOVEMENT_TYPE_NONE, COLLISION_NONE = 0, PLAYER_AVATAR_FLAG_DASH = 128,
        OBJECT_EVENTS_COUNT = 16, MAX_SPRITES = 64 };
 static struct ObjectEvent {
-    int active, localId, mapNum, mapGroup, spriteId, movementType, facingDirection;
+    int active, localId, mapNum, mapGroup, spriteId, movementType, facingDirection, isPlayer;
     int frozen, heldMovementActive, singleMovementActive;
     struct { int x, y; } currentCoords;
 } gObjectEvents[OBJECT_EVENTS_COUNT];
@@ -54,5 +54,6 @@ void AtlasWorld_GetPosition(s32 *x, s32 *y) { *x = longitude; *y = 10; }
 s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nx, s32 ny) { return 0; }
 
 bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y) { return waterColumn && x==waterColumn && y>=0 && y<34 && !wall; }
+bool8 AtlasStream_Diveable(const u16 *map, s32 x, s32 y) { return AtlasStream_Swimmable(map,x,y); }
 static bool8 submerged;
 bool8 AtlasSwim_Submerged(void) { return submerged; }

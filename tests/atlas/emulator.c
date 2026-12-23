@@ -1347,7 +1347,8 @@ static void populationTour(uint32_t savePointer)
         assert(core->busRead16(core,base+16));
         for (unsigned j=0;j<i;j++)
         {
-            unsigned same=core->busRead16(core,base+16)==core->busRead16(core,roam+24*j+16);
+            unsigned same=core->busRead16(core,base+16)==core->busRead16(core,roam+24*j+16)
+                && ((core->busRead8(core,base+19)>>3)&3)==((core->busRead8(core,roam+24*j+19)>>3)&3);
             for (unsigned k=0;k<8;k+=4)
                 same &= core->busRead32(core,base+k)==core->busRead32(core,roam+24*j+k);
             assert(!same);
@@ -1433,6 +1434,220 @@ static void diveTour(void)
     puts("PASS free dive, manual ascent, low air, automatic ascent, swimming and shallow rejection");
 }
 
+/* Layer contract is inspected from the actual ARM ROM. Field route uses only
+ * keys and never assigns actor positions, world state or save memory. */
+struct LayerKey { uint32_t x,y; unsigned species,layer; };
+struct LayerView
+{
+    struct LayerKey resident[50], native[3];
+    uint32_t generation[3];
+    unsigned count,mask,layer;
+};
+static uint32_t layerRoam,layerAttached,layerBreath,layerFault,layerMap,layerUpdating,layerCamera;
+static unsigned incompleteSince,incompleteMax,incompleteEvents;
+static unsigned layerFish(unsigned species)
+{
+    switch(species)
+    {
+#define ATLAS_FISH(form,a,b,c,d) case SPECIES_##a: case SPECIES_##b: case SPECIES_##c: case SPECIES_##d:
+#include "../../include/atlas_water_species.def"
+#undef ATLAS_FISH
+        return 1;
+    default:return 0;
+    }
+}
+static unsigned layerEqual(struct LayerKey a,struct LayerKey b)
+{return a.x==b.x && a.y==b.y && a.species==b.species && a.layer==b.layer;}
+static unsigned layerFind(const struct LayerView *v,struct LayerKey key)
+{
+    for(unsigned i=0;i<v->count;i++)if(layerEqual(v->resident[i],key))return i+1;
+    return 0;
+}
+static struct LayerView observeLayers(void)
+{
+    struct LayerView v={0};
+    v.count=core->busRead8(core,layerRoam+1201);
+    v.layer=!!core->busRead16(core,layerBreath);
+    assert(v.count<=50 && !core->busRead8(core,layerFault));
+    if(core->busRead8(core,layerUpdating) || core->busRead8(core,layerCamera))
+    {
+        if(!incompleteSince){incompleteSince=elapsedFrames;incompleteEvents++;}
+        unsigned age=elapsedFrames-incompleteSince;
+        if(age>incompleteMax)incompleteMax=age;
+        assert(age<=5);
+        // The current display frame may cut through a synchronous transaction.
+        // No partial logical receipt is counted as evidence.
+        return (struct LayerView){.layer=v.layer};
+    }
+    incompleteSince=0;
+    unsigned attached[50]={0};unsigned live=0;
+    for(unsigned i=0;i<v.count;i++)
+    {
+        uint32_t p=layerRoam+24*i;
+        unsigned packed=core->busRead8(core,p+19);
+        struct LayerKey key={core->busRead32(core,p),core->busRead32(core,p+4),
+                             core->busRead16(core,p+16),(packed>>3)&3};
+        assert(key.species && key.x<40075000 && key.layer<=1 && (packed&7)<=4);
+        if(key.layer)assert(layerFish(key.species));
+        for(unsigned j=0;j<i;j++)assert(!layerEqual(v.resident[j],key));
+        v.resident[i]=key;
+        live+=!!core->busRead8(core,p+22);
+    }
+    struct ActorView view=actors();
+    v.mask=view.mask;
+    unsigned matched=0;
+    for(unsigned i=0;i<3;i++)
+    {
+        uint32_t slot=rosterAddr+i*28;
+        unsigned state=core->busRead8(core,slot+25),id=core->busRead8(core,layerAttached+i);
+        if(!(view.mask&(1u<<i))) {if(state || id)fprintf(stderr,"Unsettled slot %u state %u track %u frame %u\n",i,state,id,elapsedFrames);assert(state==0 && !id);continue;}
+        uint32_t packed=core->busRead32(core,slot+4);
+        struct LayerKey key={packed&0x07ffffff,core->busRead32(core,slot+8),
+                             core->busRead16(core,slot+12),(packed>>27)&3};
+        assert(key.layer==v.layer && key.x<40075000);
+        assert(id && id<=v.count && !attached[id-1]);
+        assert(layerEqual(key,v.resident[id-1]) && core->busRead8(core,layerRoam+24*(id-1)+22));
+        attached[id-1]=1;matched++;
+        v.native[i]=key;v.generation[i]=view.generation[i];
+        if(v.layer)
+        {
+            assert(layerFish(key.species));
+            unsigned x=view.x[i],y=view.y[i],map=core->busRead32(core,layerMap+8);
+            if(x>=2 && x<33 && y>=2 && y<32)
+                for(int dy=-2;dy<=2;dy++)for(int dx=-2;dx<=2;dx++)
+                {
+                    unsigned tile=core->busRead16(core,map+2*(35*(y+dy)+x+dx))&1023;
+                    assert(tile>=512 && tile<887);
+                }
+        }
+    }
+    assert(live==matched);
+    for(unsigned i=0;i<16;i++)
+    {
+        uint32_t obj=objectsAddr+i*36;
+        unsigned id=core->busRead8(core,obj+8);
+        if((core->busRead8(core,obj)&1) && id>=100 && id<103)
+            assert((view.mask&(1u<<(id-100))) && core->busRead8(core,rosterAddr+28*(id-100)+20)==i);
+    }
+    return v;
+}
+static void layerFrames(unsigned key,unsigned count)
+{
+    for(unsigned t=0;t<count;t++){frames(key,1);observeLayers();}
+}
+static unsigned nativeKey(const struct LayerView *v,struct LayerKey key)
+{
+    for(unsigned i=0;i<3;i++)if(v->mask&(1u<<i) && layerEqual(v->native[i],key))return i+1;
+    return 0;
+}
+static int underwaterTour(void)
+{
+    layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");
+    layerFault=symbol("sLayerFault");layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
+    layerFrames(0,240);layerFrames(34,100);layerFrames(130,140);layerFrames(34,130);layerFrames(0,60);
+    assert(core->busRead8(core,symbol("sSwimming")));
+    struct LayerView surface=observeLayers();
+    for(unsigned i=0;!surface.mask && i<180;i++){layerFrames(0,1);surface=observeLayers();}
+    printf("Surface snapshot: residents=%u live=%u\n",surface.count,surface.mask);
+    if(!surface.mask)return 3;
+    layerFrames(1,4);layerFrames(0,20);
+    assert(core->busRead16(core,layerBreath)>550);
+    checkBed(1);
+    // The fixed river route reaches a sparse part of the underwater census.
+    // Move west toward nearby naturally generated aquatic residents.
+    layerFrames(34,48);layerFrames(0,12);
+    assert(core->busRead16(core,layerBreath));
+    struct LayerView deep=observeLayers();struct LayerKey under={0};uint32_t underGen=0;
+    unsigned moved=0,underSlot=3;
+    struct ActorView old=actors();
+    for(unsigned t=0;t<400 && !moved;t++)
+    {
+        layerFrames(0,1);deep=observeLayers();
+        if(!deep.mask)continue;
+        struct ActorView now=actors();
+        for(unsigned i=0;i<3;i++)if((deep.mask&old.mask&now.mask&(1u<<i)) && old.generation[i]==now.generation[i]
+          && (old.x[i]!=now.x[i] || old.y[i]!=now.y[i]))
+        {
+            unsigned sprite=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*i+21);
+            if(!(core->busRead8(core,sprite+0x3e)&4))
+            {
+                under=deep.native[i];underGen=deep.generation[i];underSlot=i;moved=1;
+                shot("build/atlas-emulator/underwater-wildlife.ppm");
+                break;
+            }
+        }
+        old=now;
+    }
+    uint32_t save=core->busRead32(core,symbol("gSaveBlock1Ptr"));
+    int32_t px=(int32_t)(core->busRead16(core,save+0x139c+2*0xfb) | (uint32_t)core->busRead16(core,save+0x139c+2*0xfc)<<16)*20+core->busRead16(core,save);
+    int32_t py=(int32_t)(core->busRead16(core,save+0x139c+2*0xfd) | (uint32_t)core->busRead16(core,save+0x139c+2*0xfe)<<16)*20+core->busRead16(core,save+2);
+    px=(px%40075000+40075000)%40075000;
+    printf("Underwater snapshot: residents=%u mask=%u moved=%u species=%u player=%d,%d\n",deep.count,deep.mask,moved,under.species,px,py);
+    if(!moved)
+    {
+        for(unsigned i=0;i<deep.count;i++)
+        {
+            uint32_t p=layerRoam+24*i;
+            printf("Track %u layer=%u species=%u current=%u,%d home=%u,%d\n",i,deep.resident[i].layer,deep.resident[i].species,
+                   core->busRead32(core,p+8),(int32_t)core->busRead32(core,p+12),deep.resident[i].x,(int32_t)deep.resident[i].y);
+        }
+        shot("build/atlas-emulator/underwater-empty.ppm");
+        return 3;
+    }
+    for(unsigned i=0;i<3;i++)if(surface.mask&(1u<<i))assert(layerFind(&deep,surface.native[i]));
+    layerFrames(1,4);layerFrames(0,20);
+    assert(!core->busRead16(core,layerBreath));
+    checkBed(0);
+    struct LayerView after=observeLayers();
+    for(unsigned i=0;!after.count && i<6;i++){layerFrames(0,1);after=observeLayers();}
+    assert(layerFind(&after,under) && !nativeKey(&after,under));
+    unsigned returned=0;
+    for(unsigned t=0;t<260 && !returned;t++)
+    {
+        layerFrames(0,1);after=observeLayers();
+        for(unsigned i=0;i<3;i++)if(surface.mask&(1u<<i))returned|=!!nativeKey(&after,surface.native[i]);
+    }
+    printf("Surface return same resident=%u\n",returned);
+    if(!returned)return 3;
+    layerFrames(1,4);layerFrames(0,20);
+    assert(core->busRead16(core,layerBreath)>550);
+    checkBed(1);
+    unsigned redive=0;
+    for(unsigned t=0;t<410 && !redive;t++)
+    {
+        layerFrames(0,1);deep=observeLayers();
+        unsigned found=nativeKey(&deep,under);
+        if(found)
+        {
+            assert(found-1!=underSlot || deep.generation[found-1]!=underGen);
+            redive=1;shot("build/atlas-emulator/underwater-return.ppm");
+        }
+    }
+    printf("Redive same resident=%u\n",redive);
+    if(!redive)return 3;
+    // Exercise low air and automatic return while still monitoring every binding.
+    unsigned untilAir=0;
+    while(core->busRead16(core,layerBreath) && untilAir++<620)layerFrames(0,1);
+    assert(!core->busRead16(core,layerBreath) && untilAir<620);
+    // Breath clears before the native map redraw and palette transfer finish.
+    layerFrames(0,24);
+    checkBed(0);
+    layerFrames(1,4);layerFrames(0,20);
+    assert(core->busRead16(core,layerBreath)>550);
+    unsigned travel=0;
+    while(core->busRead16(core,layerBreath) && travel++<440)layerFrames(18,1);
+    assert(!core->busRead16(core,layerBreath) && travel<440);
+    layerFrames(0,24);
+    checkBed(0);
+    layerFrames(1,4);layerFrames(0,20);
+    assert(!core->busRead16(core,layerBreath));
+    printf("Layer attachment observations: %u transient frame-boundary samples, maximum unresolved %u frames\n",incompleteEvents,incompleteMax);
+    for(unsigned t=0;incompleteSince && t<6;t++)layerFrames(0,1);
+    assert(!incompleteSince);
+    puts("PASS independent underwater birth, same-life movement, layer retention/redive, capped resident ownership and safe ascent");
+    return 0;
+}
+
 static void aquaticTour(void)
 {
     unsigned layout=symbol("gBackupMapLayout"), swimming=symbol("sSwimming");
@@ -1509,7 +1724,8 @@ static void wildlifeTour(int large)
             uint32_t base=roam+24*k, current[6];
             for(unsigned n=0;n<6;n++) current[n]=core->busRead32(core,base+4*n);
             uint64_t bit=UINT64_C(1)<<k;
-            if(!memcmp(old[k],current,8) && (uint16_t)old[k][4]==(uint16_t)current[4] && (detached&bit))
+            if(!memcmp(old[k],current,8) && (uint16_t)old[k][4]==(uint16_t)current[4]
+             && ((old[k][4]>>27)&3)==((current[4]>>27)&3) && (detached&bit))
             {
                 if(core->busRead8(core,base+22)) returned++;
                 else if(memcmp(old[k]+2,current+2,8))
@@ -1521,7 +1737,7 @@ static void wildlifeTour(int large)
                     if(remaining[k]) retraced++; else wandered++;
                 }
             }
-            remaining[k]=core->busRead8(core,base+19);
+            remaining[k]=core->busRead8(core,base+19)&7;
             memcpy(old[k],current,sizeof(current));
             if((uint16_t)current[4] && !core->busRead8(core,base+22)) detached|=bit;
             else detached&=~bit;
@@ -2062,16 +2278,22 @@ int main(int argc,char **argv)
     int presentation=argc==4 && !strncmp(argv[3],"--presentation=",15);
     int population=argc==4 && !strcmp(argv[3],"--population");
     int dive=argc==4 && !strcmp(argv[3],"--dive");
+    int underwater=argc==4 && (!strcmp(argv[3],"--underwater") || !strncmp(argv[3],"--underwater-rtc=",17));
     int aquatic=argc==4 && !strcmp(argv[3],"--aquatic");
     int large=argc==4 && !strcmp(argv[3],"--large");
     int wildlife=argc==4 && (!strcmp(argv[3],"--wildlife") || !strncmp(argv[3],"--wildlife-rtc=",15));
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(presentation || dive || aquatic || large || population || wildlife || forage || social || duel)
+    if(presentation || underwater || dive || aquatic || large || population || wildlife || forage || social || duel)
     {
         core->rtc.override=RTC_FIXED;
         core->rtc.value=duel ? 1744718465000LL : (social || wildlife) ? 1744718405000LL : forage ? 1744718479000LL : 1744718435000LL;
+        if(underwater && !strncmp(argv[3],"--underwater-rtc=",17))
+        {
+            char *end;long long value=strtoll(argv[3]+17,&end,10);
+            assert(end!=argv[3]+17 && !*end && value>0);core->rtc.value=value;
+        }
         if(wildlife && !strncmp(argv[3],"--wildlife-rtc=",15))
         {
             char *end;
@@ -2107,6 +2329,7 @@ int main(int argc,char **argv)
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
     if(presentation){int result=presentationTour(argv[3]+15);core->deinit(core);return result;}
+    if(underwater){int result=underwaterTour();core->deinit(core);return result;}
     if(dive || aquatic || large || population || wildlife || forage || social || duel)
     {
         if(dive) diveTour();

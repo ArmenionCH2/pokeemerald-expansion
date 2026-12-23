@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_swim.h"
+#include "atlas_behavior.h"
 #include "atlas_duel.h"
 #include "atlas_cave.h"
 #include "battle_setup.h"
@@ -366,6 +367,7 @@ const u8 *GetInteractedLinkPlayerScript(struct MapPosition *position, u8 metatil
             return NULL;
     }
 
+    if (AtlasBehavior_IsOtherLayer(&gObjectEvents[objectEventId])) return NULL;
     gSelectedObjectEvent = objectEventId;
     gSpecialVar_LastTalked = gObjectEvents[objectEventId].localId;
     gSpecialVar_Facing = direction;

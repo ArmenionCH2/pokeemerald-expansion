@@ -2,6 +2,7 @@
 #include "atlas_ford.h"
 #include "atlas_swim.h"
 #include "atlas_world.h"
+#include "atlas_actor_identity.h"
 #include "constants/event_object_movement.h"
 #include "fieldmap.h"
 #include "sprite.h"
@@ -63,18 +64,27 @@ void AtlasSwim_Surface(void)
     sBreath = 0;
 }
 
+// Only ordinary field transitions retire native actors. Map loading and cold
+// Continue use AtlasSwim_Surface (reset-only) and native map-clear ownership.
+static void SurfaceInField(void)
+{
+    if(sBreath) (void)AtlasWildlife_ChangeLayer(ATLAS_LAYER_SURFACE);
+    AtlasSwim_Surface(); // forced recovery must always succeed
+}
+
 bool8 AtlasSwim_ToggleDive(void)
 {
-    if (!AtlasWorld_IsActive() || AtlasWorld_InCave() || !sSwimming
-     || gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT) return FALSE;
     if (sBreath)
     {
-        AtlasSwim_Surface();
+        SurfaceInField();
         return TRUE;
     }
+    if (!AtlasWorld_IsActive() || AtlasWorld_InCave() || !sSwimming
+     || gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT) return FALSE;
     const struct Coords16 *feet = &gObjectEvents[gPlayerAvatar.objectEventId].currentCoords;
     if (!AtlasSwim_CanEnter(feet->x,feet->y)
-     || !AtlasStream_Diveable(gBackupMapLayout.map,feet->x,feet->y))
+     || !AtlasStream_Diveable(gBackupMapLayout.map,feet->x,feet->y)
+     || !AtlasWildlife_ChangeLayer(ATLAS_LAYER_UNDERWATER))
         return FALSE;
     sDiveTile = *feet;
     sBreath = ATLAS_DIVE_BREATH;
@@ -133,12 +143,15 @@ static void DrawDive(unsigned phase, unsigned pose)
 
 void AtlasSwim_Update(void)
 {
-    if (gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT) return;
+    if (gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT)
+    {if(sBreath && !ArePlayerFieldControlsLocked())SurfaceInField();return;}
     const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
-    if (!player->active || !player->isPlayer || player->spriteId >= MAX_SPRITES) return;
+    if (!player->active || !player->isPlayer || player->spriteId >= MAX_SPRITES)
+    {if(sBreath && !ArePlayerFieldControlsLocked())SurfaceInField();return;}
     struct Sprite *sprite = &gSprites[player->spriteId];
     if (!sprite->inUse || !sprite->images || !sprite->images[0].relativeFrames
-        || sprite->images[0].size != sizeof(sSwimFrame)) return;
+        || sprite->images[0].size != sizeof(sSwimFrame))
+    {if(sBreath && !ArePlayerFieldControlsLocked())SurfaceInField();return;}
     unsigned pose = player->facingDirection == DIR_SOUTH ? 0 : player->facingDirection == DIR_NORTH ? 1 : 2;
     // Movement claims the destination before the first pixel is drawn.
     // Only a shoreline stride changes the pose. It still takes 16 updates.
@@ -151,7 +164,7 @@ void AtlasSwim_Update(void)
     {
         if (sSwimming)
             RequestSpriteFrameImageCopy(pose, sprite->oam.tileNum, sprite->images);
-        AtlasSwim_Surface();
+        SurfaceInField();
         sSwimming = FALSE;
         return;
     }
@@ -168,9 +181,10 @@ void AtlasSwim_Update(void)
     {
         sDiveTile=*feet;
         if (!AtlasStream_Diveable(gBackupMapLayout.map,feet->x,feet->y))
-            AtlasSwim_Surface();
+            SurfaceInField();
     }
-    if (sBreath && !ArePlayerFieldControlsLocked()) sBreath--;
+    if (sBreath && !ArePlayerFieldControlsLocked())
+    {if(sBreath==1)SurfaceInField();else sBreath--;}
     if (sBreath)
     {
         DrawDive(phase,pose);

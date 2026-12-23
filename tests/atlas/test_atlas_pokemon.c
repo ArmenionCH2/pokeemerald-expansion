@@ -206,8 +206,50 @@ static void CheckWater(void)
     assert(!AtlasAquatic_Species(SPECIES_WOOPER));
 }
 
+static u32 LayerLegacyMix(u32 v)
+{
+    v^=v>>16;v*=0x7FEB352Du;v^=v>>15;v*=0x846CA68Bu;return v^(v>>16);
+}
+static void CheckLayerSelection(void)
+{
+    const struct AtlasCell dry=Cell(ATLAS_FOREST,140,160,ATLAS_DRY,ATLAS_PLAIN,130);
+    unsigned differences=0,seen=0;
+    for (unsigned water=ATLAS_SEA;water<=ATLAS_LAKE;water++)
+    {
+        struct AtlasCell cell=Cell(water==ATLAS_SEA?ATLAS_OCEAN:ATLAS_WETLAND,150,255,water,ATLAS_PLAIN,120);
+        for (int x=-8192;x<8192;x++)
+        {
+            struct AtlasPokemonSpawn a,b,c,d;
+            s32 nx=(x<0 ? x+ATLAS_WORLD_WIDTH : x);
+            u32 hash=LayerLegacyMix(123u ^ (u32)nx*0x9E3779B1u);
+            bool8 legacy=LayerLegacyMix(hash^0xA341316Cu)%1000<10;
+            assert(AtlasPokemon_IsCandidateLayer(x,0,123,ATLAS_LAYER_SURFACE)==legacy);
+            assert(AtlasPokemon_SelectBasin(x,0,123,&cell,80,&a)==legacy);
+            assert(AtlasPokemon_SelectBasinLayer(x,0,123,&cell,80,ATLAS_LAYER_SURFACE,&b)==legacy);
+            assert(a.species==b.species && a.graphicsId==b.graphicsId && a.rarity==b.rarity);
+            bool8 under=AtlasPokemon_SelectBasinLayer(x,0,123,&cell,80,ATLAS_LAYER_UNDERWATER,&c);
+            assert(under==AtlasPokemon_IsCandidateLayer(x,0,123,ATLAS_LAYER_UNDERWATER));
+            assert(AtlasPokemon_SelectBasinLayer(x+ATLAS_WORLD_WIDTH,0,123,&cell,80,ATLAS_LAYER_UNDERWATER,&d)==under);
+            assert(c.species==d.species && c.graphicsId==d.graphicsId && c.rarity==d.rarity);
+            if(under){seen++;assert(AtlasAquatic_Species(c.species));assert(c.graphicsId==(OBJ_EVENT_MON|c.species));}
+            differences+=legacy!=under;
+            assert(!AtlasPokemon_SelectBasinLayer(x,0,123,&dry,80,ATLAS_LAYER_UNDERWATER,&d));
+            assert(!d.species && !d.graphicsId);
+        }
+    }
+    struct AtlasPokemonSpawn invalid={.species=25,.graphicsId=25,.rarity=3};
+    assert(!AtlasPokemon_IsCandidateLayer(0,0,123,2));
+    assert(!AtlasPokemon_SelectBasinLayer(0,0,123,&dry,80,2,&invalid));
+    assert(!invalid.species && !invalid.graphicsId && invalid.rarity==ATLAS_POKEMON_COMMON);
+    assert(!AtlasPokemon_IsCandidateLayer(0,ATLAS_WORLD_HALF_HEIGHT,123,ATLAS_LAYER_UNDERWATER));
+    assert(!AtlasPokemon_IsCandidateLayer(0,-ATLAS_WORLD_HALF_HEIGHT-1,123,ATLAS_LAYER_UNDERWATER));
+    assert(seen>100 && differences>200);
+    puts("PASS legacy surface hash, independent aquatic layer candidate/rarity, wrap and sentinels");
+}
+
 int main(void)
 {
+    CheckLayerSelection();
     CheckWater();
     CheckRegionalDominance();
     CheckStableAndWrap();

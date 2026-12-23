@@ -1851,6 +1851,8 @@ u8 UpdateSpritePaletteWithTime(u8 paletteNum)
     return paletteNum;
 }
 
+static EWRAM_DATA volatile bool8 sAtlasCameraUpdating = FALSE;
+
 static void OverworldBasic(void)
 {
     ScriptContext_RunScript();
@@ -1858,8 +1860,10 @@ static void OverworldBasic(void)
     AnimateSprites();
     AtlasWorld_Tick();
     AtlasLocation_Tick();
+    sAtlasCameraUpdating = TRUE;
     CameraUpdate();
     AtlasWildlife_Tick();
+    sAtlasCameraUpdating = FALSE;
     UpdateCameraPanning();
     BuildOamBuffer();
     UpdatePaletteFade();
@@ -2620,7 +2624,10 @@ static void InitObjectEventsLink(void)
      * has now cleared native object records. Only here is bulk generation
      * invalidation safe; return-to-field keeps objects and must rebind. */
     if (AtlasActorRuntime_PeekRoster() != NULL)
+    {
         AtlasActorRuntime_ResetAfterNativeClear();
+        AtlasWildlife_OnNativeClear();
+    }
     TrySpawnObjectEvents(0, 0);
     TryRunOnWarpIntoMapScript();
 }
@@ -2637,7 +2644,10 @@ static void InitObjectEventsLocal(void)
      * has now cleared native object records. Only here is bulk generation
      * invalidation safe; return-to-field keeps objects and must rebind. */
     if (AtlasActorRuntime_PeekRoster() != NULL)
+    {
         AtlasActorRuntime_ResetAfterNativeClear();
+        AtlasWildlife_OnNativeClear();
+    }
     GetCameraFocusCoords(&x, &y);
     player = GetInitialPlayerAvatarState();
     InitPlayerAvatar(x, y, player->direction, gSaveBlock2Ptr->playerGender);

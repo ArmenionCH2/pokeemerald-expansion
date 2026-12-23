@@ -2,6 +2,7 @@
 #define GUARD_ATLAS_POKEMON_H
 
 #include "atlas_world.h"
+#include "atlas_actor_identity.h"
 #include "atlas_plan.h"
 
 enum AtlasPokemonRarity
@@ -23,13 +24,15 @@ struct AtlasPokemonSpawn
  * candidate coordinates. X wraps at Atlas's dateline. */
 bool8 AtlasPokemon_IsCandidate(s32 x, s32 y, u32 seed);
 bool8 AtlasPokemon_SelectBasin(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, struct AtlasPokemonSpawn *out);
+bool8 AtlasPokemon_IsCandidateLayer(s32 x, s32 y, u32 seed, unsigned layer);
+bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, unsigned layer, struct AtlasPokemonSpawn *out);
 
 /* Sample only candidate sea births. A terrain cell reports the waterline,
  * while the plan retains the basin height used for ocean depth. */
-static inline bool8 AtlasPokemon_SelectWorld(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, struct AtlasPokemonSpawn *out)
+static inline bool8 AtlasPokemon_SelectWorldLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, unsigned layer, struct AtlasPokemonSpawn *out)
 {
     u8 height = ATLAS_PLAN_SEA;
-    if (cell && cell->waterform == ATLAS_SEA && gAtlasPlanReady)
+    if (AtlasActor_LayerValid(layer) && cell && cell->waterform == ATLAS_SEA && gAtlasPlanReady)
     {
         struct AtlasPlanSample plan;
         s32 wx = x % ATLAS_WORLD_WIDTH;
@@ -37,7 +40,12 @@ static inline bool8 AtlasPokemon_SelectWorld(s32 x, s32 y, u32 seed, const struc
         AtlasPlan_SampleDetail(wx, y, &plan);
         height = plan.height;
     }
-    return AtlasPokemon_SelectBasin(x, y, seed, cell, height, out);
+    return AtlasPokemon_SelectBasinLayer(x, y, seed, cell, height, layer, out);
+}
+
+static inline bool8 AtlasPokemon_SelectWorld(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, struct AtlasPokemonSpawn *out)
+{
+    return AtlasPokemon_SelectWorldLayer(x,y,seed,cell,ATLAS_LAYER_SURFACE,out);
 }
 
 bool8 AtlasPokemon_Select(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, struct AtlasPokemonSpawn *out);

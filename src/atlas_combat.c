@@ -42,6 +42,9 @@ bool AtlasCombat_CanWithdraw(struct ObjectEvent *a, int dx, int dy)
 void AtlasCombat_Begin(struct AtlasDuel *duel, unsigned defender, unsigned challenger, int x, int y)
 {
     struct AtlasActorAdmissionRoster *r = AtlasActorRuntime_PeekRoster();
+    if (!r || defender>=ATLAS_ACTOR_ROSTER_CAPACITY || challenger>=ATLAS_ACTOR_ROSTER_CAPACITY
+     || defender==challenger || r->slots[defender].key.layer!=r->slots[challenger].key.layer
+     || !AtlasField_Bound(&r->slots[defender]) || !AtlasField_Bound(&r->slots[challenger])) return;
     unsigned slots[2] = {defender,challenger};
     *duel = (struct AtlasDuel){.active=TRUE};
     // The claimant initiates. A bold challenger answers sooner.

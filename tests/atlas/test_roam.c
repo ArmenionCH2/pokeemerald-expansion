@@ -54,8 +54,52 @@ static void Crowd(void)
     puts("PASS 50 tracks over 18000 ticks, 4500 independent moves, 3 live, 1 fainted, 1 blocked");
 }
 
+static void CheckLayerPool(void)
+{
+    struct AtlasRoam pool={0};
+    struct AtlasActorSpawnKey s=Birth(2),d;
+    assert(AtlasActor_MakeSpawnKeyLayer(&d,7,1,0,42,1,ATLAS_LAYER_UNDERWATER));
+    struct AtlasTrack *a=AtlasRoam_Attach(&pool,&s,2,0),*b=AtlasRoam_Attach(&pool,&d,1,0);
+    assert(a && b && a!=b && pool.count==2);
+    assert(AtlasRoam_Find(&pool,&s)==a && AtlasRoam_Find(&pool,&d)==b);
+    assert(!AtlasRoam_OccupiedLayer(&pool,1,0,ATLAS_LAYER_SURFACE));
+    assert(AtlasRoam_OccupiedLayer(&pool,1,0,ATLAS_LAYER_UNDERWATER));
+    a->live=FALSE;a->steps=1;a->trail=0;a->wait=1;
+    AtlasRoam_Step(&pool,a,TRUE,1,Permit,NULL);
+    assert(a->x==1 && a->y==0 && !a->steps);
+    assert(AtlasRoam_OccupiedLayer(&pool,1,0,ATLAS_LAYER_SURFACE));
+    b->live=FALSE;
+    assert(AtlasRoam_NearLayer(&pool,4,0,ATLAS_LAYER_SURFACE)==a);
+    assert(AtlasRoam_NearLayer(&pool,4,0,ATLAS_LAYER_UNDERWATER)==b);
+    struct AtlasActorSpawnKey same=s;same.layer=ATLAS_LAYER_UNDERWATER;
+    struct AtlasTrack *c=AtlasRoam_Attach(&pool,&same,2,0);
+    assert(c && c!=a && AtlasRoam_Find(&pool,&same)==c);
+    same.layer=2;
+    assert(!AtlasRoam_Attach(&pool,&same,2,0) && !AtlasRoam_Find(&pool,&same));
+    assert(AtlasRoam_OccupiedLayer(&pool,2,0,2) && !AtlasRoam_NearLayer(&pool,2,0,2));
+    memset(&pool,0,sizeof(pool));
+    for (unsigned i=0;i<50;i++)
+    {
+        struct AtlasActorSpawnKey k=Birth(i*16);
+        struct AtlasTrack *t=AtlasRoam_Attach(&pool,&k,i*16,0);
+        assert(t); t->live=i<3;
+    }
+    for (unsigned i=0;i<30;i++)
+    {
+        struct AtlasActorSpawnKey k;
+        assert(AtlasActor_MakeSpawnKeyLayer(&k,7,1000+i*16,0,42,1,ATLAS_LAYER_UNDERWATER));
+        struct AtlasTrack *t=AtlasRoam_Attach(&pool,&k,k.worldX,0);
+        assert(t);t->live=FALSE;
+        unsigned deep=0;for(unsigned j=0;j<pool.count;j++)deep+=pool.tracks[j].layer==ATLAS_LAYER_UNDERWATER;
+        assert(pool.count==50 && deep==(i<10?i+1:10));
+        for(unsigned j=0;j<3;j++){struct AtlasActorSpawnKey live=Birth(j*16);assert(AtlasRoam_Find(&pool,&live)->live);}
+    }
+    puts("PASS same XY layers, layer-filtered occupancy/return and 40+10 bounded retention");
+}
+
 int main(void)
 {
+    CheckLayerPool();
     Crowd();
     struct AtlasRoam pool = {0};
     struct AtlasActorSpawnKey key = Birth(-1);

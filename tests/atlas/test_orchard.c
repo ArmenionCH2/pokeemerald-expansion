@@ -49,9 +49,52 @@ static void AppetiteEquivalence(void)
         if (valid) assert(farm.hunger[id-1]==want+1);
     }
 }
+static bool8 AnyTile(int x,int y) { return TRUE; }
+static bool8 NoStep(const struct AtlasTrack *t,s32 x,s32 y,bool8 trail,void *context) { return FALSE; }
+static void LayerEcology(void)
+{
+    struct AtlasRoam p={0};
+    struct AtlasOrchard farm={0};
+    struct AtlasBonds bonds={0};
+    struct AtlasRelations rel={0};
+    struct AtlasActorSpawnKey k;
+    assert(AtlasActor_MakeSpawnKey(&k,9,10,10,SPECIES_ZIGZAGOON,34));
+    struct AtlasTrack *land=AtlasRoam_Attach(&p,&k,10,10);
+    assert(land);land->live=FALSE;
+    assert(AtlasActor_MakeSpawnKeyLayer(&k,9,10,11,SPECIES_MAGIKARP,34,ATLAS_LAYER_UNDERWATER));
+    struct AtlasTrack *fish=AtlasRoam_Attach(&p,&k,10,11);
+    assert(fish);fish->live=FALSE;
+    k.worldX=11;
+    struct AtlasTrack *peer=AtlasRoam_Attach(&p,&k,11,11);
+    assert(peer);peer->live=FALSE;
+    struct AtlasFarmView view={.x=10,.y=10,.layer=ATLAS_LAYER_SURFACE,.clear=AnyTile,.flower=AnyTile,.permit=NoStep};
+    land->wait=150;
+    farm.hunger[0]=1201;
+    AtlasEcology_Poll(&farm,&p,land,&bonds,&view);
+    view.layer=ATLAS_LAYER_UNDERWATER;
+    land->wait=0;
+    AtlasEcology_Poll(&farm,&p,land,&bonds,&view);
+    assert(AtlasOrchard_Stock(&farm,10,10)==1 && farm.hunger[0]==1201);
+    view.y=11;
+    fish->wait=0;
+    farm.hunger[1]=1201;
+    AtlasEcology_Poll(&farm,&p,fish,&bonds,&view);
+    assert(AtlasOrchard_Stock(&farm,10,11)==1 && farm.hunger[1]==1201);
+    u8 ids[ATLAS_ACTOR_ROSTER_CAPACITY]={1,2,3};
+    AtlasBonds_Sync(&bonds,&rel,ids,FALSE);
+    assert(AtlasRelations_Read(&rel,1,2)->calm==1);
+    assert(!AtlasRelations_Read(&rel,0,1)->calm && !AtlasRelations_Read(&rel,1,0)->calm);
+    view.layer=ATLAS_LAYER_SURFACE;
+    view.y=10;
+    land->wait=0;
+    AtlasEcology_Poll(&farm,&p,land,&bonds,&view);
+    assert(!AtlasOrchard_Stock(&farm,10,10) && farm.hunger[0]==1);
+    puts("PASS ecology contacts current same layer, underwater cannot harvest surface food");
+}
 int main(void)
 {
     AppetiteEquivalence();
+    LayerEcology();
     struct AtlasTrack *t=Resident(8,10);
     flower=1;
     sOrchard.hunger[0]=1201;

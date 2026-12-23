@@ -701,6 +701,7 @@ static void FoodCalls(void)
             .currentCoords={i==0 ? 10 : i==1 ? 14 : 12,10},.facingDirection=DIR_EAST};
         gSprites[i+1].inUse=1;
         gSprites[i+1].data[0]=i+1;
+        assert(AtlasActor_MakeSpawnKey(&roster.slots[i].key,0,10+i,10,SPECIES_ZIGZAGOON,34));
         sWild.brains[i].generation=roster.slots[i].generation;
         sForage.actor[i].appetite=1200;
     }
@@ -738,6 +739,7 @@ int main(void)
         roster.slots[i] = (struct AtlasActorAdmissionSlot){
             .generation = 1, .localId = 100+i, .state = ATLAS_ACTOR_LIVE,
             .bound = TRUE, .binding = {.objectEventId = i+1, .spriteId = i+1}};
+        assert(AtlasActor_MakeSpawnKey(&roster.slots[i].key,0,10,10+i,SPECIES_ZIGZAGOON,34));
         gObjectEvents[i+1] = (struct ObjectEvent){.active=1, .localId=100+i, .spriteId=i+1,
             .currentCoords={10,10+i}, .facingDirection=DIR_EAST};
         gSprites[i+1].inUse = 1;

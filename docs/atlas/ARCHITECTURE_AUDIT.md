@@ -73,41 +73,91 @@ ROM. The individual admission, animation and field restoration receipts and
 strict terrain surveys are summarized in REGIONAL_SPECIES.md. Never enable
 a roster just because the files and IDs exist.
 
-## Next independent underwater slice
+## Independent underwater population candidate
 
-The current dive uses the same surface map and resident simulation. A
-separate 50-record pool would consume ~1,212 extra bytes and is unnecessary.
-Instead retain one 50-resident / three-native budget, with explicit layer
-on the spawn identity and resident. A candidate layout uses the 27-bit
-world X domain (valid X below 40,075,000) and two layer bits; use a validating
-constructor before packing and retain full species and generation version.
-Three reverse-trail step bits and two layer bits can share the existing
-track byte. Assert ARM sizes (spawn key 16, track 24, pool 1212, slot 28);
-update raw host/emulator layout reads and positional initializers. Surface
-identity remains layer zero and its selector must be byte-for-byte equivalent.
+The implementation uses one shared 50-resident / three-native budget.
+The packed actor spawn key (16 B), resident (24 B), pool (1212 B)
+and admission slot (28 B) retain their original sizes. Layer zero is
+surface, layer one underwater; underwater encounter selection has a
+separate deterministic hash and only verified diveable ordinary water
+admits aquatic species. Detached records retain identity and history
+while their native objects and sprites are retired on layer changes.
+Both layers can hold residents; at saturation the layer being visited
+can seed at least ten records by recycling detached records, then
+recycles preferentially within its own layer. Live records are not
+evicted. No save-format change.
 
-Domain-separate underwater encounter selection from surface using stable
-layer-specific hashing. Only ordinary diveable fresh/sea water and aquatic
-species qualify initially. Occupancy, lookup, return, roaming, wounds,
-relationships, feeding, combat and communication must filter by layer.
-Keep exact world coordinates without simulating distant individuals.
-When switching layer, use native binding ownership and existing retirement
-rather than an alternate object system; commit track position before
-detachment; invalidate transient intents/encounters and synchronize bonds.
-Do not clear wounds or unrelated history. Failed retirement must never
-authorize repeated stale writes. Gate old-layer behavior and interaction
-before rendering/use. Air expiry, shallow water, teleport and explicit
-surfacing must remain available even on failure. Continue retains the current
-surface recovery behavior; no flash change.
+Layer-aware position, resource, vision, social, wound and combat
+checks avoid treating creatures on opposite layers as neighbors.
+Native culling reports confirmed retirement to the resident pool;
+dive transitions archive memories and cancel transient intents and
+overlays. Forced ascent cannot be blocked by failed actor retirement.
 
-Required proof: same XY/species two distinct resident identities; wrap and
-invalid layer checks; no cross-layer collision/claims/social/combat; 50 total
-resident capacity with old surface histories protected to a bounded extent;
-native move/retire/admit with no stale bindings; real dive/surface/re-dive at
-known qualifying sites with retained underwater resident IDs; breath expiry,
-shallows and cold Continue. The existing dive and population tours are
-baseline only. Do not report independent underwater populations before this
-vertical slice passes.
+Validation: ARM link 257,648 B EWRAM / 28,648 B IWRAM /
+26,949,936 B ROM; host identity, admission, roaming, original surface
+fingerprint, layer-specific bond and crop tests passed. The original
+native river dive, ascent and shallow-water checks passed in the
+initial candidate. The enhanced exact-ROM layer census passed at world seed 1571784640:
+a surface census of six with two native actors, a three-tile westward
+submerged route to naturally generated species 129 (Magikarp), native
+movement, return of an original surface resident, and return of the
+same underwater birth key with a new native binding after re-dive.
+Air expiry, shallow rejection and bed redraw also passed. All settled
+samples had exact resident/actor ownership; 59 mid-transaction samples
+resolved by the next frame. Cold Continue while submerged remains
+a separate qualification check. The final ROM also passed the original
+dive, aquatic movement, population, wildlife and swim tours, including
+a surface-water save and cold Continue (22.251 emulated seconds). All
+14 selected host groups passed, and linked roster verification confirms
+126 land + 24 aquatic, unchanged ordering. ROM SHA-256:
+`5a8893d1fc063c53b59f661b65a51f4dbb3cf9304716b7eb66351b29de7781f5`.
+Underwater food and spontaneous underwater combat are separate work.
+
+## Next development investigations
+
+Six independent reviews identified the following priorities. The
+[150-to-300 candidate audit](ROSTER_300_CANDIDATE_REVIEW.md) also identified
+150 distinct newcomers for three separately qualified increments. These
+are evidence-backed proposals, not integrated gameplay features:
+
+- **Simulation scheduling:** native decisions rotate every 12 unlocked
+  ticks, detached polling is one of 50 slots per tick, and admission
+  checks at most eight returning records and one new habitat sample.
+  At full population the prior mGBA route advanced 600/600 stationary
+  and 200/380 traveling frames. This is cadence, not CPU utilization.
+  Canonical-longitude fast paths avoid existing ARM software remainder;
+  far detached residents with no recorded trail can avoid impossible
+  movement probes without changing timers, and hardware cycle counters
+  can distinguish measured improvements from estimates.
+- **Presentation capacity:** 143/150 default species use 112 OBJ tiles
+  per distinct compressed sheet; seven asymmetric species require 144.
+  All 24 aquatic species use 112. Identical species already share sheets
+  and palettes. The engine limits sprites/OAM and requires contiguous
+  tile allocations, so greater visible capacity must qualify worst-case
+  distinct sheets, palettes, decompression scratch and menu restoration.
+  The largest measured simultaneous compressed loader heap payload is
+  5,192 bytes before allocator headers. Candidate alternatives include
+  checked native allocation, direct-to-owned-VRAM decoding, and
+  frame-streamed raw art (ROM-for-VRAM tradeoff). Keep the three-actor
+  cap until native stress tests justify a change.
+- **Food chains:** design bounded, shared diet profiles for berries,
+  plants, algae, plankton, benthic/land invertebrates and prey. A first
+  predator/prey decision helper should select flee/stalk only from
+  observable, reachable, same-layer fresh candidates, not silently
+  introduce damage or creature consumption. Aquatic renewable resources
+  can use eight depletion entries (104 B), six shared with detached
+  simulation and two reserved for native actors. Resource identity
+  derives from seed/version/coordinate and real verified depth, never
+  camera-only seabed decorations. Each successful harvest is unique
+  until regrowth; actual feeding requires a separate integrated test.
+- **Communication:** current host meeting replay verifies ten unfamiliar
+  creatures, ten greetings, four distinct listeners and a silent control;
+  the 50-actor stress has 15,000 decisions and 5,279 deliveries.
+  The current transport has generation, audience, kind and remaining
+  lifetime, not confidence, event location, subject, explicit urgency
+  categories or cross-LOD routing. Add semantic metadata only with
+  real perception-limited source and expiry contracts. A 10-actor
+  host scenario is not ten simultaneous native sprites.
 
 ## Ecology and communication
 

@@ -39,7 +39,7 @@ int main(void)
         const u32 seed = Next(&state);
         const u16 species = (u16)(1 + Next(&state) % 65535u);
         const u16 version = (u16)(1 + Next(&state) % 65535u);
-        struct AtlasActorSpawnKey key = {1, 1, 1, 1, 1};
+        struct AtlasActorSpawnKey key = {.worldSeed=1, .worldX=1, .worldY=1, .species=1, .generationVersion=1, .layer=ATLAS_LAYER_SURFACE};
         struct AtlasActorSpawnKey alias, direct;
         s64 expectedX, expectedY;
         bool8 ok;

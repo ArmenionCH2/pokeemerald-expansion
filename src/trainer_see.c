@@ -1172,6 +1172,14 @@ static void SpriteCB_AtlasEmote(struct Sprite *sprite)
     sprite->y2 = owner->y2;
 }
 
+// A layer transition can occur after AnimateSprites, before OAM build. Hide
+// our now-stale overlays immediately; the generation callback frees next frame.
+void AtlasBehavior_HideEmotes(void)
+{
+    for(unsigned i=0;i<MAX_SPRITES;i++)
+        if(gSprites[i].inUse && gSprites[i].callback==SpriteCB_AtlasEmote)gSprites[i].invisible=TRUE;
+}
+
 void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood)
 {
     if (mood >= ARRAY_COUNT(sSpriteAnimTable_Emotes) || AtlasBehavior_Owner(slot, generation) == NULL)

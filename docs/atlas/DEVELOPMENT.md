@@ -1,7 +1,7 @@
 # Development
 
 [Independent implementation queue](INSTANT_QUEUE.md) covers isolated rules, file ownership and review gates.
-[Architecture and hardware audit](ARCHITECTURE_AUDIT.md) covers the runtime budgets, upcoming independent underwater slice, presentation gates and regression evidence.
+[Architecture and hardware audit](ARCHITECTURE_AUDIT.md) covers the runtime budgets, independent underwater population candidate, presentation gates and regression evidence.
 
 ## Checking premade tile groups
 
@@ -209,16 +209,21 @@ up to four rings from the existing tile window to shade shelves and banks.
 It never generates terrain. World coordinates and the seed determine
 sediment, stones, shells and eelgrass. Coral is restricted to the sea.
 These decorations are visual only. They do not change depth or collision.
-The camera redraws on descent and ascent. Land actors and crop icons are
-hidden underwater. Aquatic actors continue using their existing positions.
-This is a shallow dive on the same map, even over a deep basin.
+The camera redraws on descent and ascent. The population candidate
+uses separate surface and underwater identities in a shared 50-record
+resident pool and three native actor slots. Surface and underwater
+residents retain their own identity and history while detached. Crop
+icons are surface-only. The dive still uses the same terrain map.
+See the architecture audit for native verification status.
 
 Air lasts 600 unlocked field updates. The gauge turns red for the last
 100. Shallows, land and empty air automatically surface the player.
-No breath state is saved. Diving prevents new visual and movement-noise
-detections by land wildlife. Existing alarm memory and aquatic senses
-still operate. The diver and air gauge share the swimmer's OBJ frame.
+No breath state is saved. Cross-layer perception and interaction are
+excluded; transient alarms and movement intents are canceled when
+switching layers. Detached relationships and hunger remain bounded. The diver and air gauge share the swimmer's OBJ frame.
 
+Run `python3 dev_scripts/test_atlas_emulator.py --tour underwater` for
+independent native wildlife admission, movement, return and re-dive.
 Run `python3 dev_scripts/test_atlas_emulator.py --tour dive` to verify
 bed tile coverage and cleanup, manual ascent, breath expiry, return to shallows, rejected
 shallow entry and opening the inspector. The fixed route uses a river.

@@ -54,7 +54,7 @@ _Static_assert(sizeof(sOrchard)<=292, "Berry beds and resident hunger");
 // sites retain the terrain's existing animated flowers.
 unsigned AtlasBehavior_Crop(unsigned bed, s32 px, s32 py, s16 *dx, s16 *dy)
 {
-    if (bed>=ATLAS_BEDS) return 0;
+    if (bed>=ATLAS_BEDS || AtlasSwim_Submerged()) return 0;
     const struct AtlasBerryBed *b=&sOrchard.beds[bed];
     if (!b->remaining && !b->tended) return 0;
     int x=AtlasRoam_Delta(b->x,AtlasRoam_X(px));
@@ -98,7 +98,7 @@ void AtlasField_React(struct Brain *b, unsigned mood)
 
 static bool8 Flower(int x, int y)
 {
-    if ((unsigned)x >= 35 || (unsigned)y >= 34) return FALSE;
+    if (AtlasSwim_Submerged() || (unsigned)x >= 35 || (unsigned)y >= 34) return FALSE;
     unsigned id = MapGridGetMetatileIdAt(x,y);
     return (id - ATLAS_WARM_FLOWER_FIRST < ATLAS_WARM_FLOWER_COUNT
          || id - ATLAS_NATURE_FLOWER_FIRST < ATLAS_NATURE_FLOWER_COUNT)
@@ -110,13 +110,19 @@ static bool8 FarmGround(int x, int y)
     return (unsigned)x<35 && (unsigned)y<34 && !MapGridGetCollisionAt(x,y) && AtlasField_Dry(x,y);
 }
 
+static bool8 DiveGround(int x, int y)
+{
+    return (unsigned)x<35 && (unsigned)y<34 && AtlasStream_Diveable(gBackupMapLayout.map,x,y);
+}
+
 void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
                              struct AtlasBonds *history, int x, int y,
                              AtlasRoamPermit permit, void *context)
 {
+    u8 layer=AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE;
     const struct AtlasFarmView view={
-        .x=x,.y=y,.reserved=sForage.active,.patchX=sForage.x,.patchY=sForage.y,
-        .clear=FarmGround,.flower=Flower,.permit=permit,.context=context,
+        .x=x,.y=y,.layer=layer,.reserved=sForage.active,.patchX=sForage.x,.patchY=sForage.y,
+        .clear=layer==ATLAS_LAYER_UNDERWATER ? DiveGround : FarmGround,.flower=Flower,.permit=permit,.context=context,
     };
     AtlasEcology_Poll(&sOrchard,pool,t,history,&view);
 }
@@ -178,6 +184,7 @@ void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration)
 
 static bool HearSignal(unsigned i, struct ObjectEvent *a, enum AtlasCallKind kind)
 {
+    if (AtlasBehavior_Owner(i,sWild.brains[i].generation)!=a) return FALSE;
     for (unsigned j=0; j<ATLAS_ACTOR_ROSTER_CAPACITY; j++)
     {
         if (j==i || AtlasField_Calm(i,j)<FAMILIAR) continue;
@@ -201,7 +208,7 @@ static bool HearAlarm(unsigned i, struct ObjectEvent *a)
 static bool HearFood(unsigned i, struct ObjectEvent *a)
 {
     const struct Forager *f=&sForage.actor[i];
-    if (f->appetite < BERRY_HUNGRY || f->avoid || sForage.regroup
+    if (AtlasSwim_Submerged() || f->appetite < BERRY_HUNGRY || f->avoid || sForage.regroup
      || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) return FALSE;
     return HearSignal(i,a,ATLAS_CALL_FOOD);
 }
@@ -384,6 +391,7 @@ static bool StartEncounter(unsigned n, unsigned left, unsigned right, int x, int
      || !AtlasBehavior_Owner(left,sWild.brains[left].generation)
      || !AtlasBehavior_Owner(right,sWild.brains[right].generation)) return FALSE;
     AtlasCombat_Begin(&sDuel[n],left,right,x,y);
+    if (!sDuel[n].active) return FALSE;
     if (n)
     {
         struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
@@ -410,7 +418,7 @@ struct AtlasCalls *AtlasField_Calls(void)
 { return &sCalls; }
 void AtlasField_Claim(struct AtlasDuel *d, unsigned i)
 {
-    if (d==&sDuel[0]) sForage.actor[i].interest=72;
+    if (d==&sDuel[0] && !AtlasSwim_Submerged()) sForage.actor[i].interest=72;
 }
 void AtlasField_Withdraw(unsigned i, u8 dir, u8 duration, u8 avoid)
 {
@@ -475,6 +483,7 @@ void AtlasField_Signal(unsigned i, unsigned mood)
 
 bool8 AtlasDuel_Shot(unsigned slot, u32 generation, int *x, int *y, unsigned *frame)
 {
+    if (!AtlasBehavior_Owner(slot,generation)) return FALSE;
     struct AtlasDuel *d=AtlasField_Encounter(slot);
     if (!d) return FALSE;
     unsigned k=d->pair[1].slot==slot;
@@ -535,6 +544,31 @@ static void DropPatch(void)
 }
 
 // Resolve the whole roster together, never decrement stock per claimant.
+// The outgoing native layer remains current while its encounters are ended.
+// Preserve resident histories, not transient slot-dependent state.
+void AtlasBehavior_LeaveLayer(struct AtlasBonds *history)
+{
+    for (unsigned n=0;n<ENCOUNTERS;n++)
+        if (sDuel[n].active) AtlasCombat_End(&sDuel[n]);
+    for (unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
+    {
+        struct ObjectEvent *a=AtlasBehavior_Owner(i,sWild.brains[i].generation);
+        if (a) AtlasField_Offset(a,0,0);
+    }
+    if (history)
+    {
+        const u8 detached[ATLAS_ACTOR_ROSTER_CAPACITY]={0};
+        AtlasBonds_Sync(history,&sRelations,detached,FALSE);
+    }
+    AtlasRelations_Reset(&sRelations);
+    memset(sDuel,0,sizeof(sDuel));
+    memset(sRetreat,0,sizeof(sRetreat));
+    memset(&sWild,0,sizeof(sWild));
+    memset(&sCalls,0,sizeof(sCalls));
+    sForage=(__typeof__(sForage)){.seed=gAtlasWorldSeed};
+    sInTick=sPublished=FALSE;
+}
+
 static void ResolvePatch(struct AtlasActorAdmissionRoster *r, int px, int py)
 {
     if (!sForage.active) return;
@@ -834,7 +868,7 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
             if (!history || !residents[i]) ForgetActor(i);
             sRetreat[i].remaining = 0;
             const struct AtlasActorSpawnKey *k = &slot->key;
-            u32 hash = k->worldSeed ^ (u32)k->worldX * 2654435761u ^ (u32)k->worldY * 2246822519u ^ k->species;
+            u32 hash = k->worldSeed ^ (u32)k->worldX * 2654435761u ^ (u32)k->worldY * 2246822519u ^ k->species ^ (u32)k->layer*0x9E3779B1u;
             u8 temper = (hash >> 16) % 3;
             if (hash & 1)
             {
@@ -899,7 +933,8 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
     if (residents)
         for (unsigned i=0; i<ATLAS_ACTOR_ROSTER_CAPACITY; i++)
             if (residents[i] && residents[i]<=ATLAS_TRACKS && sWild.brains[i].generation==r->slots[i].generation
-             && r->slots[i].state==ATLAS_ACTOR_LIVE)
+             && r->slots[i].state==ATLAS_ACTOR_LIVE
+             && r->slots[i].key.layer==(unsigned)AtlasSwim_Submerged())
                 sOrchard.hunger[residents[i]-1]=1+sForage.actor[i].appetite;
     sInTick=FALSE;
     sPublished=FALSE;

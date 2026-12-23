@@ -18,4 +18,5 @@ static inline bool8 AtlasAquatic_Species(u16 species)
 }
 
 bool8 AtlasField_Surface(u16 species, int x, int y);
+bool8 AtlasField_SurfaceLayer(u16 species, int x, int y, unsigned layer);
 #endif

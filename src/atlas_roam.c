@@ -20,23 +20,26 @@ s32 AtlasRoam_Delta(s32 x, s32 origin)
 struct AtlasActorSpawnKey AtlasRoam_Key(const struct AtlasRoam *pool, const struct AtlasTrack *t)
 {
     return (struct AtlasActorSpawnKey){.worldSeed=pool->seed, .generationVersion=pool->version,
-        .worldX=t->homeX, .worldY=t->homeY, .species=t->species};
+        .worldX=t->homeX, .worldY=t->homeY, .species=t->species, .layer=t->layer};
 }
 
 struct AtlasTrack *AtlasRoam_Find(struct AtlasRoam *pool, const struct AtlasActorSpawnKey *key)
 {
-    if (pool->seed!=key->worldSeed || pool->version!=key->generationVersion) return NULL;
+    if (!pool || !AtlasActor_SpawnKeyValid(key) || pool->count>ATLAS_TRACKS
+     || pool->seed!=key->worldSeed || pool->version!=key->generationVersion) return NULL;
     for (unsigned i = 0; i < pool->count; i++)
     {
         struct AtlasTrack *t=&pool->tracks[i];
-        if (t->homeX==key->worldX && t->homeY==key->worldY && t->species==key->species) return t;
+        if (t->layer==key->layer && t->homeX==key->worldX
+         && t->homeY==key->worldY && t->species==key->species) return t;
     }
     return NULL;
 }
 
 struct AtlasTrack *AtlasRoam_Attach(struct AtlasRoam *pool, const struct AtlasActorSpawnKey *key, s32 x, s32 y)
 {
-    if (!key->species || !key->generationVersion) return NULL;
+    if (!pool || !AtlasActor_SpawnKeyValid(key) || pool->count>ATLAS_TRACKS
+     || y < -ATLAS_WORLD_HALF_HEIGHT || y >= ATLAS_WORLD_HALF_HEIGHT) return NULL;
     if (!pool->count)
     {
         pool->seed=key->worldSeed;
@@ -50,14 +53,25 @@ struct AtlasTrack *AtlasRoam_Attach(struct AtlasRoam *pool, const struct AtlasAc
             entry = &pool->tracks[pool->count++];
         else
         {
+            // Preserve the old 50-track surface pool until another layer is
+            // actually visited. At capacity each layer can seed ten tracks,
+            // then preferentially recycles its own detached history.
+            enum { LAYER_RESIDENCY_FLOOR = 10 };
+            unsigned sameCount=0;
+            struct AtlasTrack *same=NULL, *other=NULL;
             for (unsigned i = 0; i < pool->count; i++)
             {
                 struct AtlasTrack *t = &pool->tracks[i];
-                if (!t->live && (!entry || t->age > entry->age)) entry = t;
+                bool8 match=t->layer==key->layer;
+                if (match) sameCount++;
+                if (t->live) continue;
+                struct AtlasTrack **victim=match ? &same : &other;
+                if (!*victim || t->age > (*victim)->age) *victim=t;
             }
+            entry = sameCount < LAYER_RESIDENCY_FLOOR && other ? other : same ? same : other;
             if (!entry) return NULL;
         }
-        *entry = (struct AtlasTrack){.homeX=key->worldX,.homeY=key->worldY,.species=key->species,.x=AtlasRoam_X(x),.y=y};
+        *entry = (struct AtlasTrack){.homeX=key->worldX,.homeY=key->worldY,.species=key->species,.x=AtlasRoam_X(x),.y=y,.layer=key->layer};
     }
     for (unsigned i = 0; i < pool->count; i++)
         if (pool->tracks[i].age < 255) pool->tracks[i].age++;
@@ -84,11 +98,17 @@ void AtlasRoam_Record(struct AtlasTrack *t, s32 x, s32 y)
     t->y = y;
 }
 
+bool8 AtlasRoam_OccupiedLayer(const struct AtlasRoam *pool, s32 x, s32 y, unsigned layer)
+{
+    if (!pool || pool->count>ATLAS_TRACKS || !AtlasActor_LayerValid(layer)) return TRUE;
+    for (unsigned i = 0; i < pool->count; i++)
+        if (pool->tracks[i].layer == layer && pool->tracks[i].x == x && pool->tracks[i].y == y) return TRUE;
+    return FALSE;
+}
+
 bool8 AtlasRoam_Occupied(const struct AtlasRoam *pool, s32 x, s32 y)
 {
-    for (unsigned i = 0; i < pool->count; i++)
-        if (pool->tracks[i].x == x && pool->tracks[i].y == y) return TRUE;
-    return FALSE;
+    return AtlasRoam_OccupiedLayer(pool,x,y,ATLAS_LAYER_SURFACE);
 }
 
 // Fixed slots keep the update cadence independent of population changes.
@@ -110,7 +130,7 @@ bool8 AtlasRoam_InRange(const struct AtlasTrack *t, s32 x, s32 y)
 void AtlasRoam_Step(struct AtlasRoam *pool, struct AtlasTrack *t, bool8 awake,
                     unsigned elapsed, AtlasRoamPermit permit, void *context)
 {
-    if (t->live || !awake || !elapsed || !permit) return;
+    if (t->live || !awake || !elapsed || !permit || !AtlasActor_LayerValid(t->layer)) return;
     if (t->wait > elapsed)
     {
         t->wait -= elapsed;
@@ -123,7 +143,8 @@ void AtlasRoam_Step(struct AtlasRoam *pool, struct AtlasTrack *t, bool8 awake,
     if (!trail)
     {
         u32 choice = (u32)t->homeX ^ (u32)t->homeY ^ pool->seed
-                   ^ t->species ^ (++t->turn * 2654435761u);
+                   ^ t->species ^ (++t->turn * 2654435761u)
+                   ^ (t->layer == ATLAS_LAYER_UNDERWATER ? 0xD1B54A35u : 0);
         first = (choice ^ (choice >> 16)) & 3;
     }
     for (unsigned attempt=0; attempt<(trail ? 1u : 4u); attempt++)
@@ -133,7 +154,7 @@ void AtlasRoam_Step(struct AtlasRoam *pool, struct AtlasTrack *t, bool8 awake,
         s32 y = t->y + (dir == 3) - (dir == 2);
         if (y < -ATLAS_WORLD_HALF_HEIGHT || y >= ATLAS_WORLD_HALF_HEIGHT) continue;
         if (!trail && !AtlasRoam_InRange(t,x,y)) continue;
-        if (!permit(t,x,y,trail,context) || AtlasRoam_Occupied(pool,x,y)) continue;
+        if (!permit(t,x,y,trail,context) || AtlasRoam_OccupiedLayer(pool,x,y,t->layer)) continue;
         t->x = x;
         t->y = y;
         if (trail)
@@ -145,17 +166,23 @@ void AtlasRoam_Step(struct AtlasRoam *pool, struct AtlasTrack *t, bool8 awake,
     }
 }
 
-struct AtlasTrack *AtlasRoam_Near(struct AtlasRoam *pool, s32 x, s32 y)
+struct AtlasTrack *AtlasRoam_NearLayer(struct AtlasRoam *pool, s32 x, s32 y, unsigned layer)
 {
+    if (!pool || pool->count>ATLAS_TRACKS || !AtlasActor_LayerValid(layer)) return NULL;
     // Keep admission work bounded while the player traverses empty areas.
     for (unsigned i = 0; i < pool->count && i < 8; i++)
     {
         struct AtlasTrack *t = &pool->tracks[pool->cursor];
         pool->cursor = pool->cursor+1 == pool->count ? 0 : pool->cursor+1;
-        if (!t->species || t->live) continue;
+        if (!t->species || t->live || t->layer!=layer) continue;
         int dx = AtlasRoam_Delta(t->x,x), dy = t->y-y;
         if (dx < -7 || dx > 7 || dy < -5 || dy > 5) continue;
         if (dx < -1 || dx > 1 || dy < -1 || dy > 1) return t;
     }
     return NULL;
+}
+
+struct AtlasTrack *AtlasRoam_Near(struct AtlasRoam *pool, s32 x, s32 y)
+{
+    return AtlasRoam_NearLayer(pool,x,y,ATLAS_LAYER_SURFACE);
 }

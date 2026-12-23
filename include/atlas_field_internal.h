@@ -48,6 +48,7 @@ void AtlasCombat_ReleaseSupport(struct AtlasDuel *duel);
 void AtlasCombat_End(struct AtlasDuel *duel);
 bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster *r, int x, int y);
 struct ObjectEvent *AtlasField_Bound(struct AtlasActorAdmissionSlot *slot);
+struct ObjectEvent *AtlasField_BoundAnyLayer(struct AtlasActorAdmissionSlot *slot);
 bool AtlasField_Blocked(int dx, int dy, void *context);
 bool8 AtlasField_Legal(struct ObjectEvent *a, u8 dir);
 bool AtlasField_Sees(struct ObjectEvent *a, int dx, int dy);

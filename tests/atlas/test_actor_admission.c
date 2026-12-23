@@ -12,8 +12,25 @@ static struct AtlasActorSpawnKey Key(u32 n)
     return key;
 }
 
+static void CheckLayerAdmission(void)
+{
+    struct AtlasActorAdmissionRoster roster={0};
+    AtlasActorAdmission_Reset(&roster);
+    struct AtlasActorSpawnKey a=Key(1),b=a,bad=a;
+    b.layer=ATLAS_LAYER_UNDERWATER;bad.layer=2;
+    struct AtlasActorHandle one,two,invalid;
+    assert(!AtlasActorAdmission_Reserve(&roster,&bad,100,16,64,2,4,&invalid));
+    assert(AtlasActorAdmission_Reserve(&roster,&a,100,16,64,2,4,&one));
+    assert(AtlasActorAdmission_Reserve(&roster,&b,101,16,64,2,4,&two));
+    assert(one.slot!=two.slot);
+    assert(AtlasActorAdmission_Abort(&roster,one) && AtlasActorAdmission_Abort(&roster,two));
+    assert(roster.slots[two.slot].key.layer==ATLAS_LAYER_SURFACE);
+    puts("PASS distinct layer admission and invalid layer refusal");
+}
+
 int main(void)
 {
+    CheckLayerAdmission();
     struct AtlasActorAdmissionRoster roster = {0};
     struct AtlasActorSpawnKey a = Key(1), b = Key(2), c = Key(3), copy;
     struct AtlasActorHandle h1, h2, h3, invalid;

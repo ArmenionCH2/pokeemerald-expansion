@@ -4,6 +4,7 @@
 #include "atlas_climb.h"
 #include "atlas_actor_runtime.h"
 #include "atlas_behavior.h"
+#include "atlas_world.h"
 #include "malloc.h"
 #include "battle_anim.h"
 #include "battle_pyramid.h"
@@ -3048,8 +3049,9 @@ static void RemoveObjectEventIfOutsideView(struct ObjectEvent *objectEvent)
 
     /* Destruction is synchronous. Never clear an Atlas binding unless the
      * exact native object is inactive AND its sprite slot was released. */
-    if (atlasOwned && !objectEvent->active && !gSprites[spriteId].inUse)
-        (void)AtlasActorRuntime_ConfirmRemoval(&receipt);
+    if (atlasOwned && !objectEvent->active && !gSprites[spriteId].inUse
+     && AtlasActorRuntime_ConfirmRemoval(&receipt))
+        AtlasWildlife_OnNativeRetired(receipt.handle.slot);
 }
 
 void SpawnObjectEventsOnReturnToField(s16 x, s16 y)
@@ -3160,7 +3162,8 @@ static void SpawnObjectEventOnReturnToField(u8 objectEventId, s16 x, s16 y)
                                                        atlasReceipt.binding.mapNum,
                                                        atlasReceipt.binding.mapGroup, i)
                  && !objectEvent->active && !gSprites[i].inUse)
-                    (void)AtlasActorRuntime_AbandonFailedSpriteRestore(&atlasReceipt);
+                    if (AtlasActorRuntime_AbandonFailedSpriteRestore(&atlasReceipt))
+                        AtlasWildlife_OnNativeRetired(atlasReceipt.handle.slot);
                 if (!objectEvent->active)
                 return;
 
@@ -3195,7 +3198,8 @@ static void SpawnObjectEventOnReturnToField(u8 objectEventId, s16 x, s16 y)
          * exists: do NOT call RemoveObjectEvent (stale sprite index).
          * Retire only this Atlas generation after deactivating its record. */
         objectEvent->active = FALSE;
-        (void)AtlasActorRuntime_AbandonFailedSpriteRestore(&atlasReceipt);
+        if (AtlasActorRuntime_AbandonFailedSpriteRestore(&atlasReceipt))
+            AtlasWildlife_OnNativeRetired(atlasReceipt.handle.slot);
     }
 }
 
@@ -6728,6 +6732,7 @@ u32 GetObjectObjectCollidesWith(struct ObjectEvent *objectEvent, s16 x, s16 y, b
         curObject = &gObjectEvents[i];
         if (curObject->active && (curObject->movementType != MOVEMENT_TYPE_FOLLOW_PLAYER || objectEvent != &gObjectEvents[gPlayerAvatar.objectEventId]) && curObject != objectEvent
          && !FollowerNPC_IsCollisionExempt(curObject, objectEvent)
+         && !AtlasBehavior_IsOtherLayer(curObject) && !AtlasBehavior_IsOtherLayer(objectEvent)
          )
         {
             // check for collision if curObject is active, not the object in question, and not exempt from collisions
@@ -9789,7 +9794,7 @@ static void UpdateObjectEventOffscreen(struct ObjectEvent *objectEvent, struct S
 static void UpdateObjectEventSpriteVisibility(struct ObjectEvent *objectEvent, struct Sprite *sprite)
 {
     sprite->invisible = FALSE;
-    if (objectEvent->invisible || objectEvent->offScreen
+    if (objectEvent->invisible || objectEvent->offScreen || AtlasBehavior_IsOtherLayer(objectEvent)
      || (!objectEvent->isPlayer && AtlasSwim_Submerged()
          && !AtlasSwim_Water(MapGridGetMetatileIdAt(objectEvent->currentCoords.x, objectEvent->currentCoords.y))))
         sprite->invisible = TRUE;

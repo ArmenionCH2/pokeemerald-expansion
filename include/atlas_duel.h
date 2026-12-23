@@ -49,6 +49,7 @@ bool8 AtlasDuel_Intervene(s16 x, s16 y);
 void AtlasDuel_ShowShot(unsigned slot, u32 generation);
 bool8 AtlasDuel_Shot(unsigned slot, u32 generation, int *x, int *y, unsigned *frame);
 void AtlasDuel_ShowBar(unsigned slot, u32 generation);
+void AtlasDuel_HideLayerOverlays(void);
 bool8 AtlasDuel_Bar(unsigned slot, u32 generation, struct AtlasVitals *v, bool8 *charging);
 
 #endif
