@@ -4,6 +4,9 @@ Requires libmgba-dev and arm-none-eabi-nm. Output and test save stay in build/.
 """
 from pathlib import Path
 import argparse
+import csv
+import re
+import struct
 import fcntl
 import os
 import shutil
@@ -18,6 +21,8 @@ parser.add_argument('--group-rtc',type=int,help='test-only fixed RTC for natural
 parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC override for rivalry route (legacy option name)')
 parser.add_argument('--underwater-rtc',type=int,help='test-only fixed RTC override for underwater route')
 parser.add_argument('--wildlife-rtc',type=int,help='test-only fixed RTC override for the wildlife route')
+parser.add_argument('--land-food-rtc',type=int,help='test-only fixed RTC override for natural land food route')
+parser.add_argument('--legacy150',action='store_true',help='replay the prior 150-species land roster in a disposable new-game ROM copy')
 parser.add_argument('--snapshot',type=Path,help='Dump the live journal after world entry instead of the full smoke test')
 args=parser.parse_args()
 # Historical CLI aliases remain supported.
@@ -26,7 +31,9 @@ if args.group_rtc is not None and (args.tour!='group' or args.group_rtc<=0):pars
 if args.predation_rtc is not None and (args.tour!='predation' or args.predation_rtc<=0):parser.error('--predation-rtc requires predation tour and positive milliseconds')
 if args.underwater_rtc is not None and (args.tour!='underwater' or args.underwater_rtc<=0):parser.error('--underwater-rtc requires underwater tour and positive milliseconds')
 if args.wildlife_rtc is not None and (args.tour!='wildlife' or args.wildlife_rtc<=0):parser.error('--wildlife-rtc requires the wildlife tour and positive milliseconds')
+if args.land_food_rtc is not None and (args.tour!='land-food' or args.land_food_rtc<=0):parser.error('--land-food-rtc requires land-food tour and positive milliseconds')
 if args.tour and args.snapshot:parser.error('--tour and --snapshot are mutually exclusive')
+if args.legacy150 and (args.save or args.snapshot or not args.tour):parser.error('--legacy150 requires a new-game tour')
 if args.tour in ('group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel') and args.save:parser.error('This tour requires a new game')
 out=R/'build/atlas-emulator';out.mkdir(parents=True,exist_ok=True)
 # The native core maps the test ROM/save. Never overwrite them while another
@@ -55,10 +62,9 @@ save_data=args.save.read_bytes() if args.save else None
 if save_data is not None:(out/'atlas.sav').write_bytes(save_data)
 symbols=out/'symbols.txt'
 symbols.write_bytes(subprocess.check_output(['arm-none-eabi-nm',str(args.elf)]))
-if args.tour in ('social','large','large-duel','large-forage','cooperation-water-fixture','pride-guard-fixture','rival-warning-fixture','pride-controlled','duel-controlled','rally-fixture'):
-    # The greeting route depends on a particular pair in slots 2 and 1.
-    # Keep this and the forced large-sheet fixtures land-only. Other
-    # tours, including wildlife and aquatic, exercise the production mix.
+fixed_habitat_tours=('pride-guard-fixture','rival-warning-fixture','pride-controlled','rally-fixture')
+land_water_patch_tours=('social','large','large-duel','large-forage','cooperation-water-fixture','duel-controlled')+fixed_habitat_tours
+if args.legacy150 or args.tour in land_water_patch_tours:
     nm = subprocess.check_output(['arm-none-eabi-nm', '-S', str(args.elf)], text=True)
     def pool_symbol(name, size=None):
         rows = [line.split() for line in nm.splitlines() if line.endswith(' ' + name)]
@@ -70,6 +76,33 @@ if args.tour in ('social','large','large-duel','large-forage','cooperation-water
             parser.error(f"{name} outside ROM")
         return offset, size
 
+    # Historical forecast routes are inputs, not current production spawns.
+    # Keep the original 150 selector span lengths in disposable copies for
+    # tests with fixed indices or an explicitly requested historical replay.
+    if args.legacy150 or args.tour in fixed_habitat_tours:
+        import atlas_habitats
+        source=(R/'include/constants/species.h').read_text()
+        ids={n:int(v) for n,v in re.findall(r"^\s*SPECIES_(\w+)\s*=\s*(\d+)\s*,",source,re.M)}
+        for name,target in re.findall(r"^\s*SPECIES_(\w+)\s*=\s*SPECIES_(\w+)\s*,",source,re.M):
+            if target in ids:ids[name]=ids[target]
+        legacy=[]
+        for path in (atlas_habitats.SOURCE,atlas_habitats.EXPANSION_SOURCE):
+            with path.open() as stream:legacy.extend(csv.DictReader(stream))
+        values=[];legacy_starts=[]
+        for habitat in atlas_habitats.HABITATS:
+            legacy_starts.append(len(values))
+            for tier in atlas_habitats.TIERS:
+                values.extend(ids[r['species']] for r in legacy if r['habitat']==habitat and r['rarity']==tier)
+                legacy_starts.append(len(values))
+        offset,size=pool_symbol('sLandPools')
+        spans,span_size=pool_symbol('sLandPoolStarts',100)
+        if len(values)!=126 or len(set(values))!=126 or len(legacy_starts)!=50 or size//2<126 or size%2:
+            parser.error('Unexpected legacy 150 roster layout')
+        with rom.open('r+b') as f:
+            f.seek(offset);f.write(struct.pack(f'<{size//2}H',*(values+[0]*(size//2-len(values)))))
+            f.seek(spans);f.write(struct.pack('<50H',*legacy_starts))
+        print('CONTROLLED LEGACY150 COPY: prior land selector spans; production roster untouched',flush=True)
+if args.tour in land_water_patch_tours:
     with rom.open('r+b') as f:
         f.seek(pool_symbol('sWaterPools', 56)[0])
         if args.tour == 'cooperation-water-fixture':
@@ -95,8 +128,8 @@ if args.tour in ('pride-guard-fixture','rival-warning-fixture','pride-controlled
     with rom.open('r+b') as f:
         f.seek(spans)
         starts = struct.unpack('<50H',f.read(span_size))
-        if starts[0] != 0 or starts[-1] != size//2:
-            parser.error("Unexpected land pool bounds")
+        if starts[0] != 0 or starts[-1] != 126 or starts[-1] > size//2:
+            parser.error("Unexpected legacy land pool bounds")
         for h in range(10):
             row=starts[h*5:h*5+5]
             if any(a>=b for a,b in zip(row,row[1:])) or (h and row[0]!=starts[(h-1)*5+4]):
@@ -147,7 +180,7 @@ if args.tour in ('large','large-duel','large-forage','duel-controlled'):
         f.seek(spans)
         starts = struct.unpack('<50H', f.read(span_size))
         entries = size // 2
-        if starts[0] != 0 or starts[-1] != entries:
+        if starts[0] != 0 or starts[-1] > entries or starts[-1]<1:
             parser.error("Unexpected land pool bounds")
         replacements = []
         pattern = ((1426,1375,208),(208,1375),(1426,),(208,))
@@ -158,8 +191,9 @@ if args.tour in ('large','large-duel','large-forage','duel-controlled'):
             for tier, (begin,end) in enumerate(zip(row,row[1:])):
                 choices = pattern[tier] if args.tour == 'large' else (74,) if args.tour == 'duel-controlled' else (321,)
                 replacements.extend(choices[i % len(choices)] for i in range(end-begin))
-        if len(replacements) != entries:
+        if len(replacements) != starts[-1]:
             parser.error("Incorrect fixture size")
+        replacements.extend([0]*(entries-len(replacements)))
         if args.tour in ('large-duel','large-forage'):
             args.tour = args.tour.split('-')[1]
         elif args.tour == 'duel-controlled':
@@ -173,4 +207,10 @@ if args.group_rtc is not None:option=['--group-rtc='+str(args.group_rtc)]
 if args.predation_rtc is not None:option=['--predation-rtc='+str(args.predation_rtc)]
 if args.underwater_rtc is not None:option=['--underwater-rtc='+str(args.underwater_rtc)]
 if args.wildlife_rtc is not None:option=['--wildlife-rtc='+str(args.wildlife_rtc)]
+# The old fixed route missed alternative meals with the 300 roster. Keep
+# the historical baseline route and use a verified natural seed for the
+# expanded roster; an explicit RTC can replay either route without mutation.
+if args.tour=='land-food':
+    rtc=args.land_food_rtc if args.land_food_rtc is not None else (1744718405000 if args.legacy150 else 1744718479000)
+    option=['--land-food-rtc='+str(rtc)]
 subprocess.run([str(exe),str(rom),str(symbols)]+option,cwd=R,check=True,timeout=600,pass_fds=(run_lock.fileno(),))

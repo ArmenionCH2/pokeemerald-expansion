@@ -148,7 +148,8 @@ static void CheckRegionalDominance(void)
     const u16 *species=&sLandPools[sLandPoolStarts[POOL_FOREST][0]];
     unsigned n=sLandPoolStarts[POOL_FOREST][1]-sLandPoolStarts[POOL_FOREST][0];
     bool8 winners[n];memset(winners,0,sizeof(winners));
-    for (unsigned region = 0; region < 16; region++)
+    unsigned dominantSelections = 0, selections = 0;
+    for (unsigned region = 0; region < 128; region++)
     {
         unsigned counts[n];memset(counts,0,sizeof(counts));
         unsigned total=0,dominant=0;
@@ -163,11 +164,22 @@ static void CheckRegionalDominance(void)
         }
         for (unsigned j=0;j<n;j++)
         {
-            assert(counts[j]>0);
-            if(counts[j]*4>total*3){dominant++;winners[j]=TRUE;}
+            /* At larger roster sizes, a non-dominant member may not appear
+             * in a single finite region sample. Require winners across regions. */
+            if(counts[j]*10>total*6)
+            {
+                dominant++;winners[j]=TRUE;
+                dominantSelections += counts[j];
+            }
         }
         assert(dominant==1);
+        selections += total;
     }
+    /* Each region has one clear local favourite; across independently
+     * hashed regions the dominant share should approach 75% + 25% / n. */
+    unsigned expectedPermille = 750 + 250 / n;
+    assert(dominantSelections * 1000 > selections * (expectedPermille - 20));
+    assert(dominantSelections * 1000 < selections * (expectedPermille + 20));
     for(unsigned j=0;j<n;j++)assert(winners[j]);
 }
 

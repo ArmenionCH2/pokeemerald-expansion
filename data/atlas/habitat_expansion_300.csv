@@ -1,0 +1,151 @@
+habitat,rarity,species,mask,favorite,milestone,reason
+GRASSLAND,COMMON,TAILLOW,7,4,200,Open-country bird; environmental invertebrates and seeds with berry fallback; authored adaptation.
+GRASSLAND,COMMON,FLETCHLING,7,4,200,Grass and scrub bird; territorial Pokédex characterization; environmental invertebrates and seeds.
+GRASSLAND,UNCOMMON,SKIPLOOM,3,2,200,Temperature-sensitive bloom and open wind habitat; vegetation and berry fallback.
+GRASSLAND,RARE,JUMPLUFF,3,2,200,Warm wind dispersal and evolved Hoppip family; vegetation placeholder for plant nutrition.
+GRASSLAND,VERY_RARE,RAICHU,3,1,200,Evolved Pikachu resident of open vegetation; berry and plant inference.
+JUNGLE,COMMON,TREECKO,3,2,200,Tree-nesting forest guardian; inferred foliage and fruit resources
+JUNGLE,COMMON,VENONAT,5,4,200,Understory insect-searching sensory traits; ambient non-Pokemon invertebrates only
+JUNGLE,UNCOMMON,GROVYLE,3,2,200,Dense foliage camouflage and Treecko range continuity; inferred plant foods
+JUNGLE,RARE,VENOMOTH,5,4,200,Nocturnal insect-seeking moth; ambient non-Pokemon invertebrates only
+JUNGLE,VERY_RARE,SCEPTILE,3,2,200,Mature jungle tree caretaker; inferred plant foods with berry fallback
+FOREST,COMMON,NINCADA,3,2,200,Tree-root nesting; roots represented by leaf resource
+FOREST,COMMON,COMBEE,1,1,200,Flower honey forager; berry fallback until nectar is implemented
+FOREST,UNCOMMON,NINJASK,3,1,200,Woods cicada family; sap not modeled so fruit and plant fallback
+FOREST,RARE,VESPIQUEN,1,1,200,Rare colony queen; berry fallback until nectar is implemented
+FOREST,VERY_RARE,SHIFTRY,3,2,200,Deep-forest guardian and Seedot evolution; inferred plant foods
+SAVANNA,COMMON,PHANPY,3,2,200,Heat-cooling ear behavior and dry-country elephant form; plant diet design.
+SAVANNA,COMMON,SHINX,5,4,200,Open plains feline form; abstract environmental invertebrates and berries instead of Pokémon prey.
+SAVANNA,UNCOMMON,LUXIO,5,4,200,Evolved Shinx; same non-consumptive environmental food design.
+SAVANNA,RARE,DODRIO,7,4,200,Pokédex explicitly places it on grassy plains during arid seasons; seed/berry/invertebrate design.
+SAVANNA,VERY_RARE,LUXRAY,5,4,200,Evolved Luxio; scouting behavior separate from environmental diet.
+DESERT,COMMON,HIPPOPOTAS,1,1,200,Explicit sand-adapted nostrils and sand expulsion; lore nutrition not modeled; berry fallback.
+DESERT,COMMON,MARACTUS,3,2,200,Pokédex explicitly says arid regions; root/plant nutrition proxy and berries.
+DESERT,UNCOMMON,KROKOROK,5,4,200,Arid sand-associated reptile family; environmental invertebrates instead of Pokémon prey.
+DESERT,RARE,KROOKODILE,5,4,200,Evolved Krokorok; territorial threat separate from food; environmental resources only.
+DESERT,VERY_RARE,HIPPOWDON,1,1,200,Evolved Hippopotas; sand attack adaptation; berry fallback until other nutrition verified.
+TAIGA,COMMON,NICKIT,7,1,200,"Woodland-edge design; Dex food-storage theft inspires varied environmental foraging, not stealing from or eating actors."
+TAIGA,COMMON,YAMPER,5,4,200,"Cool woodland pasture design for a herding-dog species; ambient invertebrates and berry fallback are authored analogues, not a canonical diet."
+TAIGA,UNCOMMON,THIEVUL,7,1,200,"Nickit family continuity; Dex stealth and food-store behavior, varied environmental resources only."
+TAIGA,RARE,BOLTUND,5,4,200,Yamper family continuity in cool woodland edges; high activity does not add new food types.
+TAIGA,VERY_RARE,URSALUNA,5,1,200,Teddiursa/Ursaring continuity; berries and ambient invertebrates retain the existing bear model. Dex peat-swamp adaptation favors later cold-wetland refinement.
+TUNDRA,COMMON,MUNCHLAX,7,1,200,"Broad foraging is supported by its edible-object Dex description; cold-edge placement is authored, not exclusive tundra habitat."
+TUNDRA,COMMON,PACHIRISU,3,1,200,"Dex stores berries in tree holes; berry/seed foods at cold treeline, not treeless tundra specialization."
+TUNDRA,UNCOMMON,CRYOGONAL,1,1,200,"Dex snow-cloud origin supports cold specialization; snow/ice nutrition unresolved, berry compatibility only."
+TUNDRA,RARE,BEARTIC,1,1,200,"Dex northern seas and ice affinity; marine hunting is not implemented, no Pokémon consumption; retain Cubchoo berry fallback."
+TUNDRA,VERY_RARE,FROSMOTH,1,1,200,"Dex icy fields and mountains support snow habitat; adult snow/nectar nutrition unresolved, berry fallback only."
+WETLAND,COMMON,FROAKIE,5,4,200,Amphibious frog on wet banks; ambient non-Pokemon invertebrates preferred and berries fallback.
+WETLAND,COMMON,TOTODILE,5,4,200,Crocodilian bank walker; powerful bite supports ambient invertebrate analogue not Pokemon prey.
+WETLAND,UNCOMMON,FROGADIER,5,4,200,Agile amphibian follows Froakie shoreline profile; ambient invertebrates and berries.
+WETLAND,RARE,CROCONAW,5,4,200,Terrestrial crocodilian bank walker follows Totodile diet adaptation.
+WETLAND,VERY_RARE,GRENINJA,5,4,200,Agile amphibious adult with rare encounter tier; environmental invertebrates and berries.
+COAST,COMMON,WATTREL,5,4,200,Coastal wind-powered diving bird; use ambient invertebrates only instead of Pokemon prey.
+COAST,COMMON,CHEWTLE,7,2,200,Shore-walking turtle with terrestrial foraging; inferred omnivore profile.
+COAST,UNCOMMON,KILOWATTREL,5,4,200,Sea bird that is a poor swimmer per Pokedex; ground forage safe analogue for marine diet.
+COAST,RARE,DREDNAW,7,4,200,Shore-walking snapping turtle; non-Pokemon invertebrates as safe prey analogue and berries/plants.
+COAST,VERY_RARE,SLOWKING,5,4,200,Amphibious Slowpoke family; marine benthic resources represented by ambient invertebrates.
+UPLAND,COMMON,TIMBURR,7,1,200,Rocky woodland-edge and material-carrying design; broad environmental food compatibility mirrors existing fighting families.
+UPLAND,COMMON,RIOLU,7,1,200,"Mountain-training design; aura traits are not diet evidence, broad environmental food compatibility is authored."
+UPLAND,UNCOMMON,GURDURR,7,1,200,"Timburr family continuity; carrying heavy materials supports rugged-terrain design, not a special diet."
+UPLAND,RARE,LUCARIO,7,1,200,"Riolu family continuity; aura perception does not grant food omniscience, retain environmental compatibility."
+UPLAND,VERY_RARE,CONKELDURR,7,1,200,Timburr line rare rugged-terrain adult; pillar-carrying is not food evidence.
+GRASSLAND,COMMON,BUNNELBY,3,2,250,Burrowing rabbit-like species with root-cutting ears; leaves and seeds as available root proxy.
+GRASSLAND,COMMON,LILLIPUP,5,1,250,Open-country terrier-like morphology; environmental invertebrates and berry fallback by design.
+GRASSLAND,UNCOMMON,HERDIER,5,1,250,Evolved Lillipup; retains environmental diet without Pokémon consumption.
+GRASSLAND,RARE,DIGGERSBY,3,2,250,Evolved Bunnelby earth mover; root and seed resources projected to vegetation.
+GRASSLAND,VERY_RARE,STOUTLAND,5,1,250,Evolved Herdier; berry and environmental invertebrate fallback by design.
+JUNGLE,COMMON,SLAKOTH,3,2,250,Forest nesting and river travel; inferred foliage
+JUNGLE,COMMON,PIKIPEK,3,1,250,Tree-hole nesting and explicit berry diet; inferred seeds secondary
+JUNGLE,UNCOMMON,TRUMBEAK,3,1,250,Berry eating and seed storage; wooded family range
+JUNGLE,RARE,VIGOROTH,3,2,250,Active forest-edge sloth family; inferred foliage and fruit
+JUNGLE,VERY_RARE,TOUCANNON,3,1,250,Seed-using mature woodpecker family; inferred fruit and seeds
+FOREST,COMMON,MORELULL,3,2,250,Nourishment from tree roots; leaf resource abstracts roots
+FOREST,COMMON,FOONGUS,1,1,250,Woodland fungus; unmodeled fungal nutrition uses berry fallback
+FOREST,UNCOMMON,BRELOOM,3,2,250,Explicit warm humid forest habitat and tree and plant diet
+FOREST,RARE,SHIINOTIC,3,2,250,Nocturnal forest fungus and Morelull family; inferred root nutrition
+FOREST,VERY_RARE,AMOONGUSS,1,1,250,Mature woodland fungus; unmodeled fungal nutrition uses berry fallback
+SAVANNA,COMMON,ELECTRIKE,5,4,250,Pokédex notes arid-air electrical activity; environmental invertebrates and berries.
+SAVANNA,COMMON,MUDBRAY,1,1,250,Pokédex dirt eating and mud behavior; berries only as fallback until mineral resources exist.
+SAVANNA,UNCOMMON,WATCHOG,7,2,250,Evolved Patrat-like open country sentinel; seeds with berries and ambient invertebrates.
+SAVANNA,RARE,MANECTRIC,5,4,250,Evolved Electrike; arid-air family association; environmental diet only.
+SAVANNA,VERY_RARE,MUDSDALE,1,1,250,Evolved Mudbray; specialized dirt nutrition not implemented so retain berry fallback.
+DESERT,COMMON,HELIOPTILE,1,1,250,Pokédex desert habitat and solar energy; berries as runtime fallback not biological claim.
+DESERT,COMMON,DARUMAKA,1,1,250,Dry-region fire family inferred from encounter habitat; energy metabolism unresolved; berries fallback.
+DESERT,UNCOMMON,TORKOAL,1,1,250,Coal energy is explicit; berries fallback until a mineral/coal source is modeled.
+DESERT,RARE,HELIOLISK,1,1,250,Evolved Helioptile solar energy is not a current food resource; berry fallback.
+DESERT,VERY_RARE,FLYGON,5,4,250,Explicit desert sand camouflage and Trapinch family; ambient invertebrates only plus berries.
+TAIGA,COMMON,ZORUA,5,4,250,Concealment and forest-edge design; berries and ambient invertebrates are a conservative fox-family analogy.
+TAIGA,COMMON,FENNEKIN,3,2,250,Dex explicitly chews twigs for energy; bounded leaf/seed approximation with berry fallback.
+TAIGA,UNCOMMON,BRAIXEN,3,2,250,"Fennekin family continuity; carried twig in Dex, existing leaf/seed menu rather than new wood resource."
+TAIGA,RARE,DELPHOX,3,2,250,"Fennekin line continuity; branch use is not new dietary evidence, retain authored leaf/seed and berries."
+TAIGA,VERY_RARE,HOUNDOOM,5,4,250,Houndour evolution and pack-lore continuity; berries and ambient invertebrates only.
+TUNDRA,COMMON,CETODDLE,1,1,250,"Dex terrestrial former-ocean lineage fits snowy land; unresolved ice/marine nutrition, berry fallback only."
+TUNDRA,COMMON,PIPLUP,1,1,250,"Cold-shore penguin design; current land-only movement is limited, no aquatic hunting or Pokémon prey."
+TUNDRA,UNCOMMON,PRINPLUP,1,1,250,"Dex icy seas support cold-shore occurrence; marine diet and swimming not enabled, berry fallback only."
+TUNDRA,RARE,EMPOLEON,1,1,250,"Piplup family cold-shore continuity; marine diet not implemented, berry fallback only."
+TUNDRA,VERY_RARE,CETITAN,1,1,250,"Cetoddle line ice adaptation; no separate ice-resource mechanic, berry fallback only."
+WETLAND,COMMON,SOBBLE,5,4,250,Moisture-associated lizard on river margins; environmental insect analogue and berry fallback.
+WETLAND,COMMON,SQUIRTLE,7,2,250,Swimming turtle also walks on land; inferred omnivorous bank vegetation and invertebrates.
+WETLAND,UNCOMMON,WARTORTLE,7,2,250,Amphibious turtle shares Squirtle resource profile.
+WETLAND,RARE,DRIZZILE,5,4,250,Moisture-secreting lizard follows Sobble profile.
+WETLAND,VERY_RARE,BLASTOISE,7,2,250,Amphibious mature turtle follows Squirtle vegetation and invertebrate profile.
+COAST,COMMON,WIMPOD,7,4,250,Pokedex explicitly places it on beaches; inferred scavenger using environmental resources.
+COAST,COMMON,MAREANIE,5,4,250,Pokedex explicitly places it crawling on beaches; environmental invertebrates substitute for canonical coral feeding.
+COAST,UNCOMMON,KLAWF,5,4,250,Cliff-dwelling crab; coastal rock margins and non-Pokemon invertebrates.
+COAST,RARE,CRUSTLE,7,4,250,Rock-shelled land crab; inferred coastal rock/detritus habitat and environmental omnivory.
+COAST,VERY_RARE,GOLISOPOD,7,4,250,Amphibious Wimpod evolution; uses beach forage and environmental invertebrates.
+UPLAND,COMMON,ROLYCOLY,1,1,250,"Dex coal-mine origin supports rocky upland; coal/mineral nutrition unresolved, berry fallback only."
+UPLAND,COMMON,NACLI,1,1,250,"Rock-salt biology supports mineral ridges; salt resource not enabled, berry fallback only."
+UPLAND,UNCOMMON,CARKOL,1,1,250,Rolycoly family coal formation supports rocky terrain; no mineral consumption mechanic.
+UPLAND,RARE,NACLSTACK,1,1,250,Nacli family rock-salt continuity; berry fallback only until mineral resources exist.
+UPLAND,VERY_RARE,COALOSSAL,1,1,250,"Rolycoly family mine/rugged-rock continuity; no coal consumption mechanic, berry fallback only."
+GRASSLAND,COMMON,SKWOVET,3,1,300,Pokédex explicitly describes berry storage; seeds fit foraging interpretation.
+GRASSLAND,COMMON,WOOLOO,3,2,300,Grazing sheep-like silhouette and open pasture association; authored plant diet.
+GRASSLAND,UNCOMMON,DUBWOOL,3,2,300,Evolved Wooloo with grazing phenotype; plants and berries.
+GRASSLAND,RARE,LINOONE,7,1,300,Evolved resident Zigzagoon; berry/seed and ambient invertebrate resources replace consumption of Pokémon.
+GRASSLAND,VERY_RARE,FLETCHINDER,7,4,300,Evolved Fletchling associated with tall grass; native land movement retained; no Pokémon food.
+JUNGLE,COMMON,PANSEAR,3,1,300,Arboreal monkey with explicit roasted berry diet
+JUNGLE,COMMON,PANPOUR,3,1,300,Plant-watering arboreal monkey; inferred fruit preferences
+JUNGLE,UNCOMMON,SIMISAGE,3,2,300,Mature jungle Pansage family; inferred plant foods
+JUNGLE,RARE,SIMISEAR,3,1,300,Arboreal Pansear evolution with sweet-food preference
+JUNGLE,VERY_RARE,SIMIPOUR,3,1,300,Clean-water preference within wet tropical forest; inferred fruit
+FOREST,COMMON,PICHU,3,1,300,Wooded family habitat; inferred fruit and seeds
+FOREST,COMMON,PETILIL,3,2,300,Small woodland plant; inferred plant-resource nutrition
+FOREST,UNCOMMON,COTTONEE,3,2,300,Woodland clearings and windborne plant; inferred plant-resource nutrition
+FOREST,RARE,WHIMSICOTT,3,2,300,Mature woodland-edge windborne plant; inferred plant-resource nutrition
+FOREST,VERY_RARE,LILLIGANT,3,2,300,Low-frequency mature flowering woodland plant; inferred plant-resource nutrition
+SAVANNA,COMMON,SPEAROW,7,4,300,Open scrub bird with danger cries; environmental invertebrates and seeds.
+SAVANNA,COMMON,VULLABY,5,4,300,Arid scrub avian design interpretation; no scavenging of Pokémon bodies; ambient invertebrates.
+SAVANNA,UNCOMMON,BRAVIARY,5,4,300,Open range soaring bird; native ground actor only; ambient invertebrates and berries.
+SAVANNA,RARE,MANDIBUZZ,5,4,300,Evolved Vullaby; abstract invertebrate resources replace scavenging.
+SAVANNA,VERY_RARE,DONPHAN,3,2,300,Evolved Phanpy; dry-country elephant family plant diet.
+DESERT,COMMON,RELLOR,1,1,300,Sand and dirt are explicit habitat clues; detritus nutrition unavailable so berry fallback.
+DESERT,COMMON,ORTHWORM,1,1,300,Burrowing arid ground ecological design; mineral nutrition unresolved; berry fallback.
+DESERT,UNCOMMON,SIZZLIPEDE,5,4,300,Hot-ground centipede ecological inference; ambient invertebrates and berries.
+DESERT,RARE,SANDACONDA,5,4,300,Evolved Silicobra explicit sand adaptation; ambient invertebrates plus berries.
+DESERT,VERY_RARE,RABSCA,1,1,300,Evolved Rellor; sand-associated family; berry fallback pending nutrition model.
+TAIGA,COMMON,RATICATE,7,2,300,"Dex gnaws rocks and logs; Rattata continuity with seed/berry and ambient invertebrates, no mineral claim."
+TAIGA,COMMON,FURRET,7,1,300,Sentret family woodland-edge continuity; broad environmental food compatibility.
+TAIGA,UNCOMMON,MIGHTYENA,5,4,300,Poochyena family and pack ecology continuity; only non-Pokémon ambient invertebrates plus berries.
+TAIGA,RARE,PERRSERKER,5,4,300,"Northern woodland design from Galar association; battle temperament is not feeding evidence, environmental invertebrate analogy plus berries."
+TAIGA,VERY_RARE,WYRDEER,3,2,300,Dex winter-insulating fur supports cold habitat; Stantler-family leaf/seed and berry continuity.
+TUNDRA,COMMON,ROCKRUFF,5,4,300,"Cold rocky-edge design, broader mountain habitat also plausible; authored berry and ambient invertebrate menu."
+TUNDRA,COMMON,SWABLU,3,2,300,Dex endures winter food scarcity; cold woodland-edge design with seed and berry resources.
+TUNDRA,UNCOMMON,WEAVILE,5,4,300,"Sneasel family cold-climate continuity; no canonical prey consumption modeled, only ambient invertebrates and berries."
+TUNDRA,RARE,VANILLUXE,1,1,300,Dex snow-cloud generation supports cold specialization; Vanillite family berry-only compatibility pending snow nutrients.
+TUNDRA,VERY_RARE,AVALUGG,1,1,300,"Dex ice body carrying Bergmite supports cold-climate family continuity; ice nutrition unresolved, berry fallback only."
+WETLAND,COMMON,SHELMET,3,2,300,Moist-ground snail analogue; vegetation and berry proxy for environmental detritus.
+WETLAND,COMMON,KARRABLAST,3,2,300,Ground beetle among damp vegetation; plant resources retain berry fallback without species consumption.
+WETLAND,UNCOMMON,LOMBRE,3,2,300,Riverbank amphibian; Pokedex references riverbed moss so leaf resource is a proxy.
+WETLAND,RARE,TOXICROAK,5,4,300,Amphibious frog matches native Croagunk wetland family; ambient invertebrates only and berries.
+WETLAND,VERY_RARE,LUDICOLO,3,2,300,Riverbank terrestrial dancer shares Lombre plant resource preference.
+COAST,COMMON,DUCKLETT,3,2,300,Pokedex explicitly cites peat moss; leaf resource represents plant matter on shoreline.
+COAST,COMMON,QUAXLY,7,2,300,Strong swimmer also walks on shore; inferred plant-preferred shoreline omnivory.
+COAST,UNCOMMON,QUAXWELL,7,2,300,Terrestrial dancer and Quaxly evolution; inherited resource profile.
+COAST,RARE,SWANNA,3,2,300,Wide-ranging swimming bird; inherits Ducklett plant-resource preference.
+COAST,VERY_RARE,QUAQUAVAL,7,2,300,Strong-legged dancer and Quaxwell evolution; plant-preferred shoreline omnivory.
+UPLAND,COMMON,DRILBUR,7,4,300,"Dex tunneling supports mountain soils; Diglett-style seeds, berries and ambient soil invertebrates."
+UPLAND,COMMON,AXEW,3,1,300,"Dex tusk use and tree territory support rocky woodland-edge design; berry-first and leaf/seed compatibility, no prey."
+UPLAND,UNCOMMON,EXCADRILL,7,4,300,Drilbur family subterranean nests support upland soils; same environmental seed/berry/invertebrate menu.
+UPLAND,RARE,FRAXURE,3,1,300,"Dex river-rock tusk maintenance supports rugged river margins; Axew diet continuity, rocks are not food."
+UPLAND,VERY_RARE,HAXORUS,3,1,300,"Axew family territorial adult in rugged woodland; retain berry/seed menu, no food-driven aggression."

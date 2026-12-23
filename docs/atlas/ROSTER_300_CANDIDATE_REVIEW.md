@@ -1,10 +1,12 @@
 # Next land roster candidates: 150 to 300
 
-Static review of published master 70e955ed. This is a proposed rollout,
-not an activated roster. The existing candidate audit accepted these
+Historical static review of published master 70e955ed, before activation.
+This table is the original proposal. The existing candidate audit accepted these
 150 unique default species together with the 62 previously qualified
 additions and excluded the original 64 land and 24 aquatic species.
-The current production roster remains 150.
+Production remained 150 at the time of the review. See
+[the 300-species rollout receipts](REGIONAL_SPECIES.md#150--300-terrestrial-biodiversity-expansion)
+for the subsequent implementation and qualification.
 
 Each cell lists two common, then uncommon, rare, and very rare candidates
 in that order. Habitat assignments are design recommendations, not

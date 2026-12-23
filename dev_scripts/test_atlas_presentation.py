@@ -7,7 +7,6 @@ a fixture is not production geographic coverage. Return 3 means unobserved.
 import argparse
 import concurrent.futures
 from collections import Counter
-import csv
 import fcntl
 import hashlib
 import json
@@ -18,13 +17,14 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from atlas_candidate_audit import audit
+from atlas_candidate_audit import audit_catalog, LEGACY_CATALOG
 
 ROOT = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("species", nargs="*", help="optional candidate species names")
 p.add_argument("--rom", type=Path, default=ROOT/"pokeemerald.gba")
 p.add_argument("--elf", type=Path, default=ROOT/"pokeemerald.elf")
+p.add_argument("--catalog", type=Path, default=LEGACY_CATALOG, help="candidate addition CSV; defaults to original 62")
 p.add_argument("--batch-size", type=int, choices=(1,2,3), default=3)
 p.add_argument("--batch-index", type=int)
 p.add_argument("--jobs", type=int, choices=range(1,7), default=1)
@@ -38,8 +38,9 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([str(ROOT/"tools/gbafix/gbafix"),str(rebuilt),"-p","--silent"],check=True)
     if hashlib.sha256(rebuilt.read_bytes()).digest()!=hashlib.sha256(rom.read_bytes()).digest():
         p.error("ROM does not match ELF")
-with (ROOT/"data/atlas/habitat_expansion_150.csv").open() as f:
-    records = audit(list(csv.DictReader(f)))
+catalog = a.catalog.resolve()
+records = audit_catalog(catalog)
+catalog_hash=hashlib.sha256(catalog.read_bytes()).hexdigest()
 indexed = {r["species"]:r for r in records}
 chosen = a.species or list(indexed)
 if len(chosen)!=len(set(chosen)) or any(x not in indexed for x in chosen):
@@ -137,15 +138,24 @@ def run(batch):
     # Do not retain a full copied ROM for each group. Evidence and test save stay.
     fixture.unlink(missing_ok=True)
     receipts={}
+    receipt_error=False
     for line in lines:
         if line.startswith("PRESENTATION species="):
             fields=line.split()
-            kv=dict(field.split("=",1) for field in fields[1:-1])
-            receipts[int(kv["species"])]=dict(kv,result=fields[-1])
+            try:
+                kv=dict(field.split("=",1) for field in fields[1:-1])
+                species=int(kv["species"])
+                if species in receipts or fields[-1] not in ("PASS","UNOBSERVED"):
+                    receipt_error=True
+                receipts[species]=dict(kv,result=fields[-1])
+            except (ValueError, KeyError):
+                receipt_error=True
     expected={b[0] for b in batch}
-    if status in (0,3) and receipts.keys()!=expected:
-        status="incomplete receipts"
+    if status in (0,3) and (receipt_error or receipts.keys()!=expected):
+        status="invalid receipts"
     if status==0 and any(row["result"]!="PASS" for row in receipts.values()):
+        status="conflicting receipt"
+    if status==3 and all(row["result"]=="PASS" for row in receipts.values()):
         status="conflicting receipt"
     return dict(batch=folder.name,status=status,receipts=receipts)
 with concurrent.futures.ThreadPoolExecutor(max_workers=a.jobs) as pool:
@@ -159,6 +169,7 @@ qualified={species for r in all_results if r["status"] in (0,3) for species,rece
 wanted={r[0] for group in groups for r in group}
 hard=[r for r in all_results if r["status"] not in (0,3)]
 report=dict(rom_sha256=rom_hash,elf_sha256=elf_hash,harness_sha256=harness_hash,
+            catalog=str(catalog),catalog_sha256=catalog_hash,
             requested=sorted(wanted),qualified=sorted(qualified),unobserved=sorted(wanted-qualified),
             hard_failures=[r["batch"] for r in hard],results=all_results)
 (out/"qualification.json").write_text(json.dumps(report,indent=2)+"\n")

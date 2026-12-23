@@ -3281,7 +3281,7 @@ int main(int argc,char **argv)
     int presentation=argc==4 && !strncmp(argv[3],"--presentation=",15);
     int population=argc==4 && !strcmp(argv[3],"--population");
     int waterFood=argc==4 && !strcmp(argv[3],"--water-food");
-    int landFood=argc==4 && !strcmp(argv[3],"--land-food");
+    int landFood=argc==4 && (!strcmp(argv[3],"--land-food") || !strncmp(argv[3],"--land-food-rtc=",16));
     int cooperation=argc==4 && !strcmp(argv[3],"--cooperation");
     int cooperationWaterFixture=argc==4 && !strcmp(argv[3],"--cooperation-water-fixture");
     int rallyFixture=argc==4 && !strcmp(argv[3],"--rally-fixture");
@@ -3310,6 +3310,11 @@ int main(int argc,char **argv)
     {
         core->rtc.override=RTC_FIXED;
         core->rtc.value=(rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally) ? 1744718405000LL : (forage || berryFood || predation) ? 1744718479000LL : 1744718435000LL;
+        if(landFood && !strncmp(argv[3],"--land-food-rtc=",16))
+        {
+            char *end;long long value=strtoll(argv[3]+16,&end,10);
+            assert(end!=argv[3]+16 && !*end && value>0);core->rtc.value=value;
+        }
         if(group && !strncmp(argv[3],"--group-rtc=",12))
         {
             char *end;long long value=strtoll(argv[3]+12,&end,10);

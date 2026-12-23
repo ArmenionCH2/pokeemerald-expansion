@@ -7,23 +7,36 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data/atlas/habitats.csv"
 EXPANSION_SOURCE = ROOT / "data/atlas/habitat_expansion_150.csv"
-ACTIVE_SOURCES = (SOURCE, EXPANSION_SOURCE)
+EXPANSION_300_SOURCE = ROOT / "data/atlas/habitat_expansion_300.csv"
+BASELINE88_SOURCES = (SOURCE,)
+BASELINE150_SOURCES = (SOURCE, EXPANSION_SOURCE)
+ACTIVE_SOURCES = (*BASELINE150_SOURCES, EXPANSION_300_SOURCE)
 TARGET = ROOT / "src/data/atlas_habitats.h"
 TIERS = ("COMMON", "UNCOMMON", "RARE", "VERY_RARE")
 HABITATS = ("GRASSLAND", "JUNGLE", "FOREST", "SAVANNA", "DESERT", "TAIGA", "TUNDRA", "WETLAND", "COAST", "UPLAND")
 
 
-def render(sources=ACTIVE_SOURCES):
+def render(sources=ACTIVE_SOURCES, *, expansion_300_per_habitat=None):
+    """Render ordered rarity spans; optional prefix is for isolated milestone tests."""
+    if expansion_300_per_habitat not in (None, 5, 10, 15):
+        raise ValueError("unsupported expansion milestone")
+    if expansion_300_per_habitat is not None and EXPANSION_300_SOURCE not in sources:
+        raise ValueError("milestone requires 300 expansion source")
     pools = {h: {t: [] for t in TIERS} for h in HABITATS}
     seen = set()
     symbols = set(re.findall(r"^\s*SPECIES_(\w+) =", (ROOT / "include/constants/species.h").read_text(), re.M))
     for source in sources:
+        source_counts = {h: 0 for h in HABITATS}
         with source.open() as stream:
             for row in csv.DictReader(stream):
                 habitat, tier, species = row["habitat"], row["rarity"], row["species"]
                 if species not in symbols or species in seen or tier not in TIERS or habitat not in pools:
                     raise ValueError(row)
                 seen.add(species)
+                source_counts[habitat] += 1
+                if (source == EXPANSION_300_SOURCE and expansion_300_per_habitat is not None
+                    and source_counts[habitat] > expansion_300_per_habitat):
+                    continue
                 pools[habitat][tier].append("SPECIES_" + species)
     if len(seen) > 65535:
         raise ValueError("Land pool indices exceed u16 capacity")

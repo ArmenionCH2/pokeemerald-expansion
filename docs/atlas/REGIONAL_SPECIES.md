@@ -63,14 +63,14 @@ Pikachu was the only current option absent from the first run. All six forest an
 1. **Land pilot, 64 total species (delivered above).** Author reviewed rows in `data/atlas/habitats.csv`. Include default species symbol, habitat, range, climate bounds, rarity, movement and behavior profile. Generate ROM-only indexed pools for `src/atlas_pokemon.c`. Preserve the candidate hash and 70/22/7/1 rarity roll. Select a local pool by stable region and habitat, then use the tile hash for a weighted draw. Keep coast and upland specialists alongside biome residents. No per-tile Dex scans or extra resident arrays. Start with distinct forest and jungle families, then taiga, tundra and savanna. Require a valid sampled coordinate for each added species, distinct common species between forest and jungle, wrap equality, pole rejection and repeatable results. Retain existing save identities and review encounter versioning before release.
 2. **Native presentation gate (representative mGBA tests delivered above).** Exercise 32 and 64 pixel species through the actual graphics loader, palette allocation, movement, battle bars and culling. Test three large actors alongside the player and crop overlays in mGBA. Check failed allocation and slot reuse. Reduce simultaneous large bindings if needed. Record linked memory, scheduler advances and frame timing before widening eligibility.
 3. **Water and shore pilot (implemented above).** Split freshwater, open sea and shoreline pools. Add a shared movement permission used by admission, roaming, returning actors and combat. Exercise river, lake and ocean candidates with swimming players. Reject fish on dry land and terrestrial actors in deep water. Continue native coverage for lake and ocean routes.
-4. **Expand in reviewed batches to 150 (delivered), 300, 500, 750 and 1,025.** Use family ranges, evolution stage, diet and social profiles. Treat type as a review aid only. Give exceptional species explicit rare locations or events with reproducible prerequisites. Track unresolved rows separately. Require a reachable coordinate or event replay per species, plus a native binding test per graphics class. Check distribution across multiple seeds and longitude wrap after every batch. Count verified sightings separately from catalog entries.
+4. **Expand in reviewed batches to 150 and 300 (delivered), 500, 750 and 1,025.** Use family ranges, evolution stage, diet and social profiles. Treat type as a review aid only. Give exceptional species explicit rare locations or events with reproducible prerequisites. Track unresolved rows separately. Require a reachable coordinate or event replay per species, plus a native binding test per graphics class. Check distribution across multiple seeds and longitude wrap after every batch. Count verified sightings separately from catalog entries.
 
-### Active 150-species milestone
+### Historical 150-species milestone
 
 The original 64 land rows remain in `data/atlas/habitats.csv`;
 `data/atlas/habitat_expansion_150.csv` contains the qualified 62 additions.
-The compiler reads both; the unchanged 24 aquatic species make **150 active
-species**. This deliberately changes future transient wildlife encounters on
+At that milestone the compiler read both; the unchanged 24 aquatic species
+made **150 active species**. This deliberately changes future transient wildlife encounters on
 existing worlds. Terrain generation, world identity, saved positions and flash
 layout have not changed.
 
@@ -154,7 +154,7 @@ python3 dev_scripts/atlas_fauna.py --seed 42 --strict --sites 32
 python3 dev_scripts/test_atlas.py --case atlas_pokemon --case atlas_pokemon_boundaries
 ```
 
-Find `locations.csv` and `coverage.csv` under `build/fauna/<seed>/active150/` (or `baseline88/` for an isolated historical roster). Without the optional preprocessed file the graphics columns are unchecked. Location species ID zero indicates rejection. The selector_reference column now records generated pool membership. Expanded runs write to the sites-N subdirectory. species_sites.csv lists the first selected coordinate per species.
+Find `locations.csv` and `coverage.csv` under `build/fauna/<seed>/active300/` (or `baseline88/`, `baseline150/` for isolated historical rosters). Without the optional preprocessed file the graphics columns are unchecked. Location species ID zero indicates rejection. The selector_reference column now records generated pool membership. Expanded runs write to the sites-N subdirectory. species_sites.csv lists the first selected coordinate per species.
 
 ## Historical field log before the land pilot
 
@@ -189,3 +189,120 @@ Wetland 0 (2139420, -468821) | 7 rejected | Wingull 63, Azurill 14
 Wetland 1 (19254785, -364639) | 0 rejected | Azurill 63, Azumarill 15, Kecleon 6
 Wetland 2 (38666113, -1302279) | 4 rejected | Wingull 72, Azurill 27
 ```
+
+## 150 → 300 terrestrial biodiversity expansion
+
+The reviewed [300-species proposal](ROSTER_300_CANDIDATE_REVIEW.md) supplies
+150 distinct default-form land candidates, in three 50-member milestones.
+The source is [habitat_expansion_300.csv](../../data/atlas/habitat_expansion_300.csv),
+with explicit habitat, rarity, milestone, environmental resource mask,
+preferred resource and rationale. Each of the ten regional land pools
+receives 15 species (six common, three uncommon, three rare, three very
+rare). The original 64 and 62 land catalogs and six four-species aquatic
+pools are unchanged. This stage expands land biodiversity; the separate
+24-species underwater/surface water population is not expanded. Amphibious
+species assigned to land have only the current land movement capability;
+no new water movement is implied by taxonomy alone.
+
+All 150 new default-form 32×32 graphics chains passed static palette,
+source art and native animation-table reference checks. Actual native
+presentation is a separate per-individual qualification. The additional
+runtime land food masks comprise 30 berry-only, 50 berry+leaf/seed,
+40 berry+ambient invertebrate and 30 all-three resource profiles. They
+preserve berry fallback, refuse Pokémon as food, and do not claim to
+simulate canonical mineral, nectar, coal or other unavailable resources.
+The prior 126 land masks remain intact. Habitat/rank assignments are
+authored gameplay interpretations, not universal species climate limits.
+Existing movement, rarity and regional selection rules, actor cap, life
+identities, map generation and save formats are unchanged. Future transient
+encounter selection on an existing world uses the newly active roster.
+
+### Selector and terrain qualification
+
+Compiled the actual selector for all five stage catalogues with distinct
+immutable old fingerprints. Three million land samples on the fixed
+seed yield 30,190 selections; the combined land/water count is 48,304.
+Two-seed synthetic coverage includes every land member at each stage.
+
+| Roster | Land entries | Land fingerprint | Combined fingerprint |
+| --- | ---: | --- | --- |
+| 88 | 64 | a8572938 | 35c35f26 |
+| 150 | 126 | b32b6316 | f8238830 |
+| 200 | 176 | 0a600713 | d52ec06d |
+| 250 | 226 | 8272ec66 | ce38b7a0 |
+| 300 | 276 | 68c2faad | 35909efb |
+
+Strict generation-34 terrain surveys at 32 sites per biome/longitude
+class on seed 3833228140 produced 82,906 selected candidates per milestone,
+with all 200, 250 and 300 distinct members respectively. Seed 42 selects
+296/300; the four missed species (Spheal, Seel, Dewgong, Cloyster) use the
+cold-lake pool not sampled on this route. The union covers all 300; these
+are selector/terrain reachability receipts, not 300 natural gameplay
+sightings. Repeat the stage surveys with `atlas_fauna.py --milestone 200`
+or `--milestone 250`, and the historical roster with `--baseline150`.
+The active 300 path is the default. Existing 88/150 fingerprint tests are
+separate isolated source-reconstruction contracts, not changed expectations.
+
+The linked candidate ROM `02c6b2335076e37561db9b2665916eb3b28947e6df5d00165f98aee8e82e4e4e`
+contains 276 land and 24 water IDs in exact generated rarity spans.
+EWRAM 257,904 B (4,240 B free), IWRAM 28,648 B; linked ROM 26,970,336 B
+(+24 B versus 150-species previous ROM). The resource masks and selection
+arrays are read-only linked data; no additional live actor or resident
+memory. On the new production population route, 50 residents and at most
+three native actors were observed under travel, with 600/600 scheduler
+advances while stationary at full population. Native aquatic and water
+rules retain the existing 24 species and are exercised separately.
+
+### Native regression receipts
+
+The original land-food route (RTC 1744718405000, seed 2928217779)
+observed no alternative meals on the expanded roster in its bounded walk;
+this was an unobserved test, not a pass. The unmodified 300-species ROM
+on RTC 1744718479000 (seed 1704718496) produced one native and two detached
+meals: Seedot native hunger 1072→1, Seedot detached 804→1, Petilil detached
+1089→1, using renewable environmental stock. Native actor identity was
+unchanged. Replay with `--tour land-food --land-food-rtc 1744718479000`
+(the new production default). The previous RTC remains selectable.
+Historical group, cooperation and rivalry warning response routes replay
+with `--legacy150`, which restores the original selector spans only in a
+disposable new-game ROM copy. They are regression coverage of existing
+behaviors, not evidence of natural encounters with the expanded roster.
+
+### 300-species presentation gate
+
+All **150/150 additional species** passed native mGBA admission, visible
+OAM pixels, compiled animation/art frame change, normal palette binding,
+same-life menu restoration, and resumed movement checks. The original 50
+three-species controlled pool fixtures qualified 100; the other 50 were
+unobserved, not failures or passes. All 50 then passed isolated retries;
+zero hard failures or unobserved species remain. Native results are
+recorded per species in [ROSTER_300_NATIVE_RECEIPTS.csv](ROSTER_300_NATIVE_RECEIPTS.csv).
+The 150 restoration screenshots were written under `build/atlas-presentation/`.
+This qualifies the exact linked ROM listed above; it does not claim natural
+sightings or hardware testing for every species. The fixtures replace
+only disposable species pools and keep actual native actor/presentation
+allocation, movement, and menu transitions.
+
+Reproduce the static and native gates with:
+
+```sh
+python3 dev_scripts/atlas_candidate_audit.py --catalog data/atlas/habitat_expansion_300.csv
+python3 dev_scripts/test_atlas_presentation.py --catalog data/atlas/habitat_expansion_300.csv --jobs 6 --retry-unobserved
+```
+
+Qualification catalog SHA256 `5c8d02f868ff7fd9d99737305c4f8769cf608040dd076c45cefb411a8a7305f2`;
+per-species CSV SHA256 `6421bff6828fd35a7a98e9435cca29300edfdbc0e59123854cdde3112b704c9f`.
+The exact qualification ELF SHA256 was `81993697cb80a4a56ce1a4ab01fb56f3f4e030b3a942924493bb56f168c4f264`.
+The presentation harness used SHA256 `bf9a957a95402c93447ba58153bb33e35a61d414160c71ea6844299eb0ebaf2f` before the unrelated natural land-food RTC CLI addition.
+
+The selected host sanitizer tests passed selector, world-coordinate
+bounds, immutable fingerprints, land food/diet, behavior, group, rally,
+land ecology and water ecology. Production population, aquatic, underwater
+and water-food tours passed, as did the alternate natural land-food route.
+Existing group, cooperation and warning-response routes passed using the
+explicit historical 150 selector replay; controlled pride and rally
+fixtures also passed. No changes to the actor cap, resident cap,
+generation version, save schema, or combat/relationship policies.
+Next priority: assess additional aquatic species with independent habitat
+and movement eligibility, exact native presentation, and underwater
+food/behavior regression coverage; then continue to the 500-species gate.

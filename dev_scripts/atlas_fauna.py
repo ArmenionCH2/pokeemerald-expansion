@@ -72,8 +72,11 @@ def main():
     parser.add_argument("--species-source", type=Path, help="preprocessed src/pokemon.c for graphics audit")
     parser.add_argument("--sites", type=int, default=1, help="windows per biome per longitude third (1–64)")
     parser.add_argument("--require-all", action="store_true", help="fail if any pool member was missed")
-    parser.add_argument("--include-candidates", action="store_true", help="legacy alias: survey the active 150-species roster")
-    parser.add_argument("--baseline88", action="store_true", help="survey the original 88-species roster in an isolated fixture")
+    parser.add_argument("--include-candidates", action="store_true", help="legacy alias: survey the active roster")
+    baseline = parser.add_mutually_exclusive_group()
+    baseline.add_argument("--baseline88", action="store_true", help="survey the original 88-species roster in an isolated fixture")
+    baseline.add_argument("--baseline150", action="store_true", help="survey the original 150-species roster in an isolated fixture")
+    baseline.add_argument("--milestone", choices=(200,250), type=int, help="survey an intermediate land rollout in an isolated fixture")
     parser.add_argument("--strict", action="store_true", help="passable dry tiles, separate cold-lake sampling and seam equivalence")
     args = parser.parse_args()
     if not 1 <= args.sites <= 64:
@@ -81,12 +84,18 @@ def main():
     seed = args.seed
     if not 0 <= seed < 2**32:
         parser.error("seed must fit u32")
-    if args.baseline88 and args.include_candidates:parser.error("choose baseline or active roster")
-    sources=(atlas_habitats.SOURCE,) if args.baseline88 else atlas_habitats.ACTIVE_SOURCES
+    if (args.baseline88 or args.baseline150 or args.milestone) and args.include_candidates:
+        parser.error("choose baseline or active roster")
+    sources = (atlas_habitats.BASELINE88_SOURCES if args.baseline88 else
+               atlas_habitats.BASELINE150_SOURCES if args.baseline150 else
+               atlas_habitats.ACTIVE_SOURCES)
     roster = {}
     for source in sources:
         with source.open() as f:
             for row in csv.DictReader(f):
+                if (args.milestone and source == atlas_habitats.EXPANSION_300_SOURCE
+                    and int(row["milestone"]) > args.milestone):
+                    continue
                 if row["species"] in roster:
                     raise ValueError(f"duplicate {row['species']}")
                 roster[row["species"]] = row
@@ -94,10 +103,12 @@ def main():
         if name in roster:
             raise ValueError(f"duplicate aquatic species {name}")
         roster[name] = row
-    if len(roster)!=(88 if args.baseline88 else 150):
-        raise ValueError("unexpected roster size")
+    expected_count = 88 if args.baseline88 else 150 if args.baseline150 else args.milestone
+    if expected_count and len(roster) != expected_count:
+        raise ValueError("unexpected isolated roster size")
     out = ROOT / "build/fauna" / str(seed)
-    out=out/("baseline88" if args.baseline88 else "active150")
+    prefix = "milestone" if args.milestone else "baseline" if expected_count else "active"
+    out = out / f"{prefix}{len(roster)}"
     if args.sites > 1:
         out = out / f"sites-{args.sites}"
     if args.strict:
@@ -109,10 +120,12 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "fauna"
         overrides = {}
-        if args.baseline88:
+        if expected_count:
             work = Path(tmp)
             (work / "data").mkdir()
-            (work / "data/atlas_habitats.h").write_text(atlas_habitats.render(sources))
+            per_habitat = (args.milestone - 150) // 10 if args.milestone else None
+            (work / "data/atlas_habitats.h").write_text(
+                atlas_habitats.render(sources, expansion_300_per_habitat=per_habitat))
             shutil.copyfile(ROOT / "src/atlas_pokemon.c", work / "atlas_pokemon.c")
             overrides["pokemon"] = work / "atlas_pokemon.c"
         compile_sampler(exe, "fauna.c", ("pokemon",), overrides)

@@ -12,16 +12,17 @@ int main(void)
 #include "atlas_land_diet.def"
 #undef ATLAS_LAND_DIET
     };
-    assert(sizeof profiles/sizeof profiles[0]==126);
+    const unsigned profileCount=sizeof profiles/sizeof profiles[0];
+    assert(profileCount>=126);
     unsigned counts[8]={0};
-    for(unsigned i=0;i<126;i++)
+    for(unsigned i=0;i<profileCount;i++)
     {
         assert(profiles[i].mask&1);
         assert(profiles[i].fav && !(profiles[i].fav&(profiles[i].fav-1)));
         assert(profiles[i].mask&profiles[i].fav);
         assert(AtlasDiet_LandResourceMask(profiles[i].species)==profiles[i].mask);
         assert(AtlasDiet_LandFavorites(profiles[i].species)==profiles[i].fav);
-        counts[profiles[i].mask]++;
+        if(i<126)counts[profiles[i].mask]++; // original 150 roster distribution stays intact
         for(unsigned j=0;j<i;j++)assert(profiles[j].species!=profiles[i].species);
     }
     assert(counts[1]==27 && counts[3]==39 && counts[5]==42 && counts[7]==18);
@@ -74,5 +75,5 @@ int main(void)
     assert(AtlasLandFood_Pick(&p,sites[6],0,0,2,SPECIES_CATERPIE,600,TRUE));
     AtlasLandFood_SetWorld(&p,p.seed+1,34);
     for(unsigned i=0;i<6;i++)assert(!p.sites[i].remaining);
-    puts("PASS 126 land profiles, deterministic food, diet refusal, shared depletion, 4+2 reserves and exact renewal");
+    printf("PASS %u land profiles, deterministic food, diet refusal, shared depletion, 4+2 reserves and exact renewal\n",profileCount);
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Compile prospective land pools in a temporary directory, never enable them."""
-import csv
+"""Compile isolated historical and staged land pools, and qualify selector coverage."""
+from collections import Counter
 import os
 from pathlib import Path
 import shutil
@@ -11,12 +11,22 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "dev_scripts"))
 import atlas_habitats
-from atlas_candidate_audit import audit
+from atlas_candidate_audit import audit_catalog
+from atlas_fauna import aquatic_rows
 
-candidate = ROOT / "data/atlas/habitat_expansion_150.csv"
-with candidate.open() as f:
-    records = audit(list(csv.DictReader(f)))
-assert len(records) == 62
+aquatic = list(aquatic_rows())
+assert len(aquatic) == len({name for name, _ in aquatic}) == 24
+
+assert len(audit_catalog(atlas_habitats.EXPANSION_SOURCE)) == 62
+records = audit_catalog(atlas_habitats.EXPANSION_300_SOURCE)
+assert len(records) == 150
+for habitat in atlas_habitats.HABITATS:
+    members = [r for r in records if r["habitat"] == habitat]
+    tiers = [r["rarity"] for r in members]
+    assert len(tiers) == 15
+    for start in range(0, 15, 5):
+        assert all(int(r["milestone"]) == 200 + start * 10 for r in members[start:start+5])
+        assert Counter(tiers[start:start+5]) == {"COMMON": 2, "UNCOMMON": 1, "RARE": 1, "VERY_RARE": 1}
 source = r'''
 #include "global.h"
 #include "atlas_pokemon.h"
@@ -31,6 +41,8 @@ int main(void)
     const u8 biomes[]={ATLAS_GRASSLAND,ATLAS_JUNGLE,ATLAS_FOREST,ATLAS_SAVANNA,ATLAS_DESERT,ATLAS_TAIGA,ATLAS_TUNDRA,ATLAS_WETLAND,ATLAS_GRASSLAND,ATLAS_GRASSLAND};
     bool8 seen[sizeof(sLandPools)/sizeof(*sLandPools)]={0};
     unsigned total=0, distinct=0;
+    const u32 seeds[]={42,123};
+    for(unsigned s=0;s<sizeof(seeds)/sizeof(*seeds);s++)
     for(unsigned h=0;h<10;h++)
     {
         struct AtlasCell c={.biome=biomes[h],.temperature=h==6?40:140,.moisture=140,.waterform=ATLAS_DRY,.landform=h==8?ATLAS_COAST:ATLAS_PLAIN,.elevation=h==9?210:130};
@@ -38,8 +50,8 @@ int main(void)
         {
             struct AtlasPokemonSpawn result, alias;
             s32 x=i*107, y=-(i%10000);
-            if(!AtlasPokemon_Select(x,y,42,&c,&result))continue;
-            assert(AtlasPokemon_Select(x+ATLAS_WORLD_WIDTH,y,42,&c,&alias));
+            if(!AtlasPokemon_Select(x,y,seeds[s],&c,&result))continue;
+            assert(AtlasPokemon_Select(x+ATLAS_WORLD_WIDTH,y,seeds[s],&c,&alias));
             assert(result.species==alias.species && result.rarity==alias.rarity);
             unsigned index=0;
             while(index<sizeof(seen) && sLandPools[index]!=result.species)index++;
@@ -50,30 +62,30 @@ int main(void)
     }
     for(unsigned i=0;i<sizeof(seen);i++) distinct+=seen[i];
     printf("Prospective selector: %u of %zu species; %u selections\n",distinct,sizeof(seen),total);
-    assert(distinct==126 && distinct==sizeof(seen));
+    assert(distinct==EXPECTED_LAND_COUNT && distinct==sizeof(seen));
 }
 '''
 with tempfile.TemporaryDirectory() as td:
     work = Path(td)
     (work / "data").mkdir()
-    (work / "data/atlas_habitats.h").write_text(atlas_habitats.render((atlas_habitats.SOURCE, candidate)))
     shutil.copyfile(ROOT / "src/atlas_pokemon.c", work / "atlas_pokemon.c")
     (work / "candidate.c").write_text(source)
-    subprocess.run([os.environ.get("CC", "cc"), "-std=c99", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
-                    "-Wno-unused-parameter", "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
-                    "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-                    "-Itests/atlas/mocks", "-Iinclude", str(work/"atlas_pokemon.c"), str(work/"candidate.c"),
-                    "-o", str(work/"candidate")], cwd=ROOT, check=True)
-    subprocess.run([str(work/"candidate")], cwd=ROOT, check=True)
-
     common=[os.environ.get("CC","cc"),"-std=c99","-O1","-g","-Wall","-Wextra","-Werror",
             "-Wno-unused-parameter","-fsanitize=address,undefined","-fno-omit-frame-pointer",
             "-ffunction-sections","-fdata-sections","-Wl,--gc-sections","-Itests/atlas/mocks","-Iinclude"]
-    for sources,land,full in (
-        ((atlas_habitats.SOURCE,candidate),"0xb32b6316u","0xf8238830u"),
-        ((atlas_habitats.SOURCE,),"0xa8572938u","0x35c35f26u"),
+    for sources, per_habitat, count, land, full in (
+        (atlas_habitats.BASELINE88_SOURCES,None,64,"0xa8572938u","0x35c35f26u"),
+        (atlas_habitats.BASELINE150_SOURCES,None,126,"0xb32b6316u","0xf8238830u"),
+        (atlas_habitats.ACTIVE_SOURCES,5,176,"0x0a600713u","0xd52ec06du"),
+        (atlas_habitats.ACTIVE_SOURCES,10,226,"0x8272ec66u","0xce38b7a0u"),
+        (atlas_habitats.ACTIVE_SOURCES,15,276,"0x68c2faadu","0x35909efbu"),
     ):
-        (work/"data/atlas_habitats.h").write_text(atlas_habitats.render(sources))
+        print(f"Checking {count+24} species",flush=True)
+        (work/"data/atlas_habitats.h").write_text(atlas_habitats.render(sources, expansion_300_per_habitat=per_habitat))
+        subprocess.run(common+[f"-DEXPECTED_LAND_COUNT={count}",
+                              str(work/"atlas_pokemon.c"), str(work/"candidate.c"),
+                              "-o",str(work/"candidate")],cwd=ROOT,check=True)
+        subprocess.run([str(work/"candidate")],cwd=ROOT,check=True)
         subprocess.run(common+[f"-DATLAS_EXPECTED_LAND_FINGERPRINT={land}",
                               f"-DATLAS_EXPECTED_FULL_FINGERPRINT={full}",
                               str(work/"atlas_pokemon.c"),"tests/atlas/test_habitat_fingerprint.c",

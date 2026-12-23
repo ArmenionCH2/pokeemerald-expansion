@@ -8,6 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
+LEGACY_CATALOG = ROOT/"data/atlas/habitat_expansion_150.csv"
 
 def require(ok, msg):
     if not ok:
@@ -25,7 +26,7 @@ def palette(path):
     require(all(len(rgb) == 3 and all(0 <= c <= 255 for c in rgb) for rgb in colors), str(path))
     return colors
 
-def audit(rows):
+def audit(rows, prior_species=()):
     src = "\n".join(p.read_text() for p in sorted((ROOT/"src/data/pokemon/species_info").glob("gen_*_families.h")))
     parts = re.split(r"^\s*\[SPECIES_(\w+)\]\s*=", src, flags=re.M)
     bodies = dict(zip(parts[1::2], parts[2::2]))
@@ -46,6 +47,10 @@ def audit(rows):
     def resolve(n):
         return ids.get(n, ids.get(aliases.get(n)))
     seen = {resolve(n) for n in baseline}
+    for n in prior_species:
+        sid = resolve(n)
+        require(sid is not None and sid not in seen, "invalid or duplicate preceding species: "+n)
+        seen.add(sid)
     results = []
     for row in rows:
         n = row["species"]
@@ -78,14 +83,29 @@ def audit(rows):
                             image_path=str(image_path.relative_to(ROOT)), normal_palette=normal))
     return results
 
+def audit_catalog(path):
+    """New catalogues are additions to the original active 150, not substitutes.
+
+    Keep the original 62-candidate invocation reproducible even after the
+    subsequent rollout. Direct audit(rows) retains the original baseline
+    semantics for the existing host regression.
+    """
+    path = Path(path).resolve()
+    prior = []
+    if path != LEGACY_CATALOG.resolve():
+        with LEGACY_CATALOG.open() as f:
+            prior = [r["species"] for r in csv.DictReader(f)]
+    with path.open() as f:
+        results = audit(list(csv.DictReader(f)), prior)
+    require(results, "empty candidate catalog")
+    return results
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalog", type=Path, default=ROOT/"data/atlas/habitat_expansion_150.csv")
+    parser.add_argument("--catalog", type=Path, default=LEGACY_CATALOG)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
-    with args.catalog.open() as f:
-        results = audit(list(csv.DictReader(f)))
-    require(results, "empty candidate catalog")
+    results = audit_catalog(args.catalog)
     if args.json:
         print(json.dumps(results, indent=2))
     else:
