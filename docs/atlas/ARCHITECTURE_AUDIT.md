@@ -495,3 +495,91 @@ rival action reached the familiar peer's native voice audience, not yet
 an observed response. Prioritize an end-to-end native guard and warning
 response witness (and repair the existing brittle duel route) before
 expanding the cooperation policy to additional species.
+
+## Controlled native qualification of protection and warnings
+
+The preceding rare-event search could establish a native warning emission
+but not the receiver's action or a Pyroar guard. For deterministic diagnosis,
+keep the historical unrestricted real-key tours separate and add explicit
+controlled qualification entry points. The production ROM's behavior code
+and ordinary encounter generation remain untouched. These fixtures choose
+scenario inputs, never set a successful response, guard, relationship or
+wound as an expected-result shortcut. They run in disposable emulator
+copies and cannot consume an existing player save.
+
+The observer now uses the shared `DUEL_GUARD` enum instead of the incorrect
+numeric 7 (`DUEL_BLOCK`). The old searches had zero duel frames regardless;
+this observer fix improves future qualification without changing gameplay.
+An optional compile-only check in `tests/atlas/emulator_abi.c` validates the
+actual APCS GNU ARM offsets for the linked actor, object, sprite, brain,
+relation, call and combat structures. Use the compiler, not host `sizeof`,
+for native memory offsets. The Python wrapper checks this contract when
+`arm-none-eabi-gcc` is available; the original emulator lock still refuses
+concurrent mapped-file mutations before any copied save/ROM change.
+
+Six focused host contracts passed on the original production source:
+calls, protection, signal_native, behavior, encounters, group_native.
+
+Rebuilt ROM is byte-identical to a4015338's SHA-256
+`b6defb6d1411ea4b0f629d648eb4e6c3f30e2790870158166d97c99a8da7e8c9`.
+EWRAM 257,904 B, IWRAM 28,648 B, linked ROM 26,969,344 B, roster 150.
+Five normal production gameplay regressions passed: group, cooperation,
+rivalry, underwater, and population.
+
+`--tour rival-warning-response` uses the exact production ROM and prior
+natural route (seed 1704718496), demanding the original accepted Pidgey
+escape and addressed warning, reciprocal calm 10/10, non-wary live
+generation 34 speaker and 18 listener. The existing unmodified-facing
+branch did not demonstrate the response; from the same disposable mGBA
+checkpoint a single idle-facing input (south→north, 1→2) was prepared.
+No caller/listener position, intent, relationship, HP, message or threat
+state was changed. At remaining 32 ticks the actual ARM HearSignal path
+acknowledged the audience and issued nonwalking INTENT_ALERT east (4)
+without altering stored threat coordinates. The native callback actually
+turned the stationary listener north→east with matching paused directional
+sprite animation. This qualifies the native response under controlled
+visibility, not a natural unassisted response rate. Real response art stays
+in the ignored emulator build directory.
+
+`--tour pride-controlled` uses the prior habitat-only copy near Gold Blooms
+(seed 2928217779), with real Litleo, Pyroar and Geodude bindings. Litleo and
+Pyroar earned reciprocal 10/10 through ordinary field observations before
+any debugger setup; naturally bold temperament 2 was retained, and the
+final fixture requires both naturally earned familiarity and original bold
+temperament; no teaching or temperament override fallback is retained.
+The first placement attempt failed native withdrawal legality: the actor's
+five-tile movement range is measured from its original coordinates, not
+from its relocated position. The second attempt chose combat and safe
+withdrawal cells within each actual actor's unchanged range. It uses native
+placement/elevation/turn functions, a real loaded flower anchor and a
+controlled 12-tick ordinary Rock Throw stimulus, with Litleo recovering.
+Any stale pre-scene helper movement request is cancelled before starting.
+It does not preassign support, guard, emote or wound values. Ordinary native
+frames selected the guard at healthy HP12, generation-checked heart sprite
+(metadata verified; art clipped above the screenshot), and actual cooldown.
+The attack then applied Litleo 12→10; both other actors remained at HP12.
+Restoring the same disposable checkpoint and placing Pyroar outside support
+range but within its own legal movement range gave Litleo 12→8, without
+guard. No HP, relationships, actor generations or effect results injected.
+Both branches and exact damage reduction passed using actual GBA execution.
+This qualifies the conditional protective effect, not natural duel frequency.
+
+`--tour duel-controlled` substitutes only the disposable land habitat pools
+with Geodude. On seed 2928217779 the real Gold Blooms flower position is
+(15445488,2766424), both genuine actors are generation 10 in slots 0 and 1.
+Initial terrain-only placement was outside a native actor's movement range;
+range-aware selection fixed it without altering origins or width. The test
+sets up the real patch descriptor, positions each actor using the existing
+native object functions inside its own original bounds, invokes the native
+combat-begin function once, then observes ordinary field frames with no
+further debugger writes. No phase, HP, temperament, familiarity or combat
+results were assigned. Warning timers 60/84, four actual Rock Throw windups
+48/40/40/48, two misses, two quick counters, one stagger, generation-bound
+bars for both actors, aiming ring and flight were seen. Native damage
+changed Geodude slot 1 HP12→8. Its actual steady temperament then yielded
+against a 12-HP rival: 60-tick withdrawal, 180-tick patch avoidance, duel
+ended frame 253, same life moved (15,12)→(15,13), recovery HP8→9. No helper
+was involved. This is a passing voluntary surrender/control scenario;
+injury-triggered retreat at HP≤6 and the full original fixed dodge/counter
+sequence remain distinct, not newly qualified here. The old strict `duel`
+route is retained unchanged, with its established pre-existing failure.

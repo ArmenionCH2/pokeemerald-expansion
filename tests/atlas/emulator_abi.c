@@ -1,0 +1,56 @@
+/* Compile-only contract for the ARM layouts read by the mGBA harness.
+ * Host structure alignment is not interchangeable with the GBA ABI. */
+#include "global.h"
+#include <stdbool.h>
+#include "global.fieldmap.h"
+#include "sprite.h"
+#include "atlas_field_internal.h"
+
+#define OFFSET(type, field, expected) \
+    _Static_assert(__builtin_offsetof(struct type, field) == expected, #type "." #field " ABI drift")
+#define SIZE(type, expected) \
+    _Static_assert(sizeof(struct type) == expected, #type " ABI drift")
+
+SIZE(AtlasActorAdmissionSlot, 28);
+OFFSET(AtlasActorAdmissionSlot, generation, 16);
+OFFSET(AtlasActorAdmissionSlot, binding, 20);
+OFFSET(AtlasActorAdmissionSlot, localId, 24);
+OFFSET(AtlasActorAdmissionSlot, state, 25);
+OFFSET(AtlasActorAdmissionSlot, bound, 26);
+SIZE(ObjectEvent, 36);
+OFFSET(ObjectEvent, initialCoords, 0x0c);
+OFFSET(ObjectEvent, range, 0x19);
+OFFSET(ObjectEvent, currentCoords, 0x10);
+OFFSET(ObjectEvent, previousCoords, 0x14);
+OFFSET(ObjectEvent, spriteId, 0x23);
+SIZE(Sprite, 0x44);
+OFFSET(Sprite, callback, 0x1c);
+OFFSET(Sprite, data, 0x2e);
+SIZE(Brain, 28);
+OFFSET(Brain, noise, 20);
+OFFSET(Brain, sight, 21);
+OFFSET(Brain, fear, 22);
+OFFSET(Brain, temper, 23);
+OFFSET(Brain, intent, 26);
+SIZE(AtlasIntent, 2);
+SIZE(AtlasCall, 8);
+OFFSET(AtlasCall, audience, 4);
+OFFSET(AtlasCall, kind, 6);
+OFFSET(AtlasCall, remaining, 7);
+SIZE(AtlasRelations, 36);
+SIZE(Relation, 4);
+OFFSET(Relation, wary, 2);
+SIZE(AtlasActorHandle, 8);
+SIZE(AtlasAction, 12);
+OFFSET(AtlasAction, missed, 5);
+OFFSET(AtlasAction, aimX, 7);
+OFFSET(AtlasAction, aimY, 8);
+OFFSET(AtlasAction, targetsSupport, 9);
+OFFSET(AtlasDuel, active, 20);
+OFFSET(AtlasDuel, action, 24);
+OFFSET(AtlasDuel, elapsed, 50);
+OFFSET(AtlasDuel, support, 60);
+OFFSET(AtlasSupport, action, 8);
+OFFSET(AtlasSupport, active, 22);
+OFFSET(AtlasSupport, side, 23);
+_Static_assert(DUEL_GUARD != DUEL_BLOCK, "Guard and block are distinct phases");

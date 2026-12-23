@@ -1,0 +1,390 @@
+/* Deterministic debugger-controlled native combat lifecycle qualification.
+ *
+ * Keep the historical real-key duelTour unchanged: its old exact species/slot,
+ * dodge/counter/interrupt schedule is a stronger and distinct contract. This
+ * controlled tour chooses actual admitted Geodude and a real, visible flower,
+ * arranges the participants using the existing object-movement functions,
+ * requests one native AtlasCombat_Begin, and then OBSERVES ordinary field
+ * frames. It cannot fabricate windups, attacks, wounds, retreat or healing.
+ * The wrapper substitutes only the disposable ROM's habitat pools. No player
+ * save, actor identity, friendship, HP, combat phase or result is written.
+ */
+struct DuelFixtureSpot { int x, y, sx, sy, thirdX, thirdY, swap; };
+static const uint8_t duelFace[4]={4,1,3,2};
+static uint32_t duelFixtureMap(void)
+{
+    uint32_t layout=symbol("gBackupMapLayout");
+    assert(core->busRead32(core,layout)==35 && core->busRead32(core,layout+4)==34);
+    return core->busRead32(core,layout+8);
+}
+static unsigned duelFixtureTile(uint32_t map,int x,int y)
+{
+    assert(x>=0 && x<35 && y>=0 && y<34);
+    return core->busRead16(core,map+2*(35*y+x));
+}
+static int duelFixtureDry(uint32_t map,int x,int y)
+{
+    if(x<0 || x>=35 || y<0 || y>=34)return 0;
+    unsigned entry=duelFixtureTile(map,x,y),id=entry&1023;
+    return !(entry&0x0c00) && !(id>=512 && id<887) && !(id>=288 && id<=291)
+        && id!=382 && id!=383 && (entry>>12)==3;
+}
+static int duelFixtureFlower(unsigned entry)
+{
+    unsigned id=entry&1023;
+    return !(entry&0x0c00) && ((id>=378 && id<382) || id==1022 || id==1023);
+}
+static int duelFixtureInRange(uint32_t obj,int x,int y)
+{
+    int ix=(int16_t)core->busRead16(core,obj+0x0c),iy=(int16_t)core->busRead16(core,obj+0x0e);
+    unsigned range=core->busRead8(core,obj+0x19),rx=range&15,ry=range>>4;
+    return (!rx || abs(x-ix)<=(int)rx) && (!ry || abs(y-iy)<=(int)ry);
+}
+static int duelFixtureRangeMargin(uint32_t obj,int x,int y)
+{
+    return duelFixtureInRange(obj,x,y) && duelFixtureInRange(obj,x+1,y)
+        && duelFixtureInRange(obj,x-1,y) && duelFixtureInRange(obj,x,y+1)
+        && duelFixtureInRange(obj,x,y-1);
+}
+static int duelFixtureSpot(struct DuelFixtureSpot *spot,const struct ActorView *v,const unsigned pair[2])
+{
+    uint32_t save=core->busRead32(core,symbol("gSaveBlock1Ptr")),map=duelFixtureMap();
+    int px=(int16_t)core->busRead16(core,save)+7,py=(int16_t)core->busRead16(core,save+2)+7;
+    int best=-10000;
+    uint32_t obj[2]={fixtureObject(pair[0]),fixtureObject(pair[1])},third=0;
+    for(unsigned i=0;i<3;i++)if((v->mask&(1u<<i)) && i!=pair[0] && i!=pair[1])third=fixtureObject(i);
+    for(int y=py-4;y<=py+4;y++)for(int x=px-5;x<=px+5;x++)
+    {
+        if(x<3 || x>=32 || y<3 || y>=31 || !duelFixtureDry(map,x,y)
+           || !duelFixtureFlower(duelFixtureTile(map,x,y))) continue;
+        for(unsigned axis=0;axis<2;axis++)
+        {
+            int sx=axis?0:1,sy=axis?1:0,rx=3*sx+2*sy,ry=2*sx+3*sy;
+            if(abs(px-x)<=rx && abs(py-y)<=ry)continue; // never obstruct active lanes
+            // Both participants, their initial sidesteps and normal withdrawal
+            // must fit within the actual native collision/map window.
+            if(abs(x-px)+rx>8 || abs(y-py)+ry>6)continue;
+            unsigned clear=1,room=0;
+            // Require a five-tile cardinal lane and room for a dodge on
+            // either side of each starting actor. Favor more adjacent open
+            // terrain without demanding an entirely bare rectangle.
+            for(int d=-2;d<=2;d++)
+                clear &= duelFixtureDry(map,x+d*sx,y+d*sy);
+            for(int side=-1;side<=1;side+=2)
+            {
+                clear &= duelFixtureDry(map,x+3*side*sx,y+3*side*sy);
+                clear &= duelFixtureDry(map,x+side*sx+sy,y+side*sy+sx);
+                clear &= duelFixtureDry(map,x+side*sx-sy,y+side*sy-sx);
+            }
+            if(!clear)continue;
+            // A native actor is restricted by its immutable spawn origin
+            // plus movement range (not merely current tile collision).
+            // Try both role assignments without editing those limits.
+            int swap=-1;
+            for(unsigned reverse=0;reverse<2;reverse++)
+                if(duelFixtureRangeMargin(obj[reverse],x-sx,y-sy)
+                   && duelFixtureRangeMargin(obj[reverse^1],x+sx,y+sy))
+                    {swap=reverse;break;}
+            if(swap<0)continue;
+            for(int j=-ry;j<=ry;j++)for(int i=-rx;i<=rx;i++)
+                room+=duelFixtureDry(map,x+i,y+j);
+            int thirdX=-1,thirdY=-1,far=0;
+            for(int ty=py-4;ty<=py+4;ty++)for(int tx=px-6;tx<=px+6;tx++)
+            {
+                int d=abs(tx-x)+abs(ty-y);
+                if(d<=5 || d<=far || (tx==px && ty==py)
+                   || abs(tx-px)+abs(ty-py)<3 || !duelFixtureDry(map,tx,ty)
+                   || (third&&!duelFixtureInRange(third,tx,ty)))continue;
+                thirdX=tx;thirdY=ty;far=d;
+            }
+            if(third && thirdX<0)continue;
+            int score=3*room-abs(x-px)-2*abs(y-py)+far;
+            if(score<=best)continue;
+            *spot=(struct DuelFixtureSpot){x,y,sx,sy,thirdX,thirdY,swap};best=score;
+        }
+    }
+    return best>-10000;
+}
+static unsigned duelFixtureHP(uint32_t wounds,const uint8_t key[16])
+{
+    for(unsigned n=0;n<6;n++)
+    {
+        uint8_t actual[16];uint32_t w=wounds+24*n;
+        bytes(w,actual,sizeof actual);
+        if(!memcmp(key,actual,sizeof actual))return core->busRead8(core,w+16);
+    }
+    return ATLAS_FIELD_MAX_HP;
+}
+static int duelFixturePairs(const struct ActorView *v,unsigned pair[2],uint32_t brains,uint32_t wounds)
+{
+    unsigned eligible[3],count=0;
+    for(unsigned slot=0;slot<3;slot++)
+    {
+        if(!(v->mask&(1u<<slot)) || core->busRead16(core,rosterAddr+28*slot+12)!=SPECIES_GEODUDE)
+            continue;
+        uint32_t obj=fixtureObject(slot);
+        if((core->busRead8(core,obj)&0x42) || (core->busRead8(core,obj+1)&1)
+           || core->busRead32(core,brains+28*slot)!=v->generation[slot]
+           || core->busRead8(core,brains+28*slot+22))continue;
+        uint8_t key[16];bytes(rosterAddr+28*slot,key,sizeof key);
+        if(duelFixtureHP(wounds,key)!=ATLAS_FIELD_MAX_HP)continue;
+        eligible[count++]=slot;
+    }
+    if(count<2)return 0;
+    // Prefer two native non-bold temperaments: this makes an ordinary
+    // conscious injury/withdrawal more likely than a committed gray hit.
+    // Neither temperament nor any HP is edited.
+    unsigned best=0;
+    for(unsigned i=0;i<count;i++)for(unsigned j=i+1;j<count;j++)
+    {
+        unsigned a=eligible[i],b=eligible[j];
+        unsigned t=core->busRead8(core,brains+28*a+23),u=core->busRead8(core,brains+28*b+23);
+        assert(t<=2 && u<=2);
+        unsigned score=1+2*(t!=2)+2*(u!=2)+(t==1)+(u==1);
+        if(score>best){best=score;pair[0]=a;pair[1]=b;}
+    }
+    // Only relocate a third actor at an actually stationary native boundary.
+    for(unsigned i=0;i<3;i++)if((v->mask&(1u<<i)) && i!=pair[0] && i!=pair[1])
+    {
+        uint32_t obj=fixtureObject(i);
+        if((core->busRead8(core,obj)&0x42) || (core->busRead8(core,obj+1)&1))return 0;
+    }
+    return 1;
+}
+static void duelFixtureWalkTo(uint32_t savePointer,int tx,int ty)
+{
+    layerMap=symbol("gBackupMapLayout");rivalryMapX=symbol("sMapX");rivalryMapY=symbol("sMapY");
+    for(unsigned attempt=0;attempt<160;attempt++)
+    {
+        uint32_t save=core->busRead32(core,savePointer);
+        int x=huntX((int16_t)core->busRead16(core,save)+7);
+        int y=huntY((int16_t)core->busRead16(core,save+2)+7);
+        int d=abs(huntDelta(x,tx))+abs(y-ty);
+        if(d<=1)break;
+        unsigned key=huntRouteKey(save,tx,ty);
+        if(!key)break;
+        frames(d>20?key|2:key,d>20?8:16);frames(0,24);
+    }
+    frames(0,60);
+}
+static int duelControlledTour(void)
+{
+    uint32_t duel=symbol("sDuel"),brains=symbol("sWild"),wounds=symbol("sWounds");
+    /* ARM apcs-gnu private Retreat (u8,u8) record stride is four bytes. */
+    uint32_t patch=symbol("sForage"),retreat=symbol("sRetreat"),bar=symbol("SpriteCB_AtlasHealth");
+    uint32_t projectile=symbol("SpriteCB_AtlasShot"),savePointer=symbol("gSaveBlock1Ptr");
+    uint32_t updating=symbol("sWildlifeUpdating"),camera=symbol("sAtlasCameraUpdating");
+    struct DuelFixtureSpot spot={0};
+    struct ActorView first={0};
+    unsigned pair[2]={0},ready=0;
+    printf("CONTROLLED NATIVE DUEL: disposable Geodude habitat pools; real flower, stationary native relocation and one existing combat-begin call; no combat outcomes injected\n");
+    static const unsigned site[]={38,36,37,17};
+    static const unsigned keys[]={16,32,128,64};
+    for(unsigned visit=0;visit<5 && !ready;visit++)
+    {
+        if(visit)foodGeo(site[visit-1]);
+        if(visit==1 && core->busRead32(core,symbol("gAtlasWorldSeed"))==2928217779)
+            duelFixtureWalkTo(savePointer,15445483,2766425);
+        for(unsigned batch=0;batch<12 && !ready;batch++)
+        {
+            if(batch){frames(keys[(batch-1)%4],48);frames(0,30);}
+            for(unsigned t=0;t<360;t++)
+            {
+                frames(0,1);
+                if((core->busRead8(core,updating) || core->busRead8(core,camera)) || core->busRead8(core,duel+20))continue;
+                first=actors();
+                if(!duelFixturePairs(&first,pair,brains,wounds))continue;
+                if(duelFixtureSpot(&spot,&first,pair)){ready=1;break;}
+                // Terrain is unchanged until the player moves; no need to
+                // repeat this expensive search on each stationary frame.
+                break;
+            }
+        }
+    }
+    if(!ready){puts("CONTROLLED DUEL not qualified: no legal live-actor/flower setup");return 3;}
+    assert(pair[0]!=pair[1]);
+    if(spot.swap){unsigned swap=pair[0];pair[0]=pair[1];pair[1]=swap;}
+    uint32_t save=core->busRead32(core,savePointer);
+    unsigned sideA=pair[0],sideB=pair[1];
+    // Native placement only, both participants at the same range and looking
+    // at one another; keep any already admitted third actor outside the arena.
+    for(unsigned i=0;i<3;i++)if((first.mask&(1u<<i)) && i!=sideA && i!=sideB)
+        fixtureRelocate(i,spot.thirdX,spot.thirdY,1);
+    fixtureRelocate(sideA,spot.x-spot.sx,spot.y-spot.sy,duelFace[spot.sy]);
+    fixtureRelocate(sideB,spot.x+spot.sx,spot.y+spot.sy,duelFace[2+spot.sy]);
+    first=actors();
+    uint32_t objA=fixtureObject(sideA),objB=fixtureObject(sideB);
+    int ax=spot.x-spot.sx,ay=spot.y-spot.sy,dx=2*spot.sx,dy=2*spot.sy;
+    assert(fixtureCall("AtlasField_ClearLane",(const uint32_t[]){ax,ay,dx,dy,objA,objB},6));
+    if(!fixtureCall("AtlasCombat_CanWithdraw",(const uint32_t[]){objA,spot.sx,spot.sy},3))
+    {
+        printf("CONTROLLED DUEL withdrawal geometry rejected A slot=%u pos=%d,%d initial=%u,%u range=%02x elevations=%02x patch=%d,%d axis=%d,%d\n",
+               sideA,ax,ay,core->busRead16(core,objA+12),core->busRead16(core,objA+14),core->busRead8(core,objA+25),core->busRead8(core,objA+11),spot.x,spot.y,spot.sx,spot.sy);
+        static const int nx[]={0,0,0,-1,1},ny[]={0,1,-1,0,0};
+        for(unsigned dir=1;dir<=4;dir++)
+            printf(" dir=%u legal=%u collision=%u habitable=%u grade=%u tile=%04x\n",dir,
+               fixtureCall("AtlasField_Legal",(const uint32_t[]){objA,dir},2),
+               fixtureCall("GetCollisionInDirection",(const uint32_t[]){objA,dir},2),
+               fixtureCall("AtlasField_Habitable",(const uint32_t[]){objA,ax+nx[dir],ay+ny[dir]},3),
+               fixtureCall("AtlasStream_Grade",(const uint32_t[]){duelFixtureMap(),ax,ay,ax+nx[dir],ay+ny[dir]},5),
+               duelFixtureTile(duelFixtureMap(),ax+nx[dir],ay+ny[dir]));
+        return 3;
+    }
+    assert(fixtureCall("AtlasCombat_CanWithdraw",(const uint32_t[]){objB,-spot.sx,-spot.sy},3));
+    uint8_t identity[2][16];
+    for(unsigned k=0;k<2;k++)bytes(rosterAddr+28*pair[k],identity[k],16);
+    int wx=(int32_t)core->busRead32(core,symbol("sMapX"))+spot.x;
+    int wy=(int32_t)core->busRead32(core,symbol("sMapY"))+spot.y;
+    wx=(wx%40075000+40075000)%40075000;
+    assert(duelFixtureFlower(duelFixtureTile(duelFixtureMap(),spot.x,spot.y)));
+    // sForage ARM layout: 3 * eight-byte Forager; x24, y28, seed32,
+    // idle36:u16, active38:u8. Only the contested patch descriptor is setup.
+    // Request actual engine initialization; ordinary field TickEncounter then
+    // observes the real flower and runs all native action decisions.
+    assert(core->busRead32(core,patch+32)==core->busRead32(core,symbol("gAtlasWorldSeed")));
+    core->busWrite32(core,patch+24,(uint32_t)wx);
+    core->busWrite32(core,patch+28,(uint32_t)wy);
+    core->busWrite16(core,patch+36,240);
+    core->busWrite8(core,patch+38,1);
+    assert(!core->busRead8(core,duel+20));
+    fixtureCall("AtlasCombat_Begin",(const uint32_t[]){duel,sideA,sideB,spot.x,spot.y},5);
+    assert(core->busRead8(core,duel+20));
+    assert(core->busRead8(core,duel+24)==DUEL_WARNING && core->busRead8(core,duel+36)==DUEL_WARNING);
+    assert(core->busRead8(core,duel+25)==ATLAS_WARNING);
+    unsigned challengerWarning=core->busRead8(core,duel+37);
+    assert(challengerWarning==72 || challengerWarning==84);
+    printf("CONTROLLED DUEL begin flower=(%d,%d) native=(%d,%d) slot=%u,%u gen=%u,%u warning=60,%u temper=%u,%u player=(%d,%d)\n",
+           wx,wy,spot.x,spot.y,sideA,sideB,first.generation[sideA],first.generation[sideB],challengerWarning,
+           core->busRead8(core,brains+28*sideA+23),core->busRead8(core,brains+28*sideB+23),
+           (int16_t)core->busRead16(core,save)+7,(int16_t)core->busRead16(core,save+2)+7);
+
+    unsigned windups=0,hits=0,barSeen=0,ring=0,flight=0,recover=0,misses=0,counters=0,stagger=0;
+    unsigned previous[2]={DUEL_WARNING,DUEL_WARNING},previousTicks[2]={ATLAS_WARNING,challengerWarning};
+    unsigned oldHP[2]={ATLAS_FIELD_MAX_HP,ATLAS_FIELD_MAX_HP},previousElapsed=0,supportSeen=0;
+    unsigned ended=0,retreated=0,healed=0,endedFrame=0,withdrawn=2,withdrawalKind=0,minimum=ATLAS_FIELD_MAX_HP;
+    int retreatX=0,retreatY=0;
+    // Bounded field frames with NO further debugger writes. The actual native
+    // scheduler moves/turns the combatants, locks and releases attacks, shows
+    // overlays, applies wound records, withdraws and advances health.
+    for(unsigned t=0;t<2000;t++)
+    {
+        frames(0,1);
+        if((core->busRead8(core,updating) || core->busRead8(core,camera)))continue;
+        struct ActorView v=actors();
+        unsigned active=core->busRead8(core,duel+20),nowElapsed=core->busRead16(core,duel+50);
+        unsigned priorPhase[2]={previous[0],previous[1]},priorTicks[2]={previousTicks[0],previousTicks[1]};
+        if(active && !ended)
+        {
+            supportSeen|=core->busRead8(core,duel+82)!=0;
+            for(unsigned k=0;k<2;k++)
+            {
+                unsigned slot=pair[k];
+                assert((v.mask&(1u<<slot)) && v.generation[slot]==first.generation[slot]);
+                assert(core->busRead32(core,duel+8*k)==v.generation[slot]
+                       && core->busRead16(core,duel+8*k+4)==slot);
+                uint8_t same[16];bytes(rosterAddr+28*slot,same,sizeof same);
+                assert(!memcmp(same,identity[k],sizeof same));
+                uint32_t a=duel+24+12*k;
+                unsigned phase=core->busRead8(core,a),ticks=core->busRead8(core,a+1),move=core->busRead8(core,a+2);
+                assert(phase>DUEL_IDLE && phase<=DUEL_STAGGER && ticks);
+                if(phase==DUEL_WINDUP && previous[k]!=DUEL_WINDUP)
+                {
+                    windups++;
+                    printf("CONTROLLED DUEL windup slot=%u generation=%u move=%u ticks=%u\n",slot,v.generation[slot],move,ticks);
+                    if(windups==1)shot("build/atlas-emulator/duel-controlled-windup.ppm");
+                    if(ticks==40)counters++;
+                }
+                if(phase==DUEL_RECOVERY && previous[k]==DUEL_WINDUP){recover++;if(core->busRead8(core,a+5))misses++;}
+                if(phase==DUEL_STAGGER && previous[k]!=DUEL_STAGGER)stagger++;
+                previous[k]=phase;previousTicks[k]=ticks;
+            }
+        }
+        for(unsigned n=0;n<64 && !ended;n++)
+        {
+            uint32_t s=spritesAddr+0x44*n;
+            if(!(core->busRead8(core,s+0x3e)&1))continue;
+            unsigned cb=core->busRead32(core,s+0x1c)&~1u;
+            if(cb!=projectile && cb!=bar)continue;
+            unsigned slot=core->busRead16(core,s+0x2e);
+            if(slot!=sideA && slot!=sideB)continue;
+            unsigned generation=core->busRead32(core,s+0x30);
+            // A late overlay from a previous binding is not evidence.
+            assert((v.mask&(1u<<slot)) && generation==first.generation[slot]);
+            if(cb==bar)barSeen|=1u<<(slot==sideB);
+            else
+            {
+                unsigned f=core->busRead16(core,s+0x34);
+                ring|=f==25;flight|=f==27;
+            }
+        }
+        for(unsigned k=0;k<2;k++)
+        {
+            unsigned hp=duelFixtureHP(wounds,identity[k]);
+            assert(hp<=ATLAS_FIELD_MAX_HP);
+            if(!ended && hp<oldHP[k])
+            {
+                assert(windups && hp<ATLAS_FIELD_MAX_HP);
+                // The wound must correspond to an observed opponent windup
+                // whose release was due by this completed native tick.
+                if(!supportSeen)
+                {
+                    assert(nowElapsed>=previousElapsed);
+                    assert(priorPhase[k^1]==DUEL_WINDUP && priorTicks[k^1]<=nowElapsed-previousElapsed);
+                }
+                hits++;
+                printf("CONTROLLED DUEL applied wound slot=%u generation=%u HP=%u->%u\n",
+                       pair[k],first.generation[pair[k]],oldHP[k],hp);
+                if(hits==1)shot("build/atlas-emulator/duel-controlled-impact.ppm");
+            }
+            unsigned slot=pair[k];
+            unsigned retreatTicks=core->busRead8(core,retreat+4*slot);
+            unsigned avoid=core->busRead8(core,patch+8*slot+3);
+            if(withdrawn==2 && hp && retreatTicks && !active
+               && (v.mask&(1u<<slot)) && v.generation[slot]==first.generation[slot])
+            {
+                unsigned otherHP=duelFixtureHP(wounds,identity[k^1]);
+                unsigned temper=core->busRead8(core,brains+28*slot+23);
+                if(hp<=ATLAS_FIELD_INJURY && retreatTicks>=118 && retreatTicks<=120)
+                    withdrawalKind=2; // native conscious injury
+                if(hp>ATLAS_FIELD_INJURY && hp<=8 && otherHP>=hp+3 && temper==1
+                   && retreatTicks>=58 && retreatTicks<=60 && avoid>=178 && avoid<=180)
+                    withdrawalKind=1; // native voluntary surrender, not injury
+                if(withdrawalKind)
+                {
+                    withdrawn=k;minimum=hp;retreatX=v.x[slot];retreatY=v.y[slot];
+                    printf("CONTROLLED DUEL %s slot=%u gen=%u hp=%u rival=%u timer=%u avoid=%u tile=%d,%d\n",
+                           withdrawalKind==2?"injury withdrawal":"voluntary surrender",slot,first.generation[slot],hp,otherHP,
+                           retreatTicks,avoid,retreatX,retreatY);
+                }
+            }
+            if(withdrawn==k && !retreated && (v.mask&(1u<<slot)) && v.generation[slot]==first.generation[slot]
+               && (retreatX!=v.x[slot] || retreatY!=v.y[slot]) && retreatTicks)
+            {
+                retreated=1;
+                shot("build/atlas-emulator/duel-controlled-retreat.ppm");
+                printf("CONTROLLED DUEL same-life native withdrawal slot=%u tile %d,%d->%u,%u\n",
+                       slot,retreatX,retreatY,v.x[slot],v.y[slot]);
+            }
+            if(ended && withdrawn==k && retreated && hp>minimum && (v.mask&(1u<<slot))
+               && v.generation[slot]==first.generation[slot])
+            {
+                healed=1;printf("CONTROLLED DUEL same-life recovery HP=%u->%u\n",minimum,hp);
+                shot("build/atlas-emulator/duel-controlled-recovery.ppm");
+            }
+            oldHP[k]=hp;
+        }
+        if(!active && !ended)
+        {
+            ended=1;endedFrame=t;
+            printf("CONTROLLED DUEL ended frame=%u windups=%u hits=%u recovery actions=%u withdrawal_kind=%u\n",t,windups,hits,recover,withdrawalKind);
+        }
+        previousElapsed=nowElapsed;
+        if(healed || (ended && withdrawn==2 && t>endedFrame+60)) break;
+    }
+    printf("CONTROLLED DUEL evidence windups=%u hits=%u recovery=%u misses=%u counters=%u stagger=%u bars=%u ring=%u flight=%u ended=%u withdrawal_kind=%u moved=%u healed=%u support=%u\n",
+           windups,hits,recover,misses,counters,stagger,barSeen,ring,flight,ended,withdrawalKind,retreated,healed,supportSeen);
+    if(!windups || !hits || !recover || barSeen!=3 || !ring || !flight || !ended || !withdrawalKind || withdrawn==2 || !retreated || !healed || supportSeen)
+        return 3;
+    printf("PASS controlled native combat warning, real ranged windup/flight, exact-life wound, %s movement and recovery\n",withdrawalKind==2?"injury retreat":"voluntary surrender");
+    return 0;
+}

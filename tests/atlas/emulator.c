@@ -1,5 +1,6 @@
 /* Headless interaction test. Symbol addresses are supplied from the built ELF.
- * Uses genuine emulation and keys; never patches gameplay or save memory. */
+ * Ordinary tours use genuine keys and read-only observations. Explicitly
+ * named controlled fixtures may arrange test-only inputs, never player saves. */
 #include <mgba/flags.h>
 #include <mgba/core/core.h>
 #include <mgba/core/log.h>
@@ -9,6 +10,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+// Use shared game enums; memory offsets below still follow the linked ARM ABI.
+#include "mocks/global.h"
+#include "../../include/atlas_duel.h"
+#include "../../include/atlas_calls.h"
+#include "../../include/atlas_intent.h"
 static color_t pixels[240*160];
 static struct mCore *core;
 static const char *symbolFile;
@@ -1879,7 +1885,7 @@ static int landFoodTour(unsigned berry)
 // receipt identity/direction; no actor creation or memory mutation.
 static uint32_t rivalryAddr,rivalryMapX,rivalryMapY;
 static unsigned seenApproach,seenEscape,observedPending,observedAccepted,detailCount,escapeOnly;
-static bool coastRivalry,warningTour,warningFixture,prideFixture;
+static bool coastRivalry,warningTour,warningFixture,prideFixture,warningResponseFixture;
 static uint32_t warningCalls,warningRelations,warningBrains,warningEmote;
 static unsigned warningSent,warningAddressed,warningHeard;
 static bool rivalryDone(void){return warningTour ? warningHeard!=0 : seenEscape && (escapeOnly || seenApproach);}
@@ -2098,9 +2104,11 @@ static void detailPair(void)
         detailCount++;
     }
 }
+#include "emulator_warning.inc"
+
 static void huntFrames(unsigned key,unsigned count)
 {
-    for(unsigned n=0;n<count && (!warningTour || !rivalryDone());n++){frames(key,1);observeRivalry();if(warningTour)observeWarning();detailPair();}
+    for(unsigned n=0;n<count && (!warningTour || !rivalryDone());n++){frames(key,1);observeRivalry();if(warningTour)observeWarning();if(warningResponseFixture)warningControlledAttempt();detailPair();}
 }
 static unsigned localRivalPair(void)
 {
@@ -2296,8 +2304,9 @@ static int rivalryTour(bool escape,bool coast)
     if(warningTour)
     {
         printf("Rival warnings emitted=%u addressed=%u received with stationary attention=%u\n",warningSent,warningAddressed,warningHeard);
+        if(warningResponseFixture)printf("Controlled attempts=%u controlled witness=%u\n",warningControlAttempts,warningControlAccepted);
         if(!warningHeard)return 3;
-        puts("PASS native familiar recipient consumed an exact-generation rival warning and directed its attention to the caller");return 0;
+        puts(warningResponseFixture ? "PASS native familiar warning response in controlled qualification route" : "PASS native familiar recipient consumed an exact-generation rival warning and directed its attention to the caller");return 0;
     }
     if(!rivalryDone())return 3;
     puts(escapeOnly ? "PASS natural threat recognition and native escape movement, exact live generations" : "PASS natural rivalry approach and escape movements, exact live target and owner generations");
@@ -2372,7 +2381,7 @@ static void observeProtection(void)
     protectionSupport++;
     unsigned j=side?b:a,e=side?a:b;
     unsigned opposing=protectionDuel+24+12*(side^1);
-    if(phase!=7){previousGuard=0;return;}
+    if(phase!=DUEL_GUARD){previousGuard=0;return;}
     if(previousGuard || core->busRead8(core,support+9)<58)return;
     unsigned calm=core->busRead8(core,groupRelations+4*(3*i+j)),reverse=core->busRead8(core,groupRelations+4*(3*j+i));
     unsigned hp=livingHP(j),temper=core->busRead8(core,protectionBrains+28*i+23);
@@ -3250,6 +3259,10 @@ static int presentationTour(const char *manifest)
     return passed?0:3;
 }
 
+#include "emulator_native_call.inc"
+#include "emulator_protection.inc"
+#include "emulator_duel.inc"
+
 int main(int argc,char **argv)
 {
     unsigned frame;
@@ -3268,11 +3281,14 @@ int main(int argc,char **argv)
     int landFood=argc==4 && !strcmp(argv[3],"--land-food");
     int cooperation=argc==4 && !strcmp(argv[3],"--cooperation");
     int cooperationWaterFixture=argc==4 && !strcmp(argv[3],"--cooperation-water-fixture");
+    int prideControlled=argc==4 && !strcmp(argv[3],"--pride-controlled");
+    int duelControlled=argc==4 && !strcmp(argv[3],"--duel-controlled");
     prideFixture=argc==4 && !strcmp(argv[3],"--pride-guard-fixture");
     int prideGuard=argc==4 && (prideFixture || !strcmp(argv[3],"--pride-guard"));
     int group=argc==4 && (prideGuard || cooperation || cooperationWaterFixture || !strcmp(argv[3],"--group") || !strncmp(argv[3],"--group-rtc=",12));
     warningFixture=argc==4 && !strcmp(argv[3],"--rival-warning-fixture");
-    warningTour=argc==4 && (warningFixture || !strcmp(argv[3],"--rival-warning"));
+    warningResponseFixture=argc==4 && !strcmp(argv[3],"--rival-warning-response");
+    warningTour=argc==4 && (warningResponseFixture || warningFixture || !strcmp(argv[3],"--rival-warning"));
     int predationEscape=argc==4 && !strcmp(argv[3],"--predation-escape");
     int rivalryCoast=argc==4 && !strcmp(argv[3],"--rivalry-coast");
     int predation=argc==4 && (warningTour || rivalryCoast || predationEscape || !strcmp(argv[3],"--predation") || !strncmp(argv[3],"--predation-rtc=",16));
@@ -3285,10 +3301,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(presentation || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel)
+    if(presentation || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group) ? 1744718405000LL : (forage || berryFood || predation) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled) ? 1744718405000LL : (forage || berryFood || predation) ? 1744718479000LL : 1744718435000LL;
         if(group && !strncmp(argv[3],"--group-rtc=",12))
         {
             char *end;long long value=strtoll(argv[3]+12,&end,10);
@@ -3338,6 +3354,8 @@ int main(int argc,char **argv)
     printf("WORLD SEED %u\n",core->busRead32(core,symbol("gAtlasWorldSeed")));
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
+    if(prideControlled){int result=prideControlledTour();core->deinit(core);return result;}
+    if(duelControlled){int result=duelControlledTour();core->deinit(core);return result;}
     if(presentation){int result=presentationTour(argv[3]+15);core->deinit(core);return result;}
     if(group){int result=groupTour(prideGuard?4:cooperation?1:cooperationWaterFixture?3:0);core->deinit(core);return result;}
     if(predation){int result=rivalryTour(predationEscape,rivalryCoast);core->deinit(core);return result;}

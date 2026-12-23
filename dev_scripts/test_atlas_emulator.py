@@ -13,7 +13,7 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rom',type=Path,default=R/'pokeemerald.gba')
 parser.add_argument('--elf',type=Path,default=R/'pokeemerald.elf')
 parser.add_argument('--save',type=Path,help='Copy a test save; never alter the supplied file')
-parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','rival-warning','rival-warning-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused real-key field tour instead of the complete smoke test')
+parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
 parser.add_argument('--group-rtc',type=int,help='test-only fixed RTC for natural group route')
 parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC override for rivalry route (legacy option name)')
 parser.add_argument('--underwater-rtc',type=int,help='test-only fixed RTC override for underwater route')
@@ -27,7 +27,7 @@ if args.predation_rtc is not None and (args.tour!='predation' or args.predation_
 if args.underwater_rtc is not None and (args.tour!='underwater' or args.underwater_rtc<=0):parser.error('--underwater-rtc requires underwater tour and positive milliseconds')
 if args.wildlife_rtc is not None and (args.tour!='wildlife' or args.wildlife_rtc<=0):parser.error('--wildlife-rtc requires the wildlife tour and positive milliseconds')
 if args.tour and args.snapshot:parser.error('--tour and --snapshot are mutually exclusive')
-if args.tour in ('group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','rival-warning','rival-warning-fixture','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel') and args.save:parser.error('This tour requires a new game')
+if args.tour in ('group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel') and args.save:parser.error('This tour requires a new game')
 out=R/'build/atlas-emulator';out.mkdir(parents=True,exist_ok=True)
 # The native core maps the test ROM/save. Never overwrite them while another
 # check is still running, even if its controlling Python process exits first.
@@ -36,6 +36,17 @@ try:
     fcntl.flock(run_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
 except BlockingIOError:
     parser.exit(2,'Another Atlas emulator check is running; wait for it to finish.\n')
+# The emulator reads the linked ARM layout, not host structure alignment.
+# Run the compile-only contract if the ARM compiler is installed. Prebuilt
+# ROM/ELF users may still run the harness with only binutils and libmGBA.
+if shutil.which('arm-none-eabi-gcc'):
+    subprocess.run(['arm-none-eabi-gcc','-mthumb','-mthumb-interwork','-mabi=apcs-gnu',
+                    '-mtune=arm7tdmi','-march=armv4t','-DMODERN=1','-DTESTING=0',
+                    '-DEMERALD','-std=gnu17','-iquote','include','-fsyntax-only',
+                    'tests/atlas/emulator_abi.c'],cwd=R,check=True)
+    print('PASS ARM emulator observer ABI contract',flush=True)
+else:
+    print('ARM compiler unavailable; compile-only observer ABI check skipped',flush=True)
 rom=out/'atlas.gba'
 shutil.copyfile(args.rom,rom)
 save_data=args.save.read_bytes() if args.save else None
@@ -44,7 +55,7 @@ save_data=args.save.read_bytes() if args.save else None
 if save_data is not None:(out/'atlas.sav').write_bytes(save_data)
 symbols=out/'symbols.txt'
 symbols.write_bytes(subprocess.check_output(['arm-none-eabi-nm',str(args.elf)]))
-if args.tour in ('social','large','large-duel','large-forage','cooperation-water-fixture','pride-guard-fixture','rival-warning-fixture'):
+if args.tour in ('social','large','large-duel','large-forage','cooperation-water-fixture','pride-guard-fixture','rival-warning-fixture','pride-controlled','duel-controlled'):
     # The greeting route depends on a particular pair in slots 2 and 1.
     # Keep this and the forced large-sheet fixtures land-only. Other
     # tours, including wildlife and aquatic, exercise the production mix.
@@ -72,7 +83,7 @@ if args.tour in ('social','large','large-duel','large-forage','cooperation-water
         else:
             f.write(bytes(56))
 
-if args.tour in ('pride-guard-fixture','rival-warning-fixture'):
+if args.tour in ('pride-guard-fixture','rival-warning-fixture','pride-controlled'):
     # Substitute only deterministic habitat species entries of the disposable
     # copy. Native selection, spawn cadence, world tiles, temperament,
     # familiarity, combat and movement are not patched.
@@ -90,7 +101,7 @@ if args.tour in ('pride-guard-fixture','rival-warning-fixture'):
             row=starts[h*5:h*5+5]
             if any(a>=b for a,b in zip(row,row[1:])) or (h and row[0]!=starts[(h-1)*5+4]):
                 parser.error("Invalid land pool spans")
-        if args.tour=='pride-guard-fixture':
+        if args.tour in ('pride-guard-fixture','pride-controlled'):
             # A source-only terrain/selector forecast on seed 2928217779
             # identified these three ordinary savanna indices in one player
             # window near a reachable flower, without modifying geography.
@@ -111,9 +122,11 @@ if args.tour in ('pride-guard-fixture','rival-warning-fixture'):
             replacements[4]=replacements[7]=261
         f.seek(offset)
         f.write(struct.pack(f'<{size//2}H',*replacements))
-    print('CONTROLLED FIXTURE: temporary land habitat species substitutions; water pools disabled; no actor positions, dialogue or trust injected',flush=True)
+    print('CONTROLLED HABITAT COPY: temporary land pool substitutions, water disabled; no trust or actor state changes in ROM copy',flush=True)
+    if args.tour=='pride-controlled':
+        print('CONTROLLED INPUT SCENE: native actor placement, real flower anchor, partial incoming attack. Requires naturally earned familiarity and original bold temperament. No guard or damage outcome injection.',flush=True)
 
-if args.tour in ('large','large-duel','large-forage'):
+if args.tour in ('large','large-duel','large-forage','duel-controlled'):
     # Stress only the harness copy. Keep native object creation, movement,
     # graphics loading and resource allocation intact.
     import struct
@@ -134,12 +147,14 @@ if args.tour in ('large','large-duel','large-forage'):
             if row[0] != len(replacements) or any(a >= b for a,b in zip(row,row[1:])):
                 parser.error("Invalid land pool spans")
             for tier, (begin,end) in enumerate(zip(row,row[1:])):
-                choices = pattern[tier] if args.tour == 'large' else (321,)
+                choices = pattern[tier] if args.tour == 'large' else (74,) if args.tour == 'duel-controlled' else (321,)
                 replacements.extend(choices[i % len(choices)] for i in range(end-begin))
         if len(replacements) != entries:
             parser.error("Incorrect fixture size")
-        if args.tour != 'large':
+        if args.tour in ('large-duel','large-forage'):
             args.tour = args.tour.split('-')[1]
+        elif args.tour == 'duel-controlled':
+            print('CONTROLLED HABITAT COPY: Geodude land pools, no water; native placement and encounter Initialize only, no HP or attack-result injection.',flush=True)
         f.seek(offset)
         f.write(struct.pack(f'<{entries}H', *replacements))
 exe=out/'emulator'

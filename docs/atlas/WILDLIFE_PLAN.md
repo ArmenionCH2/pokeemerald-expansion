@@ -598,14 +598,22 @@ For each stage add host traces of frame, stable identity, observation, goal, cho
 
 ### Protection and communication qualification
 
-The guard-preference and RIVAL message are implemented and host-qualified.
-Run `python3 dev_scripts/test_atlas.py --case protection --case signal_native --case calls`
-for controlled decision and action contracts. For exact-ROM field evidence,
-use `--tour pride-guard` and `--tour rival-warning` with
-`dev_scripts/test_atlas_emulator.py`; the separate `-fixture` variants use
-only disposable habitat substitutions. The native production warning has
-been observed from one Pidgey to another at mutual calm 10/10, distance two.
-Neither a full listener response nor a specialized Pyroar guard was witnessed
-in the bounded routes. Do not count these searches as passed. See the
-[architecture audit](ARCHITECTURE_AUDIT.md#protective-instincts-and-rival-warnings-2026-12-24)
-for measured memory and the pre-existing duel route failure.
+The guard preference and RIVAL message are host-qualified and now have
+controlled native witnesses on the exact production behavior code. Run
+`python3 dev_scripts/test_atlas.py --case protection --case signal_native --case calls`
+for decision/action contracts. The unassisted real-key `--tour pride-guard`
+and `--tour rival-warning` remain distinct strict searches, not passes by
+assumption. `--tour rival-warning-response` uses a genuine naturally emitted
+Pidgey warning then prepares one idle listener facing direction; the native
+message, nonwalking attention intent and stationary facing change are
+observed. `--tour pride-controlled` stages legal positions and an incoming
+Rock Throw after native mutual familiarity is earned, then compares the same
+attack with and without the Pyroar helper: 2 versus 4 damage. Neither test
+establishes a natural encounter frequency. No trust, health or outcomes are
+injected. The controlled native `--tour duel-controlled` additionally checks
+genuine warning, combat decisions, misses and counters, applied wounds,
+voluntary surrender, same-life movement and recovery. It is not a replacement
+for the historical exact-sequence `duel` route. All use
+`dev_scripts/test_atlas_emulator.py` and disposable new-game copies.
+See the [architecture audit](ARCHITECTURE_AUDIT.md#controlled-native-qualification-of-protection-and-warnings)
+for exact build identity, setup boundaries, measured results and remaining gaps.
