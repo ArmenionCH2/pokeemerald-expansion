@@ -30,12 +30,11 @@ EWRAM_DATA struct AtlasPlanStats gAtlasPlanStats = {0};
 EWRAM_DATA u32 gAtlasWorldSeed = 0;
 EWRAM_DATA bool8 gAtlasPlanReady = FALSE;
 EWRAM_DATA static u8 sCanyonOpen[(ATLAS_PLAN_COUNT+7)/8]={0};
-/* Three bits per node retain stage 8's lake spanning forest: 0 absent,
- * 1 root, 2..5 cardinal parent. No per-node 16-bit component array or flash. */
-EWRAM_DATA static u8 sLakeLinks[(ATLAS_PLAN_COUNT*3+7)/8]={0};
 struct PlanScratch {
     u16 heap[ATLAS_PLAN_COUNT], order[ATLAS_PLAN_COUNT];
-    u8 level[ATLAS_PLAN_COUNT], rain[ATLAS_PLAN_COUNT];
+    /* Flood levels are dead during erosion; rebuild overwrites every level.
+     * Final lake labels reuse scratch after all final flood levels are read. */
+    union { u8 level[ATLAS_PLAN_COUNT]; u8 rain[ATLAS_PLAN_COUNT]; } phase;
     u16 heights[256];
     struct {u32 hash,invX,invY,invX2,invY2;s16 cx,cy,rx,ry;} cores[5];
     bool8 coresValid;
@@ -101,11 +100,11 @@ static u16 ATLAS_MACRO_ARM Neighbor(u16 id, u8 dir)
     if (dir == 3) { if (y == ATLAS_PLAN_HEIGHT - 1) return id; y++; }
     return y * ATLAS_PLAN_WIDTH + x;
 }
+/* Three spare bits retain the lake spanning forest: 0 absent, 1 root,
+ * 2..5 cardinal parent. */
 static void SetLakeLink(u16 node,u8 link)
 {
-    unsigned bit=node*3,byte=bit/8,shift=bit%8;
-    sLakeLinks[byte]=(sLakeLinks[byte]&~(7u<<shift))|(link<<shift);
-    if(shift>5)sLakeLinks[byte+1]=(sLakeLinks[byte+1]&~(7u>>(8-shift)))|(link>>(8-shift));
+    gAtlasPlan[node].lakeLink=link;
 }
 u16 AtlasPlan_RiverRoot(u16 node)
 {
@@ -135,9 +134,7 @@ static u16 LakeRoot(u16 node)
 {
     for(unsigned step=0;node<ATLAS_PLAN_COUNT && step<ATLAS_PLAN_COUNT;step++)
     {
-        unsigned bit=node*3,byte=bit/8,shift=bit%8,link=sLakeLinks[byte]>>shift;
-        if(shift>5)link|=sLakeLinks[byte+1]<<(8-shift);
-        link&=7;
+        unsigned link=gAtlasPlan[node].lakeLink;
         if(link==1)return node+1;
         if(link<2 || link>5)return 0;
         node=Neighbor(node,link-2);
@@ -146,8 +143,8 @@ static u16 LakeRoot(u16 node)
 }
 static bool8 Before(u16 a, u16 b)
 {
-    return sScratch->level[a] < sScratch->level[b]
-        || (sScratch->level[a] == sScratch->level[b] && a < b);
+    return sScratch->phase.level[a] < sScratch->phase.level[b]
+        || (sScratch->phase.level[a] == sScratch->phase.level[b] && a < b);
 }
 static void ATLAS_MACRO_ARM Push(u16 id)
 {
@@ -176,7 +173,6 @@ bool8 AtlasPlan_Begin(u32 seed)
     sOceanReady=FALSE;
     sIslandCount=0;sIslandClass.valid=FALSE;
     AtlasPlan_ResetSample();
-    memset(sLakeLinks,0,sizeof(sLakeLinks));
     AtlasStream_Reset();
     if (sScratch) Free(sScratch);
 #ifdef __arm__
@@ -340,7 +336,7 @@ bool8 AtlasPlan_ImportHeights(const u8 *heights)
     {
         gAtlasPlan[i].height = heights[i];
         gAtlasPlan[i].rain = 96;
-        gAtlasPlan[i].parent = 0xFFFF;
+        gAtlasPlan[i].parent = ATLAS_PARENT_NONE;
     }
     gAtlasPlanStats.land = land;
     /* Imported notes already contain final eroded heights. Reconstruct their
@@ -364,16 +360,16 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
             s32 y = (sAt / ATLAS_PLAN_WIDTH) * (2 * ATLAS_WORLD_HALF_HEIGHT / (ATLAS_PLAN_HEIGHT - 1)) - ATLAS_WORLD_HALF_HEIGHT;
             if (y >= ATLAS_WORLD_HALF_HEIGHT) y = ATLAS_WORLD_HALF_HEIGHT - 1;
             detail=AtlasTerrain_RawHeight(x,y);
-            n->height = detail; n->rain = 96; n->parent = 0xFFFF;
+            n->height = detail; n->rain = 96; n->parent = ATLAS_PARENT_NONE;
             if (AtlasWorld_Generation()>=5) n->height=ContinentalHeight(sAt,detail);
             if(AtlasWorld_Generation()>=12)
             {
                 u32 rank=((u32)n->height<<24)|(Mix(gAtlasWorldSeed^sAt)&0xFFFFFFu);
                 if(rank<sScratch->islandRank){sScratch->islandRank=rank;sScratch->fallbackIsland=sAt;}
                 if(!n->height && sIslandCount<96 && AtlasOcean_IslandCandidate(sAt))
-                {n->parent=0xFFFE;sIslandCount++;}
+                {n->parent=ATLAS_PARENT_ISLAND;sIslandCount++;}
             }
-            if (AtlasWorld_Generation()>=4 && n->parent!=0xFFFE) sScratch->heights[n->height]++;
+            if (AtlasWorld_Generation()>=4 && n->parent!=ATLAS_PARENT_ISLAND) sScratch->heights[n->height]++;
             if (++sAt == ATLAS_PLAN_COUNT)
             {
                 if (AtlasWorld_Generation()>=4)
@@ -381,7 +377,7 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
                     if(AtlasWorld_Generation()>=12 && !sIslandCount)
                     {
                         struct AtlasPlanNode *island=&gAtlasPlan[sScratch->fallbackIsland];
-                        sScratch->heights[island->height]--;island->parent=0xFFFE;sIslandCount=1;
+                        sScratch->heights[island->height]--;island->parent=ATLAS_PARENT_ISLAND;sIslandCount=1;
                     }
                     unsigned h,count=0,target=ATLAS_PLAN_COUNT*292u/1000-sIslandCount;
                     for (h=255;h>0;h--)
@@ -404,7 +400,7 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
                 // Coprime traversal distributes quantile ties across the globe,
                 // rather than assigning equal-height shoreline cells north-first.
                 id=((u32)sAt*2053+gAtlasWorldSeed%ATLAS_PLAN_COUNT)%ATLAS_PLAN_COUNT;
-                n=&gAtlasPlan[id];island=AtlasWorld_Generation()>=12 && n->parent==0xFFFE;
+                n=&gAtlasPlan[id];island=AtlasWorld_Generation()>=12 && n->parent==ATLAS_PARENT_ISLAND;
                 e=island?ATLAS_PLAN_SEA+12+(s32)(Mix(gAtlasWorldSeed^id^0x49534C48u)&3):(s32)n->height-sSeaCutoff+ATLAS_PLAN_SEA;
                 if (!island && n->height==sSeaCutoff)
                 {
@@ -426,7 +422,7 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
             }
             if (e > 255) e = 255;
             n->height = e;
-            n->parent=0xFFFF;
+            n->parent=ATLAS_PARENT_NONE;
             if (++sAt == ATLAS_PLAN_COUNT) Advance();
         }
         else if (sStage == 2 && AtlasWorld_Generation()>=11 && !sOceanReady)
@@ -479,12 +475,12 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
 
         else if (sStage == 3)
         {
-            sScratch->level[sAt] = n->height < ATLAS_PLAN_SEA ? ATLAS_PLAN_SEA : n->height;
+            sScratch->phase.level[sAt] = n->height < ATLAS_PLAN_SEA ? ATLAS_PLAN_SEA : n->height;
             if (n->height < ATLAS_PLAN_SEA) { n->parent = sAt; Push(sAt); }
             if (++sAt == ATLAS_PLAN_COUNT)
             {
                 /* Extremely land-heavy seeds still have a deterministic ocean. */
-                if (!sHeapSize) { gAtlasPlan[0].height = 0; gAtlasPlan[0].parent = 0; sScratch->level[0] = ATLAS_PLAN_SEA; Push(0); }
+                if (!sHeapSize) { gAtlasPlan[0].height = 0; gAtlasPlan[0].parent = 0; sScratch->phase.level[0] = ATLAS_PLAN_SEA; Push(0); }
                 Advance();
             }
         }
@@ -496,9 +492,9 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
             for (d = 0; d < 4; d++)
             {
                 u16 other = Neighbor(id, d);
-                if (gAtlasPlan[other].parent != 0xFFFF) continue;
+                if (gAtlasPlan[other].parent != ATLAS_PARENT_NONE) continue;
                 gAtlasPlan[other].parent = id;
-                sScratch->level[other] = gAtlasPlan[other].height > sScratch->level[id] ? gAtlasPlan[other].height : sScratch->level[id];
+                sScratch->phase.level[other] = gAtlasPlan[other].height > sScratch->phase.level[id] ? gAtlasPlan[other].height : sScratch->phase.level[id];
                 Push(other);
             }
             if (!sHeapSize) Advance();
@@ -507,7 +503,7 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
         {
             u16 id = sScratch->order[ATLAS_PLAN_COUNT - 1 - sAt], parent = gAtlasPlan[id].parent;
             u32 runoff = gAtlasPlan[id].runoff;
-            if(AtlasWorld_Generation()>=10 && !sEroded)sScratch->rain[id]=gAtlasPlan[id].height;
+            if(AtlasWorld_Generation()>=10 && !sEroded)sScratch->phase.rain[id]=gAtlasPlan[id].height;
             if (gAtlasPlan[id].height >= ATLAS_PLAN_SEA)
             {
                 // Loss applies to local rainfall only. Cooler highlands and
@@ -541,11 +537,11 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
         }
         else if (sStage == 6 && sEroding)
         {
-            unsigned height=sScratch->rain[sAt],parent=n->parent;
+            unsigned height=sScratch->phase.rain[sAt],parent=n->parent;
             if(n->runoff>=600 && height>ATLAS_PLAN_SEA+1 && parent<ATLAS_PLAN_COUNT
-             && height>sScratch->rain[parent])
+             && height>sScratch->phase.rain[parent])
             {
-                unsigned discharge=n->runoff/600,strength=0,depth,parentHeight=sScratch->rain[parent],base;
+                unsigned discharge=n->runoff/600,strength=0,depth,parentHeight=sScratch->phase.rain[parent],base;
                 if(AtlasWorld_Generation()>=11 && parentHeight<ATLAS_PLAN_SEA)parentHeight=ATLAS_PLAN_SEA;
                 base=parentHeight+1;
                 while(discharge){strength++;discharge>>=1;}
@@ -555,7 +551,7 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
                 if(depth>height-base)depth=height-base;
                 n->height=height-depth;
             }
-            n->parent=0xFFFF;n->runoff=0;n->water=0;
+            n->parent=ATLAS_PARENT_NONE;n->runoff=0;n->water=0;
             if(++sAt==ATLAS_PLAN_COUNT)
             {
                 sEroding=FALSE;sEroded=TRUE;
@@ -568,7 +564,7 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
         {
             u16 id = sScratch->order[sAt], parent = gAtlasPlan[id].parent;
             struct AtlasPlanNode *node = &gAtlasPlan[id];
-            node->water = sScratch->level[id];
+            node->water = sScratch->phase.level[id];
             if (node->height >= ATLAS_PLAN_SEA)
             {
                 if (gAtlasPlan[parent].height < ATLAS_PLAN_SEA)
@@ -585,7 +581,7 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
                  && (gAtlasPlan[parent].height<ATLAS_PLAN_SEA || (sCanyonOpen[parent/8]&(1<<(parent%8)))))
                     sCanyonOpen[id/8]|=1<<(id%8);
             }
-            if (++sAt == ATLAS_PLAN_COUNT) { memset(sScratch->rain, 0, sizeof(sScratch->rain)); Advance(); }
+            if (++sAt == ATLAS_PLAN_COUNT) { memset(sScratch->phase.rain, 0, sizeof(sScratch->phase.rain)); Advance(); }
         }
         else if (sStage == 7)
         {
@@ -625,18 +621,18 @@ bool8 ATLAS_MACRO_ARM AtlasPlan_Step(u16 work)
                 for (d = 0; d < 4; d++)
                 {
                     u16 other = Neighbor(id, d);
-                    if (!(gAtlasPlan[other].basin & ATLAS_LAKE_FLAG) || sScratch->rain[other]
+                    if (!(gAtlasPlan[other].basin & ATLAS_LAKE_FLAG) || sScratch->phase.rain[other]
                         || gAtlasPlan[other].water != gAtlasPlan[id].water) continue;
-                    sScratch->rain[other] = 1; SetLakeLink(other,(d^1)+2);
+                    sScratch->phase.rain[other] = 1; SetLakeLink(other,(d^1)+2);
                     sScratch->heap[sQueueTail++] = other;
                 }
                 if (sQueueHead == sQueueTail) sLabeling = FALSE;
             }
             else
             {
-                if ((n->basin & ATLAS_LAKE_FLAG) && !sScratch->rain[sAt])
+                if ((n->basin & ATLAS_LAKE_FLAG) && !sScratch->phase.rain[sAt])
                 {
-                    gAtlasPlanStats.lakes++; sScratch->rain[sAt] = 1; SetLakeLink(sAt,1);
+                    gAtlasPlanStats.lakes++; sScratch->phase.rain[sAt] = 1; SetLakeLink(sAt,1);
                     sQueueHead = 0; sQueueTail = 1; sScratch->heap[0] = sAt; sLabeling = TRUE;
                 }
                 if (++sAt == ATLAS_PLAN_COUNT) { if (sLabeling) sAt--; else Advance(); }

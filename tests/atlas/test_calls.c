@@ -65,6 +65,28 @@ int main(void)
     AtlasCalls_Send(&calls, next, ATLAS_CALL_HELP, 12, audience);
     assert(!AtlasCalls_Receive(&calls, next, first, ATLAS_CALL_HELP));
     assert(AtlasCalls_Receive(&calls, next, second, ATLAS_CALL_HELP) == 12);
+    audience[0] = first.generation;
+    AtlasCalls_Cancel(&calls,next,ATLAS_CALL_HELP);
+    for (unsigned k=ATLAS_CALL_ALARM;k<=ATLAS_CALL_RETREAT;k++)
+    {
+        enum AtlasCallKind urgent=(enum AtlasCallKind)k;
+        AtlasCalls_Send(&calls,next,urgent,36,audience);
+        AtlasCalls_Send(&calls,next,ATLAS_CALL_FOOD,48,audience);
+        assert(!AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_FOOD));
+        assert(AtlasCalls_Receive(&calls,next,first,urgent)==36);
+        AtlasCalls_Cancel(&calls,next,urgent);
+        AtlasCalls_Send(&calls,next,ATLAS_CALL_FOOD,48,audience);
+        assert(AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_FOOD)==48);
+        AtlasCalls_Send(&calls,next,urgent,36,audience);
+        assert(!AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_FOOD));
+        assert(AtlasCalls_Receive(&calls,next,first,urgent)==36);
+        AtlasCalls_Cancel(&calls,next,urgent);
+    }
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_FOOD,48,audience);
+    assert(AtlasCalls_Receive(&calls,next,first,ATLAS_CALL_FOOD)==48);
+    assert(!AtlasCalls_Receive(&calls,next,first,ATLAS_CALL_FOOD));
+    for (unsigned t=0;t<48;t++) AtlasCalls_Tick(&calls);
+    assert(!AtlasCalls_Receive(&calls,next,second,ATLAS_CALL_FOOD));
     printf("Calls: %u slots, %zu bytes, generation turnover and one-shot delivery passed\n",
            (unsigned)N, sizeof(calls));
 }

@@ -11,7 +11,13 @@
 #define ATLAS_PLAN_BYTES (ATLAS_PLAN_COUNT * 12)
 /* Version 4 also labels connected seas in continent, tagged with the high bit.
  * Land labels retain their original untagged identity. No extra node storage. */
-struct AtlasPlanNode { u16 parent, runoff, continent, basin; u8 height, rain, humidity, water; };
+#define ATLAS_PARENT_ISLAND 0x1FFEu
+#define ATLAS_PARENT_NONE 0x1FFFu
+/* A 13-bit parent covers all 4,608 nodes and two transient sentinels.
+ * The remaining three bits store the lake forest, not save data. */
+struct AtlasPlanNode { u16 parent:13, lakeLink:3; u16 runoff, continent, basin; u8 height, rain, humidity, water; };
+_Static_assert(ATLAS_PLAN_COUNT <= ATLAS_PARENT_ISLAND, "Plan parent capacity");
+_Static_assert(sizeof(struct AtlasPlanNode) == 12, "Plan node budget");
 struct AtlasPlanStats { u32 seed, checksum; u16 land, continents, rivers, lakes, basins, cold, wet; u32 habitatChecksum; };
 struct AtlasPlanSample { u8 height, rain, humidity, water, lake; };
 struct AtlasHabitat { u8 temperature, humidity, moisture, seasonalRange; };

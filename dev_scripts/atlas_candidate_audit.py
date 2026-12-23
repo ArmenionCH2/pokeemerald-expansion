@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Static graphics-chain qualification, NOT native admission evidence."""
+import argparse
+import csv
+import json
+import re
+from pathlib import Path
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def require(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+def find(pattern, text, label):
+    m = re.search(pattern, text, re.M)
+    require(m is not None, label)
+    return m
+
+def palette(path):
+    lines = path.read_text().splitlines()
+    require(lines[:3] == ["JASC-PAL", "0100", "16"] and len(lines) == 19, str(path))
+    colors = [tuple(map(int, line.split())) for line in lines[3:]]
+    require(all(len(rgb) == 3 and all(0 <= c <= 255 for c in rgb) for rgb in colors), str(path))
+    return colors
+
+def audit(rows):
+    src = "\n".join(p.read_text() for p in sorted((ROOT/"src/data/pokemon/species_info").glob("gen_*_families.h")))
+    parts = re.split(r"^\s*\[SPECIES_(\w+)\]\s*=", src, flags=re.M)
+    bodies = dict(zip(parts[1::2], parts[2::2]))
+    pictures = (ROOT/"src/data/object_events/object_event_pic_tables_followers.h").read_text()
+    graphics = (ROOT/"src/data/graphics/pokemon.h").read_text()
+    constants = (ROOT/"include/constants/species.h").read_text()
+    ids = dict(re.findall(r"^\s*SPECIES_(\w+)\s*=\s*(\d+)\s*,", constants, re.M))
+    aliases = dict(re.findall(r"^\s*SPECIES_(\w+)\s*=\s*SPECIES_(\w+)\s*,", constants, re.M))
+    dex = set(re.findall(r"\bNATIONAL_DEX_(\w+)\b", (ROOT/"include/constants/pokedex.h").read_text().split("enum NationalDexOrder")[1].split("};")[0]))
+    with (ROOT/"data/atlas/habitats.csv").open() as f:
+        base = list(csv.DictReader(f))
+    baseline = {r["species"] for r in base}
+    for line in (ROOT/"include/atlas_water_species.def").read_text().splitlines():
+        if line.startswith("ATLAS_FISH("):
+            baseline.update(line[11:-1].split(", ")[1:])
+    habitats = {r["habitat"] for r in base}
+    tiers = {"COMMON", "UNCOMMON", "RARE", "VERY_RARE"}
+    def resolve(n):
+        return ids.get(n, ids.get(aliases.get(n)))
+    seen = {resolve(n) for n in baseline}
+    results = []
+    for row in rows:
+        n = row["species"]
+        sid = resolve(n)
+        require(row["habitat"] in habitats and row["rarity"] in tiers and n in dex and n in bodies and sid is not None and sid not in seen, n)
+        seen.add(sid)
+        ow = find(r"\bOVERWORLD\(\s*(\w+),\s*(\w+),\s*(\w+),\s*(\w+),\s*(\w+),\s*(\w+),\s*(\w+)\s*\)", bodies[n], n)
+        pic, size, shadow, track, anim, normal, shiny = ow.groups()
+        require(size == "SIZE_32x32" and anim in ("sAnimTable_Following", "sAnimTable_Following_Asym"), n)
+        frames = 8 if anim.endswith("_Asym") else 6
+        table = find(r"\b"+re.escape(pic)+r"\[\]\s*=\s*\{\s*overworld_ascending_frames\((\w+),\s*4,\s*4\)", pictures, n)
+        image_path = ROOT/find(r"\b"+re.escape(table[1])+r'\[\]\s*=\s*INCGFX_COMP\("([^"]+)",\s*"\.4bpp",\s*"-mwidth 4 -mheight 4"\)', graphics, n)[1]
+        def palpath(symbol):
+            return ROOT/find(r"\b"+re.escape(symbol)+r'\[\]\s*=\s*INCGFX_U16\("([^"]+)",\s*"\.gbapal"\)', graphics, n)[1]
+        normals, shinies = palette(palpath(normal)), palette(palpath(shiny))
+        with Image.open(image_path) as im:
+            require(im.mode == "P" and im.size == (32*frames, 32), n)
+            pixels = im.tobytes()
+            require(max(pixels) < 16 and set(pixels)-{0}, n)
+            require(all(any(im.crop((32*i, 0, 32*i+32, 32)).tobytes()) for i in range(frames)), n)
+            embedded = im.getpalette()
+            used = set(pixels)-{0}
+            require(embedded is not None and len(embedded) >= 3*(max(used)+1), n)
+            def matches(colors):
+                return all(tuple(embedded[i*3:i*3+3]) == colors[i] for i in used)
+            match = "normal" if matches(normals) else "shiny" if matches(shinies) else "unmatched"
+            require(match != "unmatched", n)
+        results.append(dict(row, species_id=int(sid), picture_table=pic, width=32,
+                            animation=anim, frames=frames, embedded_palette=match,
+                            image_path=str(image_path.relative_to(ROOT)), normal_palette=normal))
+    return results
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--catalog", type=Path, default=ROOT/"data/atlas/habitat_expansion_150.csv")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    with args.catalog.open() as f:
+        results = audit(list(csv.DictReader(f)))
+    require(results, "empty candidate catalog")
+    if args.json:
+        print(json.dumps(results, indent=2))
+    else:
+        print(f"PASS static graphics chain: {len(results)} candidates (runtime admission not verified)")

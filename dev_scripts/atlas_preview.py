@@ -18,13 +18,13 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build/atlas-preview"
 
 
-def compile_sampler(exe, source="sample.c", extra=()):
+def compile_sampler(exe, source="sample.c", extra=(), overrides=None):
     modules = "terrain mountain tiles tiles_data stream plan climate region habitat water geo ocean"
     subprocess.run([
         os.environ.get("CC", "cc"), "-std=c99", "-O2", "-Wall", "-Wextra",
         "-Wno-unused-parameter", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
         "-Itests/atlas/mocks", "-Iinclude",
-        *(f"src/atlas_{module}.c" for module in (*modules.split(), *extra)),
+        *(str((overrides or {}).get(module, f"src/atlas_{module}.c")) for module in (*modules.split(), *extra)),
         f"tools/atlas-preview/{source}", "-o", str(exe),
     ], cwd=ROOT, check=True)
 

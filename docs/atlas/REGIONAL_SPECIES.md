@@ -2,11 +2,11 @@
 
 [Full plan, lines 85–99](FULL_PLAN.md#L85-L99) calls for ecologically appropriate habitats and a broad roster. This proposal counts one default form per National Dex number. The target is 1,025 discoverable species across the world. Alternate forms are additional. Keep 50 resident records and three simultaneous native actors for this rollout.
 
-## Land pilot implemented
+## Original land pilot (64 species, historical baseline)
 
 The [habitat catalog](../../data/atlas/habitats.csv) contains 64 species in ten pools. All use 32-pixel overworld references. Run `python3 dev_scripts/atlas_habitats.py` after editing the catalog and commit the generated header. The host selector test checks for stale output.
 
-The candidate hash remains at 10 per thousand and the four rarity tiers retain 70/22/7/1 weights. Each pool has two or three common species, two uncommon, one rare and one very rare. For common and uncommon encounters, three draws in four use the regional favorite. The other draws sample the entire tier, including the favorite. A region spans 65,536 tiles per axis, clipped at world limits. Longitude is normalized before indexing.
+The candidate hash remains at 10 per thousand and the four rarity tiers retain 70/22/7/1 weights. The active pilot still has two or three common species, two uncommon, one rare and one very rare per pool. Contiguous ROM-only rarity spans let future pools grow without adding per-resident RAM. For common and uncommon encounters, three draws in four use the regional favorite. The other draws sample the entire tier, including the favorite. A region spans 65,536 tiles per axis, clipped at world limits. Longitude is normalized before indexing.
 
 Terrain already assigns climate-dependent biomes. Tundra and temperatures below 45 take priority. Elsewhere, elevations above 195 and then coastal tiles draw specialists three times in four. The remaining draws retain the local biome. Movement and temperament still use the shared land wildlife rules. No water spawns or species-specific behavior profiles were added. Existing saves keep their terrain version and coordinates. Fresh transient encounters on those saves use the new roster. No persistent species IDs or flash layout changed.
 
@@ -41,7 +41,7 @@ Both the visible scan and background survey use the basin height from the world 
 
 Each swimmer must be on ordinary water in a loaded, current stream tile. Native steps also check the live roster binding, occupancy and elevation. Connected water allows movement across river mouths. Ice, cascades and dry banks remain unavailable. Aquatic residents skip land berry patches. The pilot assigns water combat tactics to all 24 swimmers. Individual move sets, aquatic food, underwater cover and separate salinity limits are future work.
 
-The 16-site survey includes grid samples and river centerlines because the grid alone misses narrow channels. It checks the generated water tile before reporting a candidate. Dry land still requires collision and occupancy validation in game. Seed 3833228140 reached all 88 species across 512 windows (44,941 selections) with `python3 dev_scripts/atlas_fauna.py --sites 16 --require-all`. Counts reflect available centers in each longitude third.
+The 16-site survey includes grid samples and river centerlines because the grid alone misses narrow channels. It checks the generated water tile before reporting a candidate. Dry land still requires collision and occupancy validation in game. Seed 3833228140 reached all 88 species across 512 windows (44,941 selections) with the original land catalogue. Reproduce using `--baseline88 --sites 16 --require-all`. Counts reflect available centers in each longitude third.
 
 Run `python3 dev_scripts/test_atlas_emulator.py --tour aquatic` for a fixed-clock new game with the production roster. The route checks the medium under every loaded actor and captures a nearby swimmer in `build/atlas-emulator/aquatic.ppm`. In mGBA, Magikarp came within one tile of the swimming player. The scripted greeting and large-sprite fixtures disable the water pools in the harness copy to preserve their specific land actors. The other routes retain the mixed roster. Run `python3 dev_scripts/test_atlas.py --case encounters --case atlas_pokemon` for the controlled fish duel, stale ownership, blocked water, rarity and longitude checks.
 
@@ -63,7 +63,83 @@ Pikachu was the only current option absent from the first run. All six forest an
 1. **Land pilot, 64 total species (delivered above).** Author reviewed rows in `data/atlas/habitats.csv`. Include default species symbol, habitat, range, climate bounds, rarity, movement and behavior profile. Generate ROM-only indexed pools for `src/atlas_pokemon.c`. Preserve the candidate hash and 70/22/7/1 rarity roll. Select a local pool by stable region and habitat, then use the tile hash for a weighted draw. Keep coast and upland specialists alongside biome residents. No per-tile Dex scans or extra resident arrays. Start with distinct forest and jungle families, then taiga, tundra and savanna. Require a valid sampled coordinate for each added species, distinct common species between forest and jungle, wrap equality, pole rejection and repeatable results. Retain existing save identities and review encounter versioning before release.
 2. **Native presentation gate (representative mGBA tests delivered above).** Exercise 32 and 64 pixel species through the actual graphics loader, palette allocation, movement, battle bars and culling. Test three large actors alongside the player and crop overlays in mGBA. Check failed allocation and slot reuse. Reduce simultaneous large bindings if needed. Record linked memory, scheduler advances and frame timing before widening eligibility.
 3. **Water and shore pilot (implemented above).** Split freshwater, open sea and shoreline pools. Add a shared movement permission used by admission, roaming, returning actors and combat. Exercise river, lake and ocean candidates with swimming players. Reject fish on dry land and terrestrial actors in deep water. Continue native coverage for lake and ocean routes.
-4. **Expand in reviewed batches to 250, 500 and 1,025.** Use family ranges, evolution stage, diet and social profiles. Treat type as a review aid only. Give exceptional species explicit rare locations or events with reproducible prerequisites. Track unresolved rows separately. Require a reachable coordinate or event replay per species, plus a native binding test per graphics class. Check distribution across multiple seeds and longitude wrap after every batch. Count verified sightings separately from catalog entries.
+4. **Expand in reviewed batches to 150 (delivered), 300, 500, 750 and 1,025.** Use family ranges, evolution stage, diet and social profiles. Treat type as a review aid only. Give exceptional species explicit rare locations or events with reproducible prerequisites. Track unresolved rows separately. Require a reachable coordinate or event replay per species, plus a native binding test per graphics class. Check distribution across multiple seeds and longitude wrap after every batch. Count verified sightings separately from catalog entries.
+
+### Active 150-species milestone
+
+The original 64 land rows remain in `data/atlas/habitats.csv`;
+`data/atlas/habitat_expansion_150.csv` contains the qualified 62 additions.
+The compiler reads both; the unchanged 24 aquatic species make **150 active
+species**. This deliberately changes future transient wildlife encounters on
+existing worlds. Terrain generation, world identity, saved positions and flash
+layout have not changed.
+
+Static audit: all 62 exact normal/shiny palette and 32×32 picture chains
+passed. 59 use six-frame sheets, three use eight-frame asymmetric sheets.
+Scyther, Bergmite and Slowbro embed shiny reference colors, while native
+normal palettes are separately declared. Glalie has identical art in each
+directional walking pair, so its actual animation tile changes are required
+even though the source artwork does not alternate.
+
+```sh
+python3 dev_scripts/atlas_candidate_audit.py
+python3 tests/atlas/test_habitat_candidates.py
+python3 dev_scripts/atlas_fauna.py --strict --sites 32 --seed 3833228140 --require-all
+python3 dev_scripts/atlas_fauna.py --strict --sites 32 --seed 42
+make -j2
+python3 dev_scripts/verify_atlas_roster.py
+python3 dev_scripts/test_atlas_presentation.py --jobs 3 --retry-unobserved
+python3 dev_scripts/test_atlas_emulator.py --tour population
+```
+
+The original and expanded selectors are also compiled independently with the
+actual C implementation. Three million synthetic land queries selected 30,190
+candidates in both; original land fingerprint `a8572938`, expanded
+`b32b6316`. With six aquatic habitats, 48,304 selections each; full original
+`35c35f26`, expanded `f8238830`. All 126 land species and all 24 aquatic
+species are reachable; the original fingerprint remains a separate regression.
+
+Actual geographic coverage uses generation 34, passable dry ground,
+ordinary swimmable water, independent warm/cold lake quotas, and seam checks:
+
+| Seed | Unique sampled selections | Distinct species |
+|---|---:|---:|
+| 3833228140 | 82,906 | 150 |
+| 42 | 79,627 | 146 |
+
+Both seeds selected all 126 land species. Seed 42 did not sample any cold
+lake eligible for Spheal, Seel, Dewgong or Cloyster. This is geographic
+sampling coverage, not proof those species are absent from the entire seed.
+Seed 3833228140 repeated byte-identically. The production 150 sampler
+matched its earlier prospective output byte-for-byte.
+
+The native qualification test uses isolated copies of the built ROM with
+candidate-only encounter pools. It reconstructs and verifies the exact
+ROM/ELF pairing, checks real graphics and palette symbols, live native object
+ownership, allocation bitmap, contiguous tiles and distinct-sheet safety,
+hardware OAM (including subsprites), normal and weather-adjusted palettes,
+and frame hashes from the independently compiled source artwork. It requires
+walking animation in a continuous life, actual World Map entry and return
+with the same generation, and another visible hardware sample. The production
+ROM is never patched. Unobserved fixture coverage retries as a singleton;
+allocation, identity or graphics assertions are hard failures.
+
+All 62 passed on the previous 88-species ROM (21 forced groups) and all
+62 passed on the final 150-species ROM (21 groups plus 15 individual retries;
+zero hard failures). The final ROM SHA-256 is
+`a41a76f85f55ecd20d9a85735452c7a26c598d4442b3dd99b122daca0267485c`.
+The linked verifier confirms all 126 land entries, ordered rarity spans and
+24 water entries; it rejects a valid but stale prior ROM. The incremental
+Makefile now explicitly tracks both roster headers because scaninc does not
+track the water .def include.
+
+Production population travel with the normal 150 roster reached 50 residents,
+maximum three native actors. 13 distinct species had native bindings during
+the route, including new Politoed, Slowpoke and Palossand. The separately
+qualified perception route at seed 2928217779 displayed Psyduck and satisfied
+all strict hearing, sight, fear, decision, expiry and escape checks. This is
+not a natural-route sighting of all 150. Physical hardware timing is still
+unmeasured. Preserve the independent large-sheet and combat/forage fixtures.
 
 ## Reproduce
 
@@ -73,12 +149,12 @@ From the repo root with the ARM toolchain, standard headers and generated includ
 mkdir -p build/fauna
 arm-none-eabi-gcc -E -P -Iinclude -DMODERN=1 -DEMERALD -D__GBA__ src/pokemon.c > build/fauna/species.i
 python3 dev_scripts/atlas_fauna.py --species-source build/fauna/species.i
-python3 dev_scripts/atlas_fauna.py --sites 16 --require-all --species-source build/fauna/species.i
-python3 dev_scripts/atlas_fauna.py --seed 42 --sites 16 --require-all
+python3 dev_scripts/atlas_fauna.py --strict --sites 32 --require-all --species-source build/fauna/species.i
+python3 dev_scripts/atlas_fauna.py --seed 42 --strict --sites 32
 python3 dev_scripts/test_atlas.py --case atlas_pokemon --case atlas_pokemon_boundaries
 ```
 
-Find `locations.csv` and `coverage.csv` under `build/fauna/<seed>/`. Without the optional preprocessed file the graphics columns are unchecked. Location species ID zero indicates rejection. The selector_reference column now records generated pool membership. Expanded runs write to the sites-N subdirectory. species_sites.csv lists the first selected coordinate per species.
+Find `locations.csv` and `coverage.csv` under `build/fauna/<seed>/active150/` (or `baseline88/` for an isolated historical roster). Without the optional preprocessed file the graphics columns are unchecked. Location species ID zero indicates rejection. The selector_reference column now records generated pool membership. Expanded runs write to the sites-N subdirectory. species_sites.csv lists the first selected coordinate per species.
 
 ## Historical field log before the land pilot
 

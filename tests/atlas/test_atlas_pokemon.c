@@ -52,19 +52,12 @@ static void CheckStableAndWrap(void)
 
 static bool8 Matches(enum LandPool habitat, struct AtlasPokemonSpawn spawn)
 {
-    const u16 *pool = sLandPools[habitat];
     assert(spawn.graphicsId == (OBJ_EVENT_MON | spawn.species) && spawn.species);
-    switch (spawn.rarity)
-    {
-    case ATLAS_POKEMON_COMMON:
-        return spawn.species == pool[0] || spawn.species == pool[1] || spawn.species == pool[2];
-    case ATLAS_POKEMON_UNCOMMON:
-        return spawn.species == pool[3] || spawn.species == pool[4];
-    case ATLAS_POKEMON_RARE:
-        return spawn.species == pool[5];
-    default:
-        return spawn.rarity == ATLAS_POKEMON_VERY_RARE && spawn.species == pool[6];
-    }
+    assert(spawn.rarity < 4);
+    const u16 *starts = sLandPoolStarts[habitat];
+    for (u16 at=starts[spawn.rarity];at<starts[spawn.rarity+1];at++)
+        if (sLandPools[at]==spawn.species) return TRUE;
+    return FALSE;
 }
 
 static void CheckClimateAndGraphics(void)
@@ -152,31 +145,30 @@ static void CheckExpansionHabitats(void)
 static void CheckRegionalDominance(void)
 {
     struct AtlasCell forest = Cell(ATLAS_FOREST, 160, 150, ATLAS_DRY, ATLAS_PLAIN, 140);
-    unsigned winners = 0;
+    const u16 *species=&sLandPools[sLandPoolStarts[POOL_FOREST][0]];
+    unsigned n=sLandPoolStarts[POOL_FOREST][1]-sLandPoolStarts[POOL_FOREST][0];
+    bool8 winners[n];memset(winners,0,sizeof(winners));
     for (unsigned region = 0; region < 16; region++)
     {
-        unsigned counts[3] = {0};
+        unsigned counts[n];memset(counts,0,sizeof(counts));
+        unsigned total=0,dominant=0;
         for (unsigned i = 0; i < 65536; i++)
         {
             struct AtlasPokemonSpawn spawn;
             if (!AtlasPokemon_Select(region * 65536 + i, 0, 123, &forest, &spawn)
                 || spawn.rarity != ATLAS_POKEMON_COMMON) continue;
-            if (spawn.species == SPECIES_CATERPIE) counts[0]++;
-            else if (spawn.species == SPECIES_WEEDLE) counts[1]++;
-            else if (spawn.species == SPECIES_WURMPLE) counts[2]++;
-            else assert(0);
+            unsigned j=0;
+            while(j<n && species[j]!=spawn.species)j++;
+            assert(j<n);counts[j]++;total++;
         }
-        unsigned total = counts[0] + counts[1] + counts[2];
-        unsigned dominant = 0;
-        for (unsigned j = 0; j < 3; j++)
+        for (unsigned j=0;j<n;j++)
         {
-            assert(counts[j] > 0);
-            if (counts[j] * 4 > total * 3) dominant |= 1u << j;
+            assert(counts[j]>0);
+            if(counts[j]*4>total*3){dominant++;winners[j]=TRUE;}
         }
-        assert(dominant);
-        winners |= dominant;
+        assert(dominant==1);
     }
-    assert(winners == 7);
+    for(unsigned j=0;j<n;j++)assert(winners[j]);
 }
 
 static void CheckWater(void)

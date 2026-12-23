@@ -1,6 +1,7 @@
 # Development
 
 [Independent implementation queue](INSTANT_QUEUE.md) covers isolated rules, file ownership and review gates.
+[Architecture and hardware audit](ARCHITECTURE_AUDIT.md) covers the runtime budgets, upcoming independent underwater slice, presentation gates and regression evidence.
 
 ## Checking premade tile groups
 

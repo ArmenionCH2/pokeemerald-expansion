@@ -67,9 +67,13 @@ bool8 AtlasOrchard_Tend(struct AtlasOrchard *farm, s32 x, s32 y)
 
 u16 AtlasOrchard_Appetite(struct AtlasOrchard *farm, u8 id, const struct AtlasActorSpawnKey *key, unsigned elapsed)
 {
-    u32 hash=key->worldSeed ^ (u32)key->worldX*2654435761u ^ (u32)key->worldY*2246822519u ^ key->species;
-    unsigned value=540+((hash>>12)%661);
+    unsigned value;
     if (id && id<=ATLAS_TRACKS && farm->hunger[id-1]) value=farm->hunger[id-1]-1;
+    else
+    {
+        u32 hash=key->worldSeed ^ (u32)key->worldX*2654435761u ^ (u32)key->worldY*2246822519u ^ key->species;
+        value=540+((hash>>12)%661);
+    }
     value=elapsed>=BERRY_FULL_HUNGER-value ? BERRY_FULL_HUNGER : value+elapsed;
     if (id && id<=ATLAS_TRACKS) farm->hunger[id-1]=value+1;
     return value;

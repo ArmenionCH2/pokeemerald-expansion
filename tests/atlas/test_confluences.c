@@ -27,7 +27,7 @@ int main(void)
     setbuf(stdout,NULL);
     assert(!AtlasWater_IsTributary(ATLAS_PLAN_COUNT));
     assert(!AtlasWater_IsTributary(0xFFFF));
-    gAtlasPlan[0].parent=0xFFFF;assert(!AtlasWater_IsTributary(0));
+    gAtlasPlan[0].parent=ATLAS_PARENT_NONE;assert(!AtlasWater_IsTributary(0));
     for(unsigned s=0;s<sizeof(seeds)/sizeof(seeds[0]);s++)
     {
         assert(AtlasPlan_Begin(seeds[s]));while(!AtlasPlan_Step(256));

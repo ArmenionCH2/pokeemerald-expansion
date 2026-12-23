@@ -468,6 +468,10 @@ $(C_BUILDDIR)/pokemon.o: $(C_SUBDIR)/pokemon.c $(DATA_SRC_SUBDIR)/pokemon/teacha
 # As a side effect, they're evaluated immediately instead of when the rule is invoked.
 # It doesn't look like $(shell) can be deferred so there might not be a better way (Icedude_907: there is soon).
 
+# scaninc does not currently track the Atlas water .def include. Explicitly
+# depend on both wildlife catalogs so incremental ROMs cannot keep stale pools.
+$(C_BUILDDIR)/atlas_pokemon.o: $(C_SUBDIR)/atlas_pokemon.c $(C_SUBDIR)/data/atlas_habitats.h include/atlas_water_species.def
+
 $(C_BUILDDIR)/%.o: $(C_SUBDIR)/%.c
 ifneq ($(KEEP_TEMPS),1)
 	@echo "$(CC1) <flags> -o $@ $<"

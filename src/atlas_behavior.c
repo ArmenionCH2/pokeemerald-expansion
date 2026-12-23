@@ -176,13 +176,13 @@ void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration)
     AtlasCalls_Send(&sCalls,AtlasField_Voice(i),kind,duration,audience);
 }
 
-static bool HearAlarm(unsigned i, struct ObjectEvent *a)
+static bool HearSignal(unsigned i, struct ObjectEvent *a, enum AtlasCallKind kind)
 {
     for (unsigned j=0; j<ATLAS_ACTOR_ROSTER_CAPACITY; j++)
     {
         if (j==i || AtlasField_Calm(i,j)<FAMILIAR) continue;
         struct ObjectEvent *other=AtlasBehavior_Owner(j,sWild.brains[j].generation);
-        if (!other || !AtlasCalls_Receive(&sCalls,AtlasField_Voice(j),AtlasField_Voice(i),ATLAS_CALL_ALARM)) continue;
+        if (!other || !AtlasCalls_Receive(&sCalls,AtlasField_Voice(j),AtlasField_Voice(i),kind)) continue;
         int dx=other->currentCoords.x-a->currentCoords.x;
         int dy=other->currentCoords.y-a->currentCoords.y;
         if (Distance(dx,dy)>5) continue;
@@ -191,6 +191,19 @@ static bool HearAlarm(unsigned i, struct ObjectEvent *a)
         return TRUE;
     }
     return FALSE;
+}
+
+static bool HearAlarm(unsigned i, struct ObjectEvent *a)
+{
+    return HearSignal(i,a,ATLAS_CALL_ALARM);
+}
+
+static bool HearFood(unsigned i, struct ObjectEvent *a)
+{
+    const struct Forager *f=&sForage.actor[i];
+    if (f->appetite < BERRY_HUNGRY || f->avoid || sForage.regroup
+     || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) return FALSE;
+    return HearSignal(i,a,ATLAS_CALL_FOOD);
 }
 
 static void ForgetActor(unsigned i)
@@ -311,6 +324,8 @@ static bool Forage(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int p
         if (best == 6) return FALSE;
         sForage.active = TRUE;
         sForage.idle = 240;
+        // Disclose the discovery, never hidden resource coordinates.
+        AtlasField_CallPeers(i,ATLAS_CALL_FOOD,48);
     }
     dx += LongitudeDelta(sForage.x - px);
     dy += sForage.y - py;
@@ -699,6 +714,8 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
     else if (!seen && PeerAction(b,a,TRUE))
         return;
     else if (!seen && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && Forage(b,a,dx,dy,px,py))
+        return;
+    else if (!seen && HearFood(b-sWild.brains,a))
         return;
     else if (!seen && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && Tend(b,a,dx,dy,px,py))
         return;

@@ -10,6 +10,7 @@ enum AtlasCallKind
     ATLAS_CALL_HELP,
     ATLAS_CALL_STRIKE,
     ATLAS_CALL_RETREAT,
+    ATLAS_CALL_FOOD,
 };
 
 // One current intent per actor. Keep a fixed listener bitset per voice,

@@ -44,9 +44,11 @@ void AtlasCalls_Send(struct AtlasCalls *calls, struct AtlasActorHandle speaker,
                      enum AtlasCallKind kind, u8 duration, const u32 *audience)
 {
     if (speaker.slot >= ATLAS_ACTOR_ROSTER_CAPACITY || !speaker.generation
-     || !duration || kind <= ATLAS_CALL_NONE || kind > ATLAS_CALL_RETREAT) return;
+     || !duration || kind <= ATLAS_CALL_NONE || kind > ATLAS_CALL_FOOD) return;
     BindSlot(calls, speaker.slot, speaker.generation);
     struct AtlasCall *call = &calls->voice[speaker.slot];
+    // Food cues cannot overwrite an urgent current broadcast.
+    if (kind == ATLAS_CALL_FOOD && call->remaining && call->kind != ATLAS_CALL_FOOD) return;
     call->kind = kind;
     call->remaining = duration;
     memset(call->audience, 0, sizeof(call->audience));

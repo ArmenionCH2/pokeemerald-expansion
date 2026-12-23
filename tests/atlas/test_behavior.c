@@ -675,6 +675,59 @@ static void Calls(void)
     puts("Peer calls: audience, timing, cancellation, quiet alarm and no false sight passed");
 }
 
+static void FoodCalls(void)
+{
+    memset(&sWild,0,sizeof(sWild));
+    memset(&sForage,0,sizeof(sForage));
+    memset(&sCalls,0,sizeof(sCalls));
+    memset(sDuel,0,sizeof(sDuel));
+    memset(sRetreat,0,sizeof(sRetreat));
+    memset(emote,0,sizeof(emote));
+    AtlasRelations_Reset(&sRelations);
+    AtlasBehavior_ResetFarm();
+    AtlasDuel_Reset();
+    sPublished=sInTick=FALSE;
+    wall=waterColumn=0;
+    flower=1;
+    submerged=FALSE;
+    longitude=26;
+    gObjectEvents[0].currentCoords.x=26;
+    gObjectEvents[0].currentCoords.y=10;
+    for (unsigned i=0;i<3;i++)
+    {
+        roster.slots[i]=(struct AtlasActorAdmissionSlot){.generation=10+i,.localId=100+i,
+            .state=ATLAS_ACTOR_LIVE,.bound=TRUE,.binding={.objectEventId=i+1,.spriteId=i+1}};
+        gObjectEvents[i+1]=(struct ObjectEvent){.active=1,.localId=100+i,.spriteId=i+1,
+            .currentCoords={i==0 ? 10 : i==1 ? 14 : 12,10},.facingDirection=DIR_EAST};
+        gSprites[i+1].inUse=1;
+        gSprites[i+1].data[0]=i+1;
+        sWild.brains[i].generation=roster.slots[i].generation;
+        sForage.actor[i].appetite=1200;
+    }
+    struct ObjectEvent *speaker=&gObjectEvents[1], *listener=&gObjectEvents[3];
+    sRelations.dense[2][0].calm=FAMILIAR;
+    struct AtlasActorHandle from=AtlasField_Voice(0), to=AtlasField_Voice(2);
+    speaker->facingDirection=DIR_WEST;
+    assert(!Forage(&sWild.brains[0],speaker,16,0,26,10));
+    assert(!AtlasCalls_Peek(&sCalls,from,to,ATLAS_CALL_FOOD));
+    speaker->facingDirection=DIR_EAST;
+    assert(Forage(&sWild.brains[0],speaker,16,0,26,10));
+    assert(AtlasCalls_Peek(&sCalls,from,to,ATLAS_CALL_FOOD)==48);
+    assert(!AtlasCalls_Peek(&sCalls,from,AtlasField_Voice(1),ATLAS_CALL_FOOD));
+    sForage.actor[2].appetite=BERRY_HUNGRY-1;
+    assert(!HearFood(2,listener));
+    assert(AtlasCalls_Peek(&sCalls,from,to,ATLAS_CALL_FOOD)==48);
+    sForage.actor[2].appetite=BERRY_HUNGRY;
+    Think(&sWild.brains[2],listener,14,0,26,10);
+    assert(sWild.brains[2].intent.direction==DIR_WEST && !sWild.brains[2].intent.walk);
+    assert(!sWild.brains[2].sight && !sWild.brains[2].fear && !sForage.actor[2].interest);
+    assert(!HearFood(2,listener) && !Depleted(11,10));
+    listener->facingDirection=DIR_WEST;
+    Think(&sWild.brains[2],listener,14,0,26,10);
+    assert(sForage.actor[2].interest==72 && !Depleted(11,10));
+    puts("PASS food discovery: emitted from sight, familiar hungry cue only, no omniscient claim");
+}
+
 int main(void)
 {
     struct ObjectEvent *a = &gObjectEvents[1];
@@ -752,6 +805,7 @@ int main(void)
     Social();
     Duel();
     Calls();
+    FoodCalls();
     puts("Wildlife competition, warning, temperament, single harvest and renewal passed");
     puts("Wildlife scheduling, noise, sight, escape, wrap, expiry and stale ownership passed");
 }

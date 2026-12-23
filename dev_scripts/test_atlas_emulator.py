@@ -14,8 +14,10 @@ parser.add_argument('--rom',type=Path,default=R/'pokeemerald.gba')
 parser.add_argument('--elf',type=Path,default=R/'pokeemerald.elf')
 parser.add_argument('--save',type=Path,help='Copy a test save; never alter the supplied file')
 parser.add_argument('--tour',choices=['dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused real-key field tour instead of the complete smoke test')
+parser.add_argument('--wildlife-rtc',type=int,help='test-only fixed RTC override for the wildlife route')
 parser.add_argument('--snapshot',type=Path,help='Dump the live journal after world entry instead of the full smoke test')
 args=parser.parse_args()
+if args.wildlife_rtc is not None and (args.tour!='wildlife' or args.wildlife_rtc<=0):parser.error('--wildlife-rtc requires the wildlife tour and positive milliseconds')
 if args.tour and args.snapshot:parser.error('--tour and --snapshot are mutually exclusive')
 if args.tour in ('dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel') and args.save:parser.error('This tour requires a new game')
 out=R/'build/atlas-emulator';out.mkdir(parents=True,exist_ok=True)
@@ -39,36 +41,51 @@ if args.tour in ('social','large','large-duel','large-forage'):
     # Keep this and the forced large-sheet fixtures land-only. Other
     # tours, including wildlife and aquatic, exercise the production mix.
     nm = subprocess.check_output(['arm-none-eabi-nm', '-S', str(args.elf)], text=True)
-    def pool_offset(name, size):
+    def pool_symbol(name, size=None):
         rows = [line.split() for line in nm.splitlines() if line.endswith(' ' + name)]
-        if len(rows) != 1 or int(rows[0][1], 16) != size:
+        if len(rows) != 1 or (size is not None and int(rows[0][1], 16) != size):
             parser.error(f"Unexpected {name} layout")
+        size = int(rows[0][1], 16)
         offset = int(rows[0][0], 16) - 0x08000000
         if offset < 0 or offset + size > rom.stat().st_size:
             parser.error(f"{name} outside ROM")
-        return offset
+        return offset, size
 
     with rom.open('r+b') as f:
-        f.seek(pool_offset('sWaterPools', 56))
+        f.seek(pool_symbol('sWaterPools', 56)[0])
         f.write(bytes(56))
 
 if args.tour in ('large','large-duel','large-forage'):
     # Stress only the harness copy. Keep native object creation, movement,
     # graphics loading and resource allocation intact.
     import struct
-    offset = pool_offset('sLandPools', 140)
+    offset, size = pool_symbol('sLandPools')
+    spans, span_size = pool_symbol('sLandPoolStarts', 100)
+    if size % 2:
+        parser.error("Odd land pool size")
     with rom.open('r+b') as f:
-        f.seek(offset)
-        original = struct.unpack('<70H', f.read(140))
-        # Steelix, Kingambit and Hydrapple use 64x64 sheets.
-        pattern = (208, 1375, 1426, 1426, 1375, 1426, 208)
+        f.seek(spans)
+        starts = struct.unpack('<50H', f.read(span_size))
+        entries = size // 2
+        if starts[0] != 0 or starts[-1] != entries:
+            parser.error("Unexpected land pool bounds")
+        replacements = []
+        pattern = ((1426,1375,208),(208,1375),(1426,),(208,))
+        for h in range(10):
+            row = starts[h*5:h*5+5]
+            if row[0] != len(replacements) or any(a >= b for a,b in zip(row,row[1:])):
+                parser.error("Invalid land pool spans")
+            for tier, (begin,end) in enumerate(zip(row,row[1:])):
+                choices = pattern[tier] if args.tour == 'large' else (321,)
+                replacements.extend(choices[i % len(choices)] for i in range(end-begin))
+        if len(replacements) != entries:
+            parser.error("Incorrect fixture size")
         if args.tour != 'large':
-            # One shared Wailord sheet keeps overlay tests independent of
-            # the separate distinct-sheet exhaustion test.
-            pattern = (321,) * 7
             args.tour = args.tour.split('-')[1]
         f.seek(offset)
-        f.write(struct.pack('<70H', *(pattern[i % 7] if n else 0 for i, n in enumerate(original))))
+        f.write(struct.pack(f'<{entries}H', *replacements))
 exe=out/'emulator'
 subprocess.run([os.environ.get('CC','cc'),'-O2',str(R/'tests/atlas/emulator.c'),'-lmgba','-o',str(exe)],check=True)
-subprocess.run([str(exe),str(rom),str(symbols)]+([str(args.snapshot)] if args.snapshot else ['--'+args.tour] if args.tour else []),cwd=R,check=True,timeout=600,pass_fds=(run_lock.fileno(),))
+option=[str(args.snapshot)] if args.snapshot else ['--'+args.tour] if args.tour else []
+if args.wildlife_rtc is not None:option=['--wildlife-rtc='+str(args.wildlife_rtc)]
+subprocess.run([str(exe),str(rom),str(symbols)]+option,cwd=R,check=True,timeout=600,pass_fds=(run_lock.fileno(),))

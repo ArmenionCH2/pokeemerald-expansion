@@ -1277,6 +1277,7 @@ static void populationTour(uint32_t savePointer)
     unsigned peak=0, dir=16, ticks=0, samples=0, full=0;
     unsigned phase=core->busRead8(core,roam+1202);
     unsigned moving[5]={0}, observed[5]={0};
+    unsigned char boundSpecies[0x4000]={0};
     for (unsigned batch=0;batch<600 && full<360;batch++)
     {
         uint32_t before=core->busRead32(core,core->busRead32(core,savePointer));
@@ -1304,7 +1305,17 @@ static void populationTour(uint32_t savePointer)
             }
             phase=next;
         }
-        actors();
+        struct ActorView view=actors();
+        for(unsigned i=0;i<3;i++)if(view.mask&(1u<<i))
+        {
+            unsigned id=core->busRead16(core,rosterAddr+28*i+12);
+            assert(id>0 && id<sizeof(boundSpecies));
+            if(!boundSpecies[id])
+            {
+                boundSpecies[id]=1;
+                printf("Production native binding species=%u\n",id);
+            }
+        }
         uint32_t after=core->busRead32(core,core->busRead32(core,savePointer));
         if (before==after)
         {
@@ -1815,6 +1826,227 @@ static void duelTour(void)
     puts("PASS native warning, aim, flight, two dodges, two quick counters, concurrent shots, interrupt and retry, two bound bars, injury, retreat and recovery");
 }
 
+/* Candidate presentation: fixture changes only encounter pools in a disposable
+ * copy of this ROM. Observe real field movement, hardware OAM and sheet reuse. */
+struct PresentationTarget
+{
+    unsigned species, width, admitted, visible, animated, art, restored, shownAfterRestore;
+    uint32_t pictures, animationTable, normalPalette, expected[8];
+    unsigned frameCount, requiresArtChange, paletteVerified;
+};
+static unsigned qualified(const struct PresentationTarget *a)
+{
+    return a->admitted && a->visible && a->animated && (a->art || !a->requiresArtChange) && a->restored && a->shownAfterRestore && a->paletteVerified;
+}
+struct PresentationLast
+{
+    uint32_t generation, hash;
+    unsigned tile, anim;
+};
+static unsigned presentationIndex(struct PresentationTarget *p,unsigned n,unsigned species)
+{
+    for(unsigned i=0;i<n;i++)if(p[i].species==species)return i;
+    fprintf(stderr,"Unexpected test species %u\n",species);abort();
+}
+static unsigned presentationSpecies(unsigned slot)
+{
+    return core->busRead16(core,rosterAddr+28*slot+12);
+}
+static unsigned oamMatch(unsigned a0,unsigned a1,unsigned a2)
+{
+    for(unsigned i=0;i<128;i++)
+    {
+        uint32_t addr=0x07000000+8*i;
+        if(core->busRead16(core,addr)==a0 && core->busRead16(core,addr+2)==a1
+            && core->busRead16(core,addr+4)==a2)return 1;
+    }
+    return 0;
+}
+static unsigned presentationOam(uint32_t sprite,uint32_t expectedTable,unsigned a0,unsigned a1,unsigned a2)
+{
+    uint32_t table=core->busRead32(core,sprite+0x18);
+    unsigned mode=core->busRead8(core,sprite+0x42);
+    assert(table==expectedTable && (mode&63)<6 && (mode>>6)<=2);
+    if(!(mode>>6))return oamMatch(a0,a1,a2);
+    uint32_t entry=table+8*(mode&63),parts=core->busRead32(core,entry+4);
+    if(!parts)return oamMatch(a0,a1,a2);
+    unsigned n=core->busRead8(core,entry);
+    assert(n && n<=3);
+    static const unsigned widths[3][4]={{8,16,32,64},{16,32,32,64},{8,8,16,32}};
+    static const unsigned heights[3][4]={{8,16,32,64},{8,8,16,32},{16,32,32,64}};
+    int bx=(int)(a1&511)-(int8_t)core->busRead8(core,sprite+0x28);
+    int by=(int)(a0&255)-(int8_t)core->busRead8(core,sprite+0x29);
+    for(unsigned i=0;i<n;i++)
+    {
+        uint32_t sub=parts+4*i;
+        int x=(int8_t)core->busRead8(core,sub),y=(int8_t)core->busRead8(core,sub+1);
+        unsigned packed=core->busRead16(core,sub+2),shape=packed&3,size=packed>>2&3;
+        assert(shape<3);
+        if(a1&0x1000)x=-x-(int)widths[shape][size];
+        if(a1&0x2000)y=-y-(int)heights[shape][size];
+        unsigned c0=(a0&0x3f00)|(shape<<14)|((by+y)&255);
+        unsigned c1=(a1&0x3e00)|(size<<14)|((bx+x)&511);
+        unsigned c2=(a2&0xfc00)|((a2+(packed>>4&1023))&1023);
+        if((mode>>6)<2)c2=(c2&0xf3ff)|((packed>>14)<<10);
+        if(!oamMatch(c0,c1,c2))return 0;
+    }
+    return 1;
+}
+static void waitForStartMenu(void)
+{
+    uint32_t main=symbol("gMain"),field=symbol("CB2_Overworld");
+    uint32_t tasks=symbol("gTasks"),task=symbol("Task_ShowStartMenu");
+    uint32_t lock=symbol("sLockFieldControls"),fade=symbol("gPaletteFade");
+    unsigned i;
+    for(i=0;i<600;i++)
+    {
+        if(core->busRead32(core,main+4)==(field|1) &&
+           core->busRead8(core,lock) && !(core->busRead32(core,fade+12)&0x80000000u))
+            for(unsigned t=0;t<16;t++)
+            {
+                uint32_t q=tasks+40*t;
+                if(core->busRead8(core,q+4) && core->busRead32(core,q)==(task|1)
+                 && core->busRead16(core,q+8)==1)return;
+            }
+        frames(0,1);
+    }
+    assert(i<600);
+}
+static int presentationTour(const char *manifest)
+{
+    struct PresentationTarget p[3]={{0}};
+    struct PresentationLast last[3]={{0}};
+    uint32_t restoredGeneration[3]={0}, walkGeneration[3]={0};
+    unsigned walkArt[3]={0};
+    char pic[80],anim[80],pal[80],path[128];unsigned n=0,id,width,frameCount,maxLive=0,maxDistinct=0,nextMap=0;
+    FILE *in=fopen(manifest,"r");assert(in);
+    while(fscanf(in,"%u %79s %79s %79s %u %u",&id,pic,anim,pal,&width,&frameCount)==6)
+    {
+        assert(n<3 && id && id<0x4000 && width==32 && (frameCount==6||frameCount==8));
+        for(unsigned i=0;i<n;i++)assert(p[i].species!=id);
+        p[n].species=id;p[n].width=width;p[n].pictures=symbol(pic);p[n].animationTable=symbol(anim);p[n].normalPalette=symbol(pal);p[n].frameCount=frameCount;
+        for(unsigned i=0;i<frameCount;i++)assert(fscanf(in,"%x",&p[n].expected[i])==1);
+        for(unsigned i=0;i<frameCount;i+=2)p[n].requiresArtChange|=p[n].expected[i]!=p[n].expected[i+1];
+        n++;
+    }
+    assert(feof(in) && n);fclose(in);
+    uint32_t mapActive=symbol("gAtlasMapActive"),cursor=symbol("sStartMenuCursorPos"),oamTable=symbol("sOamTables_32x32");
+    uint32_t faded=symbol("gPlttBufferFaded"),unfaded=symbol("gPlttBufferUnfaded"),fade=symbol("gPaletteFade"),bitmap=symbol("sSpriteTileAllocBitmap");
+    for(unsigned t=0;t<6800;t++)
+    {
+        static const unsigned dirs[]={16,128,32,64};
+        unsigned key=t<180?0:t<220?64:t<300?0:t<370?128:t<450?0:t<520?16:t<600?0:dirs[(t-600)/140%4];
+        if(t>=3200)key=t%300<240?16:128;
+        frames(key?key|2:0,1);
+        struct ActorView v=actors();unsigned live=0,distinct=0,needMap=0;
+        for(unsigned i=0;i<3;i++)
+        {
+            if(!(v.mask&(1u<<i))) { memset(&last[i],0,sizeof(last[i])); walkGeneration[i]=0;walkArt[i]=0;continue; }
+            if(walkGeneration[i]!=v.generation[i]) { walkGeneration[i]=0; walkArt[i]=0; }
+            unsigned q=presentationIndex(p,n,presentationSpecies(i));struct PresentationTarget *a=&p[q];
+            a->admitted++;live++;distinct|=1u<<q;
+            unsigned sprite=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*i+21);
+            assert(core->busRead32(core,sprite+0x0c)==a->pictures);
+            assert(core->busRead32(core,sprite+0x08)==a->animationTable);
+            assert(core->busRead8(core,sprite+0x3f)&0x40);
+            unsigned a0=core->busRead16(core,sprite),a1=core->busRead16(core,sprite+2),a2=core->busRead16(core,sprite+4);
+            assert((a0>>14)==0 && (a1>>14)==2);
+            if(t%5 || qualified(a))continue;
+            if((core->busRead8(core,sprite+0x3e)&4) || (core->busRead8(core,sprite+0x3f)&4) || (core->busRead32(core,fade+12)&0x80000000u))continue;
+            int x=a1&511,y=a0&255;
+            if(x>=256)x-=512;if(y>=160)y-=256;
+            if(x<0 || y<0 || x+32>240 || y+32>160)continue;
+            if((a0&0x0300)!=0 || (a0&0x0c00)==0x0800 || (a0&0x2000))continue;
+            if(!presentationOam(sprite,oamTable,a0,a1,a2))continue;
+            unsigned tile=a2&1023,start=core->busRead16(core,sprite+0x40),tag=(0xce00+0x4000+a->species)&0xffff,range=0;
+            while(range<64 && core->busRead16(core,tileTags+2*range)!=tag)range++;
+            assert(range<64 && core->busRead16(core,tileRanges+4*range)==start);
+            unsigned count=core->busRead16(core,tileRanges+4*range+2);
+            assert(count==16*(1+a->frameCount));
+            assert(tile>=start+16 && !((tile-start)%16) && tile+16<=start+count && tile+16<=1024);
+            for(unsigned k=start;k<start+count;k++)
+                assert(core->busRead8(core,bitmap+k/8)&(1u<<(k%8)));
+            for(unsigned k=0;k<64;k++)
+            {
+                if(k==range || core->busRead16(core,tileTags+2*k)==0xffff)continue;
+                unsigned other=core->busRead16(core,tileRanges+4*k);
+                unsigned length=core->busRead16(core,tileRanges+4*k+2);
+                assert(!length || other>=start+count || other+length<=start);
+            }
+            assert((core->busRead16(core,0x04000000)&0x1040)==0x1040);
+            unsigned ink=0,colors=0,match=1;uint32_t hash=2166136261u;
+            for(unsigned k=0;k<512;k+=2)
+            {
+                unsigned w=core->busRead16(core,0x06010000+tile*32+k);
+                ink|=w;hash=(hash^w)*16777619u;
+            }
+            unsigned palette=a2>>12,normalMatch=1;
+            for(unsigned k=1;k<16;k++)
+            {
+                unsigned c=core->busRead16(core,0x05000200+palette*32+k*2);
+                colors|=c;
+                match&=c==core->busRead16(core,faded+0x200+palette*32+k*2);
+                normalMatch&=core->busRead16(core,unfaded+0x200+palette*32+k*2)==core->busRead16(core,a->normalPalette+k*2);
+            }
+            if(!ink || !colors || !match)continue;
+            unsigned frameIndex=(tile-start)/16-1;
+            assert(frameIndex<a->frameCount && hash==a->expected[frameIndex]);
+            if(!a->visible){snprintf(path,sizeof(path),"build/atlas-emulator/presentation-%u.ppm",a->species);shot(path);}
+            a->visible++;
+            a->paletteVerified|=normalMatch;
+            if(restoredGeneration[i]==v.generation[i])
+            {
+                if(!a->shownAfterRestore){snprintf(path,sizeof(path),"build/atlas-emulator/restored-%u.ppm",a->species);shot(path);}
+                a->shownAfterRestore++;
+            }
+            unsigned animNum=core->busRead8(core,sprite+0x2a);
+            if(last[i].generation==v.generation[i] && animNum>=4 && animNum<8 && last[i].anim==animNum)
+            {
+                if(last[i].tile!=tile-start){a->animated++;walkGeneration[i]=v.generation[i];}
+                if(last[i].hash!=hash){a->art++;walkArt[i]=1;}
+            }
+            last[i]=(struct PresentationLast){v.generation[i],hash,tile-start,animNum};
+            needMap|=walkGeneration[i]==v.generation[i] && (walkArt[i] || !a->requiresArtChange) && !a->shownAfterRestore;
+        }
+        if(live>maxLive)maxLive=live;
+        unsigned sheets=__builtin_popcount(distinct);if(sheets>maxDistinct)maxDistinct=sheets;
+        if(needMap && t>=nextMap)
+        {
+            frames(0,32);settle();press(8);waitForStartMenu();
+            struct ActorView before=actors();
+            for(unsigned i=0;core->busRead8(core,cursor)!=0 && i<8;i++)press(64);
+            assert(core->busRead8(core,cursor)==0);
+            press(1);for(unsigned f=0;!core->busRead8(core,mapActive) && f<600;f++)frames(0,1);
+            assert(core->busRead8(core,mapActive));
+            press(2);waitForStartMenu();assert(!core->busRead8(core,mapActive));
+            struct ActorView after=actors();
+            for(unsigned i=0;i<3;i++)if(before.mask&(1u<<i))
+            {
+                assert((after.mask&(1u<<i)) && after.generation[i]==before.generation[i]);
+                unsigned q=presentationIndex(p,n,presentationSpecies(i));
+                unsigned sprite=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*i+21);
+                assert(core->busRead32(core,sprite+0x0c)==p[q].pictures);
+                if(walkGeneration[i]==before.generation[i] && (walkArt[i] || !p[q].requiresArtChange))
+                {p[q].restored++;restoredGeneration[i]=after.generation[i];}
+            }
+            press(2);settle();
+            nextMap=t+120;memset(last,0,sizeof(last));
+        }
+        unsigned complete=1;
+        for(unsigned i=0;i<n;i++)complete&=qualified(&p[i]);
+        if(complete && t>=1200)break;
+    }
+    unsigned passed=1;
+    for(unsigned i=0;i<n;i++)
+    {
+        unsigned ok=qualified(&p[i]);
+        printf("PRESENTATION species=%u admitted=%u oam_ink=%u anim_change=%u art_change=%u restored=%u post_restore=%u normal_palette=%u %s\n",p[i].species,p[i].admitted,p[i].visible,p[i].animated,p[i].art,p[i].restored,p[i].shownAfterRestore,p[i].paletteVerified,ok?"PASS":"UNOBSERVED");
+        passed&=ok;
+    }
+    printf("PRESENTATION PRESSURE peak_live=%u peak_distinct_sheets=%u\n",maxLive,maxDistinct);
+    return passed?0:3;
+}
+
 int main(int argc,char **argv)
 {
     unsigned frame;
@@ -1827,18 +2059,27 @@ int main(int argc,char **argv)
     tileTags=symbol("sSpriteTileRangeTags");tileRanges=symbol("sSpriteTileRanges");paletteTags=symbol("sSpritePaletteTags");
     core=mCoreFind(argv[1]);assert(core&&core->init(core));mCoreInitConfig(core,NULL);
     core->setVideoBuffer(core,pixels,240);assert(mCoreLoadFile(core,argv[1]));assert(mCoreAutoloadSave(core));
+    int presentation=argc==4 && !strncmp(argv[3],"--presentation=",15);
     int population=argc==4 && !strcmp(argv[3],"--population");
     int dive=argc==4 && !strcmp(argv[3],"--dive");
     int aquatic=argc==4 && !strcmp(argv[3],"--aquatic");
     int large=argc==4 && !strcmp(argv[3],"--large");
-    int wildlife=argc==4 && !strcmp(argv[3],"--wildlife");
+    int wildlife=argc==4 && (!strcmp(argv[3],"--wildlife") || !strncmp(argv[3],"--wildlife-rtc=",15));
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(dive || aquatic || large || population || wildlife || forage || social || duel)
+    if(presentation || dive || aquatic || large || population || wildlife || forage || social || duel)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=duel ? 1744718465000LL : social ? 1744718405000LL : forage ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=duel ? 1744718465000LL : (social || wildlife) ? 1744718405000LL : forage ? 1744718479000LL : 1744718435000LL;
+        if(wildlife && !strncmp(argv[3],"--wildlife-rtc=",15))
+        {
+            char *end;
+            long long value=strtoll(argv[3]+15,&end,10);
+            assert(end!=argv[3]+15 && !*end && value>0);
+            core->rtc.value=value;
+        }
+        printf("Fixed test RTC %lld\n",(long long)core->rtc.value);
     }
     core->reset(core);
     unsigned generating=0;
@@ -1865,6 +2106,7 @@ int main(int argc,char **argv)
     printf("WORLD SEED %u\n",core->busRead32(core,symbol("gAtlasWorldSeed")));
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
+    if(presentation){int result=presentationTour(argv[3]+15);core->deinit(core);return result;}
     if(dive || aquatic || large || population || wildlife || forage || social || duel)
     {
         if(dive) diveTour();

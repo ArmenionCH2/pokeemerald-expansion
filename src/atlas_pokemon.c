@@ -64,9 +64,12 @@ static u16 RegionalSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell *cell,
 {
     u32 draw = Mix(hash ^ 0xDE97B31Du);
     enum LandPool habitat = LandPoolFor(cell, draw);
-    const u16 *pool = sLandPools[habitat];
+    const u16 *starts = sLandPoolStarts[habitat];
+    u16 begin = starts[rarity], count = starts[rarity+1] - begin;
+    if (count == 1)
+        return sLandPools[begin];
     if (rarity >= ATLAS_POKEMON_RARE)
-        return pool[5 + rarity - ATLAS_POKEMON_RARE];
+        return sLandPools[begin + ((draw >> 4) % count)];
 
     // Same dominant species throughout a 65,536-tile region. Three of
     // four draws use it. The rest sample the whole local tier uniformly.
@@ -77,9 +80,7 @@ static u16 RegionalSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell *cell,
                      ^ ((u32)(y + ATLAS_WORLD_HALF_HEIGHT) >> 16) * 0x85EBCA77u
                      ^ (u32)habitat * 0xC2B2AE35u ^ rarity);
     u32 pick = (draw & 12) ? region : draw >> 4;
-    if (rarity == ATLAS_POKEMON_UNCOMMON)
-        return pool[3 + (pick & 1)];
-    return pool[pool[2] ? pick % 3 : pick & 1];
+    return sLandPools[begin + pick % count];
 }
 
 enum { ATLAS_OFFSHORE_SEA = ATLAS_LAKE + 1, ATLAS_DEEP_SEA, ATLAS_COLD_LAKE };

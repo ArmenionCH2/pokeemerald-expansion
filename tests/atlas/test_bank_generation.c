@@ -8,7 +8,7 @@ static u16 map[1190];
 static void InstallLake(void)
 {
     for(unsigned i=0;i<ATLAS_PLAN_COUNT;i++)
-        gAtlasPlan[i]=(struct AtlasPlanNode){i,0,1,0,160,190,210,160};
+        gAtlasPlan[i]=(struct AtlasPlanNode){.parent=i,.continent=1,.height=160,.rain=190,.humidity=210,.water=160};
     unsigned id=24*ATLAS_PLAN_WIDTH+48;
     gAtlasPlan[id].height=150;gAtlasPlan[id].water=165;gAtlasPlan[id].basin=ATLAS_LAKE_FLAG|1;
     AtlasPlan_ResetSample();AtlasWater_Reset();

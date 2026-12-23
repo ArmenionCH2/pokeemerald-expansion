@@ -50,7 +50,7 @@ Run `python3 dev_scripts/test_atlas_emulator.py --tour social` for a fixed-clock
 
 ### Pokémon calls
 
-[Calls](../../include/atlas_calls.h) express intent independently of emotes. The [transport](../../src/atlas_calls.c) handles lifetime and delivery. [Behavior](../../src/atlas_behavior.c) chooses who hears each call and how to respond. Calls use active field ticks, with one current message per speaker and 24 bytes of total working memory on ARM. A newer call replaces an older one. Each eligible listener can receive it once. Generation checks protect both ends when actors leave the roster. Changing world seeds clears the calls.
+[Calls](../../include/atlas_calls.h) express intent independently of emotes. The [transport](../../src/atlas_calls.c) handles lifetime and delivery. [Behavior](../../src/atlas_behavior.c) chooses who hears each call and how to respond. Calls use active field ticks, with one current message per speaker and 24 bytes of total working memory on ARM. A newer urgent call replaces an older one; a food cue cannot overwrite an urgent broadcast. Each eligible listener can receive it once. Generation checks protect both ends when actors leave the roster. Changing world seeds clears the calls.
 
 | Call | Meaning | Listener behavior |
 | --- | --- | --- |
@@ -58,8 +58,9 @@ Run `python3 dev_scripts/test_atlas_emulator.py --tour social` for a fixed-clock
 | HELP | I am in a dispute | For 96 ticks a potential helper can turn toward a friend after the warning. Joining requires sight and the usual social checks. |
 | STRIKE | Release together | The remaining lifetime is the time to impact. A ready helper with at least 24 ticks left can synchronize. Otherwise its own attack takes 36 ticks. Interruption and dodging cancel unread timing calls. |
 | RETREAT | I am withdrawing | An active helper can accompany the speaker for 60 ticks on surrender or 120 after injury. |
+| FOOD | I discovered food | A familiar hungry land resident can turn toward the caller for 48 active ticks; no hidden patch location, automatic food claim or movement is granted. |
 
-Hearing uses Manhattan distance of up to five tiles at emission. A listener must already recognize the caller as familiar. Facing and walls affect vision independently. A call does not compel a response. Food disputes and combat still share local encounter state for collision, aim and safety. These messages are transient and have no text or audio assets.
+Hearing uses Manhattan distance of up to five tiles at emission. A listener must already recognize the caller as familiar. Facing and walls affect vision independently. A call does not compel a response. Food disputes and combat still share local encounter state for collision, aim and safety. These messages are transient and have no text or audio assets. The FOOD cue is host-tested; native presentation and field route verification are pending.
 
 ### First meeting experiment
 

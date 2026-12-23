@@ -65,7 +65,7 @@ int main(void)
         }
         AtlasGeo_Begin(ATLAS_GEO_VOLCANO);assert(AtlasGeo_Step()==3);
         AtlasGeo_Begin(ATLAS_GEO_GROVE);assert(AtlasGeo_Step()==3);
-        for(i=0;i<ATLAS_PLAN_COUNT;i++)gAtlasPlan[i].parent=0xFFFF;
+        for(i=0;i<ATLAS_PLAN_COUNT;i++)gAtlasPlan[i].parent=ATLAS_PARENT_NONE;
         for(type=ATLAS_GEO_RIVER;type<=ATLAS_GEO_VALLEY;type+=ATLAS_GEO_VALLEY-ATLAS_GEO_RIVER)
         {
             AtlasGeo_Begin(type);

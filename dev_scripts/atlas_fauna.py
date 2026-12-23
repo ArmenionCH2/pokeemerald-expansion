@@ -3,6 +3,8 @@ import argparse
 from collections import Counter, defaultdict
 import csv
 import re
+import shutil
+import atlas_habitats
 import subprocess
 import tempfile
 from pathlib import Path
@@ -24,7 +26,7 @@ def aquatic_rows():
                 yield name, {"habitat": habitat, "rarity": tier}
 
 
-def audit(out, source):
+def audit(out, source, selector):
     constants = ROOT / "include/constants"
     dex = (constants / "pokedex.h").read_text().split("enum NationalDexOrder")[1].split("};")[0]
     names = re.findall(r"^\s*NATIONAL_DEX_(\w+),", dex, re.M)[1:]
@@ -34,8 +36,6 @@ def audit(out, source):
     for name, target in aliases.items():
         if target in ids:
             ids[name] = ids[target]
-    selector = set(re.findall(r"SPECIES_(\w+)", (ROOT / "src/data/atlas_habitats.h").read_text()))
-    selector.update(dict(aquatic_rows()))
     graphics = {}
     if source:
         # Expand family macros first. A source-only grep misses e.g. Unown.
@@ -72,26 +72,53 @@ def main():
     parser.add_argument("--species-source", type=Path, help="preprocessed src/pokemon.c for graphics audit")
     parser.add_argument("--sites", type=int, default=1, help="windows per biome per longitude third (1–64)")
     parser.add_argument("--require-all", action="store_true", help="fail if any pool member was missed")
+    parser.add_argument("--include-candidates", action="store_true", help="legacy alias: survey the active 150-species roster")
+    parser.add_argument("--baseline88", action="store_true", help="survey the original 88-species roster in an isolated fixture")
+    parser.add_argument("--strict", action="store_true", help="passable dry tiles, separate cold-lake sampling and seam equivalence")
     args = parser.parse_args()
     if not 1 <= args.sites <= 64:
         parser.error("sites must be 1–64")
     seed = args.seed
     if not 0 <= seed < 2**32:
         parser.error("seed must fit u32")
+    if args.baseline88 and args.include_candidates:parser.error("choose baseline or active roster")
+    sources=(atlas_habitats.SOURCE,) if args.baseline88 else atlas_habitats.ACTIVE_SOURCES
+    roster = {}
+    for source in sources:
+        with source.open() as f:
+            for row in csv.DictReader(f):
+                if row["species"] in roster:
+                    raise ValueError(f"duplicate {row['species']}")
+                roster[row["species"]] = row
+    for name, row in aquatic_rows():
+        if name in roster:
+            raise ValueError(f"duplicate aquatic species {name}")
+        roster[name] = row
+    if len(roster)!=(88 if args.baseline88 else 150):
+        raise ValueError("unexpected roster size")
     out = ROOT / "build/fauna" / str(seed)
+    out=out/("baseline88" if args.baseline88 else "active150")
     if args.sites > 1:
         out = out / f"sites-{args.sites}"
+    if args.strict:
+        out = out / "strict"
+    if (ROOT / "src/data/atlas_habitats.h").read_text() != atlas_habitats.render():
+        raise ValueError("production habitat header is stale")
     out.mkdir(parents=True, exist_ok=True)
-    names = audit(out, args.species_source)
+    names = audit(out, args.species_source, set(roster))
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "fauna"
-        compile_sampler(exe, "fauna.c", ("pokemon",))
+        overrides = {}
+        if args.baseline88:
+            work = Path(tmp)
+            (work / "data").mkdir()
+            (work / "data/atlas_habitats.h").write_text(atlas_habitats.render(sources))
+            shutil.copyfile(ROOT / "src/atlas_pokemon.c", work / "atlas_pokemon.c")
+            overrides["pokemon"] = work / "atlas_pokemon.c"
+        compile_sampler(exe, "fauna.c", ("pokemon",), overrides)
         with (out / "locations.csv").open("w") as f:
-            subprocess.run([exe, str(seed), str(args.sites)], stdout=f, check=True)
+            subprocess.run([exe, str(seed), str(args.sites)] + (["strict"] if args.strict else []), stdout=f, check=True)
     examples = {}
-    with (ROOT / "data/atlas/habitats.csv").open() as f:
-        roster = {row["species"]: row for row in csv.DictReader(f)}
-    roster.update(aquatic_rows())
     sites = defaultdict(Counter)
     with (out / "locations.csv").open() as f:
         for row in csv.DictReader(f):
@@ -102,6 +129,8 @@ def main():
             name = names[species] if species else "-"
             sites[site][name] += 1
             if species:
+                if name not in roster:
+                    raise ValueError(f"unregistered selected species {name}")
                 entry = roster[name]
                 expected = entry["habitat"] if entry["habitat"] in WATER else "DRY"
                 if expected != water:

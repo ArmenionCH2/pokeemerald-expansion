@@ -29,8 +29,29 @@ static void Grow(unsigned ticks)
     while (ticks--) AtlasOrchard_Tick(&sOrchard);
 }
 
+/* Compare cached and uncached appetite against the original expression.
+ * The invalid-id cases deliberately leave the cache untouched. */
+static void AppetiteEquivalence(void)
+{
+    const struct AtlasActorSpawnKey key={.worldSeed=0xABCDEFu,.worldX=40074999,.worldY=-9999999,.species=SPECIES_ZIGZAGOON};
+    const u32 hash=key.worldSeed ^ (u32)key.worldX*2654435761u ^ (u32)key.worldY*2246822519u ^ key.species;
+    const unsigned times[]={0,1,179,180,1000,0xffffffffu};
+    for (unsigned id=0;id<=ATLAS_TRACKS+1;id++)
+    for (unsigned h=0;h<=1201;h+=13)
+    for (unsigned t=0;t<sizeof(times)/sizeof(*times);t++)
+    {
+        struct AtlasOrchard farm={0};
+        bool8 valid=id && id<=ATLAS_TRACKS;
+        if (valid) farm.hunger[id-1]=h;
+        unsigned want=valid && h ? h-1 : 540+((hash>>12)%661);
+        want=times[t]>=BERRY_FULL_HUNGER-want ? BERRY_FULL_HUNGER : want+times[t];
+        assert(AtlasOrchard_Appetite(&farm,id,&key,times[t])==want);
+        if (valid) assert(farm.hunger[id-1]==want+1);
+    }
+}
 int main(void)
 {
+    AppetiteEquivalence();
     struct AtlasTrack *t=Resident(8,10);
     flower=1;
     sOrchard.hunger[0]=1201;

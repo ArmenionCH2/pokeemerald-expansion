@@ -44,8 +44,9 @@ int main(void)
     setbuf(stdout,NULL);assert(AtlasWorld_SetGeneration(25));
     assert(AtlasPlan_Begin(0));
     /* Worst occupancy: one lake through all packing offsets and polar rows. */
-    for(unsigned id=0;id<ATLAS_PLAN_COUNT;id++)gAtlasPlan[id]=(struct AtlasPlanNode){.height=140,.water=150,.basin=ATLAS_LAKE_FLAG};
+    for(unsigned id=0;id<ATLAS_PLAN_COUNT;id++)gAtlasPlan[id]=(struct AtlasPlanNode){.parent=id,.height=140,.water=150,.basin=ATLAS_LAKE_FLAG};
     FinishFixture();assert(Verify()==1);
+    for(unsigned id=0;id<ATLAS_PLAN_COUNT;id++)assert(gAtlasPlan[id].parent==id);
     assert(AtlasPlan_LakeId(INT_MIN,INT_MIN)==0);
     assert(AtlasPlan_LakeId(0,ATLAS_WORLD_HALF_HEIGHT)==0);
     assert(AtlasPlan_Begin(1));

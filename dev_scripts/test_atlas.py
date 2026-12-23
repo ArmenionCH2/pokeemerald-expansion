@@ -21,7 +21,7 @@ groups = {
     'region': ['region'],
     'place': ['place'],
     'state weather': ['state','state_codec','weather'],
-    'pokemon': ['atlas_pokemon', 'atlas_pokemon_boundaries'],
+    'pokemon': ['atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint'],
     'actor_identity roam': ['roam'],
     'actor_identity': ['atlas_actor_identity', 'actor_identity_property'],
     'actor_identity actor_admission': ['actor_admission'],
@@ -31,7 +31,7 @@ groups = {
     'mountain tiles tiles_data': ['atlas_tiles'],
     '': ['intent','schedule','stream_polar','stream_frontier_native','stream_poison_native','metatile_roles','water_equivalence','water_junctions','bank_profile','canyon_profile','wet_floodplain_profile','estuary_profile','floodplain_profile','creek_profile','creek_budget','headwater_budget','distributary_budget'],
     'plan climate': ['plan_cache_native'],
-    ' '.join(world)+' place': ['lake_identity','river_identity'],
+    ' '.join(world)+' place': ['lake_identity','river_identity','plan_storage'],
 }
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--case',action='append',choices=sorted(case for cases in groups.values() for case in cases),
@@ -39,6 +39,7 @@ parser.add_argument('--case',action='append',choices=sorted(case for cases in gr
 selected=parser.parse_args().case
 if not selected or 'atlas_pokemon' in selected:
     subprocess.run(['python3', 'dev_scripts/atlas_habitats.py', '--check'], cwd=R, check=True)
+    subprocess.run(['python3', 'tests/atlas/test_habitat_candidates.py'], cwd=R, check=True)
 for modules, cases in groups.items():
     for case in cases:
         if selected and case not in selected:continue
