@@ -12,10 +12,13 @@ enum AtlasCallKind
     ATLAS_CALL_RETREAT,
     ATLAS_CALL_FOOD,
     ATLAS_CALL_RIVAL, // I directly observed a threatening rival.
+    ATLAS_CALL_RALLY, // I am here; a familiar peer may acknowledge me.
 };
 
 // One current intent per actor. Keep a fixed listener bitset per voice,
 // using the small layout for native and ten-actor rosters.
+enum { ATLAS_RALLY_TICKS = 36, ATLAS_RALLY_DECISIONS = 8 };
+
 enum { ATLAS_AUDIENCE_BYTES = ATLAS_ACTOR_ROSTER_CAPACITY <= 16 ? 2 : 8 };
 _Static_assert(ATLAS_ACTOR_ROSTER_CAPACITY <= 8 * ATLAS_AUDIENCE_BYTES, "Voice mask capacity");
 

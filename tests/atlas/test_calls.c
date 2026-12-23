@@ -107,6 +107,39 @@ int main(void)
     AtlasCalls_Send(&calls,next,ATLAS_CALL_RIVAL,36,audience);
     for(unsigned t=0;t<36;t++) AtlasCalls_Tick(&calls);
     assert(!AtlasCalls_Receive(&calls,next,second,ATLAS_CALL_RIVAL));
+    // Rally is strictly less urgent than food, rival, and combat messages.
+    // Its existing voice remains fixed even when its first recipient hears it.
+    for (unsigned k=ATLAS_CALL_ALARM;k<=ATLAS_CALL_RIVAL;k++)
+    {
+        enum AtlasCallKind prior=(enum AtlasCallKind)k;
+        AtlasCalls_Send(&calls,next,prior,48,audience);
+        AtlasCalls_Send(&calls,next,ATLAS_CALL_RALLY,ATLAS_RALLY_TICKS,audience);
+        assert(!AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_RALLY));
+        assert(AtlasCalls_Receive(&calls,next,first,prior)==48);
+        AtlasCalls_Cancel(&calls,next,prior);
+
+        AtlasCalls_Send(&calls,next,ATLAS_CALL_RALLY,ATLAS_RALLY_TICKS,audience);
+        assert(AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_RALLY)==ATLAS_RALLY_TICKS);
+        AtlasCalls_Send(&calls,next,prior,48,audience);
+        assert(!AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_RALLY));
+        assert(AtlasCalls_Receive(&calls,next,first,prior)==48);
+        AtlasCalls_Cancel(&calls,next,prior);
+    }
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_RALLY,ATLAS_RALLY_TICKS,audience);
+    assert(AtlasCalls_Receive(&calls,next,first,ATLAS_CALL_RALLY)==ATLAS_RALLY_TICKS);
+    AtlasCalls_Tick(&calls);
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_RALLY,ATLAS_RALLY_TICKS,audience);
+    assert(!AtlasCalls_Peek(&calls,next,first,ATLAS_CALL_RALLY));
+    assert(AtlasCalls_Peek(&calls,next,second,ATLAS_CALL_RALLY)==ATLAS_RALLY_TICKS-1);
+    for(unsigned t=1;t<ATLAS_RALLY_TICKS;t++) AtlasCalls_Tick(&calls);
+    assert(!AtlasCalls_Peek(&calls,next,second,ATLAS_CALL_RALLY));
+    AtlasCalls_Send(&calls,next,ATLAS_CALL_RALLY,ATLAS_RALLY_TICKS,audience);
+    // Replacement listener generations cannot inherit the previous cue.
+    struct AtlasActorHandle replacement=second; replacement.generation++;
+    assert(!AtlasCalls_Receive(&calls,next,replacement,ATLAS_CALL_RALLY));
+    AtlasCalls_Send(&calls,replacement,ATLAS_CALL_HELP,48,audience);
+    assert(!AtlasCalls_Receive(&calls,next,second,ATLAS_CALL_RALLY));
+    assert(!AtlasCalls_Receive(&calls,next,replacement,ATLAS_CALL_RALLY));
     printf("Calls: %u slots, %zu bytes, generation turnover and one-shot delivery passed\n",
            (unsigned)N, sizeof(calls));
 }

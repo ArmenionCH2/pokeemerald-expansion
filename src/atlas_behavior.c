@@ -228,6 +228,8 @@ static const struct AtlasSocialFrame *SocialFrame(void)
 }
 
 static bool RivalryFishBlocked(int dx,int dy,void *context);
+static bool RallyPeer(unsigned speaker,unsigned listener,struct ObjectEvent *from,
+                      struct ObjectEvent *to,bool emitting);
 
 // Rival warnings need mutual recognition and current local conditions. A
 // listener can hear the caller, not the opponent's position or private intent.
@@ -273,7 +275,7 @@ static void CallRivalWarning(unsigned speaker,struct ObjectEvent *from)
 void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration)
 {
     const struct AtlasSocialFrame *frame=SocialFrame();
-    if (i >= ATLAS_ACTOR_ROSTER_CAPACITY || !frame->actors[i].generation || kind==ATLAS_CALL_RIVAL) return;
+    if (i >= ATLAS_ACTOR_ROSTER_CAPACITY || !frame->actors[i].generation || kind==ATLAS_CALL_RIVAL || kind==ATLAS_CALL_RALLY) return;
     u32 audience[ATLAS_ACTOR_ROSTER_CAPACITY];
     AtlasSocial_Audience(frame,i,&sRelations,audience);
     AtlasCalls_Send(&sCalls,AtlasField_Voice(i),kind,duration,audience);
@@ -286,11 +288,21 @@ static bool HearSignal(unsigned i, struct ObjectEvent *a, enum AtlasCallKind kin
     {
         if (j==i || AtlasField_Calm(i,j)<FAMILIAR) continue;
         struct ObjectEvent *other=AtlasBehavior_Owner(j,sWild.brains[j].generation);
-        if (!other || !AtlasCalls_Receive(&sCalls,AtlasField_Voice(j),AtlasField_Voice(i),kind)) continue;
+        if (!other) continue;
+        // The least urgent advisory waits for current eligibility rather
+        // than consuming a bit while one of the two is busy or out of range.
+        if (kind==ATLAS_CALL_RALLY
+         && (!AtlasCalls_Peek(&sCalls,AtlasField_Voice(j),AtlasField_Voice(i),kind)
+          || !RallyPeer(j,i,other,a,FALSE))) continue;
+        if (!AtlasCalls_Receive(&sCalls,AtlasField_Voice(j),AtlasField_Voice(i),kind)) continue;
         int dx=other->currentCoords.x-a->currentCoords.x;
         int dy=other->currentCoords.y-a->currentCoords.y;
         if (Distance(dx,dy)>5 || (kind==ATLAS_CALL_RIVAL && !RivalWarningPeer(j,i,other,a))) continue;
-        AtlasIntent_Offer(&AtlasField_Brain(i)->intent,INTENT_ALERT,Toward(dx,dy),FALSE);
+        u8 direction=Toward(dx,dy);
+        // A listener already looking toward this familiar caller needs no
+        // attention turn. Acknowledge once, then let its own decision continue.
+        if (kind==ATLAS_CALL_RALLY && a->facingDirection==direction) continue;
+        AtlasIntent_Offer(&AtlasField_Brain(i)->intent,INTENT_ALERT,direction,FALSE);
         AtlasField_React(&sWild.brains[i],FOLLOWER_EMOTION_CURIOUS);
         return TRUE;
     }
@@ -305,6 +317,13 @@ static bool HearAlarm(unsigned i, struct ObjectEvent *a)
 static bool HearRival(unsigned i, struct ObjectEvent *a)
 {
     return HearSignal(i,a,ATLAS_CALL_RIVAL);
+}
+
+static bool HearRally(unsigned i, struct ObjectEvent *a)
+{
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if (!r || i>=ATLAS_ACTOR_ROSTER_CAPACITY || r->slots[i].key.species!=SPECIES_POLIWHIRL) return FALSE;
+    return HearSignal(i,a,ATLAS_CALL_RALLY);
 }
 
 static bool HearFood(unsigned i, struct ObjectEvent *a)
@@ -1084,6 +1103,62 @@ static bool8 GroupBusy(unsigned i,struct ObjectEvent *a)
         || (sRivalry[i].mode && sRivalry[i].ownerGeneration==sWild.brains[i].generation);
 }
 
+// A gathering call is species-eligible, not an automatic relationship.
+// Existing caller/listener generations and both earned calm memories must
+// still be valid at reception. The caller must personally see its audience;
+// the recipient can hear around ordinary land cover without seeing a target.
+static bool RallyPeer(unsigned speaker,unsigned listener,struct ObjectEvent *from,
+                      struct ObjectEvent *to,bool emitting)
+{
+    if (!RivalWarningPeer(speaker,listener,from,to)
+     || AtlasBehavior_Owner(speaker,sWild.brains[speaker].generation)!=from
+     || AtlasBehavior_Owner(listener,sWild.brains[listener].generation)!=to
+     || from->singleMovementActive || to->singleMovementActive
+     || GroupBusy(speaker,from) || GroupBusy(listener,to) || sForage.regroup) return FALSE;
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    const struct AtlasActorSpawnKey *a=&r->slots[speaker].key,*b=&r->slots[listener].key;
+    if (a->species!=SPECIES_POLITOED || b->species!=SPECIES_POLIWHIRL
+     || a->layer!=ATLAS_LAYER_SURFACE || b->layer!=ATLAS_LAYER_SURFACE
+     || AtlasDuel_Health(a).hp<=ATLAS_FIELD_INJURY) return FALSE;
+    int dx=to->currentCoords.x-from->currentCoords.x,dy=to->currentCoords.y-from->currentCoords.y;
+    if (Distance(dx,dy)<3 || (emitting && !AtlasField_Sees(from,dx,dy))) return FALSE;
+    if (gPlayerAvatar.objectEventId<OBJECT_EVENTS_COUNT)
+    {
+        const struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
+        if (p->active && (Distance(p->currentCoords.x-from->currentCoords.x,
+                                  p->currentCoords.y-from->currentCoords.y)<=2
+                       || Distance(p->currentCoords.x-to->currentCoords.x,
+                                  p->currentCoords.y-to->currentCoords.y)<=2)) return FALSE;
+    }
+    return TRUE;
+}
+
+static void CallRally(struct Brain *b,struct ObjectEvent *a)
+{
+    unsigned i=b-sWild.brains;
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if (b->turn%ATLAS_RALLY_DECISIONS || !r || i>=ATLAS_ACTOR_ROSTER_CAPACITY
+     || r->slots[i].key.species!=SPECIES_POLITOED
+     || AtlasBehavior_Owner(i,b->generation)!=a) return;
+    if (sCalls.voice[i].generation==b->generation && sCalls.voice[i].remaining) return;
+    // Use the existing voice/audience table; no relationship, route, or
+    // command queue is created. The caller is free to keep its own plans.
+    u32 audience[ATLAS_ACTOR_ROSTER_CAPACITY]={0};
+    bool any=FALSE;
+    for (unsigned j=0;j<ATLAS_ACTOR_ROSTER_CAPACITY;j++)
+    {
+        struct ObjectEvent *other=AtlasBehavior_Owner(j,sWild.brains[j].generation);
+        if (RallyPeer(i,j,a,other,TRUE))
+        {
+            audience[j]=sWild.brains[j].generation;
+            any=TRUE;
+        }
+    }
+    if (!any) return;
+    AtlasCalls_Send(&sCalls,AtlasField_Voice(i),ATLAS_CALL_RALLY,ATLAS_RALLY_TICKS,audience);
+    AtlasField_React(b,FOLLOWER_EMOTION_MUSIC);
+}
+
 // Use only perceptions available to this native actor at this instant. The
 // stable birth key influences rank, never the current destination or route.
 static struct AtlasGroupDecision GroupDecision(struct Brain *b,struct ObjectEvent *a)
@@ -1159,6 +1234,9 @@ static bool GroupAction(struct Brain *b,struct ObjectEvent *a)
     // No extra timer/Brain field and no group-induced rest that could block
     // a hunger or rivalry decision. Every other scheduled turn is enough.
     if (b->turn&1) return FALSE;
+    // Gathering uses this same low-priority decision lane, after food and
+    // rivalry; every eighth scheduled decision is enough for a local cue.
+    CallRally(b,a);
     struct AtlasGroupDecision choice=GroupDecision(b,a);
     if (!choice.action || !AtlasIntent_Offer(&b->intent,INTENT_SOCIAL,choice.direction,TRUE)) return FALSE;
     b->intent.source=INTENT_SOURCE_GROUP;
@@ -1261,6 +1339,8 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
     else if (!seen && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && Tend(b,a,dx,dy,px,py))
         return;
     else if ((!seen || Distance(dx,dy)>2) && RivalryAction(b,a,FALSE))
+        return;
+    else if (!seen && HearRally(b-sWild.brains,a))
         return;
     else if ((!seen || Distance(dx,dy)>2) && GroupAction(b,a))
         return;

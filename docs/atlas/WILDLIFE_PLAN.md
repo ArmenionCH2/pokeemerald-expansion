@@ -250,13 +250,19 @@ are host-tested.
 
 ### Directed mixed-species cooperation
 
-[Two explicit innate role pairs](../../include/atlas_cooperation_pairs.def)
+[Explicit innate role pairs](../../include/atlas_cooperation_pairs.def)
 supplement the original seven same-species group styles. [Remoraid](https://www.pokemon.com/us/pokedex/223)
 can prefer [Mantine](https://www.pokemon.com/us/pokedex/226) as a guide,
 reflecting its canonical association with Mantine; [Litleo](https://www.pokemon.com/us/pokedex/667)
 can prefer [Pyroar](https://www.pokemon.com/us/pokedex/668) in a pride-inspired
-association. Neither creates a literal attachment, dependence, guaranteed
-pride membership, actual parent/child relationship, or instant friendship.
+association. [Politoed](https://www.pokemon.com/it/pokedex/politoed) is described
+as gathering members of its evolutionary line with its call; [Poliwhirl](https://www.pokemon.com/us/pokedex/poliwhirl)
+can live on land as well as in water. Atlas adds a local wetland Politoed→
+Poliwhirl guiding role using the existing two-tile group-spacing policy. The
+current roster admits Poliwag as aquatic, while Politoed and Poliwhirl are
+land wetland species: no cross-layer or cross-medium grouping is enabled.
+These associations do not create literal attachment, dependence, guaranteed
+pride membership, kinship, obedience, or instant friendship.
 
 Species eligibility and individual knowledge are distinct. Existing calm
 observations independently earn familiarity in each direction (ten observations
@@ -271,8 +277,8 @@ edges are acyclic, and same-species guidance still strictly decreases
 birth-key rank. Existing directed memories and group receipts are reused;
 no additional runtime record or save field is required.
 
-The host tests exercise all 2,477,476 species-ID pairs (exactly four
-directed roles), real observation progression to reciprocal familiarity,
+The original two-pair host tests exercised all 2,477,476 species-ID pairs
+(exactly four directed roles at that stage), real observation progression to reciprocal familiarity,
 both land and aquatic native Think/Action fixtures (including surface
 water), refusal of stranger/unilateral/wary/injured/blocked/stale moves,
 leader non-reversal, unchanged same-species rules and 97,200 spacing
@@ -355,6 +361,7 @@ Run `python3 dev_scripts/test_atlas_emulator.py --tour social` for a fixed-clock
 | RETREAT | I am withdrawing | An active helper can accompany the speaker for 60 ticks on surrender or 120 after injury. |
 | FOOD | I discovered food | A familiar hungry land resident can turn toward the caller for 48 active ticks; no hidden patch location, automatic food claim or movement is granted. |
 | RIVAL | I observed and evaded a rival | For 36 active ticks, an eligible familiar peer can turn toward the caller. No opponent identity, movement command, attack, or shared sight is granted. |
+| RALLY | I am here, familiar companion | A calm Poliwhirl may direct attention toward a familiar nearby Politoed. Any voluntary following still uses ordinary sight, group and native movement checks. |
 
 A RIVAL call originates only from the native rivalry action-permit path after the
 caller, opponent, visibility and chosen escape or cornered facing action have
@@ -367,6 +374,21 @@ warnings also require a continuous loaded water ray; land warnings can carry
 around cover. Hearing only grants a
 non-walking alert toward the caller; ordinary local perception is still required
 for any subsequent threat decision. The listener does not echo the message.
+
+A RALLY is a local social cue from eligible Politoed to Poliwhirl, inspired
+by the Pokédex gathering call but intentionally bounded to the current
+native surface wetland actors. It is considered only in the low-priority
+group decision lane every eighth scheduled caller decision, when both
+individuals are healthy, safe, stationary, mutually calm, non-wary, within
+three to five tiles and the caller can personally see the recipient. It
+expires after 36 active ticks, cannot refresh or replace an active message,
+and may be displaced by every existing call. Delivery rechecks current
+identity, range, layer, habitat, familiarity and availability before
+acknowledgment. The listener may turn toward the caller; a listener already
+facing the caller acknowledges without consuming its independent movement
+decision. The cue never sends a movement command, new relationship, enemy
+coordinates or group receipt, and never rebroadcasts. Any cohesion is a
+separate visible legal step selected by the existing group system.
 
 Hearing uses Manhattan distance of up to five tiles at emission. A listener must already recognize the caller as familiar. Facing and walls affect vision independently. A call does not compel a response. Food disputes and combat still share local encounter state for collision, aim and safety. These messages are transient and have no text or audio assets. The FOOD cue is host-tested; native presentation and field route verification are pending.
 

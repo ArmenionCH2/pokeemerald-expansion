@@ -13,7 +13,7 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rom',type=Path,default=R/'pokeemerald.gba')
 parser.add_argument('--elf',type=Path,default=R/'pokeemerald.elf')
 parser.add_argument('--save',type=Path,help='Copy a test save; never alter the supplied file')
-parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
+parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
 parser.add_argument('--group-rtc',type=int,help='test-only fixed RTC for natural group route')
 parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC override for rivalry route (legacy option name)')
 parser.add_argument('--underwater-rtc',type=int,help='test-only fixed RTC override for underwater route')
@@ -27,7 +27,7 @@ if args.predation_rtc is not None and (args.tour!='predation' or args.predation_
 if args.underwater_rtc is not None and (args.tour!='underwater' or args.underwater_rtc<=0):parser.error('--underwater-rtc requires underwater tour and positive milliseconds')
 if args.wildlife_rtc is not None and (args.tour!='wildlife' or args.wildlife_rtc<=0):parser.error('--wildlife-rtc requires the wildlife tour and positive milliseconds')
 if args.tour and args.snapshot:parser.error('--tour and --snapshot are mutually exclusive')
-if args.tour in ('group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel') and args.save:parser.error('This tour requires a new game')
+if args.tour in ('group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel') and args.save:parser.error('This tour requires a new game')
 out=R/'build/atlas-emulator';out.mkdir(parents=True,exist_ok=True)
 # The native core maps the test ROM/save. Never overwrite them while another
 # check is still running, even if its controlling Python process exits first.
@@ -55,7 +55,7 @@ save_data=args.save.read_bytes() if args.save else None
 if save_data is not None:(out/'atlas.sav').write_bytes(save_data)
 symbols=out/'symbols.txt'
 symbols.write_bytes(subprocess.check_output(['arm-none-eabi-nm',str(args.elf)]))
-if args.tour in ('social','large','large-duel','large-forage','cooperation-water-fixture','pride-guard-fixture','rival-warning-fixture','pride-controlled','duel-controlled'):
+if args.tour in ('social','large','large-duel','large-forage','cooperation-water-fixture','pride-guard-fixture','rival-warning-fixture','pride-controlled','duel-controlled','rally-fixture'):
     # The greeting route depends on a particular pair in slots 2 and 1.
     # Keep this and the forced large-sheet fixtures land-only. Other
     # tours, including wildlife and aquatic, exercise the production mix.
@@ -83,7 +83,7 @@ if args.tour in ('social','large','large-duel','large-forage','cooperation-water
         else:
             f.write(bytes(56))
 
-if args.tour in ('pride-guard-fixture','rival-warning-fixture','pride-controlled'):
+if args.tour in ('pride-guard-fixture','rival-warning-fixture','pride-controlled','rally-fixture'):
     # Substitute only deterministic habitat species entries of the disposable
     # copy. Native selection, spawn cadence, world tiles, temperament,
     # familiarity, combat and movement are not patched.
@@ -110,6 +110,15 @@ if args.tour in ('pride-guard-fixture','rival-warning-fixture','pride-controlled
                 parser.error("Pride fixture needs the original savanna pool spans")
             replacements=[0]*(size//2)
             replacements[41],replacements[43],replacements[50]=668,667,74
+        elif args.tour == 'rally-fixture':
+            # Two source-forecast wetland windows on seed 2928217779 have
+            # exactly two eligible dry births. Preserve selection machinery,
+            # terrain, native actor identities, and learned relationships.
+            if starts[35:40] != (90,94,98,100,102):
+                parser.error("Rally fixture needs original wetland pool spans")
+            replacements=[0]*(size//2)
+            replacements[92]=186
+            replacements[94]=replacements[95]=61
         else:
             # Two dry candidate windows on seed 1704718496 place a Pidgey
             # near a peaceful Hoppip with Poochyena initially farther away.

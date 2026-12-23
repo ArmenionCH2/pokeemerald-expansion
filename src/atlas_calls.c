@@ -44,14 +44,20 @@ void AtlasCalls_Send(struct AtlasCalls *calls, struct AtlasActorHandle speaker,
                      enum AtlasCallKind kind, u8 duration, const u32 *audience)
 {
     if (speaker.slot >= ATLAS_ACTOR_ROSTER_CAPACITY || !speaker.generation
-     || !duration || kind <= ATLAS_CALL_NONE || kind > ATLAS_CALL_RIVAL) return;
+     || !duration || kind <= ATLAS_CALL_NONE || kind > ATLAS_CALL_RALLY) return;
     BindSlot(calls, speaker.slot, speaker.generation);
     struct AtlasCall *call = &calls->voice[speaker.slot];
-    // Food cues cannot overwrite an urgent current broadcast.
-    if (kind == ATLAS_CALL_FOOD && call->remaining && call->kind != ATLAS_CALL_FOOD) return;
+    // Rally is the lowest-priority advisory. It cannot displace an active
+    // voice, refresh itself, or rearm an already acknowledged recipient.
+    if (kind == ATLAS_CALL_RALLY && call->remaining) return;
+    // Food cues cannot overwrite an urgent current broadcast, but may
+    // replace a lower-priority rally.
+    if (kind == ATLAS_CALL_FOOD && call->remaining
+     && call->kind != ATLAS_CALL_FOOD && call->kind != ATLAS_CALL_RALLY) return;
     // Rival warnings share the existing voice and do not reset listeners
     // every time the same frightened actor takes another escape step.
-    if (kind == ATLAS_CALL_RIVAL && call->remaining && call->kind != ATLAS_CALL_FOOD) return;
+    if (kind == ATLAS_CALL_RIVAL && call->remaining
+     && call->kind != ATLAS_CALL_FOOD && call->kind != ATLAS_CALL_RALLY) return;
     call->kind = kind;
     call->remaining = duration;
     memset(call->audience, 0, sizeof(call->audience));

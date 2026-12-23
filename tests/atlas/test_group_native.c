@@ -34,10 +34,15 @@ static void ThinkGroup(void)
     sWild.brains[0].turn=1;
     Think(&sWild.brains[0],&gObjectEvents[1],15,15,25,25);
 }
-static void ResetMixed(bool8 fish)
+enum MixedKind { MIXED_PRIDE, MIXED_WATER, MIXED_POND, MIXED_KIND_COUNT };
+static const u16 MixedFollowers[]={SPECIES_LITLEO,SPECIES_REMORAID,SPECIES_POLIWHIRL};
+static const u16 MixedGuides[]={SPECIES_PYROAR,SPECIES_MANTINE,SPECIES_POLITOED};
+static void ResetMixed(enum MixedKind pair)
 {
-    ResetGroup(fish?SPECIES_REMORAID:SPECIES_LITLEO,fish);
-    BindGroup(1,fish?SPECIES_MANTINE:SPECIES_PYROAR,fish?10:14,fish?14:10,
+    bool8 fish=pair==MIXED_WATER;
+    assert(pair<MIXED_KIND_COUNT);
+    ResetGroup(MixedFollowers[pair],fish);
+    BindGroup(1,MixedGuides[pair],fish?10:14,fish?14:10,
               fish?DIR_NORTH:DIR_WEST,fish?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE);
     AtlasRelations_Reset(&sRelations);
     sInTick=sPublished=FALSE;
@@ -48,9 +53,9 @@ static void ThinkMixed(unsigned i)
     sWild.brains[i].turn=1;
     Think(&sWild.brains[i],a,25-a->currentCoords.x,25-a->currentCoords.y,25,25);
 }
-static void EarnMixed(bool8 fish)
+static void EarnMixed(enum MixedKind pair)
 {
-    ResetMixed(fish);
+    ResetMixed(pair);
     for(unsigned n=0;n<FAMILIAR;n++)
     {
         ObservePeers(0,&gObjectEvents[1]);
@@ -58,9 +63,9 @@ static void EarnMixed(bool8 fish)
     }
     assert(AtlasField_Calm(0,1)==FAMILIAR && AtlasField_Calm(1,0)==FAMILIAR);
 }
-static void PendingMixed(bool8 fish)
+static void PendingMixed(enum MixedKind pair)
 {
-    EarnMixed(fish);
+    EarnMixed(pair);
     ThinkMixed(0);
     assert(sGroup[0].state==1 && sGroup[0].action==ATLAS_GROUP_COHERE && sGroup[0].targetSlot==1
         && sGroup[0].ownerGeneration==1 && sGroup[0].targetGeneration==2);
@@ -68,9 +73,10 @@ static void PendingMixed(bool8 fish)
 static void MixedPairs(void)
 {
     u8 action;
-    for(unsigned fish=0;fish<2;fish++)
+    for(enum MixedKind pair=MIXED_PRIDE;pair<MIXED_KIND_COUNT;pair++)
     {
-        ResetMixed(fish);
+        bool8 fish=pair==MIXED_WATER;
+        ResetMixed(pair);
         assert(!AtlasField_Calm(0,1) && !AtlasField_Calm(1,0));
         ThinkMixed(0);assert(!sGroup[0].state);
         // Familiarity must be earned by observation, not supplied by species.
@@ -104,7 +110,7 @@ static void MixedPairs(void)
         // Exercise the actual scheduled tick, not just the observation helper.
         // Positions remain fixed in this host fixture; movement is accepted via
         // the real native adapter, not asserted as rendered animation.
-        ResetMixed(fish);
+        ResetMixed(pair);
         bool8 accepted=FALSE;
         for(unsigned n=0;n<(FAMILIAR+4)*ATLAS_SCHEDULE_TICKS;n++)
         {
@@ -121,48 +127,82 @@ static void MixedPairs(void)
         }
         assert(accepted);
 
-        PendingMixed(fish);sRelations.dense[1][0].calm=FAMILIAR-1;
+        PendingMixed(pair);sRelations.dense[1][0].calm=FAMILIAR-1;
         assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
-        PendingMixed(fish);sRelations.dense[1][0].wary=MEMORY_TURNS;
+        PendingMixed(pair);sRelations.dense[1][0].wary=MEMORY_TURNS;
         assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
-        EarnMixed(fish);sRelations.dense[0][1].wary=MEMORY_TURNS;ThinkMixed(0);
+        EarnMixed(pair);sRelations.dense[0][1].wary=MEMORY_TURNS;ThinkMixed(0);
         assert(!sGroup[0].state);
-        PendingMixed(fish);gObjectEvents[2].frozen=TRUE;
+        PendingMixed(pair);gObjectEvents[2].frozen=TRUE;
         assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
-        PendingMixed(fish);assert(AtlasDuel_Hit(&roster.slots[1].key,ATLAS_FIELD_MAX_HP-ATLAS_FIELD_INJURY));
+        PendingMixed(pair);assert(AtlasDuel_Hit(&roster.slots[1].key,ATLAS_FIELD_MAX_HP-ATLAS_FIELD_INJURY));
         assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
-        EarnMixed(fish);assert(AtlasDuel_Hit(&roster.slots[0].key,ATLAS_FIELD_MAX_HP-ATLAS_FIELD_INJURY));
+        EarnMixed(pair);assert(AtlasDuel_Hit(&roster.slots[0].key,ATLAS_FIELD_MAX_HP-ATLAS_FIELD_INJURY));
         ThinkMixed(0);assert(!sGroup[0].state);
-        PendingMixed(fish);roster.slots[1].key.layer=!roster.slots[1].key.layer;
+        PendingMixed(pair);roster.slots[1].key.layer=!roster.slots[1].key.layer;
         assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
-        PendingMixed(fish);
+        PendingMixed(pair);
         if(fish)gObjectEvents[2].currentCoords.y++;else gObjectEvents[2].currentCoords.x++;
         assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
-        PendingMixed(fish);closed=TRUE;
+        PendingMixed(pair);closed=TRUE;
         assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
-        PendingMixed(fish);roster.slots[1].generation++;roster.slots[1].key.worldX++;
+        PendingMixed(pair);roster.slots[1].generation++;roster.slots[1].key.worldX++;
         assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
         AtlasBehavior_Tick(&roster,25,25,NULL,NULL);
         assert(AtlasField_Calm(0,1)<FAMILIAR && AtlasField_Calm(1,0)<FAMILIAR);
         ThinkMixed(0);assert(!sGroup[0].state);
-        EarnMixed(fish);roster.slots[1].key.species=fish?SPECIES_GOLDEEN:SPECIES_POOCHYENA;
+        EarnMixed(pair);roster.slots[1].key.species=fish?SPECIES_GOLDEEN:SPECIES_POOCHYENA;
         ThinkMixed(0);assert(!sGroup[0].state);
         if(fish)
         {
-            PendingMixed(fish);gObjectEvents[2].currentCoords.x=11;
+            PendingMixed(pair);gObjectEvents[2].currentCoords.x=11;
             assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
         }
         else
         {
             // No new same-species group style is accidentally assigned by
             // adding the mixed role to an otherwise solitary species.
-            ResetGroup(SPECIES_LITLEO,FALSE);ThinkMixed(0);assert(!sGroup[0].state);
-            ResetGroup(SPECIES_PYROAR,FALSE);ThinkMixed(0);assert(!sGroup[0].state);
+            ResetGroup(MixedFollowers[pair],FALSE);ThinkMixed(0);assert(!sGroup[0].state);
+            ResetGroup(MixedGuides[pair],FALSE);ThinkMixed(0);assert(!sGroup[0].state);
         }
     }
+    // At the voluntary two-tile spacing, only an actually moving guide's
+    // current heading can prompt a matching legal step. A stale heading
+    // cannot survive the native receipt's second authorization.
+    EarnMixed(MIXED_POND);
+    gObjectEvents[2].currentCoords.x=gObjectEvents[2].previousCoords.x=12;
+    gObjectEvents[2].previousCoords.y=9;
+    gObjectEvents[2].singleMovementActive=TRUE;
+    ThinkMixed(0);
+    assert(sGroup[0].state==1 && sGroup[0].action==ATLAS_GROUP_ALIGN
+        && sGroup[0].direction==DIR_SOUTH);
+    gObjectEvents[2].singleMovementActive=FALSE;
+    assert(!AtlasBehavior_Action(&gObjectEvents[1],&action)&&!sGroup[0].state);
+    gObjectEvents[2].singleMovementActive=TRUE;
+    ThinkMixed(0);
+    assert(AtlasBehavior_Action(&gObjectEvents[1],&action)&&action==8+DIR_SOUTH&&sGroup[0].state==3);
+
+    // Wetland amphibian guidance is surface-land only in the current
+    // roster. A Water type alone does not grant a swimming locomotion profile.
+    assert(!AtlasAquatic_Species(SPECIES_POLIWHIRL) && !AtlasAquatic_Species(SPECIES_POLITOED));
+    assert(AtlasAquatic_Species(SPECIES_POLIWAG));
+    EarnMixed(MIXED_POND);roster.slots[1].key.species=SPECIES_POLIWAG;
+    ThinkMixed(0);assert(!sGroup[0].state);
+    EarnMixed(MIXED_POND);roster.slots[0].key.species=SPECIES_POLIWAG;
+    ThinkMixed(0);assert(!sGroup[0].state);
+    EarnMixed(MIXED_POND);roster.slots[0].key.layer=roster.slots[1].key.layer=ATLAS_LAYER_UNDERWATER;
+    submerged=TRUE;waterColumn=10;
+    ThinkMixed(0);assert(!sGroup[0].state);
+    // The new pair still refuses a visible but blocked route and superseded
+    // native action. Neither relationship nor guidance creates hunger.
+    PendingMixed(MIXED_POND);wall=TRUE;
+    assert(!AtlasBehavior_Action(&gObjectEvents[1],&action) && !sGroup[0].state);
+    PendingMixed(MIXED_POND);AtlasIntent_Offer(&sWild.brains[0].intent,INTENT_FLEE,DIR_SOUTH,TRUE);
+    assert(AtlasBehavior_Action(&gObjectEvents[1],&action) && action==8+DIR_SOUTH && !sGroup[0].state);
+
     // Connected surface water uses the same earned relationship, but a
     // surface fish must not inherit an underwater actor's live receipt.
-    ResetMixed(TRUE);
+    ResetMixed(MIXED_WATER);
     submerged=FALSE;
     roster.slots[0].key.layer=roster.slots[1].key.layer=ATLAS_LAYER_SURFACE;
     for(unsigned n=0;n<FAMILIAR;n++)

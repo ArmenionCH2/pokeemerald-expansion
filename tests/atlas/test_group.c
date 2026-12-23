@@ -29,6 +29,12 @@ static void MixedRoles(void)
     assert(AtlasGroup_InterSpeciesRole(SPECIES_MANTINE,SPECIES_REMORAID)==ATLAS_GROUP_ROLE_LEADER);
     assert(AtlasGroup_InterSpeciesRole(SPECIES_LITLEO,SPECIES_PYROAR)==ATLAS_GROUP_ROLE_FOLLOWER);
     assert(AtlasGroup_InterSpeciesRole(SPECIES_PYROAR,SPECIES_LITLEO)==ATLAS_GROUP_ROLE_LEADER);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_POLIWHIRL,SPECIES_POLITOED)==ATLAS_GROUP_ROLE_FOLLOWER);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_POLITOED,SPECIES_POLIWHIRL)==ATLAS_GROUP_ROLE_LEADER);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_POLIWAG,SPECIES_POLITOED)==ATLAS_GROUP_ROLE_NONE);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_POLITOED,SPECIES_POLIWAG)==ATLAS_GROUP_ROLE_NONE);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_POLIWRATH,SPECIES_POLITOED)==ATLAS_GROUP_ROLE_NONE);
+    assert(AtlasGroup_InterSpeciesRole(SPECIES_POLITOED,SPECIES_POLIWRATH)==ATLAS_GROUP_ROLE_NONE);
     assert(AtlasGroup_InterSpeciesRole(SPECIES_MANTINE,SPECIES_GOLDEEN)==ATLAS_GROUP_ROLE_NONE);
     assert(AtlasGroup_InterSpeciesRole(SPECIES_LITLEO,SPECIES_LITLEO)==ATLAS_GROUP_ROLE_NONE);
     assert(AtlasGroup_InterSpeciesRole(SPECIES_PYROAR,SPECIES_POOCHYENA)==ATLAS_GROUP_ROLE_NONE);
@@ -36,19 +42,38 @@ static void MixedRoles(void)
     assert(AtlasGroup_CooperationType(SPECIES_MANTINE)==ATLAS_GROUP_SCHOOL);
     assert(AtlasGroup_CooperationType(SPECIES_LITLEO)==ATLAS_GROUP_PACK);
     assert(AtlasGroup_CooperationType(SPECIES_PYROAR)==ATLAS_GROUP_PACK);
+    assert(AtlasGroup_CooperationType(SPECIES_POLIWHIRL)==ATLAS_GROUP_PACK);
+    assert(AtlasGroup_CooperationType(SPECIES_POLITOED)==ATLAS_GROUP_PACK);
+    assert(AtlasGroup_CooperationType(SPECIES_POLIWAG)==ATLAS_GROUP_SOLITARY);
+    assert(AtlasGroup_CooperationType(SPECIES_POLIWRATH)==ATLAS_GROUP_SOLITARY);
     assert(AtlasGroup_CooperationType(SPECIES_PIKACHU)==ATLAS_GROUP_SOLITARY);
     unsigned directed=0;
     for(unsigned a=0;a<=NUM_SPECIES;a++)for(unsigned b=0;b<=NUM_SPECIES;b++)
     {
         enum AtlasGroupRole expected=ATLAS_GROUP_ROLE_NONE;
-        if((a==SPECIES_REMORAID&&b==SPECIES_MANTINE)||(a==SPECIES_LITLEO&&b==SPECIES_PYROAR))
+        if((a==SPECIES_REMORAID&&b==SPECIES_MANTINE)||(a==SPECIES_LITLEO&&b==SPECIES_PYROAR)
+         ||(a==SPECIES_POLIWHIRL&&b==SPECIES_POLITOED))
             expected=ATLAS_GROUP_ROLE_FOLLOWER;
-        else if((a==SPECIES_MANTINE&&b==SPECIES_REMORAID)||(a==SPECIES_PYROAR&&b==SPECIES_LITLEO))
+        else if((a==SPECIES_MANTINE&&b==SPECIES_REMORAID)||(a==SPECIES_PYROAR&&b==SPECIES_LITLEO)
+              ||(a==SPECIES_POLITOED&&b==SPECIES_POLIWHIRL))
             expected=ATLAS_GROUP_ROLE_LEADER;
         assert(AtlasGroup_InterSpeciesRole(a,b)==expected);
         directed+=expected!=ATLAS_GROUP_ROLE_NONE;
     }
-    assert(directed==4);
+    assert(directed==6);
+    unsigned styled=0;
+    for(unsigned species=0;species<=NUM_SPECIES;species++)
+    {
+        u8 expected=ATLAS_GROUP_SOLITARY;
+        if(species==SPECIES_REMORAID || species==SPECIES_MANTINE)expected=ATLAS_GROUP_SCHOOL;
+        else if(species==SPECIES_LITLEO || species==SPECIES_PYROAR
+             || species==SPECIES_POLIWHIRL || species==SPECIES_POLITOED)expected=ATLAS_GROUP_PACK;
+        assert(AtlasGroup_CooperationType(species)==expected);
+        styled+=expected!=ATLAS_GROUP_SOLITARY;
+    }
+    assert(styled==6);
+    printf("PASS %u species pairs, %u directed roles, %u mixed-style species\n",
+           (NUM_SPECIES+1u)*(NUM_SPECIES+1u),directed,styled);
     for(unsigned i=0;i<2;i++)
     {
         struct AtlasGroupView v=View();

@@ -2341,7 +2341,9 @@ static unsigned mixedRole(unsigned own,unsigned peer)
 }
 static unsigned mixedPairWanted(unsigned own,unsigned peer)
 {
+    if((mixedGroup==1 || mixedGroup==4) && own!=SPECIES_LITLEO && own!=SPECIES_PYROAR)return 0;
     if(mixedGroup==3 && own!=SPECIES_REMORAID && own!=SPECIES_MANTINE)return 0;
+    if(mixedGroup==5 && own!=SPECIES_POLITOED && own!=SPECIES_POLIWHIRL)return 0;
     return mixedRole(own,peer);
 }
 static uint32_t protectionDuel,protectionBrains,protectionWounds,protectionEmote;
@@ -3262,6 +3264,7 @@ static int presentationTour(const char *manifest)
 #include "emulator_native_call.inc"
 #include "emulator_protection.inc"
 #include "emulator_duel.inc"
+#include "emulator_rally.inc"
 
 int main(int argc,char **argv)
 {
@@ -3281,6 +3284,8 @@ int main(int argc,char **argv)
     int landFood=argc==4 && !strcmp(argv[3],"--land-food");
     int cooperation=argc==4 && !strcmp(argv[3],"--cooperation");
     int cooperationWaterFixture=argc==4 && !strcmp(argv[3],"--cooperation-water-fixture");
+    int rallyFixture=argc==4 && !strcmp(argv[3],"--rally-fixture");
+    int rally=argc==4 && (rallyFixture || !strcmp(argv[3],"--rally"));
     int prideControlled=argc==4 && !strcmp(argv[3],"--pride-controlled");
     int duelControlled=argc==4 && !strcmp(argv[3],"--duel-controlled");
     prideFixture=argc==4 && !strcmp(argv[3],"--pride-guard-fixture");
@@ -3301,10 +3306,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(presentation || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel)
+    if(presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled) ? 1744718405000LL : (forage || berryFood || predation) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=(rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally) ? 1744718405000LL : (forage || berryFood || predation) ? 1744718479000LL : 1744718435000LL;
         if(group && !strncmp(argv[3],"--group-rtc=",12))
         {
             char *end;long long value=strtoll(argv[3]+12,&end,10);
@@ -3354,6 +3359,7 @@ int main(int argc,char **argv)
     printf("WORLD SEED %u\n",core->busRead32(core,symbol("gAtlasWorldSeed")));
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
+    if(rally){int result=rallyTour(rallyFixture);core->deinit(core);return result;}
     if(prideControlled){int result=prideControlledTour();core->deinit(core);return result;}
     if(duelControlled){int result=duelControlledTour();core->deinit(core);return result;}
     if(presentation){int result=presentationTour(argv[3]+15);core->deinit(core);return result;}

@@ -583,3 +583,80 @@ was involved. This is a passing voluntary surrender/control scenario;
 injury-triggered retreat at HP≤6 and the full original fixed dodge/counter
 sequence remain distinct, not newly qualified here. The old strict `duel`
 route is retained unchanged, with its established pre-existing failure.
+
+## Politoed rally and voluntary Poliwhirl guidance
+
+The third explicit mixed-species role is inspired by the official
+[Politoed Pokédex](https://www.pokemon.com/it/pokedex/politoed) gathering-call
+behavior and [Poliwhirl's amphibious habitat](https://www.pokemon.com/us/pokedex/poliwhirl).
+It uses the existing two-tile spacing group policy (PACK geometry only),
+with Poliwhirl as potential follower and Politoed as guide. Species role
+is not individual trust, parentage, dependence or obedience. The 150
+roster has Poliwag in an aquatic pool while Poliwhirl and Politoed occupy
+land wetland pools; no new Poliwag, underwater, or cross-medium role.
+An eligible follower must still earn 10/10 reciprocal calm with the living
+individual. The leader never pursues that follower through group guidance.
+
+RALLY is the seventh message in the existing bounded voice transport,
+36 active ticks and minimum cadence eight eligible scheduled caller
+turns. It is emitted only from the low-priority group decision lane by
+an actual Politoed personally seeing a mutually familiar, eligible
+Poliwhirl at Manhattan distance 3–5. Both endpoints must be live,
+healthy, habitable, safe, stationary, non-wary and on the same surface
+layer. Nearby player, retreat, active contest, food or danger can prevent
+it. RALLY cannot replace or refresh any active message; all previous
+kinds can replace it. Receive checks current eligibility before clearing
+the audience bit. A temporary invalid state can leave the bit pending
+until expiration. An already-facing listener acknowledges without
+spending an extra movement decision; otherwise only nonwalking attention
+is offered. No opponent coordinates, trust grant, walking command or
+rebroadcast. Real group movement independently revalidates the visible
+current guide, legal native step, spacing, mutual recognition and ownership.
+No new persisted state or runtime struct fields.
+
+Final host tests: 18 sanitizer suites passed, including calls, rally_native,
+group, group_native, signal_native, protection, behavior, encounters, diet,
+relations, bonds, orchard, water_ecology, land_ecology, predation, roam,
+intent and schedule. All 2,477,476 ordered species-ID pairs now have exactly
+six directed role/style species records, alongside 97,200 spacing cases.
+The native-adapter tests prove earned calm, directed movement, heading
+revocation, blocked/invalid intent gates and real acknowledgment with no
+new trust, threat coordinates or forced walking. Existing voice transport
+also passed its 10- and 50-slot host configurations (80 B and 800 B).
+Script, graphics provenance, and emulator lock checks pass. These host
+fixtures are not claims of hardware or natural encounter frequency.
+
+Final ARM link: EWRAM 257,904/262,144 B (4,240 free), IWRAM
+28,648/32,768 B, linked ROM 26,970,312/33,554,432 B (+968 B).
+SHA-256 `920a2963b115461bbd2c49a1fb3df0972984c0b66055f2eb328bfe81dace00eb`;
+150 roster (126 land, 24 aquatic) and ordered spans verified. No static
+RAM growth. Eight native regressions passed: group, cooperation,
+rivalry, land-food, water-food, underwater, population, and the controlled
+rival-warning response from the previous batch.
+
+The exact production `--tour rally` on seed 1704718496 takes the real
+GEO wetland route and seam-crossing local keys to the source-derived
+pair forecast. Naturally admitted Politoed slot0/gen11 and Poliwhirl
+slot2/gen5 began 0/0 and reached 6/10 calm over ordinary observation;
+no call, response or group movement was qualified on this route.
+The strict tour returned 3; this is real natural co-admission and partial
+recognition evidence, not a full natural rally pass.
+
+The separate `--tour rally-fixture` on seed 2928217779 substitutes only
+three wetland habitat entries (92=Politoed, 94 and 95=Poliwhirl) in the
+disposable ROM copy; other land and water entries disabled. The ordinary
+native admission mechanism and terrain remain intact. One genuine pair
+(slot0/gen3 and slot1/gen3) begins 0/0. Sixteen observation-only native
+position/facing preparations within exact original movement bounds allow
+ordinary scheduled observations to reach reciprocal 10/10, without any
+relationship, decision-clock, HP, message, intent or result injection.
+One four-tile preparation when the caller is due leads to actual RALLY
+lifetime36, then instruction trace proves the real HearSignal path consumes
+the exact audience and generates nonwalking INTENT_ALERT with unchanged
+coordinates or hidden threat memory. Poliwhirl's native stationary rendered
+facing changes 2→1. One separate legal four-tile following opportunity
+produces an actual independent accepted group cohesion receipt and real
+displacement 4→3 (direction 4), preserving same-life identities and spacing.
+Controlled tour status0: one emission, one attention, one voluntary cohesion,
+18 total prepared inputs. No movement result or call was injected. The
+natural full interaction frequency remains to be observed in play.
