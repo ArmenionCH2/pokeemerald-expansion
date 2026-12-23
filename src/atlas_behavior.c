@@ -19,6 +19,7 @@
 #include "atlas_schedule.h"
 #include "atlas_orchard.h"
 #include "atlas_diet.h"
+#include "atlas_aquatic.h"
 #include "atlas_water_food.h"
 #include "atlas_land_food.h"
 #include "atlas_world.h"
@@ -42,6 +43,16 @@ static int LongitudeDelta(int x)
     if (x < -ATLAS_WORLD_WIDTH / 2) return x + ATLAS_WORLD_WIDTH;
     return x;
 }
+
+// One transient, generation-verified request per visible life. Walk 0/1
+// denotes pending face/step; 2/3 denotes an accepted native action.
+struct PredationReceipt
+{
+    u32 ownerGeneration,targetGeneration;
+    u8 targetSlot,mode,direction,walk;
+};
+static EWRAM_DATA struct PredationReceipt sPredation[ATLAS_ACTOR_ROSTER_CAPACITY] = {0};
+_Static_assert(sizeof(struct PredationReceipt)==12,"Predation request budget");
 
 // Keep the original Brain layout used by the fixed-clock mGBA probe.
 struct Forager
@@ -167,7 +178,8 @@ static bool8 sInTick, sPublished;
 
 static void Attention(unsigned i, const struct ObjectEvent *a)
 {
-    sFrame.actors[i].busy = a->frozen || sWild.brains[i].fear || sForage.actor[i].interest;
+    sFrame.actors[i].busy = a->frozen || sWild.brains[i].fear || sForage.actor[i].interest
+        || (sPredation[i].mode && sPredation[i].ownerGeneration==sWild.brains[i].generation);
     sFrame.actors[i].distracted = sWild.brains[i].noise;
 }
 
@@ -674,6 +686,7 @@ void AtlasBehavior_LeaveLayer(struct AtlasBonds *history)
     memset(sDuel,0,sizeof(sDuel));
     memset(sRetreat,0,sizeof(sRetreat));
     memset(&sWild,0,sizeof(sWild));
+    memset(sPredation,0,sizeof(sPredation));
     memset(&sCalls,0,sizeof(sCalls));
     sForage=(__typeof__(sForage)){.seed=gAtlasWorldSeed};
     sInTick=sPublished=FALSE;
@@ -802,6 +815,175 @@ static bool ChallengeRival(unsigned i, struct ObjectEvent *a)
     return FALSE;
 }
 
+// Aquatic perceptions must stay in one connected, actually loaded water
+// medium. General surface sight alone can see across narrow dry banks.
+static bool PredationFishBlocked(int dx,int dy,void *context)
+{
+    struct ObjectEvent *a=context;
+    return !AtlasBehavior_WaterStep(a,a->currentCoords.x+dx,a->currentCoords.y+dy);
+}
+static bool PredationSees(struct ObjectEvent *a,struct ObjectEvent *other,bool8 aquatic)
+{
+    int dx=other->currentCoords.x-a->currentCoords.x,dy=other->currentCoords.y-a->currentCoords.y;
+    if (!AtlasField_Habitable(a,a->currentCoords.x,a->currentCoords.y)
+     || !AtlasField_Habitable(other,other->currentCoords.x,other->currentCoords.y)) return FALSE;
+    unsigned face=a->facingDirection;
+    return face<=DIR_EAST && AtlasSight_Visible(dx,dy,sX[face],sY[face],
+        aquatic ? PredationFishBlocked : AtlasField_Blocked,a);
+}
+static bool8 PredationStep(struct ObjectEvent *a,int dx,int dy,u8 dir,bool8 flee)
+{
+    int distance=Distance(dx,dy),next=Distance(dx-sX[dir],dy-sY[dir]);
+    if (flee ? next<=distance : next>=distance || next<2) return FALSE;
+    // Do not request a native collision probe on an occupied object cell.
+    int x=a->currentCoords.x+sX[dir],y=a->currentCoords.y+sY[dir];
+    for (unsigned n=0;n<OBJECT_EVENTS_COUNT;n++)
+        if (&gObjectEvents[n]!=a && gObjectEvents[n].active && !AtlasBehavior_IsOtherLayer(&gObjectEvents[n])
+         && ((gObjectEvents[n].currentCoords.x==x && gObjectEvents[n].currentCoords.y==y)
+          || (gObjectEvents[n].previousCoords.x==x && gObjectEvents[n].previousCoords.y==y))) return FALSE;
+    return AtlasField_Legal(a,dir);
+}
+static bool8 PredationGuarded(unsigned j,struct ObjectEvent *a)
+{
+    return a->frozen || a->heldMovementActive || sRetreat[j].remaining
+        || sForage.actor[j].interest || AtlasField_Encounter(j);
+}
+static bool8 PredationThreatening(unsigned predator,unsigned prey,struct ObjectEvent *a)
+{
+    const struct PredationReceipt *p=&sPredation[predator];
+    // An accepted native step toward this exact life, not private intent,
+    // is observable as threatening only while the actor is moving.
+    return a->singleMovementActive && p->mode==ATLAS_PREDATION_STALK && p->walk==3
+        && p->ownerGeneration==sWild.brains[predator].generation
+        && p->targetSlot==prey && p->targetGeneration==sWild.brains[prey].generation;
+}
+static bool PredationAction(struct Brain *b,struct ObjectEvent *a,bool8 fleeOnly)
+{
+    unsigned i=b-sWild.brains;
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if (!r || i>=ATLAS_ACTOR_ROSTER_CAPACITY || AtlasBehavior_Owner(i,b->generation)!=a
+     || a->frozen || a->heldMovementActive || a->singleMovementActive || b->fear || b->noise
+     || sRetreat[i].remaining || AtlasField_Encounter(i)) return FALSE;
+    const struct AtlasActorSpawnKey *key=&r->slots[i].key;
+    struct Forager *f=&sForage.actor[i];
+    unsigned hp=AtlasDuel_Health(key).hp;
+    if (hp<=ATLAS_FIELD_INJURY || (!fleeOnly && (f->interest || f->avoid || b->rest || sForage.regroup)))
+        return FALSE;
+    struct AtlasHuntView observer={.id={.generation=b->generation,.slot=i},.species=key->species,
+        .appetite=f->appetite,.layer=key->layer,.hp=hp,.flags=fleeOnly?ATLAS_HUNT_BUSY:0};
+    struct AtlasPreyObservation candidates[ATLAS_HUNT_MAX_OBSERVATIONS];
+    unsigned count=0;
+    bool8 aquatic=AtlasAquatic_Species(key->species);
+    for (unsigned j=0;j<ATLAS_ACTOR_ROSTER_CAPACITY && count<ATLAS_HUNT_MAX_OBSERVATIONS;j++)
+    {
+        if (j==i) continue;
+        struct ObjectEvent *peer=AtlasBehavior_Owner(j,sWild.brains[j].generation);
+        if (!peer) continue;
+        const struct AtlasActorSpawnKey *p=&r->slots[j].key;
+        if (p->layer!=key->layer || aquatic!=AtlasAquatic_Species(p->species)
+         || !(AtlasDiet_PredatorPair(key->species,p->species)||AtlasDiet_PredatorPair(p->species,key->species))) continue;
+        int dx=peer->currentCoords.x-a->currentCoords.x,dy=peer->currentCoords.y-a->currentCoords.y;
+        unsigned distance=Distance(dx,dy);
+        if (!distance || distance>6 || !PredationSees(a,peer,aquatic)) continue;
+        unsigned health=AtlasDuel_Health(p).hp;
+        if (!health) continue;
+        unsigned flags=ATLAS_PREY_VISIBLE;
+        if (AtlasField_Calm(i,j)>=FAMILIAR) flags|=ATLAS_PREY_FAMILIAR;
+        if (PredationGuarded(j,peer)) flags|=ATLAS_PREY_GUARDED;
+        // A visible approach actually issued toward this exact life can be
+        // alarming even if the prey has recognized that predator before.
+        if (PredationThreatening(j,i,peer) && AtlasDiet_PredatorPair(p->species,key->species))
+            flags|=ATLAS_PREY_THREATENING;
+        if (AtlasDiet_PredatorPair(key->species,p->species) && !fleeOnly)
+        {
+            if (distance<=2) flags|=ATLAS_PREY_REACHABLE; // only observe, never contact
+            else for (unsigned d=1;d<=4;d++)
+                if (PredationStep(a,dx,dy,d,FALSE)){flags|=ATLAS_PREY_REACHABLE;break;}
+        }
+        candidates[count++]=(struct AtlasPreyObservation){
+            .id={.generation=sWild.brains[j].generation,.slot=j},.species=p->species,
+            .layer=p->layer,.distance=distance,.hp=health,.flags=flags};
+    }
+    struct AtlasPredationChoice choice=AtlasPredation_Choose(&observer,candidates,count);
+    if (choice.intent!=(fleeOnly?ATLAS_PREDATION_FLEE:ATLAS_PREDATION_STALK)) return FALSE;
+    struct ObjectEvent *peer=AtlasBehavior_Owner(choice.target.slot,choice.target.generation);
+    if (!peer || !PredationSees(a,peer,aquatic)) return FALSE;
+    int dx=peer->currentCoords.x-a->currentCoords.x,dy=peer->currentCoords.y-a->currentCoords.y;
+    u8 direction=Toward(dx,dy);bool8 walk=FALSE;
+    if (fleeOnly || Distance(dx,dy)>2)
+        for (unsigned n=0;n<4;n++)
+        {
+            u8 dir=1+((b->turn+n)&3);
+            if (PredationStep(a,dx,dy,dir,fleeOnly)){direction=dir;walk=TRUE;break;}
+        }
+    // A cornered prey can face danger. A hunter cannot chase beyond a
+    // currently legal step or initiate a duel.
+    if (!direction || (!fleeOnly && Distance(dx,dy)>2 && !walk)) return FALSE;
+    if (!AtlasIntent_Offer(&b->intent,fleeOnly?INTENT_FLEE:INTENT_POSITION,direction,walk)) return FALSE;
+    b->intent.source=INTENT_SOURCE_PREDATION;
+    sPredation[i]=(struct PredationReceipt){b->generation,choice.target.generation,choice.target.slot,
+                                         choice.intent,direction,walk};
+    if (fleeOnly)
+    {
+        f->interest=0;
+        if (f->avoid<36) f->avoid=36;
+        AtlasField_React(b,FOLLOWER_EMOTION_SURPRISE);
+    }
+    if (b->rest<24) b->rest=24;
+    return TRUE;
+}
+
+void AtlasBehavior_PredationClear(unsigned slot)
+{
+    if (slot<ATLAS_ACTOR_ROSTER_CAPACITY) sPredation[slot]=(struct PredationReceipt){0};
+}
+
+bool8 AtlasBehavior_PredationPermit(struct ObjectEvent *a,u8 dir,bool8 walk)
+{
+    unsigned i=a->localId-100;
+    if (i>=ATLAS_ACTOR_ROSTER_CAPACITY) return FALSE;
+    struct PredationReceipt *p=&sPredation[i],receipt=*p;
+    *p=(struct PredationReceipt){0};
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if (!r || !receipt.mode || receipt.walk>1 || receipt.walk!=walk || receipt.direction!=dir
+     || dir<1 || dir>4 || AtlasBehavior_Owner(i,receipt.ownerGeneration)!=a
+     || sWild.brains[i].generation!=receipt.ownerGeneration || sWild.brains[i].fear
+     || sWild.brains[i].noise || a->frozen || a->heldMovementActive || AtlasField_Encounter(i)
+     || sRetreat[i].remaining || AtlasDuel_Health(&r->slots[i].key).hp<=ATLAS_FIELD_INJURY) return FALSE;
+    unsigned j=receipt.targetSlot;
+    struct ObjectEvent *peer=AtlasBehavior_Owner(j,receipt.targetGeneration);
+    if (!peer || sWild.brains[j].generation!=receipt.targetGeneration
+     || !AtlasDuel_Health(&r->slots[j].key).hp) return FALSE;
+    u16 species=r->slots[i].key.species,other=r->slots[j].key.species;
+    bool8 flee=receipt.mode==ATLAS_PREDATION_FLEE;
+    if (!PredationSees(a,peer,AtlasAquatic_Species(species))) return FALSE;
+    int dx=peer->currentCoords.x-a->currentCoords.x,dy=peer->currentCoords.y-a->currentCoords.y;
+    unsigned distance=Distance(dx,dy);
+    if (flee)
+    {
+        if (!AtlasDiet_PredatorPair(other,species) || distance>6
+         || (!PredationThreatening(j,i,peer) && (distance>3 || AtlasField_Calm(i,j)>=FAMILIAR))) return FALSE;
+    }
+    else
+    {
+        struct AtlasDietProfile profile=AtlasDiet_Profile(species);
+        if (gPlayerAvatar.objectEventId<OBJECT_EVENTS_COUNT)
+        {
+            const struct ObjectEvent *player=&gObjectEvents[gPlayerAvatar.objectEventId];
+            if (player->active && Distance(player->currentCoords.x-a->currentCoords.x,
+                                           player->currentCoords.y-a->currentCoords.y)<=2) return FALSE;
+        }
+        if (receipt.mode!=ATLAS_PREDATION_STALK || !AtlasDiet_PredatorPair(species,other)
+         || !profile.hunt || sForage.actor[i].appetite<profile.huntAt
+         || sForage.actor[i].interest || sForage.actor[i].avoid || sForage.regroup || PredationGuarded(j,peer)
+         || AtlasField_Calm(i,j)>=FAMILIAR || AtlasDuel_Health(&r->slots[j].key).hp<=ATLAS_FIELD_INJURY)
+            return FALSE;
+    }
+    if (walk ? !PredationStep(a,dx,dy,dir,flee) : Toward(dx,dy)!=dir) return FALSE;
+    receipt.walk+=2;*p=receipt; // accepted action, no continued authorization
+    return TRUE;
+}
+
 static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px, int py)
 {
     u8 face = a->facingDirection;
@@ -825,6 +1007,7 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
             b->fear = 36;
         }
     }
+    sPredation[b-sWild.brains]=(struct PredationReceipt){0};
     b->intent=(struct AtlasIntent){0};
     b->turn++;
     if (b->fear && b->sight)
@@ -853,6 +1036,8 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
     }
     else if (!seen && HearAlarm(b-sWild.brains,a))
         return;
+    else if (PredationAction(b,a,TRUE))
+        return;
     else if (!seen && ChallengeRival(b-sWild.brains,a))
         return;
     else if (!seen && PeerAction(b,a,TRUE))
@@ -866,6 +1051,8 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
     else if (!seen && HearFood(b-sWild.brains,a))
         return;
     else if (!seen && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && Tend(b,a,dx,dy,px,py))
+        return;
+    else if ((!seen || Distance(dx,dy)>2) && PredationAction(b,a,FALSE))
         return;
     else if (!seen && PeerAction(b,a,FALSE))
         return;
@@ -955,6 +1142,7 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
         memset(sDuel,0,sizeof(sDuel));
         sForage = (__typeof__(sForage)){.seed = gAtlasWorldSeed};
         AtlasBehavior_ResetFarm();
+        memset(sPredation,0,sizeof(sPredation));
         AtlasRelations_Reset(&sRelations);
         memset(&sCalls,0,sizeof(sCalls));
     }
@@ -985,6 +1173,7 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
             sPublished=FALSE;
             if (!history || !residents[i]) ForgetActor(i);
             sRetreat[i].remaining = 0;
+            sPredation[i]=(struct PredationReceipt){0};
             const struct AtlasActorSpawnKey *k = &slot->key;
             u32 hash = k->worldSeed ^ (u32)k->worldX * 2654435761u ^ (u32)k->worldY * 2246822519u ^ k->species ^ (u32)k->layer*0x9E3779B1u;
             u8 temper = (hash >> 16) % 3;

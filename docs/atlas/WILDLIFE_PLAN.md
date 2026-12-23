@@ -87,6 +87,53 @@ a second naturally generated bloom-clearing route verified actual berry
 consumption by Pidgey and Buneary. The strict historical contested-warning
 and cultivation trace remains a separate qualification gap.
 
+### Active predator recognition and stalking pilot
+
+Live native actors now use five explicit directional ecological pair
+hypotheses: Poochyena toward Buneary, Sentret, Rattata or Pidgey, and
+Sharpedo toward Remoraid. These are reviewed game-design relationships,
+not canonical creature biology. Other theoretical class matches remain
+in the isolated diet tests and cannot initiate live pursuit. Pidgey
+is a small ground-encountered bird in this pilot; flight behavior is
+deferred. The 47 authored diet-role profiles are separate from all 150
+active species' resource diets.
+
+Only currently observed, exact native generation-owned neighbors in
+the same layer and medium qualify. A hungry healthy hunter considers
+a reachable, unfamiliar, unguarded prey after existing food, safety
+and encounter actions; it approaches at most one legal cardinal step
+and stops at two tiles. A visible nearby unfamiliar predator may cause
+escape before ordinary food/social decisions. An actual observed
+approach toward the same target may also be threatening. Fish sight
+uses verified water along the ray, not dry intervening tiles or a
+shallow underwater bank. Player fear, injury, protected duels and
+retreats keep priority.
+
+The one-step request stores exact observer and target generations
+(12 bytes per native slot, 36 bytes total at the production cap).
+The existing intent remains two bytes with a source tag. The actual
+movement callback revalidates the receipt, target sight, relationship,
+spacing, legal step and current ownership; ordinary action, failed
+validation, world/layer exit and consumed requests revoke authorization.
+There is no remote pursuit, prey damage, consumption, hunger reward,
+new sprite art, save state, or automatic combat. An active approach
+or escape suppresses new calm familiarity while ordinary aging
+continues. Escaping releases only that creature's own berry interest.
+
+Host `--case predation` exercises the actual Think/Action adapter for
+land and underwater pairs, stale target generation, diet-role gates,
+familiarity, injury-related behavior, blocked sight and movement,
+claim priority, receipt cancellation and exact step spacing. In the
+native procedural world, the ordinary key-driven test searches an
+authored seed and a deterministic natural birth neighborhood:
+Pidgey fled Poochyena three times with the same valid actor/target
+generations and native distances 2→3, 2→3, and 3→4. Use
+`--tour predation-escape` for the escape-only acceptance criterion.
+The strict `--tour predation` still requires both actual native stalking
+and escape; stalking was not observed on the qualified route. Hunter
+food seeking did occur. Do not report native stalking as verified
+from the host tests or the presence of a natural predator pair alone.
+
 ### Shared food and visible reactions
 
 Stage 2 uses one active patch among the three loaded actors. A hungry Pokémon searches up to five Manhattan tiles for a visible flowering plant. Each eligible flower starts with one wild berry. Hunger rises to 1,200 and food seeking starts at 600. Actors have to notice a patch for themselves. A sighting stays relevant for 72 unlocked ticks. Escape from the player takes priority.

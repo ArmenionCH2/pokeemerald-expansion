@@ -1,0 +1,7 @@
+// Authored directional ecology pilot; no combat/consumption implied.
+ATLAS_PREDATION_PAIR(POOCHYENA, BUNEARY)
+ATLAS_PREDATION_PAIR(POOCHYENA, SENTRET)
+ATLAS_PREDATION_PAIR(POOCHYENA, RATTATA)
+// Small ground-encountered bird; flight escape is deferred.
+ATLAS_PREDATION_PAIR(POOCHYENA, PIDGEY)
+ATLAS_PREDATION_PAIR(SHARPEDO, REMORAID)

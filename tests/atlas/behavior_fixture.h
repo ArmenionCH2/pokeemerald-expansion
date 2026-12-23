@@ -15,7 +15,7 @@ enum { MOVEMENT_TYPE_NONE, COLLISION_NONE = 0, PLAYER_AVATAR_FLAG_DASH = 128,
 static struct ObjectEvent {
     int active, localId, mapNum, mapGroup, spriteId, movementType, facingDirection, isPlayer;
     int frozen, heldMovementActive, singleMovementActive;
-    struct { int x, y; } currentCoords;
+    struct { int x, y; } currentCoords, previousCoords;
 } gObjectEvents[OBJECT_EVENTS_COUNT];
 static struct Sprite { int inUse, data[1], x2, y2; } gSprites[MAX_SPRITES];
 static struct { int objectEventId, flags, tileTransitionState; } gPlayerAvatar;

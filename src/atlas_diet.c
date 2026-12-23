@@ -90,6 +90,16 @@ enum AtlasFoodOffer AtlasDiet_Offer(u16 species, unsigned food, unsigned appetit
     return (p.favorites&bit) ? ATLAS_FOOD_PREFER : ATLAS_FOOD_ACCEPT;
 }
 
+// The broad experimental diet roles do not imply every class combination
+// is a plausible live predator/prey pairing.
+bool8 AtlasDiet_PredatorPair(u16 predator,u16 prey)
+{
+#define ATLAS_PREDATION_PAIR(a,b) if (predator==SPECIES_##a && prey==SPECIES_##b) return TRUE;
+#include "atlas_predation_pairs.def"
+#undef ATLAS_PREDATION_PAIR
+    return FALSE;
+}
+
 static bool8 ObservationValid(struct AtlasActorHandle id, u16 species, u8 layer, u8 hp)
 {
     return id.generation && id.slot < ATLAS_ACTOR_ROSTER_CAPACITY

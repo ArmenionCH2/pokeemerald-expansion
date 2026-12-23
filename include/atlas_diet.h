@@ -51,6 +51,7 @@ struct AtlasPredationChoice
  * observer's perception, never all worldwide residents. Choice is advice,
  * not movement, damage, feeding or proof of continued handle ownership.
  * Zero generation means no target; revalidate before acting. */
+bool8 AtlasDiet_PredatorPair(u16 predator,u16 prey);
 struct AtlasPredationChoice AtlasPredation_Choose(const struct AtlasHuntView *observer,
     const struct AtlasPreyObservation *observed, unsigned count);
 #endif

@@ -9,11 +9,14 @@ enum AtlasPriority
     INTENT_FACE, INTENT_POSITION, INTENT_RESCUE, INTENT_EVADE, INTENT_FLEE
 };
 
+enum AtlasIntentSource { INTENT_SOURCE_ORDINARY, INTENT_SOURCE_PREDATION };
+
 struct __attribute__((packed)) AtlasIntent
 {
     u8 direction;
     u8 walk:1;
-    u8 priority:7;
+    u8 priority:4;
+    u8 source:3;
 };
 _Static_assert(sizeof(struct AtlasIntent)==2, "Movement intent budget");
 
@@ -31,5 +34,6 @@ static inline void AtlasIntent_Cancel(struct AtlasIntent *intent)
 {
     intent->direction=0;
     intent->priority=0;
+    intent->source=0;
 }
 #endif

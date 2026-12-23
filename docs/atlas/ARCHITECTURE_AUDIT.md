@@ -294,3 +294,33 @@ the previous failing strict tour is preserved. Water feeding and
 regrowth, independent underwater identity, 50-track population, and native wildlife perception/movement
 regressions passed. Details and actual screenshots are captured by
 the native test harness under the ignored build area.
+
+
+## Active native predator/prey movement pilot
+
+Five explicit direction pairs, evaluated from current visible native
+lifetimes only. One transient 12-byte receipt per slot, with existing
+two-byte intent source bits and revalidation at native movement
+consumption. Three visible actors and 50 resident records remain
+unchanged. No additional save fields, damage, consumption or combat.
+
+Measured ARM link: 257,868 / 262,144 B EWRAM (4,276 B free), 28,648 /
+32,768 B IWRAM, 26,963,784 / 33,554,432 B ROM. Source ROM SHA-256
+`a02476f1e942bbfb0a4cbcfbe7643298585ce6a90d9c30a4f4b12531ab7d19b66`.
+Host integration tests verify land and fish stalking/escape, one-step
+spacing, valid native generations, sight, ecology and existing priority
+gates. A natural native route at seed 1704718496 via bloom clearing and
+ordinary keypad travel observed three Pidgey escape movements from
+Poochyena (2→3, 2→3, 3→4 Manhattan tiles). All had both exact live
+generation receipts and a pre-action snapshot. The hunter was also
+observed satisfying hunger through alternative food. No native stalk
+movement was observed; strict combined qualification remains open.
+The standalone escape native criterion is deliberately distinct.
+
+An incremental build defect was discovered: scaninc did not track
+the new diet and pair .def includes, so editing those could leave
+the prior compiled table in ROM. Explicit Makefile dependencies now
+force recompilation (including aquatic table readers). The corrected
+ROM changed SHA, and the native escape trace was observed after the
+actual new table was linked. Preserve this dependency for future
+species expansion.

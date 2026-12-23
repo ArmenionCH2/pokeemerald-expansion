@@ -51,6 +51,8 @@ struct ObjectEvent *AtlasField_Bound(struct AtlasActorAdmissionSlot *slot);
 struct ObjectEvent *AtlasField_BoundAnyLayer(struct AtlasActorAdmissionSlot *slot);
 bool AtlasField_Blocked(int dx, int dy, void *context);
 bool8 AtlasField_Legal(struct ObjectEvent *a, u8 dir);
+bool8 AtlasBehavior_PredationPermit(struct ObjectEvent *a,u8 dir,bool8 walk);
+void AtlasBehavior_PredationClear(unsigned slot);
 bool AtlasField_Sees(struct ObjectEvent *a, int dx, int dy);
 bool AtlasField_ClearLane(int x, int y, int dx, int dy, struct ObjectEvent *source, struct ObjectEvent *target);
 bool AtlasField_Habitable(struct ObjectEvent *actor, int x, int y);

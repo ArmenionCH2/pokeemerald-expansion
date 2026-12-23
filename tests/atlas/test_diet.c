@@ -14,7 +14,7 @@ static void Profiles(void)
 #include "atlas_diet_species.def"
 #undef ATLAS_DIET
     };
-    assert(sizeof reviewed/sizeof reviewed[0]==45);
+    assert(sizeof reviewed/sizeof reviewed[0]==47);
     for (unsigned i=0;i<sizeof reviewed/sizeof reviewed[0];i++)
     {
         struct AtlasDietProfile p=AtlasDiet_Profile(reviewed[i]);
@@ -128,6 +128,6 @@ static void Decisions(void)
 int main(void)
 {
     Profiles();WaterMasks();Decisions();
-    puts("atlas diet: 45 reviewed profiles, 24 aquatic masks, bounded perception decisions passed");
+    puts("atlas diet: 47 reviewed profiles, 24 aquatic masks, bounded perception decisions passed");
     return 0;
 }
