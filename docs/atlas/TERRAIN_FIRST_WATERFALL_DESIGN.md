@@ -1,0 +1,284 @@
+# Terrain first: elevated river landscapes and waterfalls
+
+**Status: design research, no production terrain changes.** Generation 41
+remains the released implementation (c2e0e761). The owner observed that
+the waterfall itself resembles Emerald, but the surrounding ground is
+flat: the original fall is part of an already elevated landscape. Six
+Astra 6.2 Ultra specialists re-examined actual original source layouts,
+two new native gameplay scenes, and the source-level landscape and
+hydrology pipeline.
+
+Previous art and verified hydraulic behavior remain valuable. See
+[the ordinary waterfall prototype](WATERFALL_NATIVE_DESIGN.md). The next
+generation must fix causal terrain composition, not simply enlarge the
+waterfall-specific rock stamp.
+
+## What the original really does
+
+The stock layouts in `data/layouts/Route119/map.bin`, Route114, and
+EverGrandeCity, and the [actual Route119 gameplay reference](https://projectpokemon.org/home/uploads/monthly_2018_12/Screenshot_6.png.e0a0e6383b22bd2b827160011ee27e7e.png), show:
+- A raised, continuous upper landmass with tree/ground cover and a river
+  channel already incised into it.
+- The short waterfall crosses a gap in the transverse rock face; the two
+  banks do not end at the final falling-water row.
+- A lower valley bounded by long, oriented, connected rock returns; open
+  grass benches beside the receiving pool, sometimes stairs/ramps and
+  additional terraces. Rivers widen or turn with local topography.
+- A natural traversable route through the larger landscape. Not every
+  fall has identical symmetry, a bridge, or a fixed number of ledges.
+
+For Route119's northern fall, the native curtain is 3×4, rows25–28;
+rows29–30 have walkable grass immediately beside the receiving water
+and further solid rock returns. Both cliff contacts continue through
+row32, four rows beyond the falling face; the landscape continues beyond
+the bridge. The southern fall has different surrounding returns. An
+independent conservative blocked-rock component measurement of the north
+layout found 52 west and 42 east connected cells (47 and 42 within a
+16-tile window); the current Atlas compact scene has 26 total wall
+cells and none beyond its artificial footprint. Different component
+counts in other audits reflect the deliberately conservative source
+rock-ID sets; they agree on the connected landscape.
+
+Native packed map elevation/Z labels are **not real-world metres or the
+Atlas ordinal terrain height**; upper and lower grass can both be
+native Z3. Do not copy those raw flags as a substitute for true
+terrain geometry or collision.
+
+## Quantified cause in Atlas generation 41
+
+All five original accepted compact falls were in macro plains. A direct
+49×49 generation40 baseline sample at each site found zero ordinary
+hill/mountain/knoll cells and zero cliffs. Gen41 adds exactly 26 local
+hydraulic walls per site, but still no surrounding hills. Independent
+65×65 point/row/semantic inspection agreed: every passable dry cell
+had relief tier0. At both native sites no ordinary relief appeared in
+the ±64 sampled windows.
+
+| Seed | Lip center | Raw ground around fall (41×37) | Raw upper mean / lower mean |
+|---|---|---|---|
+| 2928217779 | 25467960,-190067 | 136–148 | 140.24 / 140.34 |
+| 1571784640 | 7102619,-1302211 | 135–140 | 137.68 / 137.80 |
+| 42 | 5843148,-2514360 | 142–155 | 146.10 / 146.07 |
+| 4220706268 | 18785060,1512788 | 149–162 | 153.00 / 152.76 |
+| 3833228140 | 10857188,1095064 | 140–143 | 141.37 / 141.76 |
+
+The primary site's raw terrain center is actually slightly uphill moving
+south (138 north, 140 south across the larger sampled window). Gen40
+actual upper/lower fitted dry bank medians were 134/134; gen41 forces
+135/132 around water134→131. This is not merely a visual mismatch.
+No existing topographic drop was required to choose the site.
+
+The source explains why:
+1. `AtlasTerrain_GroundHeight` and the initial ground stage in
+   `AtlasTerrain_Sample` provide macro-interpolated height plus
+   terrain-specific modifiers. Macro planner/drainage is coherent at
+   96×48 scale. Ordinary local mountain relief (`MountainField35`,
+   20/128/1024-tile fields, `AtlasMountain_Profile`) is evaluated
+   **after water and bank fitting**, in `AtlasTiles_Describe`. It is
+   not available to hydrology's ground qualification. That relief is
+   only enabled for suitable dry hills/mountains with elevation >165
+   and valley255; absolute altitude alone cannot prove a local cliff.
+2. `BankReach` returns at least80 even for radius1–2 streams. The
+   quadratic bank-weight (band²/64) leaves the closest approximately
+   ten tiles at almost bed+1, eroding natural contours across a
+   roughly 160-tile-wide river corridor. Bank wetness can set valley0,
+   which suppresses ordinary mountain relief. Ecology and physical
+   incision are currently too tightly coupled.
+3. Gen41 accepts a fitted 2–3-unit drop over a long headwater and
+   compresses it into 3–4 rows. `SmallFallPrepare` does not require
+   a pre-existing local step or high landmass; `AtlasSmallFall_Bank`
+   stamps forced heights for shoulders and walls. `AtlasMountain_Profile`
+   returns zero relief for hydraulic shoulders. Changed bed levels
+   affect the bank fit along a much larger stretch than the neat
+   21×10 local profile: approximately 3,787–3,961 samples outside that
+   footprint changed within sampled 65×65 windows.
+4. Ordinary mountain cliff selection in `AtlasTiles_Render` returns
+   ordinary ground on any wet neighbor. A raised dry tier alone
+   will therefore not render a real cliff at a river. The current
+   special hydraulic camera stencil only supports the 7B/7D/7C/A9/91
+   cliff vocabulary, while the original has longitudinal cliff returns.
+
+## Why a simple height threshold will not solve it
+
+A second bounded source survey inspected 6,595 distinct prepared
+buckets across the five seeds, 7,040 naturally generated headwaters;
+1,422 had midpoint raw elevation≥166. Of 573 existing narrow
+southward carriers, 247 width3/4 anchor variants and 79 clear
+(non-overlapping) variants were found. Only seven of those 79 clear
+variants had both upper-bank raw ground≥166 (all one seed), only
+one had nonzero diagnostic pre-water ordinary mountain tiers on both
+upper banks, and zero had both banks' lower tiers descending. Six
+lowland clear variants had raw banks drop≥3 in the sampled
+longitudinal interval, but no upper mountain tier. The diagnostic
+queried genuine unmodified ground and the dry mountain profile;
+it is not a production scene or edited game state.
+
+Current GEO's runoff1024–3071 and cardinal parent prefilter has no
+north/south source owner with height≥166 in **all five** surveyed seeds.
+The largest runoff streams and highest headwaters do not coincide
+uniformly. Simply demanding high macro elevation would eliminate
+many candidates and would not guarantee the right scene.
+
+There is an informative **elevated gorge candidate** in the existing
+generation41 source: seed2928217779, lip center (27554403,-165318),
+3×4, parent macro elevation184, water161→158, raw flanks174 in the
+±16 window (13–16 units above water). A separate 41×37 audit found
+all 1,517 raw samples exactly174 and only 12 diagnostic nonzero mountain
+tier cells. This is a promising naturally
+elevated landmass for experiments with preserving rock shoulders
+and cutting a lower valley. Raw ground is locally flat, however;
+it is **not a qualified pre-existing longitudinal waterfall drop**.
+Do not pretend selection alone solves the upstream-to-downstream
+height transition. Use it as an explicit diagnostic candidate with
+the new landscape field, and search for genuinely descending
+terrain-derived outlets independently.
+
+## Decision: landscape, then channel, then waterfall
+
+We do **not** need a new planetary generator or a handcrafted route
+stamp. Keep the macro continent/elevation/climate/drainage topology
+and all <=41 generation contracts. Build one shared deterministic
+terrain/river composition pipeline in an explicitly new generation,
+proposed **42**, and qualify in small reversible stages.
+
+### 1. Shared pre-water terrain field
+
+Refactor the existing local/medium relief into a pure, seed/coordinate
+ground query shared by terrain, river preparation and tile description.
+Use actual atlas ordinal units and one source of height/terrace
+information; do not simply add the current compressed visual
+`surface` output of MountainField35 to raw height or apply relief twice.
+Preserve the existing noise channels and bounded 32–128-tile local
+relief/256–1024 regional envelope as appropriate, with continuous
+upland/foothill and lowland gating. Respect protected lake, coast, dune,
+volcano, karst, mesa and historical surfaces. Climate/habitat change
+must be an explicit intended consequence, not a rendering side effect.
+
+A proposed interface is a pure `AtlasMountain_Potential(x,y,rawGround,
+ordinaryEligible,...)` adapted from current field math, consumed through
+`AtlasTerrain_PreWaterRelief`; keep geographic elevation used by macro
+climate/drainage distinct from the normalized native surface byte.
+
+The first implementation should qualify connected raised high ground,
+lower valley floor, and walkable passes **without any waterfall**
+present. Use a read-only terrain/profile diagnostic without recursive
+water sampling. Local relief must be based on underlying geography,
+not calculated from whether a fall was selected. Use a targeted
+prototype/scoped feature domain before widening ordinary landscape
+changes. Keep the macro plan and its hashes unchanged.
+
+### 2. Fit channel/valley to that shared landscape
+
+Separate physical incision distance/weight from ecological wetness.
+For local narrow streams retain the wet footprint and receiver
+topology where possible; cut the bed and a plausible narrow lower
+bench (typically1–3 cells), blending out to natural high flank terrain
+over a local scale (an initial 8–16-cell lateral range is a hypothesis
+to measure, not a universal constant). Keep the wider moisture
+influence without using it alone to force flat terrain or pass bits.
+Retain high ground with actual elevation/grade, not invisible blocking
+or decorative mountains. Add cliff-water contact semantics where real
+high dry ground meets the lower water; ordinary shallow shore, lake
+and sea must keep their existing grammar. Water and rock ownership
+must still agree on final wet/dry continuity.
+
+Fit height along the carrier monotonically within actual source/receiver
+constraints. A local waterfall must concentrate a terrain-derived grade
+at an existing steep step (for example, a plateau outlet or bedrock
+sill along an incised valley). It must not arbitrarily compress a
+kilometre of gentle endpoint descent. If the channel is incompatible
+with terrain, retain ordinary river/rapid or reject the candidate.
+If existing microstream routing is too sparse, improve bounded local
+routing/eligibility in pre-existing elevated terrain with proper source,
+drainage and receiving join, rather than widening all rivers or stamping
+a cliff. Test deterministic admission across prepared bucket seams and
+longitude wrap. No recursive terrain→water→terrain query.
+
+### 3. Derive cliff art and actual movement from geometry
+
+Prefer physically connected upper landmass, an open lower bench beside
+the pool, and authentic longitudinal uphill returns. An ordinary
+first-style ravine can have at least one enclosing cliff return four
+or more rows beyond the falling face, and another upper contour
+connected to the pre-existing landform. Do not require artificial perfect
+symmetry or a fixed wall length everywhere. Only the immediate verified
+fall contact cells need explicit hydraulic roles; retain ordinary
+high ground/grade where possible. Derive steep solid walls from
+real elevation discontinuities/contours, not from all high cells.
+Maintain safe pass/ramp routes to both elevations.
+
+Resident General art already has the required vocabulary:
+- front crest/body/foot: 07C/0A9/091, terminals 07B/07D;
+- exposed west edge 070 and return 073; exposed east edge 072
+  and return 075 (left valley wall 075/072, right 070/073);
+- concave corners 074/089, rounded grass heels 078/07A;
+- compatible sand/material counterparts only where native tile group
+  and actual floor match.
+
+Select these with existing ready, bounded neighbor geometry/physical
+height and solid roles. Do not allocate new graphics slots, change
+native packed collision due to source art, or add camera-only fake
+obstacles. Retain verified native falling-water animation and ordinary
+swimmable toe. Once the landscape silhouette qualifies, extend stock
+blue feeder/receiving water along the **connected bounded** local
+corridor and transition gracefully into existing depth art. Avoid
+global changes to river palette or ford/dive roles.
+
+## Acceptance and implementation queue
+
+- **A. Pre-water geography proof.** Fixed seed and area surveyed with
+  and without the proposed fall role. A connected uphill plateau/ridge,
+  at least two genuine relative-height tiers or measurable steep
+  topographic break, a lower valley and legitimate routes must exist
+  before the waterfall-specific art/role is applied. Compare raw,
+  pre-water fitted and final terrain values for profiles at 1/4/8/16
+  tile spacing across and along the stream. Include negative controls:
+  the released five flat sites without actual terrain support are
+  not automatically relabeled as mountain waterfalls.
+- **B. Channel continuity.** Point/row/ring equality, identical
+  deterministic shape under repeated preparation/longitude wrapping,
+  stable source/receiver water ownership, monotonic bed height,
+  no false ford or collision, moisture still works. Quantify footprint
+  changes with explicit bounds; protect unrelated terrain and generations.
+- **C. Landscape-native gameplay proof.** Actual mGBA view at lower
+  pool, side shelf, upper feeder and a legitimate D-pad route
+  between elevations. Show connected cliff contours beyond the
+  4-row falling face, lower navigable shelf/basin and upper
+  highland ground, not just both rock contacts in a close screenshot.
+  Current host BFS forecasts easy same-bank lower-to-upper bypasses
+  of 32–35 steps, with zero native grade or tier changes on the two
+  photographed seeds. The new traversal gate must observe a real
+  reachable ramp/pass and actual native grade/climb behavior, not merely
+  a different encoded elevation. Capture wider regional terrain context via separate native views
+  or an actual terrain map export identified as such. In current gen41,
+  the side view fits the drop but the surrounding terraces are all
+  flat; that must fail the new landscape gate. Keep the native
+  full-view, all four animation phases, collision and swimmable
+  pool acceptance from gen41.
+- **D. Regression/budget.** Preserve gen3–41 exact historical
+  terrain/bed/macro fingerprints, actual save/Continue, and normal
+  water/ford/swim/dive/wildlife/transport/cave behavior. Multiple
+  fixed real seeds and unmodified native scenes, report candidate
+  scarcity rather than fake a witness. Recheck EWRAM/IWRAM/ROM;
+  gen41 only has 4,068 linked EWRAM bytes free. No large persistent
+  arrays, no added VRAM slots or animation DMA, bounded preparation,
+  warm seam timing and 4-display-frame underwater redraw contract.
+  Test physical hardware separately from emulator.
+- **E. Release.** Owner reviews actual upper/side/lower screenshots.
+  Only then expand medium/grand falls or generalize to broader
+  landscape systems. Cave entrances and underwater remain separate
+  reference-first studies.
+
+This plan is not a generation42 implementation or a claim that its
+natural candidates have been qualified. The recommended next swarm
+implements A and the bounded B prototype first. A useful immediate
+experiment is a gorge on the verified elevated candidate (raw174 versus
+water161–158): let the naturally raised flanks survive a narrow incised
+valley, and require its surrounding terrain and legitimate paths to
+qualify independently of the curtain. Trace at least 24–48 cells along
+the channel, then use the shared pre-water field to qualify an actual
+outlet step or reject it. If source availability remains too sparse,
+refine the local carrier eligibility/routing without rewriting macro
+drainage. Do not select an arbitrary point in an elevated but flat
+plateau and call it a proven natural waterfall. Compose the verified
+water feature only on a terrain-defined outlet.

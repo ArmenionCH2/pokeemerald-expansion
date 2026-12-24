@@ -5,7 +5,8 @@ verified in mGBA on two natural seeds, with five natural host witnesses.
 The original six-agent research is retained below as design provenance.
 Cave and underwater re-research are intentionally separate later tasks.
 The ordinary scene is now functional and original-like; final subjective
-visual approval remains with the owner. Broad-landmark redesign is pending.
+visual review confirmed that the surrounding landscape is still too flat.
+See the [terrain-first research and next implementation plan](TERRAIN_FIRST_WATERFALL_DESIGN.md). Broad-landmark redesign is pending.
 
 ## Primary observations and reference provenance
 
