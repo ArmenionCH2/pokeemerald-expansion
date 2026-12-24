@@ -156,7 +156,8 @@ static void TickAtlasClock(void)
     if (!gSaveBlock3Ptr->atlas.frames) AtlasDuel_Second();
 }
 
-static EWRAM_DATA bool8 sBedVisible = FALSE;
+// Completed native background-buffer presentation, not the requested layer.
+static EWRAM_DATA volatile bool8 sBedVisible = FALSE;
 static struct AtlasDiscoveryCursor sDiscovery;
 // Observers may stop at a display boundary inside native memmove/encoding.
 // The journal is authoritative only after this synchronous batch completes.
@@ -408,10 +409,14 @@ void AtlasWorld_Tick(void)
             return;
         }
         AtlasSwim_Update();
-        if (sBedVisible != AtlasSwim_Submerged())
+        bool8 bed=AtlasSwim_Submerged();
+        if (sBedVisible != bed)
         {
-            sBedVisible = AtlasSwim_Submerged();
+            // A synchronous full redraw can span a VBlank boundary. Publish
+            // completion only after all 1024 buffer entries have been drawn.
+            // The normal scheduled BG DMA then publishes them to VRAM.
             DrawWholeMapView();
+            sBedVisible = bed;
         }
         AtlasStream_Tick(ReadCoord(VAR_ATLAS_CHUNK_X_LOW), ReadCoord(VAR_ATLAS_CHUNK_Y_LOW), gSaveBlock1Ptr->pos.x, gSaveBlock1Ptr->pos.y);
         AtlasWorld_GetPosition(&x, &y);

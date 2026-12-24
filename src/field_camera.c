@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_ford.h"
 #include "atlas_swim.h"
+#include "atlas_surface_depth.h"
 #include "atlas_lily.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
@@ -245,11 +246,11 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         }
     }
     u16 metatileId = MapGridGetMetatileIdAt(x, y);
-    // General's two animated open-water pairs. Only recolor full
-    // beds, leaving banks, field effects and collision IDs untouched.
-    bool8 deep = surface && (metatileId == ATLAS_LILY_WATER || metatileId == ATLAS_REEF_WATER)
-              && AtlasStream_Diveable(gBackupMapLayout.map,x,y);
-    bool8 sea = metatileId == ATLAS_REEF_WATER;
+    // Camera-only depth bands, using the same ready surface as swimming
+    // and diving. The original bank and foreground words remain intact.
+    u16 depthWords[4];
+    bool8 depth = surface && AtlasSwim_Water(metatileId)
+        && AtlasStream_SurfaceWater(gBackupMapLayout.map,x,y,depthWords);
     bool8 warm = surface && AtlasStream_WarmFoliage(gBackupMapLayout.map, x, y, metatileId);
     u16 overlay[4];
     bool8 pine = surface && AtlasStream_Pine(gBackupMapLayout.map, x, y, metatileId, overlay);
@@ -271,13 +272,13 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
     }
     metatiles += metatileId * NUM_TILES_PER_METATILE;
     u16 shaded[NUM_TILES_PER_METATILE];
-    if (deep || warm || decorated || pine)
+    if (depth || warm || decorated || pine)
     {
         for (unsigned i = 0; i < NUM_TILES_PER_METATILE; i++)
         {
             u16 word = i >= 4 && (pine || (decorated && overlay[i - 4])) ? overlay[i - 4] : metatiles[i];
-            if (deep && i < 4)
-                word = (4 << 12) | ((sea ? 456 : 454) + ((i ^ (i >> 1)) & 1));
+            if (depth && i < 4)
+                word = depthWords[i];
             shaded[i] = warm ? AtlasFoliage_WarmWord(word) : word;
         }
         metatiles = shaded;

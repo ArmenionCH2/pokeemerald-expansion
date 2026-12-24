@@ -491,6 +491,9 @@ $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_transport_terrain.o $(C_BUILDDIR
 $(C_BUILDDIR)/atlas_ride_trust.o $(C_BUILDDIR)/atlas_behavior.o: include/atlas_ride_trust.h
 # Resident excursion storage and movement contracts are shared by native and detached actors.
 $(C_BUILDDIR)/atlas_roam.o $(C_BUILDDIR)/atlas_wildlife.o $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_behavior.o $(C_BUILDDIR)/atlas_ecology.o $(C_BUILDDIR)/atlas_field_native.o: include/atlas_roam.h
+# Camera-only terrain presentation imports the generated art and shared depth contract.
+$(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/field_camera.o $(C_BUILDDIR)/tileset_anims.o: include/atlas_surface_depth.h
+$(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_transport_terrain.o $(C_BUILDDIR)/field_player_avatar.o: include/atlas_slope.h
 
 $(C_BUILDDIR)/%.o: $(C_SUBDIR)/%.c
 ifneq ($(KEEP_TEMPS),1)

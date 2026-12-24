@@ -21,6 +21,15 @@ assert all((w&1023)<512+manifest['raw_tiles'] and (w>>12)<13 for w in metatiles)
 primary=array('gAtlasPrimaryMetatiles');primary_attrs=array('gAtlasPrimaryAttributes')
 assert len(primary)==4096 and len(primary_attrs)==512
 assert all((w&1023)<512+manifest['raw_tiles'] and (w>>12)<13 for w in primary)
+# Frozen released physical metadata and every unaffected native metatile
+# word. New mountain faces may replace the foreground of the three named
+# mountain families; no accidental changes to cave/sand/water/ground roles.
+def words_digest(words,fmt='H'):
+    return hashlib.sha256(struct.pack('<'+fmt*len(words),*words)).hexdigest()
+assert words_digest(attrs)=='fe4e86cae5c7ebeedc6ce17c792ae4ef1e1b851cf56b60315fa1debf403f5fb5'
+assert words_digest(primary_attrs)=='7fe23e28cf0ed60946ca709ec5ee2abe88863413bfbfebd092c810f9c4d1554d'
+assert words_digest(metatiles[:(924-512)*8]+metatiles[(1018-512)*8:])=='506586091c7253710ac05a7abda852b6de7e6b9968e8af6a5dd53d1615f7d042'
+assert words_digest(primary[:384*8]+primary[431*8:])=='f0458f6b40c318a557a58650404eb0dd1bc67a70ba2301374629b57c32581026'
 native=struct.unpack('<4096H',(R/'data/tilesets/primary/general/metatiles.bin').read_bytes())
 native_attrs=struct.unpack('<512H',(R/'data/tilesets/primary/general/metatile_attributes.bin').read_bytes())
 flow=manifest['animations']['flow']['first_tile']
@@ -71,11 +80,17 @@ for role,original,behavior in [(382,0xA1,0x1010),(383,0x170,0x1015)]:
     assert all(w>>12==6 and ((w&1023)==512 or (w&1023)>=624) for w in words[4:])
     assert any((w&1023)>=624 for w in words[4:])
 assert all(primary[i*8:i*8+4]==list(native[8:12]) for i in range(369,378))
-# All 256 neighbor configurations, including diagonal-only notches, must
-# select the same quarter shape on all six terrain families.
+# All 256 neighbor configurations, including diagonal-only notches.
+# The cave and sand families retain the original five quarter shapes.
+# Rock/green/snow mountains use a dedicated face/shoulder family; the
+# upper shoulder continuation is authorized only by a missing south edge.
 indices=array('gAtlasNatureMaskIndex')
 assert len(indices)==256 and set(indices)==set(range(47))
+mountain=next(f for f in manifest['families'] if f['role']=='mountain_face_graphics')
+assert mountain['count']==26 and mountain['first']>=950
+mountain_first=mountain['first']
 shapes=[{} for _ in range(4)]
+mountain_roles=set()
 for mask,i in enumerate(indices):
     for first,bank,base in [(64,3,177),(128,7,892),(384,8,431),(435,7,892),(924,3,888),(971,9,896)]:
         table=metatiles if first>=512 else primary
@@ -87,10 +102,24 @@ for mask,i in enumerate(indices):
             sides=(bool(mask&(1<<a)),bool(mask&(1<<b)))
             key=sides+(all(sides) and bool(mask&(1<<d)),)
             w=words[4+q]
-            if all(key):assert w==0
-            else:assert w>>12==bank and 624<=w%1024<flow
-            assert shapes[q].setdefault(key,w%1024)==w%1024
+            if first in (384,924,971):
+                # Independently classify the two cardinal contacts and the
+                # joining diagonal: both+diagonal interior, both/no diagonal
+                # notch, one side edge, neither corner.
+                aPresent,bPresent=sides
+                k=(4 if key[2] else 3) if all(sides) else 2 if aPresent else 1 if bPresent else 0
+                if q<2 and not (mask&4):
+                    expected=(bank<<12)|(mountain_first+16+q*5+k)
+                else:
+                    expected=0 if k==4 else (bank<<12)|(mountain_first+q*4+k)
+                assert w==expected
+                mountain_roles.add((first,i))
+            else:
+                if all(key):assert w==0
+                else:assert w>>12==bank and 624<=w%1024<flow
+                assert shapes[q].setdefault(key,w%1024)==w%1024
 assert all(len(set(v.values()))==5 for v in shapes)
+assert len(mountain_roles)==3*47
 for table in (primary,metatiles):
     for i,w in enumerate(table):
         if flow<=w%1024<flow+16:assert table is primary and 288<=i//8<322
@@ -100,6 +129,7 @@ for table in (primary,metatiles):
 assert not any(w>>12==12 for w in metatiles)
 assert not any(w>>12==12 for i,w in enumerate(primary) if not 322*8<=i<367*8 and i//8 not in pair_roles)
 pals=array('gAtlasNaturePalettes')
+assert words_digest(pals)=='808ad20672bd144d4934b8bcd0723eafc73f995b2c689888ce9c307a57a3184b'
 # Only Atlas uses bank zero for the alternate vegetation palette.
 assert all(w >> 12 or not (w & 1023) for w in primary + metatiles)
 assert {i for i in range(16) if pals[i] != pals[32+i]} == {1,2,3,4,12,14,15}
@@ -112,6 +142,7 @@ for bank in range(1,6):
 # blossoms change only the native petal/center colors; grass and leaves match.
 native_tiles=Image.open(R/'data/tilesets/primary/general/tiles.png')
 raw=b''.join(struct.pack('<I',n) for n in array('gAtlasNatureTiles'))
+assert hashlib.sha256(raw[:438*32]).hexdigest()=='1b77aeb328b25d31dbd1c45ed1a19af63332d77638d7666a837587201e8de55f'
 motion=b''.join(struct.pack('<I',n) for n in array('gAtlasFlowFrames'))
 assert len(motion)==2048 and raw[(flow-512)*32:(flow-512)*32+512]==motion[:512]
 for role in range(4):
@@ -143,10 +174,70 @@ def index_at(w,x,y):
     tile=w&1023;x=7-x if w&1024 else x;y=7-y if w&2048 else y
     if tile<512:return native_tiles.getpixel(((tile%16)*8+x,(tile//16)*8+y))
     value=raw[(tile-512)*32+y*4+x//2];return (value>>(4*(x%2)))&15
+# New strata must stay inside their metatile; all actual south-facing
+# silhouettes join at the upper/lower quarter seam without isolated pixels.
+# Separate inward corner notches may be disconnected by design.
+for graphic in range(mountain_first,mountain_first+26):
+    occupied={(x,y) for y in range(8) for x in range(8) if index_at(graphic,x,y)}
+    assert occupied
+    flood=[occupied.pop()]
+    while flood:
+        x,y=flood.pop()
+        for p in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+            if p in occupied:occupied.remove(p);flood.append(p)
+    assert not occupied,(graphic,'isolated mountain foreground fragment')
+for mask,i in enumerate(indices):
+    if mask&4:continue
+    for first,table in ((384,primary),(924,metatiles),(971,metatiles)):
+        words=table[((first%512)+i)*8+4:((first%512)+i+1)*8]
+        def painted(x,y):
+            word=words[x//8+2*(y//8)]
+            return word and index_at(word,x%8,y%8)
+        assert all(painted(x,y) for x in range(2,14) for y in (7,8,15))
+        assert all(painted(x,15)==8 for x in range(2,14))
+# Animated camera-only depth words are separate from every static metatile
+# and its existing animation. Independently replay each native indexed source
+# pixel and assert the feather mask preserves the inner deep-water core.
+depth_anim=manifest['animations']['surface_depth']
+depth_first=depth_anim['first_tile']
+assert depth_anim['tiles']==8 and depth_anim['frames']==8 and depth_anim['period_frames']==16
+assert int(re.search(r'gAtlasSurfaceDepthFirst\s*=\s*(\d+)',source)[1])==depth_first
+assert depth_first>=950 and depth_first+8<=512+manifest['raw_tiles']
+assert not (set(range(depth_first,depth_first+8)) & ({w&1023 for w in primary+metatiles}|set(range(mountain_first,mountain_first+26))))
+depth_frames=struct.pack('<512I',*array('gAtlasSurfaceDepthFrames'))
+assert len(depth_frames)==8*8*32
+assert raw[(depth_first-512)*32:(depth_first-512+8)*32]==depth_frames[:8*32]
+assert len({depth_frames[i:i+256] for i in range(0,len(depth_frames),256)})>1
+for phase in range(8):
+    with Image.open(R/f'data/tilesets/primary/general/anim/water/{phase}.png') as source_water:
+        assert source_water.mode=='P'
+        def source_pixel(tile,x,y):
+            n=tile-432
+            return source_water.getpixel(((n%(source_water.width//8))*8+x,(n//(source_water.width//8))*8+y))
+        for tier,(low,high) in enumerate(((448,454),(454,456))):
+            for motif in range(4):
+                for y in range(8):
+                    for x in range(8):
+                        packed=depth_frames[phase*256+(tier*4+motif)*32+y*4+x//2]
+                        actual=(packed>>(4*(x%2)))&15
+                        # Same native palette index from one of the two
+                        # original animated surfaces; no new transparent hole.
+                        shallow=source_pixel(low,x,y)
+                        deep=source_pixel(high,x,y)
+                        assert actual and actual in (shallow,deep)
+                        if x>=4 and y>=4:assert actual==deep
+                        if motif==0 and y==0:assert actual==shallow
+                        if motif==1 and x==0:assert actual==shallow
+                        if motif==2 and (x==0 or y==0):assert actual==shallow
+                        if motif==3 and x+y<3:assert actual==shallow
+                        if motif==3 and x+y>=4:assert actual==deep
+anims=(R/'src/tileset_anims.c').read_text()
+assert re.search(r'if \(timer % 16 == 1\)\s*AppendTilesetAnimToBuffer\(\(const u16 \*\)\(gAtlasSurfaceDepthFrames \+ \(timer / 16 % 8\) \* 64\)',anims)
 # Slopes use graphics only, no new metatile IDs. All masks sharing two
 # endpoints must paint exactly the same pixels along their common edge.
 slope_words=array('gAtlasSlopeWords')
 assert len(slope_words)==256 and manifest['raw_tiles']<=512
+assert words_digest(slope_words)=='9dbc4a652e2f76aff737c204c843bea9c1d64809ce10b6aee3122bd932f843fb'
 used_graphics={w&1023 for w in primary+metatiles}
 # Reconstruct the foreground from all nine metatiles, including hardware flips.
 pine=array('gAtlasPineWords')
@@ -187,7 +278,23 @@ for first in (0,4,8):
     assert lily[first+2:first+4]==lily[2:4]
 regional=array("gAtlasRegionalWords")
 claimed=reserved | {w&1023 for w in pine+ford+lily} | set(range(flow,flow+16)) | set(range(616,624))
-assert [w>>12 for w in regional]==[1,1,2,2,7,7,9,9]
+assert [w>>12 for w in regional]==[1,1,2,2,8,8,9,9]
+scree=next(f for f in manifest['families'] if f['role']=='mountain_scree_graphics')
+assert scree['count']==2 and [w&1023 for w in regional[4:6]]==list(range(scree['first'],scree['first']+2))
+stone={(x,y) for x in range(16) for y in range(8) if index_at(regional[4+x//8],x%8,y)}
+assert all(1<=x<15 and 1<=y<7 for x,y in stone)
+components=[]
+while stone:
+    first_pixel=stone.pop()
+    pending=[first_pixel];piece={first_pixel}
+    while pending:
+        x,y=pending.pop()
+        for p in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+            if p in stone:stone.remove(p);pending.append(p);piece.add(p)
+    components.append(piece)
+assert len(components)==2
+boxes=sorted((min(x for x,y in c),max(x for x,y in c),min(y for x,y in c),max(y for x,y in c)) for c in components)
+assert boxes[0][0]>=1 and boxes[0][1]<=7 and boxes[1][0]>=10 and boxes[1][1]<=14
 assert len({w&1023 for w in regional})==8
 assert all(512<(w&1023)<512+manifest["raw_tiles"] and (w&1023) not in claimed for w in regional)
 grove=array("gAtlasGroveWords")
@@ -209,7 +316,10 @@ marsh=array('gAtlasMarshWords')
 reef=array('gAtlasReefWords')
 bed=array('gAtlasBedWords')
 assert [w>>12 for w in bed]==[4]*24+[10]*4+[1]*8
-assert [w&1023 for w in bed]==list(range(512+manifest['raw_tiles']-36,512+manifest['raw_tiles']))
+# Bed graphics predate the appended mountain/depth overlays. Do not tie
+# their stable IDs to whichever compiler block happens to be last.
+assert [w&1023 for w in bed]==list(range(914,950))
+assert words_digest(bed)=='c2f1c4b8a76ad765b2ad5a2f7a518b1e5098b0c46b3b9799be8254a7bcc88b06'
 assert [w>>12 for w in marsh+reef]==[2]*4+[10]*4+[1]*4+[10]*4
 assert len({w&1023 for w in marsh+reef})==16
 claimed.update(w&1023 for w in regional+grove+biome)
@@ -246,6 +356,40 @@ for material,bank in enumerate([2,7,8,9]):
             assert edges.setdefault(key,line)==line
             assert any(line)==(key[1]!=key[2])
 
+# Highland relief retains the same four-center stencil. Its two new
+# material strips must contain only native muted shades, share reflected
+# glyphs, preserve completely flat patches, and connect at common edges.
+highland=array('gAtlasHighlandSlopeWords')
+highland_manifest=next(f for f in manifest['families'] if f['role']=='highland_slope_graphics')
+assert len(highland)==128 and 0<highland_manifest['count']<=28
+highland_ids=set(range(highland_manifest['first'],highland_manifest['first']+highland_manifest['count']))
+assert {w&1023 for w in highland if w}==highland_ids
+old_graphics=used_graphics|{w&1023 for w in slope_words+pine+ford+lily+regional+grove+biome+marsh+reef+bed}
+assert not highland_ids & (old_graphics|set(range(depth_first,depth_first+8)))
+for material,bank in enumerate((2,8)):
+    edges={}
+    for mask in range(16):
+        words=highland[material*64+mask*4:material*64+mask*4+4]
+        if mask in (0,15):assert words==[0]*4
+        else:assert any(words)
+        for q,w in enumerate(words):
+            reflected=sum(((mask>>(i^q))&1)<<i for i in range(4))
+            nw=highland[material*64+reflected*4]
+            assert w==(nw|(q<<10) if nw else 0)
+            if not w:continue
+            assert w>>12==bank
+            painted={index_at(w,x,y) for x in range(8) for y in range(8)}-{0}
+            assert painted and painted.issubset({14} if material==0 else {12,13})
+        def at(x,y):
+            w=words[x//8+2*(y//8)]
+            return index_at(w,x%8,y%8) if w else 0
+        for a,b,axis,line in [(0,1,0,[at(i,0) for i in range(16)]),
+                              (2,3,0,[at(i,15) for i in range(16)]),
+                              (0,2,1,[at(0,i) for i in range(16)]),
+                              (1,3,1,[at(15,i) for i in range(16)])]:
+            key=(axis,(mask>>a)&1,(mask>>b)&1)
+            assert edges.setdefault(key,line)==line,('highland seam',material,mask,key)
+            assert any(line)==(key[1]!=key[2])
 # Reconstruct each foreground from its compiled words, including hardware
 # flips. A complete plant has grass around its perimeter, a tapered crown,
 # a dark trunk at its foot and one continuous silhouette.
@@ -437,7 +581,8 @@ with tempfile.TemporaryDirectory(prefix='atlas-native-art-') as directory:
     for d in ['dev_scripts','src','assets','build']:(stage/d).mkdir()
     for path in manifest['inputs']:
         dest=stage/path;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(R/path,dest)
-    shutil.copy2(R/'dev_scripts/compile_atlas_native.py',stage/'dev_scripts/compile_atlas_native.py')
+    for helper in ('compile_atlas_native.py','atlas_water_art.py'):
+        shutil.copy2(R/'dev_scripts'/helper,stage/'dev_scripts'/helper)
     subprocess.run([sys.executable,str(stage/'dev_scripts/compile_atlas_native.py')],check=True,stdout=subprocess.PIPE)
     for path in ['src/atlas_tiles_data.c','assets/atlas-native/manifest.json']:
         assert (stage/path).read_bytes()==(R/path).read_bytes(),path

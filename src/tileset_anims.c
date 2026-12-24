@@ -7,6 +7,7 @@
 #include "battle_transition.h"
 #include "fieldmap.h"
 #include "atlas_tiles.h"
+#include "atlas_surface_depth.h"
 
 static EWRAM_DATA struct {
     const u16 *src;
@@ -656,14 +657,19 @@ static void QueueAnimTiles_General_Flower(u16 timer)
     AppendTilesetAnimToBuffer(gTilesetAnims_General_Flower[i], (u16 *)(BG_VRAM + TILE_OFFSET_4BPP(508)), 4 * TILE_SIZE_4BPP);
 }
 
-/* Atlas keeps General's water/shore/flower schedule intact. Two reserved
- * strips receive bounded VBlank DMAs, with mirrored plants half a cycle apart. */
+/* Atlas keeps General's water/shore/flower schedule intact. Bounded VBlank
+ * DMAs animate flow, depth contours and the two bloom strips; mirrored
+ * plants remain half a cycle apart and contours follow the water phase. */
 static void TilesetAnim_AtlasGeneral(u16 timer)
 {
     static const u8 sequence[]={0,1,0,2};
     extern const u16 gAtlasFlowFirst;
     extern const u32 gAtlasFlowFrames[512];
     TilesetAnim_General(timer);
+    // The depth contour strip shares the exact native water frame/phase.
+    if (timer % 16 == 1)
+        AppendTilesetAnimToBuffer((const u16 *)(gAtlasSurfaceDepthFrames + (timer / 16 % 8) * 64),
+            (u16 *)(BG_VRAM + TILE_OFFSET_4BPP(gAtlasSurfaceDepthFirst)), ATLAS_SURFACE_DEPTH_TILE_COUNT * TILE_SIZE_4BPP);
     if (timer % 8 == 5)
         AppendTilesetAnimToBuffer((const u16 *)(gAtlasFlowFrames + (timer / 8 % 4) * 128),
             (u16 *)(BG_VRAM + TILE_OFFSET_4BPP(gAtlasFlowFirst)), 16 * TILE_SIZE_4BPP);

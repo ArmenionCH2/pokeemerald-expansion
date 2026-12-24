@@ -414,11 +414,12 @@ static int transportGroundTour(void)
     printf("PASS natural mount after three deliberate greetings: carrier sprite=%u resident=%u\n",sid,core->busRead8(core,pin));
     shot("build/atlas-emulator/transport-mounted.ppm");
     int px,py;mountTestWaitSettled();mountTestWorld(&px,&py);
-    // The two previously observed natural approaches have different
+    // The observed natural approaches have different
     // boarding positions because native wildlife schedules can change.
-    // Both are in the independently qualified flat plateau component.
+    // All are in the independently qualified flat plateau component.
     bool westernBoarding=px==4591857&&py==3617475;
-    assert(westernBoarding||(px==4591860&&py==3617474));
+    bool easternBoarding=px==4591863&&py==3617473;
+    assert(westernBoarding||easternBoarding||(px==4591860&&py==3617474));
     assert(core->busRead32(core,mount+20)==(uint32_t)px&&core->busRead32(core,mount+24)==(uint32_t)py);
     unsigned resident=core->busRead8(core,pin);
     mountTestRideReceipt(mount,pin,resident,sid,px,py);
@@ -427,9 +428,10 @@ static int transportGroundTour(void)
     // had normal passable terrain; no test teleport or map mutations.
     static const int oldBoardDirections[]={1,3,3,3,1,1,1,1,4,1,4,1};
     static const int westBoardDirections[]={4,4,4,3,3,3,1,1,1,1,4,1,4,1};
-    const int *directions=westernBoarding?westBoardDirections:oldBoardDirections;
+    static const int eastBoardDirections[]={1,3,3,3,1,3,3,3,1,1,1,1,4,1,4,1};
+    const int *directions=westernBoarding?westBoardDirections:easternBoarding?eastBoardDirections:oldBoardDirections;
     unsigned routeLen=westernBoarding?sizeof(westBoardDirections)/sizeof(*westBoardDirections):
-                     sizeof(oldBoardDirections)/sizeof(*oldBoardDirections);
+                     easternBoarding?sizeof(eastBoardDirections)/sizeof(*eastBoardDirections):sizeof(oldBoardDirections)/sizeof(*oldBoardDirections);
     s32 cx0,cy0;mountTestChunk(&cx0,&cy0);
     int moved=0,crossedX=0,crossedY=0;
     for(unsigned i=0;i<routeLen;i++){

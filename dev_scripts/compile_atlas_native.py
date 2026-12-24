@@ -814,6 +814,168 @@ for bank,rows in [(4,[
  for q in range(4):
   bed_tile(bank,lambda x,y:int(rows[y+8*(q//2)][x+8*(q%2)].replace('.','0'),16))
 assert len(bed_words)==36
+# Mountain-only faces. The original shared contour stencil remains unchanged
+# for caves, sandy ridges and dunes. A real south-facing blocking cell can
+# show both the rock shoulder and its broad vertical front *inside the same
+# metatile*, without drawing a false wall over neighboring walkable ground.
+# General 0x79/0x7C (front) and 0x7B/0x7D (side) recur on Mt. Pyre's native
+# mountain sides. Sample their vertical rock strata rather than inventing
+# foreign terrain textures or stretching a single tiny bevel.
+def mountain_stone(role, col, row):
+ w=meta(role)[(row//8)*2+col//8]
+ shade=pixel(w,col%8,row%8)[0]
+ return shade if 10<=shade<=14 else 13 if shade==0 else 14
+
+def mountain_front(col,row):
+ # Continuous 11–12px south face. The slight irregular upper edge and
+ # shadowed foot are visual only; the original tile footprint is retained.
+ lip=4+(col in (2,3,9,13,14))
+ if row<lip:return 0
+ if row==lip:return 10 if col%5 else 11
+ if row==lip+1:return 11 if col%4 else 12
+ if row==15:return 8
+ sy=min(15,(row-4)*15//11)
+ return mountain_stone(0x79 if col<8 else 0x7C,col,sy)
+
+def mountain_wall_pixel(q,k,x,y):
+ u=7-x if q&1 else x
+ v=7-y if q&2 else y
+ col=x+8*(q&1)
+ row=y+8*(q>>1)
+ # North rim remains shallow, lateral rock walls are visibly thicker.
+ # South corners use the broad face only where the actual south edge
+ # is open, never a diagonal notch or an interior tile.
+ front=bool(q&2) and k in (0,1)
+ depth=8 if front else 3+(q&2!=0)
+ width=5+(row not in (3,4,10,14))
+ if k==3:
+  d=(width*depth-u*depth-v*width)//max(width,depth)
+ elif k==2:d=width-u
+ elif k==1:d=depth-v
+ else:
+  if u+v<2:return 0
+  d=max(width-u,depth-v)
+ if d<0:return 0
+ if front and (k==1 or depth-v>=width-u):
+  return mountain_front(col,row)
+ if d==0:return 10 if (row+col)%4 else 11
+ if d==1:return 11 if (row+col)%3 else 12
+ if k!=3 and (u==0 if k==2 or width-u>depth-v else v==0):return 8
+ return mountain_stone(0x7D if q&1 else 0x7B,col,row)
+
+def mountain_shoulder_pixel(q,k,x,y):
+ col=x+8*(q&1)
+ face=mountain_front(col,y)
+ base=0 if k==4 else mountain_wall_pixel(q,k,x,y)
+ if not face:return base
+ # Keep the outer side outline when a front turns around a convex corner.
+ if k in (0,2) and (x==7 if q&1 else x==0):return 8
+ return face
+
+mountain_face_first=512+len(raw)
+for q in range(4):
+ for k in range(4):
+  raw.append(packed_tile(lambda x,y:mountain_wall_pixel(q,k,x,y)))
+mountain_shoulder_first=512+len(raw)
+for q in range(2):
+ for k in range(5):
+  raw.append(packed_tile(lambda x,y:mountain_shoulder_pixel(q,k,x,y)))
+
+# A contact sheet records before/after for the same real mask geometry.
+# This is provenance/visual review, not evidence of a physical GBA screen.
+mountain_examples=[0x9B,0x0B,0x09,0x03,0x0F,0x0D]
+mountain_compare=Image.new('RGB',(len(mountain_examples)*52,3*92),'#303238')
+mountain_labels=ImageDraw.Draw(mountain_compare)
+for row,(first,bank) in enumerate(((924,3),(384,8),(971,9))):
+ table=definitions if first>=512 else primary
+ for j,mask in enumerate(mountain_examples):
+  at=((first%512)+lookup[mask])*8
+  old=render(table[at:at+8]).resize((32,32),Image.Resampling.NEAREST)
+  oldx=j*52
+  mountain_compare.paste(old,(oldx,row*92),old)
+  mountain_labels.text((oldx,row*92+32),f'{mask:02X} old',fill='white')
+ for i,mask in enumerate(masks):
+  at=((first%512)+i)*8
+  for q,corner in enumerate(corners):
+   k=kind(mask,*corner)
+   if q<2 and not (mask&4):
+    word=(bank<<12)|(mountain_shoulder_first+q*5+k)
+   else:
+    word=0 if k==4 else (bank<<12)|(mountain_face_first+q*4+k)
+   table[at+4+q]=word
+ for j,mask in enumerate(mountain_examples):
+  at=((first%512)+lookup[mask])*8
+  new=render(table[at:at+8]).resize((32,32),Image.Resampling.NEAREST)
+  mountain_compare.paste(new,(j*52,row*92+46),new)
+  mountain_labels.text((j*52,row*92+78),'new',fill='white')
+mountain_compare.save(OUT/'mountain-face-comparison.png')
+
+# Surface-only animated depth contour graphics. Existing native metatile
+# roles, bed, reef, lily, mountain and animation strips stay allocated.
+from atlas_water_art import depth_frames
+depth_inputs=[P/f'anim/water/{i}.png' for i in range(8)]
+inputs+=depth_inputs
+surface_depth_first=512+len(raw)
+surface_depth_frames=depth_frames(depth_inputs)
+raw.extend(surface_depth_frames[0])
+# Replace the rocky regional stamp's blue-looking legacy shape (its
+# palette slots were reused by animated water) with two complete miniature
+# native General 0xE0 boulders. The 16x8 passive patch has a clear margin,
+# unlike importing the original full-size collidable boulder metatile.
+# Walking attributes and the existing regional eligibility are unchanged.
+boulder=Image.new('P',(16,16))
+for q,w in enumerate(meta(0xE0)[4:]):
+ assert w>>12==3
+ for y in range(8):
+  for x in range(8):
+   boulder.putpixel((8*(q%2)+x,8*(q//2)+y),pixel(w,x,y)[0])
+boulder=boulder.crop(boulder.getbbox())
+scree=Image.new('P',(16,8))
+scree.paste(boulder.resize((7,6),Image.Resampling.NEAREST),(1,1))
+scree.paste(boulder.transpose(Image.Transpose.FLIP_LEFT_RIGHT).resize((5,4),Image.Resampling.NEAREST),(10,3))
+mountain_scree_first=512+len(raw)
+for q in range(2):
+ raw.append(packed_tile(lambda x,y:scree.getpixel((x+q*8,y))))
+ regional_words[4+q]=(8<<12)|(mountain_scree_first+q)
+# Same physical four-cell slope stencil, a different highland presentation:
+# paint a broad low-contrast shoulder rather than a bright dotted outline.
+# Use the existing Emerald-derived grass and stone shades and keep the
+# underlying rock texture visible. No extra contour intervals are emitted.
+def highland_slope_pixel(mask,x,y,rock):
+ a,b,c,d=[(mask>>i)&1 for i in range(4)]
+ h=(a*(15-x)+b*x)*(15-y)+(c*(15-x)+d*x)*y
+ if h<8 or h>202:return 0
+ gx,gy=x%15,y%15
+ grain=((gx//2)*19+(gy//2)*31+(gx//2)*(gy//2)*7)%17
+ fine=(gx*11+gy*7+gx*gy*3)%11
+ if h<50:coverage=4
+ elif h<100:coverage=8
+ elif h<150:coverage=10
+ else:coverage=5
+ if grain>=coverage or fine>=9:return 0
+ if rock:return 13 if h<100 else 12
+ # Native grass bank14 is a softer green than bank15's dark foliage.
+ # Avoid a new artificial stripe across the terrace.
+ return 14
+
+highland_slope_first=512+len(raw)
+highland_slope_words=[]
+highland_tiles={}
+for rock,bank in [(False,2),(True,8)]:
+ for mask in range(16):
+  for q in range(4):
+   reflected=sum(((mask>>(i^q))&1)<<i for i in range(4))
+   data=packed_tile(lambda x,y:highland_slope_pixel(reflected,x,y,rock))
+   if not any(data):
+    highland_slope_words.append(0)
+    continue
+   if data not in highland_tiles:
+    highland_tiles[data]=512+len(raw)
+    raw.append(data)
+   highland_slope_words.append((bank<<12)|(q<<10)|highland_tiles[data])
+highland_slope_count=512+len(raw)-highland_slope_first
+assert highland_slope_count<=28
+
 assert len(attrs)==512 and len(raw)<=512
 lines=['/* Generated by dev_scripts/compile_atlas_native.py from native Emerald assets. */','#include "global.h"','#include "atlas_tiles.h"']
 def array(t,n,size,values):
@@ -822,6 +984,8 @@ def array(t,n,size,values):
  lines.append('};')
 lines.append(f'const u16 gAtlasFlowFirst = {flow_first};')
 array('u32','gAtlasFlowFrames',512,struct.unpack('<512I',b''.join(flow_frames)))
+lines.append(f'const u16 gAtlasSurfaceDepthFirst = {surface_depth_first};')
+array('u32','gAtlasSurfaceDepthFrames',512,struct.unpack('<512I',b''.join(b''.join(frame) for frame in surface_depth_frames)))
 packed=b''.join(raw);array('u32','gAtlasNatureTiles',4096,struct.unpack('<'+'I'*(len(packed)//4),packed))
 array('u32','gAtlasBloomAnimFrames',96,struct.unpack('<96I',b''.join(flower_frames)))
 # No nonblank Atlas graphic uses bank zero. Preserve the backdrop and
@@ -845,6 +1009,7 @@ array('u16','gAtlasMarshWords',8,marsh_words)
 array('u16','gAtlasReefWords',8,reef_words)
 array('u16','gAtlasBedWords',36,bed_words)
 array('u16','gAtlasSlopeWords',256,slope_words)
+array('u16','gAtlasHighlandSlopeWords',128,highland_slope_words)
 array('u8','gAtlasPairNotch',93,pair_lookup)
 array('u16','gAtlasPrimaryMetatiles',4096,primary);array('u16','gAtlasPrimaryAttributes',512,primary_attrs)
 array('u16','gAtlasNatureMetatiles',4096,definitions);array('u16','gAtlasNatureAttributes',512,attrs);array('u8','gAtlasNatureMaskIndex',256,lookup);array('u8','gAtlasGroundNotchIndex',256,notch_lookup)
@@ -868,8 +1033,13 @@ families += [dict(first=288,count=34,role='primary_cascades',source='Atlas flow 
 families += [dict(first=175,count=len(cave_roles),role='primary_cave',source='General 0x1B1 mouth and Cave palette 06 terrain in General stone colors')]
 families += [dict(first=64,count=47,role='cave_contours'),dict(first=111,count=6,role='cave_floor_and_rock_variants')]
 families += [dict(first=first,count=count,role='primary_material_inner_edges',source='Two-pixel insets over rock and snow') for first,count in pair_ranges]
+families.append(dict(first=highland_slope_first,count=highland_slope_count,role='highland_slope_graphics',source='Existing grass/stone palette; diffuse same four-cell physical grade stencil'))
+families.append(dict(first=mountain_scree_first,count=2,role='mountain_scree_graphics',source='General 0xE0 complete transparent boulder, two small passive stones'))
+families.append(dict(first=mountain_face_first,count=26,role='mountain_face_graphics',source='General 0x79/0x7C vertical front, 0x7B/0x7D side faces; dedicated mountain graphics only'))
 families.append(dict(first=223,count=1,role='primary_marsh_root',source='Fortree 0x208 below General 0x015, walkable'))
 manifest=dict(source='Original Emerald assets in this Expansion checkout; not open-source artwork',inputs={str(p.relative_to(R)):hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs},raw_tiles=len(raw),metatiles=len(attrs),families=families,animations=dict(flow=dict(first_tile=flow_first,tiles=16,frames=4,period_frames=8),blooms=dict(first_tile=616,tiles=8,frames=3,sequence=[0,1,0,2],phase_offsets=[0,2],period_frames=16)))
+manifest['animations']['surface_depth']=dict(first_tile=surface_depth_first,tiles=8,frames=8,period_frames=16,
+ source='General animated water tiles 448,454,456; four feather masks between adjacent depth bands')
 (ASSETS/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 sheet=Image.new('RGB',(16*40,32*44),'#303238');draw=ImageDraw.Draw(sheet)
 for i in range(512):

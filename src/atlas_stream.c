@@ -2,6 +2,7 @@
 #include "atlas_ford.h"
 #include "atlas_lily.h"
 #include "atlas_swim.h"
+#include "atlas_surface_depth.h"
 #include "atlas_climb.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
@@ -215,6 +216,44 @@ bool8 AtlasStream_Ford(const u16 *map, s32 x, s32 y, u16 out[4])
     return TRUE;
 }
 
+/* Wet square perimeter in the authoritative coordinate ring. Precompute
+ * circular row/column positions once, instead of rebuilding/unwrapping
+ * a world index for each cell during water-heavy camera draws. An apron
+ * outside the retained ring is still a conservative bank, exactly as
+ * ReadyEntry; READY is checked on every sample. */
+static inline bool8 DepthEntryWet(u16 entry)
+{
+    return (entry&READY) && AtlasSwim_Water(entry);
+}
+
+static bool8 DepthRingWet(s32 x,s32 y,unsigned radius)
+{
+    int r=radius;
+    int lx=sMapX+x-sX-r,ly=sMapY+y-sY-r;
+    int rx=lx+2*r,ry=ly+2*r;
+    if (lx<0 || ly<0 || rx>=SIDE || ry>=SIDE)return FALSE;
+    unsigned left=lx+sPX,right=rx+sPX,top=ly+sPY,bottom=ry+sPY;
+    if (left>=SIDE)left-=SIDE;
+    if (right>=SIDE)right-=SIDE;
+    if (top>=SIDE)top-=SIDE;
+    if (bottom>=SIDE)bottom-=SIDE;
+    const u16 *north=sEntries+top*SIDE,*south=sEntries+bottom*SIDE;
+    unsigned col=left;
+    for (unsigned n=0;n<=radius*2;n++)
+    {
+        if (!DepthEntryWet(north[col]) || !DepthEntryWet(south[col]))return FALSE;
+        if (++col==SIDE)col=0;
+    }
+    unsigned row=top;
+    for (unsigned n=1;n<radius*2;n++)
+    {
+        if (++row==SIDE)row=0;
+        const u16 *edge=sEntries+row*SIDE;
+        if (!DepthEntryWet(edge[left]) || !DepthEntryWet(edge[right]))return FALSE;
+    }
+    return TRUE;
+}
+
 // Gameplay meters. Inspect the ready ring, including across chunk edges.
 // A missing sample is a conservative bank. Never sample terrain in a draw.
 static u16 BankDistance(const u16 *map, s32 x, s32 y, unsigned limit)
@@ -227,17 +266,7 @@ static u16 BankDistance(const u16 *map, s32 x, s32 y, unsigned limit)
     if (form==ATLAS_DRY) return 0;
     unsigned radius;
     for (radius=1; radius<limit; radius++)
-    {
-        int r=radius;
-        for (int d=-r; d<r; d++)
-        {
-            if (!AtlasSwim_Water(ReadyEntry(x+d,y-r))
-             || !AtlasSwim_Water(ReadyEntry(x+r,y+d))
-             || !AtlasSwim_Water(ReadyEntry(x-d,y+r))
-             || !AtlasSwim_Water(ReadyEntry(x-r,y-d)))
-                return radius;
-        }
-    }
+        if (!DepthRingWet(x,y,radius))return radius;
     return limit;
 }
 
@@ -262,6 +291,57 @@ u16 AtlasStream_Depth(const u16 *map, s32 x, s32 y)
     // Shelves deepen gradually, then open into ocean basins.
     unsigned drop=plan.height<ATLAS_PLAN_SEA ? ATLAS_PLAN_SEA-plan.height : 0;
     return 6 + drop*drop/2;
+}
+
+_Static_assert((unsigned)ATLAS_SURFACE_DIVE_RADIUS==(unsigned)ATLAS_DIVE_MIN_METERS, "Depth presentation must match dive policy");
+
+/* Camera-only surface words. One shared bank-distance probe, not nine full
+ * depth queries: for a depth threshold the eight neighboring samples only
+ * add the outer ring to the already-proven wet square. No plan sampling,
+ * cache mutation, new memory, or native metatile/attribute replacement. */
+bool8 AtlasStream_SurfaceWater(const u16 *map,s32 x,s32 y,u16 out[4])
+{
+    if (!out)return FALSE;
+    unsigned distance=BankDistance(map,x,y,ATLAS_SURFACE_BROAD_RADIUS);
+    unsigned tier=AtlasSurfaceDepth_Class(distance);
+    if (!tier)return FALSE; // dry, ice, cascades, stale/pending map or ford
+    u8 lower=0;
+    if (tier>ATLAS_SURFACE_DEPTH_SHALLOW)
+    {
+        unsigned radius=tier==ATLAS_SURFACE_DEPTH_OPEN?ATLAS_SURFACE_DIVE_RADIUS:ATLAS_SURFACE_BROAD_RADIUS;
+        // A center farther than the threshold has a proven wet outer ring.
+        // At the threshold inspect the extra ring once, even in the apron.
+        if (distance==radius && !DepthRingWet(x,y,radius))
+        {
+            int r=radius;
+            for (int d=-r;d<r;d++)
+            {
+                if (!AtlasSwim_Water(ReadyEntry(x+d,y-r)))lower|=AtlasSurfaceDepth_LowerMask(radius,d,-r);
+                if (!AtlasSwim_Water(ReadyEntry(x+r,y+d)))lower|=AtlasSurfaceDepth_LowerMask(radius,r,d);
+                if (!AtlasSwim_Water(ReadyEntry(x-d,y+r)))lower|=AtlasSurfaceDepth_LowerMask(radius,-d,r);
+                if (!AtlasSwim_Water(ReadyEntry(x-r,y-d)))lower|=AtlasSurfaceDepth_LowerMask(radius,-r,-d);
+            }
+        }
+        // A passable ford is shallow even inside wet river banks. Only the
+        // three seeded rows of adjacent centers can add such a contour; a
+        // 7-tile maximum ford cannot border a six-tile-wide bank-free core.
+        if (tier==ATLAS_SURFACE_DEPTH_OPEN && AtlasWorld_Generation()>=32)
+        {
+            s32 wx=sMapX+x,wy=sMapY+y;
+            static const s8 ox[]={0,1,0,-1,1,1,-1,-1};
+            static const s8 oy[]={-1,0,1,0,-1,1,1,-1};
+            bool8 row[3];
+            for (int d=-1;d<=1;d++)row[d+1]=AtlasFord_Row(wy+d)==wy+d;
+            for (unsigned i=0;i<8;i++)
+            {
+                if ((lower&(1u<<i)) || !row[oy[i]+1])continue;
+                s32 sx=wx+ox[i],sy=wy+oy[i],at=Index(sx,sy);
+                if (at>=0 && (sEntries[at]&READY) && (sSemantics[at]&3)==ATLAS_RIVER
+                    && FordSpan(sx,sy,TRUE))lower|=1u<<i;
+            }
+        }
+    }
+    return AtlasSurfaceDepth_Words(tier,lower,gAtlasSurfaceDepthFirst,out);
 }
 
 // Camera-only bottom view. The gameplay grid remains authoritative for
@@ -475,29 +555,64 @@ static bool8 Grove(s32 x, s32 y, u16 id, const u16 cells[9], bool8 streamed, u16
     u32 h = wx * 0x9E3779B1u ^ (u32)y * 0x85EBCA77u ^ gAtlasWorldSeed;
     h = (h ^ (h >> 16)) * 0x7FEB352Du;
     h ^= h >> 15;
-    if ((h & 15) >= 4) return FALSE;
+    // Increase only the floor detail beside complete resolved crowns.
+    // Four-cell patches alternate thin and lush forest-floor accents.
+    // Keep the old meadow density exactly; no new metatile or collision.
+    u32 patch = (wx >> 2) * 0x85EBCA77u ^ ((u32)y >> 2) * 0x9E3779B1u ^ gAtlasWorldSeed;
+    u32 grovePatch=(patch^(patch>>16))*0x7FEB352Du;
+    grovePatch^=grovePatch>>15;
+    unsigned threshold=8+((grovePatch>>29)&3);
+    if ((h & 15) >= threshold) return FALSE;
     for (int i = 0; i < 9; i++)
         if (cells[i] & 255) return FALSE;
 
-    bool8 tree = FALSE;
-    for (int i = 0; i < 9 && !tree; i++)
+    // Rotate the search order to favor different canopy edges in dense
+    // stands. Missing ready neighbors fail closed; only actual complete
+    // tree entries, never proposals, can authorize forest floor accents.
+    static const u8 around[8]={0,1,2,5,8,7,6,3};
+    unsigned tree=9;
+    for (unsigned n=0;n<8;n++)
     {
-        if (i == 4) continue;
-        s32 px = x+i%3-1, py = y+i/3-1;
+        unsigned i=around[(n+(h>>12))&7];
+        s32 px=x+(s32)(i%3)-1,py=y+(s32)(i/3)-1;
+        bool8 actual;
         if (streamed)
         {
             s32 at = Index(px,py);
             if (at < 0 || !(sEntries[at] & READY)) return FALSE;
-            tree = AtlasVegetation_IsTree(sEntries[at] & 1023);
+            actual = AtlasVegetation_IsTree(sEntries[at] & 1023);
         }
-        else tree = AtlasVegetation_IsTree(AtlasTerrain_Tile(px,py) & 1023);
+        else actual = AtlasVegetation_IsTree(AtlasTerrain_Tile(px,py) & 1023);
+        if(actual){tree=i;break;}
     }
-    // Wildflower patches are sparser away from the tree line.
-    u32 patch = (wx >> 2) * 0x85EBCA77u ^ ((u32)y >> 2) * 0x9E3779B1u ^ gAtlasWorldSeed;
-    if (!tree && ((patch >> 30) || (h & 2))) return FALSE;
-    unsigned kind = tree ? (h >> 8) & 1 : 2;
+    unsigned quadrant=(h>>4)&3,kind=2;
+    if(tree==9)
+    {
+        // Preserve all original open meadow outcomes exactly.
+        if((h&15)>=4 || (patch>>30) || (h&2))return FALSE;
+    }
+    else
+    {
+        // A complete low green shrub stamp supplies substantial ground
+        // cover without drawing a new obstacle. The other patches retain
+        // small mushrooms and leaf litter. Never emit either shrub half
+        // alone; both quarters occupy one row toward the canopy.
+        unsigned tx=tree%3,ty=tree/3;
+        if(tx!=1)quadrant=(quadrant&2)|(tx==2);
+        if(ty!=1)quadrant=(quadrant&1)|((ty==2)<<1);
+        unsigned detail=(h>>8)&3;
+        if(detail>=2)
+        {
+            unsigned row=quadrant&2,flip=(h>>10)&1;
+            out[0]=out[1]=out[2]=out[3]=0;
+            for(unsigned q=0;q<2;q++)
+                out[row+q]=gAtlasRegionalWords[2+(q^flip)]^(flip<<10);
+            return TRUE;
+        }
+        kind=detail;
+    }
     out[0] = out[1] = out[2] = out[3] = 0;
-    out[(h >> 4) & 3] = gAtlasGroveWords[kind] ^ (h & 1024);
+    out[quadrant] = gAtlasGroveWords[kind] ^ (h & 1024);
     return TRUE;
 }
 

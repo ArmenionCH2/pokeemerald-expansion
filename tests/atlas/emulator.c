@@ -1446,22 +1446,59 @@ static void populationTour(uint32_t savePointer)
     puts("PASS 50 native position records under travel with up to three sprite bindings");
 }
 
-static void checkBed(int submerged)
+/* Full-layer redraws are synchronous to the game loop, but the emulator
+ * samples on VBlank. Wait only for the actual completion marker, then
+ * verify every native background entry and corresponding hardware VRAM.
+ * Underwater ownership tours use layerFrames to observe every extra frame. */
+static void checkBedWithFrames(int submerged,void (*advance)(unsigned,unsigned))
 {
     unsigned first=core->busRead16(core,symbol("gAtlasBedWords"))&1023;
-    unsigned bg=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg3"));
-    unsigned fg=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg2"));
-    unsigned floor=0, detail=0;
-    for (unsigned i=0;i<1024;i++)
+    unsigned marker=symbol("sBedVisible"),wait=0;
+    while(core->busRead8(core,marker)!=submerged && wait<4)
     {
-        unsigned tile=core->busRead16(core,bg+i*2)&1023;
-        unsigned object=core->busRead16(core,fg+i*2)&1023;
-        floor+=tile>=first && tile<first+20;
-        detail+=object>=first+20 && object<first+36;
+        advance(0,1);
+        wait++;
     }
-    printf("Bed floor %u detail %u\n",floor,detail);
-    if (submerged) assert(floor>=800 && detail);
-    else assert(!floor && !detail);
+    assert(core->busRead8(core,marker)==submerged);
+    unsigned dmaWait=0;
+    for (;;)
+    {
+        unsigned bg=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg3"));
+        unsigned fg=core->busRead32(core,symbol("gOverworldTilemapBuffer_Bg2"));
+        uint32_t vbg=0x06000000+((core->busRead16(core,0x0400000E)>>8)&31)*0x800;
+        uint32_t vfg=0x06000000+((core->busRead16(core,0x0400000C)>>8)&31)*0x800;
+        unsigned floor=0,detail=0,hardwareFloor=0,hardwareDetail=0,mismatch=0;
+        for(unsigned i=0;i<1024;i++)
+        {
+            unsigned t=core->busRead16(core,bg+i*2)&1023;
+            unsigned o=core->busRead16(core,fg+i*2)&1023;
+            unsigned vt=core->busRead16(core,vbg+i*2)&1023;
+            unsigned vo=core->busRead16(core,vfg+i*2)&1023;
+            bool8 b=t>=first && t<first+20,d=o>=first+20 && o<first+36;
+            bool8 vb=vt>=first && vt<first+20,vd=vo>=first+20 && vo<first+36;
+            floor+=b;detail+=d;hardwareFloor+=vb;hardwareDetail+=vd;
+            mismatch+=(b!=vb)||(d!=vd);
+        }
+        // The completed buffer must be correct immediately; only the
+        // following scheduled hardware DMA may still be pending.
+        if(submerged)assert(floor>=800 && detail);
+        else assert(!floor && !detail);
+        if(!mismatch)
+        {
+            printf("Bed floor %u detail %u hardware floor %u detail %u redraw wait %u DMA wait %u\n",
+                floor,detail,hardwareFloor,hardwareDetail,wait,dmaWait);
+            break;
+        }
+        assert(dmaWait<2); // bounded VBlank DMA publication, never hide stale art
+        dmaWait++;
+        advance(0,1);
+        assert(core->busRead8(core,marker)==submerged);
+    }
+}
+
+static void checkBed(int submerged)
+{
+    checkBedWithFrames(submerged,frames);
 }
 
 static void diveTour(void)
@@ -1643,7 +1680,7 @@ static int underwaterTour(void)
     if(!surface.mask)return 3;
     layerFrames(1,4);layerFrames(0,20);
     assert(core->busRead16(core,layerBreath)>550);
-    checkBed(1);
+    checkBedWithFrames(1,layerFrames);
     // The fixed river route reaches a sparse part of the underwater census.
     // Move west toward nearby naturally generated aquatic residents.
     layerFrames(34,48);layerFrames(0,12);
@@ -1688,7 +1725,7 @@ static int underwaterTour(void)
     for(unsigned i=0;i<3;i++)if(surface.mask&(1u<<i))assert(layerFind(&deep,surface.native[i]));
     layerFrames(1,4);layerFrames(0,20);
     assert(!core->busRead16(core,layerBreath));
-    checkBed(0);
+    checkBedWithFrames(0,layerFrames);
     struct LayerView after=observeLayers();
     for(unsigned i=0;!after.count && i<6;i++){layerFrames(0,1);after=observeLayers();}
     assert(layerFind(&after,under) && !nativeKey(&after,under));
@@ -1702,7 +1739,7 @@ static int underwaterTour(void)
     if(!returned)return 3;
     layerFrames(1,4);layerFrames(0,20);
     assert(core->busRead16(core,layerBreath)>550);
-    checkBed(1);
+    checkBedWithFrames(1,layerFrames);
     unsigned redive=0;
     for(unsigned t=0;t<410 && !redive;t++)
     {
@@ -1722,14 +1759,14 @@ static int underwaterTour(void)
     assert(!core->busRead16(core,layerBreath) && untilAir<620);
     // Breath clears before the native map redraw and palette transfer finish.
     layerFrames(0,24);
-    checkBed(0);
+    checkBedWithFrames(0,layerFrames);
     layerFrames(1,4);layerFrames(0,20);
     assert(core->busRead16(core,layerBreath)>550);
     unsigned travel=0;
     while(core->busRead16(core,layerBreath) && travel++<440)layerFrames(18,1);
     assert(!core->busRead16(core,layerBreath) && travel<440);
     layerFrames(0,24);
-    checkBed(0);
+    checkBedWithFrames(0,layerFrames);
     layerFrames(1,4);layerFrames(0,20);
     assert(!core->busRead16(core,layerBreath));
     printf("Layer attachment observations: %u transient frame-boundary samples, maximum unresolved %u frames\n",incompleteEvents,incompleteMax);
@@ -3497,6 +3534,7 @@ presentationReport:;
 #include "emulator_roster500_water.inc"
 #include "emulator_volcano_habitat.inc"
 #include "emulator_transport.inc"
+#include "emulator_terrain_richness.inc"
 
 int main(int argc,char **argv)
 {
@@ -3523,6 +3561,8 @@ int main(int argc,char **argv)
     int habitatWoodland=argc==4 && !strcmp(argv[3],"--habitat-woodland");
     int riverMarill=argc==4 && !strcmp(argv[3],"--river-marill");
     int roster500Water=argc==4 && !strcmp(argv[3],"--roster500-water");
+    int terrainLandVisual=argc==4 && !strcmp(argv[3],"--terrain-land-visual");
+    int terrainWaterVisual=argc==4 && !strcmp(argv[3],"--terrain-water-visual");
     int transportGround=argc==4 && !strcmp(argv[3],"--transport-ground");
     int habitatVolcano=argc==4 && !strcmp(argv[3],"--habitat-volcano");
     int mapV2Fixture=argc==4 && !strcmp(argv[3],"--map-v2-continue-fixture");
@@ -3552,10 +3592,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=transportGround ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=(transportGround || terrainLandVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
         if(smokeRtc)
         {
             char *end;long long value=strtoll(argv[3]+12,&end,10);
@@ -3619,6 +3659,7 @@ int main(int argc,char **argv)
     if(habitatSand || habitatPenguin || habitatWoodland){int result=habitatObservation(habitatWoodland?2:habitatPenguin?1:0);core->deinit(core);return result;}
     if(riverMarill){int result=riverMarillTour();core->deinit(core);return result;}
     if(roster500Water){int result=roster500WaterTour();core->deinit(core);return result;}
+    if(terrainLandVisual||terrainWaterVisual){int result=terrainLandVisual?terrainLandVisualTour():terrainWaterVisualTour();core->deinit(core);return result;}
     if(transportGround){int result=transportGroundTour();core->deinit(core);return result;}
     if(habitatVolcano){int result=volcanoHabitatTour();core->deinit(core);return result;}
     if(mapV2Fixture){mapV2ContinueFixture(sav1);core->deinit(core);return 0;}
