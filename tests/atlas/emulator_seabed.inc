@@ -63,12 +63,15 @@ static unsigned sbFloor(int x,int y)
     if(lakeFloor<255&&lakeFloor>(int)height)height=lakeFloor;
     return height;
 }
-static struct AtlasBedCell sbClass(int x,int y)
+static struct AtlasBedCell sbClassAs(unsigned generation,int x,int y)
 {
     unsigned e,s;
     if(!trRing(x,y,&e,&s))return (struct AtlasBedCell){0};
-    return AtlasBed_Classify(sbSeed,x,y,s&3,sbDistance(x,y),(s&3)==ATLAS_SEA?sbFloor(x,y):ATLAS_PLAN_SEA);
+    unsigned distance=sbDistance(x,y),floor=(s&3)==ATLAS_SEA?sbFloor(x,y):ATLAS_PLAN_SEA;
+    if(generation>=46)return AtlasBed_Classify46(sbSeed,x,y,s&3,distance,floor);
+    return AtlasBed_Classify(sbSeed,x,y,s&3,distance,floor);
 }
+static struct AtlasBedCell sbClass(int x,int y){return sbClassAs(sbGen,x,y);}
 static bool sbSolid(int x,int y){return AtlasBed_Solid(sbClass(x,y));}
 static bool sbPlant(struct AtlasBedCell c)
 {

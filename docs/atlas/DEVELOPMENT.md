@@ -246,10 +246,15 @@ rivers reach six meters, lakes add three meters per plan level beneath
 the lake surface and ocean basins add half the squared sea-level drop.
 Surface shading checks the first two rings. Underwater, the camera reads
 up to four rings from the existing tile window to shade shelves and banks.
-It never generates terrain. World coordinates and the seed determine
-sediment, stones, shells and eelgrass. Coral is restricted to the sea.
-These decorations are visual only. They do not change depth or collision.
-The camera redraws on descent and ascent. The population candidate
+The camera uses the deterministic world coordinates, prepared geographic
+samples and ready stream, not a separate mutable underwater map. Historical
+pre-40 underwater decorations are visual only. Since generation 40,
+solid raised reef/rock cores use the same physical predicate in movement
+and drawing; sediment, low shelves and vegetation remain passable.
+Neither the seabed formations nor their art change surface membership
+or depth. Coral is restricted to the sea; photosynthetic marine vegetation
+is excluded from deep basins. The camera redraws on descent and ascent.
+The population candidate
 uses separate surface and underwater identities in a shared 50-record
 resident pool and three native actor slots. Surface and underwater
 residents retain their own identity and history while detached. Crop
@@ -269,6 +274,150 @@ bed tile coverage and cleanup, manual ascent, breath expiry, return to shallows,
 shallow entry and opening the inspector. The fixed route uses a river.
 Run `python3 dev_scripts/test_atlas.py --case swim --case ford --case behavior`
 for all three water types, stream validity, crossings and concealment.
+
+### Generation 46 underwater landforms and presentation
+
+The owner asked for original Emerald-looking underwater maps rather than
+scattered generic objects. The authored Underwater Route124/126 maps have
+coherent aquatic grass and dark open passages between large bright rock
+plateaux; Route127/128 show long directional cliff/abyss relief. Source
+layouts are visual references, not layouts to copy into the procedural
+world. In particular 0x216 and 0x2A9 are clean open violet floor roles,
+0x213 is normally solid bright plateau and 0x215/0x217 are blocked side
+faces. Deep 0x256 has a dark native palette. Inspect collision, layer
+words and actual source neighbors before adopting a graphic. Keep
+genuine connected swim corridors, shallow escape routes, distinct
+freshwater and marine ecology, and historical generation-specific
+rendering. Compare native gameplay in several natural water bodies,
+not just a source-derived montage.
+
+
+Gen46 uses a twenty-cell formation lattice with overlapping, tapered
+cross-sections along asymmetric bent submerged ridges. Real solid
+cores remain at least two cells inside their parcel; adjacent cores
+leave a four-cell-wide swimming corridor. A one-cell passable apron
+follows the actual solid outline. Coherent bilinear sediment fields
+provide continuous vegetation across parcel boundaries rather than
+independent tiny decorations. Warm sunlit reef, cool kelp and
+freshwater rock/grass select from their appropriate domains;
+deep marine basins use denser rock and no photosynthetic plants.
+The movement path checks exactly the same core function as drawing,
+without evaluating passable vegetation or sediment hashes. No new
+saved data or runtime geometry buffer is needed. Older worlds retain
+the original Gen40 physical and art contracts through Gen45.
+
+
+The native-art strip retains exactly 36 already-resident graphics slots
+914–949 and selects the generation-specific table at the existing
+map-load transfer. Source 0x216/0x2A9 flat open sediment, 0x256 abyss,
+0x278/0x279/0x282 open shelf, and the directional 0x220/0x21B/
+0x210/0x211/0x208/0x209/0x218/0x219 cliff roles preserve the authored
+lighting direction rather than randomly turning a wall texture.
+Bright solid core uses 0x213 and actual wall ownership. Opaque native
+0x201/0x281 seaweed uses palette8/6; the existing warm coral remains
+an Atlas ecological adaptation, not a stock Emerald map feature.
+
+The first linked native candidate proved four real dive sites but
+showed three visual issues: complete repetitive weeds across the
+river, near-black avatar, and surface rain persisting underwater.
+The final plant variant uses another byte of the same four
+sediment hashes for a smoothly joined winding clearance field, no
+extra hashes or mutable storage. The exact natural river viewport
+now has 64 clear cells and 53 eelgrass cells, instead of 117 vegetation
+cells, with an overlapping open corridor at least five cells wide.
+All 117 are physically passable. Solid geometry is unchanged.
+The diver preserves its actual native 16x32 avatar frame, palette,
+breath-gauge rows and existing OBJ allocation; Gen46 copies the
+source-facing rows 9–25 to 13–29, uses two kicking poses, and moves
+the breathing cues clear of the head. An exhaustive source-render
+ASan/UBSan probe compares 104,448 legacy/current frames across both
+genders, native facing/clock/phase, and sampled breath values,
+including exact historical Gen45 output.
+
+The twelve original source underwater maps all use the native
+underwater bubble weather and underwater map type. Gen46 now
+requests that native presentation while submerged without changing
+the underlying Atlas route type or saved regional weather. The native
+weather finish/start callbacks retire surface particles and own
+fog/bubble graphics; resource checks preserve eight free sprite
+slots, release even short-dive unused tags, and decrement expired
+bubbles. Native time/season/weather simulation continues. While
+submerged the presentation bypasses the surface sunlight/gamma
+tint; actual field and OBJ palettes are reapplied through normal
+fade-safe ownership on dive/ascent. Map/cave/Continue resets clear
+transient presentation state. The saved regional state remains
+surface weather, not underwater weather.
+
+**Host evidence:** Independently frozen historical Gen40–45
+15,200 underwater cells, with actual art words, physical collision
+and descriptors, match immutable source; 18 surface sites are
+unchanged, and the 137,600 historical physical and macro-plan
+fingerprints through Gen45 pass. 2,304,000 pure classification cells
+and 48,521,280 fast-vs-full solid checks pass, 2,449 connected
+solid groups, maximum connected core grows 28→204. Final larger
+connected plant components reach 355 eelgrass and 370 kelp cells,
+208 coral; no photosynthetic marine vegetation in sampled deep
+water. At actual 18 sites there are 825 solids, 5,025 open
+diveable cells, 801 shallows and 549 dry/hazard cells; all six
+features appear, including 167 tropical coral cells. Twelve
+wholly diveable inspected parcels retain connected open corridors.
+120 warm camera strides across six seams and 3,075 cold replay
+entries pass, no frontier waits. The source asset and 64 directional
+wall mask/quadrant tests verify 36 resident slots, original native
+palette roles and byte-exact historical/isolated regeneration.
+Selected host sanitizer tests passed. Actual deep abyss art is
+host-qualified, not necessarily accessible through a short
+native coast tour.
+
+**Final actual-native results:** Exact production ROM SHA256
+`b9f68abd6feb9c2ac87612f2a6ff40e908c30532d7c261b07d5f1869b0a68129`;
+ELF `19bcc7f65f43d360047469b4f301b5f75b94ae3021e2eeabb30a7001b9afc56e`.
+Using seed1571784640, five matched comparison scenes reached solely
+by normal GEO, directional controller input and A dive, not RAM
+terrain/coordinate injection:
+- River (22114231,-5532747): 64 bare/53 eelgrass, all117 open.
+- Warm marine (31899716,1915169): 10 coral, 26 reef-role cells,
+  genuine connected solid core17.
+- Warm sea (32714670,1915157): 39 eelgrass, 34 reef-role cells,
+  solid core22.
+- Cold sea (3339597,9065772): 59 kelp, 23 rocky-role cells,
+  actual solid core17, independent Staryu movement.
+- Freshwater lake (24908273,-6171138): 25 eelgrass, 37 rocky-role
+  cells, solid core27.
+Exact linked 36 native VRAM glyphs, 468 visible BG floor words per
+scene and overlay/physical ownership passed. Actual controller
+movement included 16 submerged strides, blocked solid contact
+and dive refusal, traversable vegetation, automatic shallow and
+breath expiry ascent, two moving same-life independent residents.
+Saved regional rain was preserved: at the rainy warm sea site
+weather3 with24 live rain sprites transitioned within142 frames to
+weather14, saved3 unchanged, zero rain/snow callbacks and live native
+bubble. Ascending restored weather3 and24 rain callbacks within52
+frames. Other scenes settled in native underwater weather, with
+actual visible bubble OAM observed across the test. An initial
+observer required an onscreen bubble within each 220-frame window;
+the stock coordinate sequence intentionally spawns some offscreen,
+so the corrected observer requires live owned native bubbles and
+zero rain/snow per scene, plus actual visible hardware OAM across
+the suite. Surface palette and avatar pose restored; native cold
+surface Continue20.594s retained exact journal/seed/position and
+returned to surface, then actual redive passed.
+
+Actual photos show three sunlit marine sites and two freshwater
+sites. Full abyss geometry/art is host-qualified (no false claim
+of native deep-ocean gameplay). Actual snowfall removal was
+not separately witnessed; the rainy site and sunny/cold sites
+were witnessed. Gen46 linked EWRAM 258,584/262,144 B, IWRAM
+28,760/32,768 B, ROM 27,088,448/33,554,432 B. No extra linked
+RAM relative to Gen45; ROM +5,808 bytes. Real GBA hardware
+remains untested. Final exact ROM passed all 276 native smoke
+receipts, 29 save completions and 29 cold Continues, plus separate
+native dive, aquatic movement, independent underwater wildlife,
+map-revamp, cave-landform and elevated waterfall tours. Historical
+Gen45 five-site native replay on the same final pair passed with
+the verified disposable marker only. ARM observer ABI and linked
+500-species roster passed. CI runs both historical and current
+five-site diving tours.
 
 ### River crossing inspector
 

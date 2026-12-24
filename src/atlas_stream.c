@@ -494,11 +494,24 @@ static unsigned BedFloorHeight40(s32 wx,s32 wy,unsigned form)
 static struct AtlasBedCell BedClassify40(s32 x,s32 y,unsigned form,unsigned distance)
 {
     s32 wx=BedWorldX40(x),wy=sMapY+y;
+    if(AtlasWorld_Generation()>=46)
+        return AtlasBed_Classify46(gAtlasWorldSeed,wx,wy,form,distance,BedFloorHeight40(wx,wy,form));
     return AtlasBed_Classify(gAtlasWorldSeed,wx,wy,form,distance,BedFloorHeight40(wx,wy,form));
 }
 static bool8 BedSolidGeometry40(s32 x,s32 y,unsigned form)
 {
     s32 wx=BedWorldX40(x),wy=sMapY+y;
+    if(AtlasWorld_Generation()>=46)
+    {
+        if(wy< -ATLAS_WORLD_HALF_HEIGHT || wy>=ATLAS_WORLD_HALF_HEIGHT
+           || form==ATLAS_DRY || form>ATLAS_LAKE)return FALSE;
+        unsigned bx=wx,by=wy+ATLAS_WORLD_HALF_HEIGHT;
+        int lx=bx%ATLAS_BED46_GRID,ly=by%ATLAS_BED46_GRID;
+        if(!AtlasBed46_Interior(lx,ly))return FALSE;
+        u32 h=AtlasBed_Hash(gAtlasWorldSeed,bx/ATLAS_BED46_GRID,by/ATLAS_BED46_GRID,0x5350494Eu);
+        return AtlasBed46_PotentialSolid(h,form)
+            && AtlasBed46_SolidCore(h,lx,ly,form,wy,BedFloorHeight40(wx,wy,form));
+    }
     // No reef can occupy the four-wide parcel corridor, so avoid the
     // cached macro query as well on the majority of open cell edges.
     unsigned lx=(u32)wx%ATLAS_BED_GRID,ly=(u32)(wy+ATLAS_WORLD_HALF_HEIGHT)%ATLAS_BED_GRID;
@@ -651,6 +664,71 @@ static void BedWords40(const u16 *map,s32 x,s32 y,u16 out[8],bool8 wet)
     }
 }
 
+/* Gen46 retains the genuine physical bed and the original 36 slots,
+ * but reads the native seabed as rock plateaus with directional faces,
+ * open violet sediment and large complete native grass beds. No
+ * passable cell can receive a solid cliff glyph. */
+static void BedWords46(const u16 *map,s32 x,s32 y,u16 out[8],bool8 wet,unsigned form)
+{
+    struct AtlasBedCell bed={ATLAS_BED_STONE,ATLAS_BED_BARE,0,0};
+    bool8 geometry=wet && AtlasStream_BedGeometry(map,x,y,&bed);
+    bool8 solid=!wet || (geometry && AtlasBed_Solid(bed));
+    if(wet && !geometry) // A ford or shallow escape is always open.
+        bed=(struct AtlasBedCell){ATLAS_BED_SAND,ATLAS_BED_BARE,3,0};
+    unsigned walls=0;
+    if(solid || bed.relief==1)
+    {
+        static const s8 dx[]={0,1,0,-1},dy[]={-1,0,1,0};
+        for(unsigned i=0;i<4;i++)
+            if(BedWall40(x+dx[i],y+dy[i]))walls|=1u<<i;
+    }
+    // Distance alone does not make inland waterways or a sunlit shelf
+    // abyssal. The true marine macro depth distinguishes the stock flat
+    // abyss (0x256) from normal violet sea floor (0x216 / 0x2A9).
+    bool8 dark=wet && !solid && form==ATLAS_SEA && bed.tone==1;
+    bool8 abyss=dark && BedFloorHeight40(BedWorldX40(x),sMapY+y,form)<ATLAS_PLAN_SEA-32;
+    unsigned floorPalette=abyss?9:dark?10:11;
+    for(unsigned q=0;q<4;q++)
+    {
+        unsigned overlay=0,overlayPalette=11;
+        if(solid)
+        {
+            // Original native N/S and E/W are different art; their
+            // asymmetrical lighting stays upright through camera moves.
+            out[q]=gAtlasBedWords46[AtlasBed46_WallGlyph(walls,q)];
+            if(geometry && bed.feature==ATLAS_BED_ROCK && !(walls&15))
+            {
+                overlay=ATLAS_BED46_BOULDER+q;
+                overlayPalette=7;
+            }
+        }
+        else
+        {
+            unsigned base=abyss?ATLAS_BED46_ABYSS:
+                AtlasBed46_FloorGlyph(bed.substrate,q),flags=0;
+            unsigned edge=AtlasBed46_Exposure(walls^15,q);
+            if(!dark && bed.relief==1 && edge)
+            {
+                // These are actual open sediment transitions in the
+                // authored maps, not decorative collision-looking rock.
+                base=ATLAS_BED46_LOW_RIM-1+edge;
+                if(edge==1)flags=(q&2)<<10;
+                else if(edge==2)flags=((q&1)^1)<<10;
+                else flags=q<<10;
+            }
+            out[q]=(gAtlasBedWords46[base]&1023)|flags|(floorPalette<<12);
+            if(!dark && (bed.feature==ATLAS_BED_EELGRASS || bed.feature==ATLAS_BED_KELP))
+            {
+                overlay=ATLAS_BED46_WEED+q;
+                overlayPalette=bed.feature==ATLAS_BED_KELP?6:8;
+            }
+            else if(!dark && bed.feature==ATLAS_BED_CORAL)
+                overlay=ATLAS_BED46_CORAL+q;
+        }
+        out[q+4]=overlay?(gAtlasBedWords46[overlay]&1023)|(overlayPalette<<12):0;
+    }
+}
+
 bool8 AtlasStream_Bed(const u16 *map, s32 x, s32 y, u16 out[8])
 {
     if (!sActive || !map || map!=sMap || !out || (u32)x>=35 || (u32)y>=34)
@@ -667,6 +745,11 @@ bool8 AtlasStream_Bed(const u16 *map, s32 x, s32 y, u16 out[8])
     u32 hash=BedHash(wx,wy);
     unsigned form=sSemantics[at]&3;
     bool8 wet=AtlasHydraulic_Swimmable(map[y*35+x],sSemantics[at]);
+    if (AtlasWorld_Generation()>=46)
+    {
+        BedWords46(map,x,y,out,wet,form);
+        return TRUE;
+    }
     if (AtlasWorld_Generation()>=40)
     {
         BedWords40(map,x,y,out,wet);

@@ -1783,6 +1783,9 @@ void UpdateTimeOfDay(bool32 updateBlend)
 // Whether a map type is naturally lit/outside
 bool32 MapHasNaturalLight(enum MapType mapType)
 {
+    // Gen46 presents the Atlas diver like a native MAP_TYPE_UNDERWATER
+    // map without changing the underlying route type or time simulation.
+    if (AtlasWorld_UnderwaterAtmosphere()) return FALSE;
     return (OW_ENABLE_DNS
          && (mapType == MAP_TYPE_TOWN
           || mapType == MAP_TYPE_CITY

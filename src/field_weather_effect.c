@@ -16,6 +16,7 @@
 #include "trig.h"
 #include "gpu_regs.h"
 #include "palette.h"
+#include "atlas_world.h"
 
 EWRAM_DATA static u8 sCurrentAbnormalWeather = 0;
 
@@ -30,6 +31,22 @@ const u8 gWeatherBubbleTiles[] = INCGFX_U8("graphics/weather/bubble.png", ".4bpp
 const u8 gWeatherAshTiles[] = INCGFX_U8("graphics/weather/ash.png", ".4bpp");
 const u8 gWeatherRainTiles[] = INCGFX_U8("graphics/weather/rain.png", ".4bpp");
 const u8 gWeatherSandstormTiles[] = INCGFX_U8("graphics/weather/sandstorm.png", ".4bpp");
+
+// Atlas dives are live layer transitions, unlike original map loads.
+// Reserve room for field actors and effects; all weather resources still
+// belong to the corresponding native Init/Main/Finish callbacks.
+static bool8 AtlasBubbleWeather(void)
+{
+    return (gWeatherPtr->currWeather==WEATHER_UNDERWATER_BUBBLES
+         || gWeatherPtr->nextWeather==WEATHER_UNDERWATER_BUBBLES)
+        && AtlasWorld_IsActive() && AtlasWorld_Generation()>=46;
+}
+static unsigned AtlasWeatherSpriteRoom(void)
+{
+    unsigned free=0;
+    for (unsigned i=0;i<MAX_SPRITES;i++)free+=!gSprites[i].inUse;
+    return free>8 ? free-8 : 0;
+}
 
 //------------------------------------------------------------------------------
 // WEATHER_SUNNY_CLOUDS
@@ -1481,10 +1498,15 @@ static void CreateFogHorizontalSprites(void)
             .size = sizeof(gWeatherFogHorizontalTiles),
             .tag = GFXTAG_FOG_H,
         };
-        LoadSpriteSheet(&fogHorizontalSpriteSheet);
+        bool8 atlas=AtlasBubbleWeather();
+        if (!atlas || GetSpriteTileStartByTag(GFXTAG_FOG_H)==TAG_NONE)
+            LoadSpriteSheet(&fogHorizontalSpriteSheet);
+        unsigned room=NUM_FOG_HORIZONTAL_SPRITES;
+        if (atlas)
+            room=GetSpriteTileStartByTag(GFXTAG_FOG_H)==TAG_NONE?0:AtlasWeatherSpriteRoom();
         for (i = 0; i < NUM_FOG_HORIZONTAL_SPRITES; i++)
         {
-            spriteId = CreateSpriteAtEndUnchecked(&sFogHorizontalSpriteTemplate, 0, 0, 0xFF);
+            spriteId = i<room?CreateSpriteAtEndUnchecked(&sFogHorizontalSpriteTemplate, 0, 0, 0xFF):MAX_SPRITES;
             if (spriteId != MAX_SPRITES)
             {
                 sprite = &gSprites[spriteId];
@@ -2315,7 +2337,11 @@ void Bubbles_InitVars(void)
     FogHorizontal_InitVars();
     if (!gWeatherPtr->bubblesSpritesCreated)
     {
-        LoadSpriteSheet(&sWeatherBubbleSpriteSheet);
+        bool8 atlas=AtlasBubbleWeather();
+        if (!atlas || GetSpriteTileStartByTag(GFXTAG_BUBBLE)==TAG_NONE)
+            LoadSpriteSheet(&sWeatherBubbleSpriteSheet);
+        if (atlas)
+            gWeatherPtr->bubblesSpritesCreated=GetSpriteTileStartByTag(GFXTAG_BUBBLE)!=TAG_NONE;
         gWeatherPtr->bubblesDelayIndex = 0;
         gWeatherPtr->bubblesDelayCounter = sBubbleStartDelays[0];
         gWeatherPtr->bubblesCoordsIndex = 0;
@@ -2384,6 +2410,8 @@ static const struct SpriteTemplate sBubbleSpriteTemplate =
 
 static void CreateBubbleSprite(u16 coordsIndex)
 {
+    if (AtlasBubbleWeather() && (GetSpriteTileStartByTag(GFXTAG_BUBBLE)==TAG_NONE
+         || !AtlasWeatherSpriteRoom())) return;
     s16 x = sBubbleStartCoords[coordsIndex][0];
     s16 y = sBubbleStartCoords[coordsIndex][1] - gSpriteCoordOffsetY;
     u8 spriteId = CreateSpriteAtEndUnchecked(&sBubbleSpriteTemplate, x, y, 0);
@@ -2402,7 +2430,10 @@ static void DestroyBubbleSprites(void)
 {
     u16 i;
 
-    if (gWeatherPtr->bubblesSpriteCount)
+    bool8 atlas=AtlasBubbleWeather();
+    // A short dive can finish before the first bubble. Free the allocated
+    // sheet anyway, without retaining a native weather tag across dives.
+    if (gWeatherPtr->bubblesSpriteCount || (atlas && gWeatherPtr->bubblesSpritesCreated))
     {
         for (i = 0; i < MAX_SPRITES; i++)
         {
@@ -2412,6 +2443,7 @@ static void DestroyBubbleSprites(void)
 
         FreeSpriteTilesByTag(GFXTAG_BUBBLE);
         gWeatherPtr->bubblesSpriteCount = 0;
+        if (atlas)gWeatherPtr->bubblesSpritesCreated=FALSE;
     }
 }
 
@@ -2435,7 +2467,11 @@ static void UpdateBubbleSprite(struct Sprite *sprite)
 
     sprite->y -= 3;
     if (++sprite->tCounter >= 120)
+    {
+        if (AtlasBubbleWeather() && gWeatherPtr->bubblesSpriteCount)
+            gWeatherPtr->bubblesSpriteCount--;
         DestroySprite(sprite);
+    }
 }
 
 #undef tScrollXCounter

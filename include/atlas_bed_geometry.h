@@ -192,4 +192,208 @@ static inline struct AtlasBedCell AtlasBed_Classify(u32 seed,s32 wrappedX,s32 wo
     return bed;
 }
 
+/* Gen46 seabed relief uses the shape of an actual broad shelf/reef spine,
+ * rather than repeatedly placing the little Gen40 rounded islands.
+ * The native Emerald underwater maps show long, connected rock faces
+ * beside winding open passages and continuous grass beds. Our procedural
+ * world needs traversable water everywhere: retain a two-cell open
+ * perimeter on every parcel (four-cell passage between neighboring cores).
+ * Each spine cross-section is contiguous, with overlapping cross-sections
+ * and a one-cell passable apron. A single hash defines the orientation,
+ * unequal taper, bend and broadness of the whole formation. */
+enum { ATLAS_BED46_GRID=20 };
+_Static_assert(ATLAS_WORLD_WIDTH % ATLAS_BED46_GRID == 0,
+               "Gen46 underwater formation must close at longitude seam");
+
+static inline bool8 AtlasBed46_Interior(int lx,int ly)
+{
+    return lx>=2 && lx<ATLAS_BED46_GRID-2 && ly>=2 && ly<ATLAS_BED46_GRID-2;
+}
+
+static inline bool8 AtlasBed46_Core(u32 h,int lx,int ly,bool8 deep)
+{
+    if(!AtlasBed46_Interior(lx,ly))return FALSE;
+    int x=lx-9-(int)(h&1),y=ly-9-(int)((h>>1)&1);
+    int u=(h&4)?x:y,v=(h&4)?y:x;
+    int length=deep?7+(int)((h>>3)&1):6+(int)((h>>3)%3);
+    // Each of the two ends can differ by one unit, rather than mirroring
+    // a synthetic capsule symmetrically around its midpoint.
+    if(u<0)length-=(h>>5)&1;
+    int a=u<0?-u:u,remaining=length-a;
+    if(remaining<0)return FALSE;
+    int width=(deep?5:3)+(int)((h>>6)%3);
+    int taper=1+remaining*2;
+    if(width>taper)width=taper;
+    // A shallow re-entrant side/bend is coherent over several rows. The
+    // transverse center changes by at most one cell between adjacent
+    // rows, guaranteeing cardinal connectivity even at the tapered ends.
+    int bend=0;
+    if(u<-2)bend=((h&0x100)?1:-1)*((-u-2)/3);
+    if(u>2)bend=((h&0x200)?1:-1)*((u-2)/3);
+    if((h&0x400) && u>=-1 && u<=2 && width>2)width--;
+    int west=width,east=width;
+    if((h&0x800) && u>=-3 && u<=1 && east>1)east--;
+    if((h&0x1000) && u>=0 && u<=3 && west>1)west--;
+    return v>=bend-west && v<=bend+east;
+}
+
+static inline unsigned AtlasBed46_Drop(unsigned form,unsigned floorHeight)
+{
+    return form==ATLAS_SEA && floorHeight<ATLAS_PLAN_SEA?ATLAS_PLAN_SEA-floorHeight:0;
+}
+
+static inline u8 AtlasBed46_Feature(u32 h,unsigned form,bool8 warm,bool8 sunlit,bool8 deep)
+{
+    unsigned roll=h>>24;
+    /* Shelves and reefs share the real sea-floor domain. Freshwater has
+     * only rock and submerged vegetation; no ocean coral or cold flora.
+     * Much deeper benthic basins favor dense elongated rock relief, not
+     * photosynthetic grass or bright shallow reefs. */
+    if(form!=ATLAS_SEA)return roll<72?ATLAS_BED_ROCK:ATLAS_BED_BARE;
+    if(warm && sunlit)
+        return roll<45?ATLAS_BED_CORAL:roll<124?ATLAS_BED_REEF
+            :roll<170?ATLAS_BED_ROCK:ATLAS_BED_BARE;
+    if(sunlit)return roll<90?ATLAS_BED_ROCK:ATLAS_BED_BARE;
+    return roll<(deep?204:164)?ATLAS_BED_ROCK:ATLAS_BED_BARE;
+}
+
+static inline u8 AtlasBed46_Formation(u32 h,int lx,int ly,unsigned form,
+                                      bool8 warm,bool8 sunlit,bool8 deep,u8 *relief)
+{
+    *relief=0;
+    u8 feature=AtlasBed46_Feature(h,form,warm,sunlit,deep);
+    if(feature==ATLAS_BED_BARE)return feature;
+    bool8 core=AtlasBed46_Core(h,lx,ly,deep);
+    if(!core
+        && !AtlasBed46_Core(h,lx-1,ly,deep) && !AtlasBed46_Core(h,lx+1,ly,deep)
+        && !AtlasBed46_Core(h,lx,ly-1,deep) && !AtlasBed46_Core(h,lx,ly+1,deep))
+        return ATLAS_BED_BARE;
+    if(feature==ATLAS_BED_ROCK || feature==ATLAS_BED_REEF)*relief=core?2:1;
+    return feature;
+}
+
+/* Smooth, broad substrate fields carry vegetation organically across
+ * lattice boundaries. Rootable sediments support plants, while a second
+ * independent, smoothly interpolated byte carves winding contour gaps
+ * through large meadows. The same four hashes supply both fields: no
+ * extra random calls, mutable state, or isolated per-cell weed holes. */
+struct AtlasBed46Fields { u8 sediment,channel; };
+
+static inline unsigned AtlasBed46_Mix(unsigned a,unsigned b,unsigned c,unsigned d,
+                                      unsigned lx,unsigned ly)
+{
+    const unsigned k=ATLAS_BED46_GRID;
+    return ((a*(k-lx)+b*lx)*(k-ly)+(c*(k-lx)+d*lx)*ly)/(k*k);
+}
+
+static inline struct AtlasBed46Fields AtlasBed46_Sediment(u32 seed,unsigned gx,unsigned gy,
+                                                         unsigned lx,unsigned ly,bool8 plants)
+{
+    unsigned east=(gx+1==ATLAS_WORLD_WIDTH/ATLAS_BED46_GRID)?0:gx+1;
+    u32 a=AtlasBed_Hash(seed,gx,gy,0x5348454Cu);
+    u32 b=AtlasBed_Hash(seed,east,gy,0x5348454Cu);
+    u32 c=AtlasBed_Hash(seed,gx,gy+1,0x5348454Cu);
+    u32 d=AtlasBed_Hash(seed,east,gy+1,0x5348454Cu);
+    struct AtlasBed46Fields f;
+    f.sediment=AtlasBed46_Mix(a>>24,b>>24,c>>24,d>>24,lx,ly);
+    f.channel=plants?AtlasBed46_Mix((a>>16)&255,(b>>16)&255,(c>>16)&255,(d>>16)&255,lx,ly):0;
+    return f;
+}
+
+static inline bool8 AtlasBed46_Vegetated(struct AtlasBed46Fields f,unsigned form,
+                                       bool8 warm,unsigned bankDistance)
+{
+    /* River flow leaves a broader open passage in the center than on its
+     * margins. Shelves favor broad kelp/eelgrass bands with smaller gaps;
+     * lakebeds lie between the two. All are the same coherent field. */
+    unsigned min=form==ATLAS_SEA?(warm?100:80):110;
+    unsigned max=form==ATLAS_SEA?194:188;
+    if(f.sediment<min || f.sediment>max)return FALSE;
+    unsigned lo=form==ATLAS_RIVER?(bankDistance>=5?102:111):form==ATLAS_LAKE?112:118;
+    unsigned hi=form==ATLAS_RIVER?(bankDistance>=5?160:147):form==ATLAS_LAKE?144:138;
+    return f.channel<lo || f.channel>hi;
+}
+
+/* Reuse the parcel hash in the stream's movement and wall-neighbor hot
+ * path. A roll beyond the deepest rock threshold can never be solid,
+ * independent of the macro floor height; skip that height query without
+ * recomputing either the hash or the local coordinates afterward. */
+static inline bool8 AtlasBed46_PotentialSolid(u32 h,unsigned form)
+{
+    return (h>>24)<(form==ATLAS_SEA?204u:72u);
+}
+
+static inline bool8 AtlasBed46_SolidCore(u32 h,int lx,int ly,unsigned form,
+                                       s32 worldY,unsigned floorHeight)
+{
+    unsigned drop=AtlasBed46_Drop(form,floorHeight);
+    unsigned latitude=worldY<0?(u32)-worldY:(u32)worldY;
+    bool8 warm=latitude<ATLAS_WORLD_HALF_HEIGHT*11/20;
+    bool8 sunlit=form!=ATLAS_SEA || drop<=10,deep=form==ATLAS_SEA&&drop>32;
+    u8 feature=AtlasBed46_Feature(h,form,warm,sunlit,deep);
+    return (feature==ATLAS_BED_ROCK || feature==ATLAS_BED_REEF)
+        && AtlasBed46_Core(h,lx,ly,deep);
+}
+
+/* This fast collision predicate uses exactly the same physical spine as
+ * the renderer. No apron, sediment or vegetation sampling, no state. */
+static inline bool8 AtlasBed_SolidAt46(u32 seed,s32 wrappedX,s32 worldY,
+                                      u8 form,unsigned bankDistance,unsigned floorHeight)
+{
+    if(bankDistance<3 || form==ATLAS_DRY || form>ATLAS_LAKE
+       || worldY< -ATLAS_WORLD_HALF_HEIGHT || worldY>=ATLAS_WORLD_HALF_HEIGHT)return FALSE;
+    if(wrappedX<0 || wrappedX>=ATLAS_WORLD_WIDTH)
+    {
+        wrappedX%=ATLAS_WORLD_WIDTH;
+        if(wrappedX<0)wrappedX+=ATLAS_WORLD_WIDTH;
+    }
+    unsigned x=wrappedX,y=worldY+ATLAS_WORLD_HALF_HEIGHT;
+    int lx=x%ATLAS_BED46_GRID,ly=y%ATLAS_BED46_GRID;
+    if(!AtlasBed46_Interior(lx,ly))return FALSE;
+    u32 h=AtlasBed_Hash(seed,x/ATLAS_BED46_GRID,y/ATLAS_BED46_GRID,0x5350494Eu);
+    return AtlasBed46_PotentialSolid(h,form)
+        && AtlasBed46_SolidCore(h,lx,ly,form,worldY,floorHeight);
+}
+
+static inline struct AtlasBedCell AtlasBed_Classify46(u32 seed,s32 wrappedX,s32 worldY,
+                                                      u8 form,unsigned bankDistance,unsigned floorHeight)
+{
+    struct AtlasBedCell bed={ATLAS_BED_SAND,ATLAS_BED_BARE,0,0};
+    if(!bankDistance || form==ATLAS_DRY || form>ATLAS_LAKE
+       || worldY< -ATLAS_WORLD_HALF_HEIGHT || worldY>=ATLAS_WORLD_HALF_HEIGHT)return bed;
+    if(wrappedX<0 || wrappedX>=ATLAS_WORLD_WIDTH)
+    {
+        wrappedX%=ATLAS_WORLD_WIDTH;
+        if(wrappedX<0)wrappedX+=ATLAS_WORLD_WIDTH;
+    }
+    unsigned x=wrappedX,y=worldY+ATLAS_WORLD_HALF_HEIGHT;
+    unsigned gx=x/ATLAS_BED46_GRID,gy=y/ATLAS_BED46_GRID;
+    unsigned lx=x%ATLAS_BED46_GRID,ly=y%ATLAS_BED46_GRID;
+    unsigned drop=AtlasBed46_Drop(form,floorHeight);
+    unsigned latitude=worldY<0?(u32)-worldY:(u32)worldY;
+    bool8 warm=latitude<ATLAS_WORLD_HALF_HEIGHT*11/20;
+    bool8 sunlit=form!=ATLAS_SEA || drop<=10,deep=form==ATLAS_SEA&&drop>32;
+    // Preserve unrestricted shallow exits and the exact dive-depth gate.
+    if(bankDistance>=3)
+    {
+        u32 h=AtlasBed_Hash(seed,gx,gy,0x5350494Eu);
+        bed.feature=AtlasBed46_Formation(h,lx,ly,form,warm,sunlit,deep,&bed.relief);
+    }
+    bool8 plants=bankDistance>=3 && bed.feature==ATLAS_BED_BARE && sunlit;
+    struct AtlasBed46Fields fields=AtlasBed46_Sediment(seed,gx,gy,lx,ly,plants);
+    unsigned sediment=fields.sediment;
+    bed.tone=bankDistance<3?3:bankDistance<5?2:1;
+    if(form==ATLAS_SEA && bankDistance>=5 && sunlit)bed.tone=2;
+    if(form==ATLAS_SEA)
+        bed.substrate=sediment<(deep?48:88)?ATLAS_BED_SILT
+            :sediment>(deep?120:190)?ATLAS_BED_STONE:ATLAS_BED_SAND;
+    else
+        bed.substrate=sediment<156?ATLAS_BED_SILT
+            :sediment>220?ATLAS_BED_STONE:ATLAS_BED_SAND;
+    if(bed.relief)bed.substrate=ATLAS_BED_STONE;
+    if(plants && AtlasBed46_Vegetated(fields,form,warm,bankDistance))
+        bed.feature=form==ATLAS_SEA&&!warm?ATLAS_BED_KELP:ATLAS_BED_EELGRASS;
+    return bed;
+}
+
 #endif

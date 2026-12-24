@@ -452,5 +452,65 @@
       11
     ],
     "source": "Underwater 0x216/0x2A9/0x232 sediment, 0x232..236 native shelf, 0x206/0x208/0x212/0x213/0x220 reef, complete 0x296+0x297 native boulder, 0x201/0x281 native seaweed frame0; existing Atlas coral silhouette recolored to source palette11. Exact original palette banks6\u201311 while submerged; same 36 slots, Gen40 tileset load only."
+  },
+  "underwater46": {
+    "first_tile": 914,
+    "tiles": 36,
+    "minimum_generation": 46,
+    "roles": {
+      "sand": [
+        0,
+        2
+      ],
+      "sediment": [
+        2,
+        2
+      ],
+      "abyss": [
+        4,
+        1
+      ],
+      "low_shelf": [
+        5,
+        3
+      ],
+      "solid_vertical_faces": [
+        8,
+        4
+      ],
+      "solid_side_faces": [
+        12,
+        4
+      ],
+      "solid_corners": [
+        16,
+        4
+      ],
+      "solid_boulder": [
+        20,
+        4
+      ],
+      "seaweed": [
+        24,
+        4
+      ],
+      "coral": [
+        28,
+        4
+      ],
+      "solid_interior": [
+        32,
+        4
+      ]
+    },
+    "palette_banks": [
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "source": "Native flat open floors 0x216/0x2A9; real trench 0x256; open low shelves 0x278/0x279/0x282; cardinal directional cliff faces 0x220/0x21B/0x210/0x211/0x208/0x209/0x218/0x219 and bright core 0x213. Exact native 0x201/0x281 opaque seaweed frame0, historical coral/boulder overlays retained. Same 36 slots on gen46 map load; exact previous strips retained."
   }
 }

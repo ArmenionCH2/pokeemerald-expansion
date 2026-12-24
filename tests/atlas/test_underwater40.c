@@ -459,4 +459,5 @@ int main(void)
         actualFeatures[0],actualFeatures[1],actualFeatures[2],actualFeatures[3],actualFeatures[4],actualFeatures[5],actualSolids,actualOpen,actualShallow,actualRejected);
     assert(changed&&actualSolids&&actualOpen&&actualShallow&&actualRejected);
     for(unsigned i=0;i<6;i++)assert(actualFeatures[i]);
+    return 0;
 }

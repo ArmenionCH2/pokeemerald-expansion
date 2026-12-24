@@ -445,6 +445,47 @@ for bank in range(6,12):
     for i,line in enumerate((under_path/'palettes'/f'{bank:02d}.pal').read_text().splitlines()[3:19]):
         r,g,b=(int(v)//8 for v in line.split())
         assert under_palettes[(bank-6)*16+i]==r|(g<<5)|(b<<10)
+# Native layout grammar: these are actual packed source-map entries, not
+# guessed roles from a contact sheet. The two animated kelp roles occupy
+# large connected traversable beds in shallower routes and neither appears
+# in either deep route. Open violet sediment and dark trench floor are
+# distinct from the bright solid raised rock and its directional borders.
+under_layouts=json.loads((R/'data/layouts/layouts.json').read_text())['layouts']
+under_role_counts={}
+for route,kelp_count,largest_bed in ((124,406,167),(126,635,233),(127,0,0),(128,0,0)):
+    layout=next(x for x in under_layouts if x['name']==f'Underwater_Route{route}_Layout')
+    width,height=layout['width'],layout['height']
+    entries=struct.unpack('<'+'H'*(width*height),(R/layout['blockdata_filepath']).read_bytes())
+    kelp=set()
+    for i,entry in enumerate(entries):
+        role=entry&1023; blocked=bool(entry&0xc00)
+        counts=under_role_counts.setdefault(role,[0,0]);counts[blocked]+=1
+        if role in (0x201,0x281):
+            assert not blocked
+            kelp.add((i%width,i//width))
+    assert len(kelp)==kelp_count
+    largest=0
+    while kelp:
+        component=[kelp.pop()]
+        for x,y in component:
+            for neighbor in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+                if neighbor in kelp:
+                    kelp.remove(neighbor);component.append(neighbor)
+        largest=max(largest,len(component))
+    assert largest==largest_bed
+assert under_role_counts[0x216]==[986,0]   # smooth marine floor
+assert under_role_counts[0x2a9]==[385,0]   # alternate clean floor
+assert under_role_counts[0x256]==[115,0]   # dark trench floor
+assert under_role_counts[0x213]==[7,13643] # raised stone plateau
+assert under_role_counts[0x215]==[0,684]   # directional stone bank
+assert under_role_counts[0x217]==[0,1238]
+assert under_role_counts[0x232]==[11,0]    # transition, not generic fill
+for role,words in ((0x201,[0x83f0,0x83f1,0x83f2,0x83f3]),
+                   (0x281,[0x63f0,0x63f1,0x63f2,0x63f3]),
+                   (0x216,[0xb2d8,0xb2d9,0xb2d9,0xb2d8]),
+                   (0x2a9,[0xb222,0xb223,0xb223,0xb222]),
+                   (0x256,[0x92dc]*4)):
+    assert list(struct.unpack_from('<4H',under_native,(role-512)*16))==words
 for i,role in enumerate((0x216,0x2a9,0x232)):
     for q in range(4):
         for y in range(8):
@@ -470,6 +511,54 @@ for q in range(4):
 for first in (20,24,28):
     colors={bed40_index(first+q,x,y) for q in range(4) for y in range(8) for x in range(8)}
     assert 0 in colors and len(colors)>=4
+# Gen46 is a separately loaded strip with the exact same 36 VRAM slots.
+# Open native floors, lower shoulders and real directional rock faces are
+# independently source-checked; historical Gen40 and the ordinary bank
+# above remain frozen. Opaque kelp uses the complete source frame.
+polish_bed=array('gAtlasBedWords46')
+polish_pixels=struct.pack('<288I',*array('gAtlasBedTiles46'))
+polish_manifest=manifest['underwater46']
+assert polish_manifest['first_tile']==914 and polish_manifest['tiles']==36 and polish_manifest['minimum_generation']==46
+assert polish_manifest['palette_banks']==list(range(6,12))
+assert [w&1023 for w in polish_bed]==list(range(914,950))
+assert [w>>12 for w in polish_bed]==[11]*4+[9]+[11]*15+[7]*4+[6]*4+[11]*8
+assert len(polish_pixels)==len(modern_pixels)==36*32
+assert polish_pixels!=modern_pixels
+
+def polish_index(q,x,y):
+    return (polish_pixels[q*32+y*4+x//2]>>(4*(x%2)))&15
+polish_floor=((0x216,0),(0x216,1),(0x2a9,0),(0x2a9,1),(0x256,0),
+              (0x279,0),(0x282,1),(0x278,0))
+polish_walls=((0x220,0),(0x220,1),(0x21b,0),(0x21b,1),
+              (0x210,1),(0x211,0),(0x210,3),(0x211,2),
+              (0x208,1),(0x209,0),(0x218,0),(0x219,1))
+for i,(role,q) in enumerate(polish_floor+polish_walls):
+    for y in range(8):
+        for x in range(8):
+            expected=under_source_pixel(role,q,x,y)
+            if i>=len(polish_floor):
+                expected=under_source_pixel(role,q,x,y,1) or expected
+            assert polish_index(i,x,y)==expected
+for q in range(4):
+    for y in range(8):
+        for x in range(8):
+            assert polish_index(24+q,x,y)==weed.getpixel((x+8*(q&1),y+8*(q>>1)))
+for a,b in ((20,24),(28,36)):
+    assert polish_pixels[32*a:32*b]==modern_pixels[32*a:32*b]
+# All actual original underwater layouts corroborate the new low shelf and
+# directional cliff selection, rather than merely checking visual similarity.
+all_under_counts={}
+for layout in under_layouts:
+    if not layout['name'].startswith('Underwater_'):
+        continue
+    for entry, in struct.iter_unpack('<H',(R/layout['blockdata_filepath']).read_bytes()):
+        counts=all_under_counts.setdefault(entry&1023,[0,0]);counts[bool(entry&0xc00)]+=1
+for role,_ in polish_floor:
+    count=all_under_counts[role]
+    assert count[0]>0 and count[1]==0
+for role,_ in polish_walls:
+    count=all_under_counts[role]
+    assert count[0]==0 and count[1]>0
 # The dedicated strip is not referenced by any static metatile or other
 # overlay family; ordinary surface/cave rendering cannot see the swap.
 bed_ids=set(range(914,950))
@@ -933,25 +1022,26 @@ load_harness+=r'''
 int main(void)
 {
  const struct MapLayout atlas={&primary,&gTileset_AtlasNative}, ordinary={&primary,&regular};
- for(generation=39;generation<=40;generation++)for(unsigned target=0;target<2;target++)
+ for(generation=39;generation<=47;generation++)for(unsigned target=0;target<2;target++)
  for(unsigned path=0;path<3;path++)
  {
   const struct MapLayout *layout=target?&atlas:&ordinary;count=0;
   if(path==0)CopySecondaryTilesetToVram(layout);
   else if(path==1)CopySecondaryTilesetToVramUsingHeap(layout);
   else CopyMapTilesetsToVram(layout);
-  unsigned secondary=(path==2), patch=(target && generation==40);
+  unsigned secondary=(path==2), patch=(target && generation>=40);
   assert(count==secondary+1+patch);
   if(secondary)assert(requests[0].src==primaryTiles && requests[0].size==16384 && requests[0].dest==0);
   assert(requests[secondary].src==(target?oldTiles:otherTiles) && requests[secondary].size==16384 && requests[secondary].dest==512);
-  if(patch)assert(requests[secondary+1].src==gAtlasBedTiles40 && requests[secondary+1].size==1152 && requests[secondary+1].dest==914);
+  if(patch)assert(requests[secondary+1].src==(generation>=46?gAtlasBedTiles46:gAtlasBedTiles40)
+                  && requests[secondary+1].size==1152 && requests[secondary+1].dest==914);
  }
- for(generation=39;generation<=40;generation++)for(unsigned target=0;target<2;target++)
+ for(generation=39;generation<=47;generation++)for(unsigned target=0;target<2;target++)
  for(submerged=0;submerged<2;submerged++)for(unsigned skip=0;skip<2;skip++)
  {
   for(unsigned i=0;i<512;i++)gPlttBufferUnfaded[i]=gPlttBufferFaded[i]=0x7777;
   LoadSecondaryTilesetPalette(target?&atlas:&ordinary,skip);
-  unsigned swap=target && generation==40 && submerged;
+  unsigned swap=target && generation>=40 && submerged;
   for(unsigned i=0;i<512;i++)
   {
    unsigned secondary=i>=96 && i<208,bed=i>=96 && i<192;

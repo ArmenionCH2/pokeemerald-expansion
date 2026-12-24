@@ -20,6 +20,7 @@
 #include "gpu_regs.h"
 #include "field_camera.h"
 #include "overworld.h"
+#include "atlas_world.h"
 
 #define DROUGHT_COLOR_INDEX(color) ((((color) >> 1) & 0xF) | (((color) >> 2) & 0xF0) | (((color) >> 3) & 0xF00))
 
@@ -227,6 +228,12 @@ void StartWeather(void)
 
 void SetNextWeather(u8 weather)
 {
+    if (AtlasWorld_UnderwaterAtmosphere())
+    {
+        weather=WEATHER_UNDERWATER_BUBBLES;
+        // Repeated requests for regional weather must not restart teardown.
+        if (gWeatherPtr->nextWeather==weather) return;
+    }
     if (weather != WEATHER_RAIN && weather != WEATHER_RAIN_THUNDERSTORM && weather != WEATHER_DOWNPOUR)
     {
         PlayRainStoppingSoundEffect();
@@ -260,6 +267,7 @@ static void UpdateWeatherForms(void)
 
 void SetCurrentAndNextWeather(u8 weather)
 {
+    if (AtlasWorld_UnderwaterAtmosphere()) weather=WEATHER_UNDERWATER_BUBBLES;
     PlayRainStoppingSoundEffect();
     gWeatherPtr->currWeather = weather;
     gWeatherPtr->nextWeather = weather;
@@ -268,6 +276,7 @@ void SetCurrentAndNextWeather(u8 weather)
 
 void SetCurrentAndNextWeatherNoDelay(u8 weather)
 {
+    if (AtlasWorld_UnderwaterAtmosphere()) weather=WEATHER_UNDERWATER_BUBBLES;
     PlayRainStoppingSoundEffect();
     gWeatherPtr->currWeather = weather;
     gWeatherPtr->nextWeather = weather;
@@ -458,6 +467,9 @@ static void ApplyColorMap(u8 startPalIndex, u8 numPalettes, s8 colorMapIndex)
     const u8 *colorMap;
     u32 i;
 
+    // Original underwater maps receive neither surface gamma nor sunlight.
+    // Keep the native transition's gamma state intact for the surface return.
+    if (AtlasWorld_UnderwaterAtmosphere()) colorMapIndex=0;
     if (colorMapIndex > 0)
     {
         // Create the palette mask

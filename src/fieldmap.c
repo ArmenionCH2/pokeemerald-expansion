@@ -976,7 +976,9 @@ static bool8 SkipCopyingMetatileFromSavedMap(u16 *mapBlock, u16 mapWidth, u8 yMo
  * Legacy saves and every ordinary Emerald tileset retain original bytes. */
 static void LoadAtlasBed40(const struct Tileset *tileset)
 {
-    if (tileset == &gTileset_AtlasNative && AtlasWorld_Generation() >= 40)
+    if (tileset == &gTileset_AtlasNative && AtlasWorld_Generation() >= 46)
+        LoadBgTiles(2, gAtlasBedTiles46, sizeof(gAtlasBedTiles46), ATLAS_BED40_FIRST_TILE);
+    else if (tileset == &gTileset_AtlasNative && AtlasWorld_Generation() >= 40)
         LoadBgTiles(2, gAtlasBedTiles40, sizeof(gAtlasBedTiles40), ATLAS_BED40_FIRST_TILE);
 }
 

@@ -991,6 +991,43 @@ for q in range(4):
  bed40_tile(11,lambda x,y:under_composite(0x213,q,x,y))
 assert len(bed40_words)==len(bed40_tiles)==36
 assert [w&1023 for w in bed40_words]==[w&1023 for w in bed_words]
+# Gen46 directional native seabed. Collapse duplicate flat quarter glyphs
+# (216, 2A9 q2/q3 repeat their other halves) and reclaim those exact slots
+# for directional faces. No extra VRAM, no surface catalogue mutations.
+bed46_tiles=[]
+bed46_words=[]
+def bed46_tile(bank,blob):
+ bed46_words.append((bank<<12)|(bed_words[len(bed46_words)]&1023))
+ bed46_tiles.append(blob)
+def bed46_role(bank,role,q,composite=False):
+ sample=under_composite if composite else under_role_pixel
+ bed46_tile(bank,packed_tile(lambda x,y:sample(role,q,x,y)))
+# Authentic open sediment. All these source roles are traversable.
+for role in (0x216,0x2A9):
+ for q in (0,1):bed46_role(11,role,q)
+bed46_role(9,0x256,0) # actual native flat abyss, not a dark cliff
+# Optional smooth, walkable sediment trim sourced from open native floor
+# transitions. Only actual low-relief shoulders may use these.
+for role,q in ((0x279,0),(0x282,1),(0x278,0)):bed46_role(11,role,q)
+# N/S faces deliberately have different shading and orientation. The
+# stock rocky north lip remains bright; the exposed south face descends
+# through real dark vertical strata. West/east use asymmetric native
+# diagonals, preserving light direction instead of rotating random tiles.
+for role,q in ((0x220,0),(0x220,1),(0x21B,0),(0x21B,1),
+               (0x210,1),(0x211,0),(0x210,3),(0x211,2),
+               (0x208,1),(0x209,0),(0x218,0),(0x219,1)):
+ bed46_role(11,role,q,True)
+# Preserve original rounded rock and custom coral from the existing
+# strip. Native opaque seaweed frame is exactly source 0x201/0x281,
+# including the dark background. It creates substantial continuous
+# grass beds rather than a checkerboard of transparent wisps.
+for i in range(20,24):bed46_tile(7,bed40_tiles[i])
+for q in range(4):
+ bed46_tile(6,packed_tile(lambda x,y:under_weed.getpixel((x+8*(q&1),y+8*(q>>1)))))
+for i in range(28,36):bed46_tile(11,bed40_tiles[i])
+assert len(bed46_words)==len(bed46_tiles)==36
+assert [w&1023 for w in bed46_words]==[w&1023 for w in bed40_words]
+
 # Mountain-only faces. The original shared contour stencil remains unchanged
 # for caves, sandy ridges and dunes. A real south-facing blocking cell can
 # show both the rock shoulder and its broad vertical front *inside the same
@@ -1323,6 +1360,8 @@ array('u16','gAtlasReefWords',8,reef_words)
 array('u16','gAtlasBedWords',36,bed_words)
 array('u16','gAtlasBedWords40',36,bed40_words)
 array('u32','gAtlasBedTiles40',288,struct.unpack('<288I',b''.join(bed40_tiles)))
+array('u16','gAtlasBedWords46',36,bed46_words)
+array('u32','gAtlasBedTiles46',288,struct.unpack('<288I',b''.join(bed46_tiles)))
 array('u16','gAtlasUnderwaterPalettes40',96,[r|(g<<5)|(b<<10) for r,g,b in under_palettes])
 array('u16','gAtlasSlopeWords',256,slope_words)
 array('u16','gAtlasHighlandSlopeWords',128,highland_slope_words)
@@ -1374,6 +1413,9 @@ manifest['animations']['hydraulic39_native_fall']=dict(first_tile=496,tiles=6,fr
 manifest['underwater40']=dict(first_tile=bed_words[0]&1023,tiles=36,minimum_generation=40,
  roles=dict(sand=[0,4],silt=[4,4],stone=[8,4],shelf_edges=[12,4],solid_reef_edges=[16,4],solid_boulder=[20,4],seaweed=[24,4],coral=[28,4],solid_reef_interior=[32,4]),
  palette_banks=[6,7,8,9,10,11], source='Underwater 0x216/0x2A9/0x232 sediment, 0x232..236 native shelf, 0x206/0x208/0x212/0x213/0x220 reef, complete 0x296+0x297 native boulder, 0x201/0x281 native seaweed frame0; existing Atlas coral silhouette recolored to source palette11. Exact original palette banks6–11 while submerged; same 36 slots, Gen40 tileset load only.')
+manifest['underwater46']=dict(first_tile=bed_words[0]&1023,tiles=36,minimum_generation=46,
+ roles=dict(sand=[0,2],sediment=[2,2],abyss=[4,1],low_shelf=[5,3],solid_vertical_faces=[8,4],solid_side_faces=[12,4],solid_corners=[16,4],solid_boulder=[20,4],seaweed=[24,4],coral=[28,4],solid_interior=[32,4]),
+ palette_banks=[6,7,8,9,10,11], source='Native flat open floors 0x216/0x2A9; real trench 0x256; open low shelves 0x278/0x279/0x282; cardinal directional cliff faces 0x220/0x21B/0x210/0x211/0x208/0x209/0x218/0x219 and bright core 0x213. Exact native 0x201/0x281 opaque seaweed frame0, historical coral/boulder overlays retained. Same 36 slots on gen46 map load; exact previous strips retained.')
 manifest['animations']['surface_depth']=dict(first_tile=surface_depth_first,tiles=8,frames=8,period_frames=16,
  source='General animated water tiles 448,454,456; four feather masks between adjacent depth bands')
 (ASSETS/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

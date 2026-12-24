@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include "global.fieldmap.h"
 #include "sprite.h"
+#include "field_weather.h"
 #include "atlas_field_internal.h"
 
 #define OFFSET(type, field, expected) \
@@ -68,3 +69,10 @@ OFFSET(AtlasSaveState, journal, 16);
 
 OFFSET(SaveBlock1, vars, 0x139c);
 OFFSET(SaveBlock1, pos, 0);
+
+// Native underwater weather observer: read-only regional persistence and
+// actual weather publication must use the ARM layout rather than host ABI.
+OFFSET(SaveBlock1, weather, 0x2e);
+OFFSET(Weather, currWeather, 528);
+OFFSET(Weather, nextWeather, 529);
+OFFSET(Weather, weatherChangeComplete, 531);

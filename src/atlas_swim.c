@@ -129,10 +129,49 @@ static const u32 sDiver[2][12][2] = {
     }
 };
 
-static void DrawDive(unsigned phase, unsigned pose)
+// Emerald's dedicated dive frames depict a wide mount and dark blue
+// silhouette: their native 32x32 OBJ and palette differ from the 16x32
+// walking avatar. Keep the avatar allocation and its actual facing artwork
+// instead. The two kicking poses use the already-resident green palette
+// shades shared by Brendan and May, not another palette or sprite.
+static const u32 sDiveFins46[2][2][2][2] = {
+    {
+        {{0x0FBBF000,0x000FBBF0},{0xFAAAAF00,0x00FBBF00}},
+        {{0x00FBBF00,0x0000FBBF},{0x0FBBF000,0x0FAAAAF0}},
+    }, {
+        {{0xBF000000,0x0FBBF0FB},{0xAF000000,0x00F0FAAA}},
+        {{0xBBF00000,0x00FBBF0F},{0x00000000,0x0FFAAAAF}},
+    }
+};
+
+static void DrawDiveAvatar46(unsigned phase, unsigned pose, const u32 *head)
+{
+    // Preserve hair/hat, face, shoulders, and clothing from this player's
+    // own standing frame. Rows 7-9 remain reserved for the breath gauge;
+    // rows 10-12 provide clear space for bubbles. The compact kick starts
+    // where the original walking legs would have been.
+    for (unsigned y=9; y<=25; y++)
+    {
+        unsigned src=Row(y), dst=Row(y+4);
+        sSwimFrame[dst]=head[src];
+        sSwimFrame[dst+8]=head[src+8];
+    }
+    const u32 (*fins)[2]=sDiveFins46[pose==2][(phase==1 || phase==2) ^ (pose==1)];
+    for (unsigned y=0; y<2; y++)
+    {
+        unsigned dst=Row(30+y);
+        sSwimFrame[dst]=fins[y][0];
+        sSwimFrame[dst+8]=fins[y][1];
+    }
+}
+
+static void DrawDive(unsigned phase, unsigned pose, const u32 *head)
 {
     memset(sSwimFrame,0,sizeof(sSwimFrame));
-    for (unsigned y=0; y<12; y++)
+    bool8 readable=AtlasWorld_Generation()>=46;
+    if (readable)
+        DrawDiveAvatar46(phase,pose,head);
+    else for (unsigned y=0; y<12; y++)
     {
         const u32 *row=sDiver[pose==2][pose==1 ? 11-y : y];
         unsigned dst=Row(19+y);
@@ -142,7 +181,7 @@ static void DrawDive(unsigned phase, unsigned pose)
     }
     for (unsigned i=0;i<3;i++)
     {
-        unsigned y=18-((sStrokeClock/4+i*3)%9);
+        unsigned y=readable ? 12-((sStrokeClock/4+i)%3) : 18-((sStrokeClock/4+i*3)%9);
         unsigned dst=Row(y)+(i&1)*8;
         sSwimFrame[dst]|=0xE6u << (4*(1+((phase+i)&3)));
     }
@@ -205,7 +244,7 @@ void AtlasSwim_Update(void)
     {if(sBreath==1)SurfaceInField();else sBreath--;}
     if (sBreath)
     {
-        DrawDive(phase,pose);
+        DrawDive(phase,pose,head);
         RequestSpriteCopy((const u8 *)sSwimFrame, (u8 *)OBJ_VRAM0 + sprite->oam.tileNum * TILE_SIZE_4BPP, sizeof(sSwimFrame));
         return;
     }

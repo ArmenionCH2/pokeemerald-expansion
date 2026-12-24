@@ -45,6 +45,17 @@ static const struct MapConnection sConnections[] = {
 static const struct MapConnections sConnectionHeader = {4, sConnections};
 static struct MapHeader sHeader;
 static u8 sAtlasWeatherCadence;
+// Completed native background-buffer presentation, not the requested layer.
+static EWRAM_DATA volatile bool8 sBedVisible = FALSE;
+static bool8 sBedAtmospherePalettePending;
+// Only full native map loads reset presentation. Ordinary surfacing must
+// still be observed by AtlasWorld_Tick so it repaints the actual layer.
+static void ResetDivePresentation(u16 generation)
+{
+    if (generation>=46 || AtlasWorld_Generation()>=46) sBedVisible=FALSE;
+    sBedAtmospherePalettePending=FALSE;
+    AtlasSwim_Surface();
+}
 // A session-only input latch, never stored in the cave anchor/save. Holding
 // north through a native map load cannot immediately enter the opposite side.
 static bool8 sCaveStepNeedsRelease;
@@ -64,6 +75,11 @@ bool8 AtlasWorld_IsActive(void)
 {
     return gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(MAP_ATLAS_WORLD)
         && gSaveBlock1Ptr->location.mapNum == MAP_NUM(MAP_ATLAS_WORLD);
+}
+bool8 AtlasWorld_UnderwaterAtmosphere(void)
+{
+    return AtlasSwim_Submerged() && AtlasWorld_IsActive()
+        && AtlasWorld_Generation()>=46 && !AtlasWorld_InCave();
 }
 bool8 AtlasWorld_InCave(void)
 {
@@ -130,7 +146,7 @@ void AtlasWorld_Fill(void)
     {
         s32 x, y;
         SurfaceAnchor(&x, &y);
-        AtlasSwim_Surface();
+        ResetDivePresentation(AtlasWorld_Generation());
         AtlasStream_Reset();
         AtlasCave_Fill(map, gAtlasWorldSeed, x, y);
         return;
@@ -139,7 +155,7 @@ void AtlasWorld_Fill(void)
     {
         /* A rejected saved chunk must not expose stale terrain or retain an
          * earlier stream/map binding. Keep the save untouched for recovery. */
-        AtlasSwim_Surface();
+        ResetDivePresentation(AtlasWorld_Generation());
         AtlasStream_Reset();
         if (map != NULL)
             for (i = 0; i < 35 * 34; i++)
@@ -166,8 +182,6 @@ static void TickAtlasClock(void)
     if (!gSaveBlock3Ptr->atlas.frames) AtlasDuel_Second();
 }
 
-// Completed native background-buffer presentation, not the requested layer.
-static EWRAM_DATA volatile bool8 sBedVisible = FALSE;
 static struct AtlasDiscoveryCursor sDiscovery;
 // Observers may stop at a display boundary inside native memmove/encoding.
 // The journal is authoritative only after this synchronous batch completes.
@@ -417,6 +431,7 @@ void AtlasWorld_Tick(void)
         s32 x, y;
         if (AtlasWorld_InCave())
         {
+            sBedAtmospherePalettePending=FALSE;
             if (!ArePlayerFieldControlsLocked()) TickAtlasClock();
             DiscoverField();
             return;
@@ -433,13 +448,30 @@ void AtlasWorld_Tick(void)
                 // so the surface's time/weather tint remains identical.
                 LoadPalette(bed ? gAtlasUnderwaterPalettes40 : &gAtlasNaturePalettes[6][0],
                             6*16,6*16*sizeof(u16));
-                ApplyWeatherColorMapToPals(6,6);
+                if (AtlasWorld_Generation()>=46)
+                {
+                    // Regional weather remains saved on the surface. The native
+                    // weather task owns all effect teardown and new bubble FX.
+                    SetNextWeather(bed ? WEATHER_UNDERWATER_BUBBLES : GetSavedWeather());
+                    sBedAtmospherePalettePending=TRUE;
+                }
+                else ApplyWeatherColorMapToPals(6,6);
             }
             // A synchronous full redraw can span a VBlank boundary. Publish
             // completion only after all 1024 buffer entries have been drawn.
             // The normal scheduled BG DMA then publishes them to VRAM.
             DrawWholeMapView();
             sBedVisible = bed;
+        }
+        if (sBedAtmospherePalettePending && !gPaletteFade.active
+            && gWeatherPtr->palProcessingState!=WEATHER_PAL_STATE_SCREEN_FADING_IN
+            && gWeatherPtr->palProcessingState!=WEATHER_PAL_STATE_SCREEN_FADING_OUT)
+        {
+            // Apply both field and OBJ colors, even when the surface weather
+            // target gamma is already zero. Native fades retain ownership.
+            ApplyWeatherColorMapToPals(0,16);
+            ApplyWeatherColorMapToPals(16,16);
+            sBedAtmospherePalettePending=FALSE;
         }
         AtlasStream_Tick(ReadCoord(VAR_ATLAS_CHUNK_X_LOW), ReadCoord(VAR_ATLAS_CHUNK_Y_LOW), gSaveBlock1Ptr->pos.x, gSaveBlock1Ptr->pos.y);
         AtlasWorld_GetPosition(&x, &y);
@@ -452,7 +484,11 @@ void AtlasWorld_Tick(void)
             {
                 u8 weather=AtlasWeather_Native(AtlasWeather_Regional(&gSaveBlock3Ptr->atlas,x,y));
                 sAtlasWeatherCadence=0;
-                if (GetSavedWeather()!=weather) SetWeather(weather);
+                if (GetSavedWeather()!=weather)
+                {
+                    if (AtlasWorld_UnderwaterAtmosphere()) SetSavedWeather(weather);
+                    else SetWeather(weather);
+                }
             }
         }
         DiscoverField();
@@ -479,7 +515,7 @@ void AtlasWorld_NewGame(void)
     if (generation<ATLAS_GENERATION_LEGACY || generation>ATLAS_GENERATION_VERSION)
         generation=ATLAS_GENERATION_VERSION;
     sCaveStepNeedsRelease=FALSE;
-    AtlasSwim_Surface();
+    ResetDivePresentation(generation);
     AtlasStream_Reset();
     ResetDiscovery();
     VarSet(VAR_ATLAS_CAVE_ANCHOR, 0);
@@ -505,7 +541,7 @@ bool8 AtlasWorld_RestoreGeneration(void)
     sCaveStepNeedsRelease=TRUE;
     AtlasBehavior_ResetRideTrust();
     ResetDiscovery();
-    AtlasSwim_Surface();
+    ResetDivePresentation(VarGet(VAR_ATLAS_GENERATION));
     return AtlasWorld_SetGeneration(VarGet(VAR_ATLAS_GENERATION));
 }
 void AtlasWorld_FinishNewGame(void)
@@ -541,7 +577,7 @@ void AtlasWorld_GetPosition(s32 *x, s32 *y)
 static void ReloadAt(s32 localX, s32 localY)
 {
     ResetDiscovery();
-    AtlasSwim_Surface();
+    ResetDivePresentation(AtlasWorld_Generation());
     AtlasStream_Reset();
     SetWarpDestination(MAP_GROUP(MAP_ATLAS_WORLD), MAP_NUM(MAP_ATLAS_WORLD), WARP_ID_NONE, localX, localY);
     WarpIntoMap();

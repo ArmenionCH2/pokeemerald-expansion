@@ -162,7 +162,15 @@ single connected solid rock crown enables the taller native cave arch
 with rounded corners. Otherwise the compact doorway remains. Select
 **Cave** in GEO TP; walk into it normally without pressing A.
 
-Existing generation-3 through generation-44 worlds keep their original
+Generation 46 expands the underwater layer with physically connected
+reef and rock ridges, natural sediment and seaweed clearings, and
+native Emerald directional cliff faces, bright plateaux and deep-sea
+colors. The diver keeps a readable avatar and its existing breath
+gauge; native underwater bubbles replace surface weather while
+submerged. Surface weather, swimming, existing save behavior and
+separate wildlife layers remain intact.
+
+Existing generation-3 through generation-45 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.
