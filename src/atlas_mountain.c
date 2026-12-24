@@ -106,6 +106,53 @@ bool8 AtlasMountain_PassAxis(s32 x, s32 y, s32 *cx, s32 *cy)
     return (h >> 8) & 1;
 }
 
+/* Independent foothill bedrock: a short exposed shelf with a connected
+ * crest, unequal shoulders and weathered returns. It is sampled identically
+ * on dry land and before a river is selected. No river/cache/GEO dependency. */
+static void BedrockTerrace43(s32 x,s32 y,struct AtlasGroundProfile *out)
+{
+    enum { CELL=96, DROP=6 };
+    if(AtlasWorld_Generation()<43 || !out->localRelief)return;
+    x%=ATLAS_WORLD_WIDTH;if(x<0)x+=ATLAS_WORLD_WIDTH;
+    s32 col=x/CELL,row=AtlasTerrain_FloorDiv(y,CELL),west=col*CELL,north=row*CELL;
+    if(west+CELL>ATLAS_WORLD_WIDTH || north< -ATLAS_WORLD_HALF_HEIGHT || north+CELL>ATLAS_WORLD_HALF_HEIGHT)return;
+    u32 h=gAtlasWorldSeed^0x4244524Bu^(u32)col*0x9e3779b1u^(u32)row*0x85ebca6bu;
+    h^=h>>16;h*=0x7feb352du;h^=h>>15;h*=0x846ca68bu;h^=h>>16;
+    if(h%3)return;
+    s32 center=west+48+(int)((h>>8)&7)-3,lip=north+48+(int)((h>>11)&7)-3;
+    unsigned core=18+((h>>14)&3),distance=Abs(x-center);
+    bool8 east=x>=center;
+    unsigned extent=31+((h>>(east?19:16))&7);
+    if(distance>=extent)return;
+    unsigned sideWeight=16;
+    if(distance>core)
+    {
+        unsigned over=distance-core;sideWeight=16*(extent-distance)/(extent-core);
+        s32 bend=(over+3)/4;lip+=((h>>(east?23:22))&1)?bend:-bend;
+    }
+    s32 along=y-lip,length=30+((h>>25)&7);
+    if(along< -length || along>28)return;
+    unsigned amplitude=2*(out->base-155);
+    if(amplitude>2*(179u-out->base))amplitude=2*(179u-out->base);
+    if(amplitude>DROP)amplitude=DROP;
+    if(amplitude==DROP && distance<=core && along>=-28)
+    {out->bedrockDrop=DROP;out->lipY=lip;}
+    s32 rise=amplitude;
+    if(along>0)rise=along*2>=rise?0:rise-along*2;
+    else if(along< -18)rise=rise*(length+along)/(length-18);
+    rise=rise*(int)sideWeight/16;
+    if(!rise)return;
+    out->height+=rise;
+    unsigned total=out->height-out->base;
+    unsigned tier=total>=22?3:total>=14?2:total>=6?1:0;
+    bool8 pass=out->relief&0x80;
+    if(!pass && tier)
+    {
+        s32 cx,cy;bool8 horizontal=AtlasMountain_PassAxis(x,y,&cx,&cy);
+        pass=horizontal?Abs(x-cx)<=20&&Abs(y-cy)<=1:Abs(y-cy)<=20&&Abs(x-cx)<=1;
+    }
+    out->relief=(tier<<4)|(pass?0x80:0);
+}
 /* Generation 42 uses the existing continuous ridge/saddle field BEFORE
  * hydrology. Keep the macro height as a datum; add only bounded local
  * physical relief, rather than the legacy normalized visual surface
@@ -142,6 +189,7 @@ void AtlasMountain_PreWaterProfile(s32 x,s32 y,u8 base,struct AtlasGroundProfile
     out->height=base+rise;
     out->relief=(tier<<4)|(pass?0x80:0);
     out->localRelief=TRUE;
+    BedrockTerrace43(x,y,out);
 }
 
 u8 AtlasMountain_Relief(s32 x,s32 y,const struct AtlasCell *c)

@@ -427,3 +427,130 @@ Address those by coherent physical contour/material/terrain transitions
 on the qualified landscape, not by adding imaginary rocks or globally
 recoloring rivers. Verify the eventual waterfall with actual native
 upper/side/lower views before reporting original visual parity.
+
+### Terrain-defined outlet qualification: interrupted research (2026-12-24)
+
+The next experimental pass evaluated an independent, deterministic foothill
+bedrock field rather than a waterfall-specific terrain stamp. The terrain
+profile was generated before water fitting, with a bounded six-unit ledge,
+asymmetric lateral returns and gradual northern and lateral blending. Five
+real dry sites demonstrated 3–10 ordinal elevation differences across the
+ledge (12,005 targeted cells, 779 blocked cliff cells). Existing macro
+geography and 1,620 sampled protected volcano, mesa, karst and lake cells
+remained unchanged in that prototype. These are historical experimental
+receipts, **not a released implementation**.
+
+The first strict hydrology prototype inspected 9,347 prepared natural
+buckets over seven seeds: 635 existing narrow southbound carriers, 344
+independent terrain intersections, only three exact 3–4-wide initial
+cross sections. All three failed constant-width or peer-clearance
+qualification. Thirty-five bounded GEO attempts found no safe elevated
+waterfall. This established that the missing component was not a
+frontend, tileset or animation issue: the rasterized river path and the
+terrain ledge must meet in an actual connected, suitably aligned throat.
+
+The uncommitted experiment was interrupted before release. Generation 42
+remains the authoritative playable version. For the next implementation,
+fit a short local channel bend through an independently generated ledge,
+with a constant-width native falling-water segment and smooth entry and
+exit to the unchanged source and receiver. Do not force a waterfall at
+an arbitrary point in a flat region. Qualify water ownership, actual
+dry-bank support, no unintended shortcuts, and upstream/lower access
+before publishing. Prior failed checks are evidence to improve routing,
+not reasons to weaken all acceptance tests.
+
+### Generation 43: terrain-defined elevated outlets
+
+The terrain-first outlet now has production implementation and observed
+native gameplay. The independent bedrock shelf is applied before hydrology
+only within the bounded ordinary foothill envelope, with up to six ordinal
+height units of extra relief, variable asymmetric returns and a taper.
+Water preparation identifies its canonical lip in an existing narrow
+descending headwater. The near-vertical local channel aligns to a short
+stock three/four-column curtain, reconnecting to its unchanged natural
+source and receiving geometry through bounded taper rows. All local wet
+cells, falling-row contacts, adjacent rows and original carrier stations
+are qualified against the real underlying terrain and peer envelopes.
+No macro plan changes, no hard-coded world destinations, no fictional
+camera-only walls. The gorge shares the local water metric; true supported
+D8 cliffs retain raw height, and its lower shelf and grade permit climbing.
+Four cache banks retain at most sixteen 8-byte outlet descriptors each;
+the water bucket ABI remains 68 bytes. This adds 512 bytes of retained
+outlet storage plus 4 linked bytes for GEO state/alignment.
+
+The directed GEO survey adds an **Elevated waterfall** entry (ID54,
+page10; prior labels and indices unchanged). It verifies actual lip,
+water, solid flank contacts and a three-by-three lower landing facing
+the real ramp side. The familiar ordinary waterfall and gorge destinations
+remain separate. The native-ready renderer uses resident Emerald lip,
+falling face and shadowed foot words, connected blue source/receiving
+water, and ordinary shoreline masks when the channel bends. It preserves
+real ford stones, vegetation and all original collision. No extra
+graphics slots or palettes.
+
+**Host validation:** Seven surveyed worlds, six with 217 distinct
+naturally qualified outlets. All observed outlets were 3 columns × 4
+falling rows; other allowed sizes remain unobserved. Six first-press GEO
+destinations (103–1508 steps), with 15–19 cardinal steps to higher
+ground; the seventh world (seed3833228140) returns no safe destination
+rather than fabricating one. Two isolated physical water witnesses
+verify contiguous wet rows, taper joins, exact raw rock contacts,
+actual cartography and cold LRU replay (18/57 changed wet cells in
+the sampled local corridors). 14,162 terrain samples measure bounded
+independent uplift, including remote dry land. Historical generation42
+2,500 local cells match the immutable baseline; 128,000 physical samples
+across generations3–42 pass; macro plan checksums remain unchanged
+through 43. Prior Gen41 waterfall and Gen42 gorge contracts pass.
+Dedicated host ready-only art, actual elevated GEO, and outlet-water
+ASan/UBSan tests pass. The previously frozen headwater budget fixture
+remains unchanged in its assertions and passes after adapting its
+private helper call.
+
+**Native gameplay:** Exact ROM SHA256
+`f7acb4ff2c14356b92816a831d9901e392538946d1529115502bda44240307a1`,
+ELF SHA256
+`744ec45d2e7f3c3cb2d6a668ba7a1186f4694fddee99f511597a3f0baf35c2f8`.
+Both first-press real GEO destinations with unmodified production
+New Game, native key input and game saves passed:
+- Seed2928217779, lip (27546585,-124463), river 160→157; real 21
+  upstream and 5 downstream ordinary river rows, two 67-cell
+  connected cliff returns, all four animation phases, both solid walls,
+  swim and hazard rejection, real uphill and downhill moves
+  158→167→158; cold Continue 26.822 emulated seconds, exact location
+  and terrain retained.
+- Seed1571784640, lip (4183146,1128335), river 140→137; 21 upstream
+  and 7 downstream ordinary river rows, both solid rock contacts,
+  all four native animation phases, lower-pool swimming, two uphill
+  and two downhill actions 138→147→138; cold Continue 27.123 emulated
+  seconds. An initial observer sampled before streaming brought upstream
+  rows into view; moving the measurement to the actual reachable camera
+  viewpoint resolved the test without changing the terrain or relaxing
+  qualification.
+
+Historical native Generation41 compact waterfall and Generation42
+gorge replay both pass on this linked ROM with the explicit disposable
+New Game marker only. Linked memory: EWRAM 258,588/262,144 (3,556 free),
+IWRAM 28,760/32,768, ROM 27,065,696/33,554,432. Physical GBA is untested.
+
+**Visual limitation:** Actual screenshots show a coherent short fall
+inside the taller land, but long straight longitudinal rock strips
+still reflect the fixed three-cell shelf plus two-cell wall cross
+section. Downstream blue water also returns abruptly to ordinary pale
+water/ford art in places. The next polish should vary actual dry
+bench width and bank shape from terrain, fan out the lower receiving
+valley asymmetrically and soften material transitions. Preserve the
+qualified waterfall, route and collision rather than adding decorations
+as false obstacles. Original visual parity remains an aesthetic goal,
+not a claim of this release.
+
+Final combined regression on the exact linked Gen43 ROM passed: 276 native
+smoke receipts, 29 save completions and 29 cold Continue checks. Actual
+native dive, aquatic movement, independent underwater wildlife, and
+map-revamp/save tours passed separately. ARM observer ABI and linked
+500-species roster validation also passed. Fifteen selected host contract
+suites (transport terrain, outlet art/water, elevated GEO, landscape42,
+gorge42/water42, native-route41, historical geometry, hydraulics37,
+underwater40, swim, ford, stream wrap and plan storage) passed under
+ASan/UBSan, plus the independently rerun headwater budget and legacy water
+contracts. CI has the two actual elevated-waterfall seed tours as well as
+historical generation41/42 tours.

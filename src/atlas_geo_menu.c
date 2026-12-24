@@ -74,13 +74,15 @@ static const u8 sGoldBlooms[] = _("Gold warm clearing");
 static const u8 sBlooms[] = _("Warm flowering clearing");
 static const u8 sIsland[] = _("Island / island chain");
 static const u8 sGorge[] = _("Elevated river gorge");
-static const u8 *const sLabels[]={sLand,sMountain,sLake,sRiver,sCoast,sVolcano,sReturn,sRidge,sValley,sFoothills,sMouth,sTributary,sForest,sDesert,sTundra,sWetland,sPlateau,sGrove,sSandEdge,sIsland,sEstuary,sFloodplain,sCreek,sDunes,sRockEdge,sSnowEdge,sMesa,sHeadwater,sSeaCliff,sRockSand,sSinkhole,sRockSnow,sCanyon,sBackswamp,sLevee,sDistributary,sBlooms,sPurpleBlooms,sGoldBlooms,sIceShore,sSandCorner,sRockCorner,sSnowCorner,sLowHills,sWoodedHills,sWaterfall,sRapids,sPass,sCave,sTaiga,sSwim,sSwimNS,sFord,sGorge};
+static const u8 sElevatedWaterfall[] = _("Elevated waterfall");
+static const u8 *const sLabels[]={sLand,sMountain,sLake,sRiver,sCoast,sVolcano,sReturn,sRidge,sValley,sFoothills,sMouth,sTributary,sForest,sDesert,sTundra,sWetland,sPlateau,sGrove,sSandEdge,sIsland,sEstuary,sFloodplain,sCreek,sDunes,sRockEdge,sSnowEdge,sMesa,sHeadwater,sSeaCliff,sRockSand,sSinkhole,sRockSnow,sCanyon,sBackswamp,sLevee,sDistributary,sBlooms,sPurpleBlooms,sGoldBlooms,sIceShore,sSandCorner,sRockCorner,sSnowCorner,sLowHills,sWoodedHills,sWaterfall,sRapids,sPass,sCave,sTaiga,sSwim,sSwimNS,sFord,sGorge,sElevatedWaterfall};
 static const u8 sX[] = _("X: ");
 static const u8 sY[] = _("  Y: ");
 static const u8 sArrow[] = _(">");
 static const u8 sHelp[] = _("L/R: page   A: go   B: back");
 static const u8 sSearching[] = _("Searching real terrain...");
 static const u8 sMissing[] = _("No safe landing found. Try again.");
+static const u8 sNoOutlet[] = _("No elevated waterfall found on this search.");
 static const u8 sSoon[] = _("This geography is not generated yet.");
 static const u8 sNoReturn[] = _("No previous teleport in this world.");
 static const u8 sColors[]={1,2,3};
@@ -96,7 +98,7 @@ static u8 *Coordinate(u8 *dest, s32 value)
     return ConvertUIntToDecimalStringN(dest,value<0 ? 0u-(u32)value : (u32)value,STR_CONV_MODE_LEFT_ALIGN,8);
 }
 
-static unsigned GeoCount(void){return AtlasWorld_Generation()>=42?ATLAS_GEO_COUNT:ATLAS_GEO_GORGE;}
+static unsigned GeoCount(void){return AtlasWorld_Generation()>=43?ATLAS_GEO_COUNT:AtlasWorld_Generation()==42?ATLAS_GEO_ELEVATED_WATERFALL:ATLAS_GEO_GORGE;}
 
 static void Draw(void)
 {
@@ -104,9 +106,9 @@ static void Draw(void)
     u8 line[48],*end;
     s32 x,y;
     FillWindowPixelBuffer(0,PIXEL_FILL(1));Print(2,0,sTitle);
-    end=ConvertIntToDecimalStringN(line,sGeoChoice/6+1,STR_CONV_MODE_LEFT_ALIGN,1);
+    end=ConvertIntToDecimalStringN(line,sGeoChoice/6+1,STR_CONV_MODE_LEFT_ALIGN,2);
     end=StringCopy(end,COMPOUND_STRING("/"));
-    ConvertIntToDecimalStringN(end,(GeoCount()+5)/6,STR_CONV_MODE_LEFT_ALIGN,1);Print(196,0,line);
+    ConvertIntToDecimalStringN(end,(GeoCount()+5)/6,STR_CONV_MODE_LEFT_ALIGN,2);Print(196,0,line);
     for(i=first;i<GeoCount() && i<first+6;i++)
     {Print(14,22+13*(i-first),sLabels[i]);if(i==sGeoChoice)Print(2,22+13*(i-first),sArrow);}
     AtlasWorld_GetPosition(&x,&y);end=StringCopy(line,sX);
@@ -114,7 +116,8 @@ static void Draw(void)
     end=StringCopy(end,sY);Coordinate(end,y);Print(2,98,line);
     Print(2,110,sHelp);
     if(sSearchingNow)Print(2,122,sSearching);
-    else if(sMessage)Print(2,122,sMessage==1?sMissing:sMessage==2?sSoon:sNoReturn);
+    else if(sMessage)Print(2,122,sMessage==1?
+        (sGeoChoice==ATLAS_GEO_ELEVATED_WATERFALL?sNoOutlet:sMissing):sMessage==2?sSoon:sNoReturn);
     else if (!AtlasWorld_InCave())
     {
         unsigned depth=AtlasStream_Depth(gBackupMapLayout.map,gSaveBlock1Ptr->pos.x+7,gSaveBlock1Ptr->pos.y+7);

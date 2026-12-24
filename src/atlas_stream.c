@@ -7,6 +7,7 @@
 #include "atlas_hydraulic.h"
 #include "atlas_surface_depth.h"
 #include "atlas_climb.h"
+#include "atlas_gorge_ramp_art.h"
 #include "atlas_cave.h"
 #include "atlas_cave_art.h"
 #include "atlas_world.h"
@@ -918,6 +919,7 @@ static bool8 GroundOverlay(const u16 *map, s32 x, s32 y, u16 id, u16 out[4], boo
             if (index < 0 || !(sEntries[index] & SAMPLED)) return FALSE;
             cells[3*j+i] = sSemantics[index];
         }
+    if (AtlasGorgeRamp_Art(map,x,y,id,material,cells,out)) return TRUE;
     if (AtlasSlope_Select(material, cells, out)) return TRUE;
     if (!flowers || map[y*35+x] != ReadyEntry(x,y) || (map[y*35+x] & 1023) != id)
         return FALSE;

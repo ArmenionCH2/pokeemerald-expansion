@@ -12,7 +12,9 @@ struct AtlasGroundProfile
     bool8 highland;
     u8 base; /* physical datum before ordinary local uplift */
     bool8 localRelief; /* this independent foothill envelope owns the tier */
+    u8 bedrockDrop; /* Gen43: usable step in independently generated foothill rock, zero elsewhere. */
     u8 potential; /* diagnostic ridge score; not committed physical height */
+    s32 lipY; /* Canonical world row of the local upper rock lip. */
 };
 
 /* Pure in world coordinates: never queries or prepares water. For earlier

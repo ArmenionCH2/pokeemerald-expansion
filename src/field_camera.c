@@ -360,7 +360,30 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
     // physical entry, behavior, depth and collision remain authoritative.
     if (surface && AtlasWorld_Generation()>=41)
     {
-        u16 native=AtlasRouteFall_Art(gBackupMapLayout.map,x,y,metatileId);
+        struct AtlasOutletArt outlet;
+        if (AtlasRouteFall_Outlet(gBackupMapLayout.map,x,y,metatileId,&outlet))
+        {
+            const u16 *native=gTileset_General.metatiles+outlet.native*8;
+            if (outlet.keepBank)
+            {
+                u16 blend[8];
+                const u16 *bank=gAtlasNatureMetatiles+(metatileId-ATLAS_NATURE_WATER_FIRST)*8;
+                for (unsigned q=0;q<4;q++)
+                { blend[q]=native[q]; blend[q+4]=bank[q+4]; }
+                if (outlet.feather)
+                    AtlasSurfaceDepth_Words(ATLAS_SURFACE_DEPTH_OPEN,outlet.feather,gAtlasSurfaceDepthFirst,blend);
+                DrawMetatile(METATILE_LAYER_TYPE_COVERED,blend,offset);
+            }
+            else DrawMetatile(METATILE_LAYER_TYPE_COVERED,native,offset);
+            u16 plant[4];
+            if (metatileId==ATLAS_LILY_WATER && AtlasStream_Lily(gBackupMapLayout.map,x,y,plant))
+                for (unsigned q=0;q<4;q++)
+                    gOverworldTilemapBuffer_Bg2[offset+(q&1)+(q>>1)*32]=plant[q];
+            return;
+        }
+        // A stale or rejected gen43 bank must not fall back to a
+        // rectangular bank before its diagonal neighbors are ready.
+        u16 native=AtlasRouteFall_Select(gBackupMapLayout.map,x,y,metatileId,AtlasWorld_Generation()<43);
         if (native!=ATLAS_ROUTE_FALL_ART_NONE)
         {
             DrawMetatile(METATILE_LAYER_TYPE_COVERED,gTileset_General.metatiles+native*8,offset);

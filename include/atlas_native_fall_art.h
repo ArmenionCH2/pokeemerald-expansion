@@ -3,6 +3,7 @@
 #include "atlas_cascade_art.h"
 #include "atlas_hydraulic_banks.h"
 #include "atlas_ford.h"
+#include "atlas_surface_depth.h"
 
 /* General's resident stock metatile words, not Atlas metatile IDs.
  * Route119 / Route114: native lip with stone corners, repeated falling
@@ -46,7 +47,7 @@ static inline bool8 AtlasRouteFall_River(u16 entry,u16 semantic,unsigned code)
  * or non-rectangular falling row. A proven center may still draw its
  * plain native lip/face through AtlasCascade_Compose while awaiting a
  * complete stencil: it must not invent a shoreline silhouette. */
-static inline u16 AtlasRouteFall_Art(const u16 *map,s32 x,s32 y,unsigned id)
+static inline u16 AtlasRouteFall_Select(const u16 *map,s32 x,s32 y,unsigned id,bool8 ordinary)
 {
     if (AtlasWorld_Generation()<41 || !AtlasStream_HasHydraulics()
         || (!AtlasCascade_Candidate(id) && !AtlasSwim_Water(id)))
@@ -56,7 +57,7 @@ static inline u16 AtlasRouteFall_Art(const u16 *map,s32 x,s32 y,unsigned id)
         || (entry&1023)!=id)
         return ATLAS_ROUTE_FALL_ART_NONE;
     unsigned code=AtlasHydraulic_Code(semantic);
-    if ((code && code<ATLAS_HYDRAULIC_SMALL_LIP)
+    if ((!ordinary && !code) || (code && code<ATLAS_HYDRAULIC_SMALL_LIP)
         || code>ATLAS_HYDRAULIC_SMALL_FOOT || !AtlasRouteFall_River(entry,semantic,code))
         return ATLAS_ROUTE_FALL_ART_NONE;
 
@@ -119,5 +120,68 @@ static inline u16 AtlasRouteFall_Art(const u16 *map,s32 x,s32 y,unsigned id)
     if (code==ATLAS_HYDRAULIC_SMALL_FOOT)
         return edge[0]?ATLAS_ROUTE_FALL_TOE_LEFT:edge[1]?ATLAS_ROUTE_FALL_TOE_RIGHT:ATLAS_ROUTE_FALL_TOE;
     return edge[0]?ATLAS_ROUTE_FALL_FEEDER_LEFT:edge[1]?ATLAS_ROUTE_FALL_FEEDER_RIGHT:ATLAS_ROUTE_FALL_FEEDER;
+}
+
+static inline u16 AtlasRouteFall_Art(const u16 *map,s32 x,s32 y,unsigned id)
+{
+    return AtlasRouteFall_Select(map,x,y,id,TRUE);
+}
+
+/* Trace a short, ready, uninterrupted lane of river to a genuine lip or
+ * receiving toe. Reading only the neighbors of the visible tile prevents
+ * a waterfall from recoloring disconnected, parallel or distant streams.
+ * Exact straight edges use the stock bank; at a bend the real Atlas bank
+ * foreground stays above the native blue plane. No terrain/sprite writes. */
+struct AtlasOutletArt { u16 native; u8 feather; bool8 keepBank; };
+enum { ATLAS_OUTLET_REACH=5 };
+static inline bool8 AtlasRouteFall_Outlet(const u16 *map,s32 x,s32 y,unsigned id,struct AtlasOutletArt *out)
+{
+    u16 entry,sem;
+    if (!out || !AtlasSwim_Water(id) || AtlasWorld_Generation()<43 || !AtlasStream_HasHydraulics()
+        || !AtlasStream_ReadLocalSemantics(map,x,y,&entry,&sem)
+        || (entry&1023)!=id || (sem&0xF0) || !AtlasRouteFall_River(entry,sem,0))
+        return FALSE;
+    unsigned dist=0;
+    int direction=0;
+    for (int d=-1;d<=1;d+=2)
+    {
+        unsigned goal=d>0?ATLAS_HYDRAULIC_SMALL_LIP:ATLAS_HYDRAULIC_SMALL_FOOT;
+        for (unsigned n=1;n<=ATLAS_OUTLET_REACH;n++)
+        {
+            if (!AtlasStream_ReadLocalSemantics(map,x,y+d*(s32)n,&entry,&sem)) break;
+            if (AtlasRouteFall_River(entry,sem,goal))
+            {
+                // Demand a real face on the other side, not a lone role
+                // spilled onto ordinary water during a stream transition.
+                if (AtlasStream_ReadLocalSemantics(map,x,y+d*((s32)n+1),&entry,&sem)
+                    && AtlasRouteFall_River(entry,sem,ATLAS_HYDRAULIC_SMALL_FACE))
+                { direction=d;dist=n; }
+                break;
+            }
+            if ((sem&0xF0) || !AtlasRouteFall_River(entry,sem,0)) break;
+        }
+        if (dist) break;
+    }
+    if (!dist || AtlasStream_Ford(map,x,y,NULL)) return FALSE;
+    unsigned mask=0;
+    bool8 straight=TRUE;
+    for (int side=-1;side<=1;side+=2)
+    {
+        int dry=-1;
+        for (int row=-1;row<=1;row++)
+        {
+            if (!AtlasStream_ReadLocalSemantics(map,x+side,y+row,&entry,&sem)) return FALSE;
+            bool8 land=(sem&3)==ATLAS_DRY;
+            if (!land && !AtlasRouteFall_River(entry,sem,AtlasHydraulic_Code(sem))) return FALSE;
+            if (dry>=0 && dry!=land) straight=FALSE;
+            dry=land;
+            if (!row && land) mask|=side<0?1:2;
+        }
+    }
+    out->feather=dist==ATLAS_OUTLET_REACH?(direction>0?ATLAS_DEPTH_N:ATLAS_DEPTH_S):0;
+    out->keepBank=(!straight || mask==3 || out->feather);
+    out->native=!out->keepBank && mask==1?ATLAS_ROUTE_FALL_FEEDER_LEFT
+               :!out->keepBank && mask==2?ATLAS_ROUTE_FALL_FEEDER_RIGHT:ATLAS_ROUTE_FALL_FEEDER;
+    return TRUE;
 }
 #endif

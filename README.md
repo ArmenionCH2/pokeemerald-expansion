@@ -141,7 +141,15 @@ worlds; the broad waterfall inspection remains. Terrain-defined compact
 fall outlets are the next step, not a feature of this release.
 See [terrain-first design and validation](docs/atlas/TERRAIN_FIRST_WATERFALL_DESIGN.md).
 
-Existing generation-3 through generation-41 worlds keep their original
+Generation 43 adds actual terrain-defined elevated waterfall outlets. An
+independent bedrock ledge supports the drop; a short aligned river throat
+joins its natural upstream and receiving channels. The surrounding cliffs,
+walkable shelves and graded ramp are physical terrain. Try **Elevated
+waterfall** on page ten of GEO TP (or press Up at the first entry).
+This rare feature can be absent in a world or a bounded search. Existing
+waterfall and gorge inspection entries remain available.
+
+Existing generation-3 through generation-42 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

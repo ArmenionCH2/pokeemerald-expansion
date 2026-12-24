@@ -52,7 +52,8 @@ static void CheckWrap(void)
     for(unsigned seed=0;seed<64;seed++)for(unsigned slot=0;slot<2;slot++)
     {
         gAtlasWorldSeed=seed;struct CreekLine x,y;
-        bool8 left=HeadwaterGeometry(&west,&a,slot,&x),right=HeadwaterGeometry(&east,&b,slot,&y);
+        bool8 left=HeadwaterGeometry(west.x*WATER_BUCKET,west.y*WATER_BUCKET,&a,slot,&x);
+        bool8 right=HeadwaterGeometry(east.x*WATER_BUCKET,east.y*WATER_BUCKET,&b,slot,&y);
         assert(left==right);if(!left)continue;
         assert(y.ax==x.ax+ATLAS_WORLD_WIDTH && y.bx==x.bx+ATLAS_WORLD_WIDTH);
         assert(y.ay==x.ay && y.by==x.by && y.ha==x.ha && y.hb==x.hb && y.width==x.width && y.join==x.join);checked++;

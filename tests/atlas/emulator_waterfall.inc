@@ -27,14 +27,18 @@ static bool wfOpen(unsigned e,unsigned s){return wfWater(e,s)||(!(s&3)&&!(e&0xc0
 // Measure actual connected water rows, rather than infer size from the
 // generator's nominal width. All adjacent blocked side-wall cells and
 // water continuity are verified against the ready ring AND native map.
-static bool wfShape(int left,int y,struct WfScene *scene)
+static bool wfShoulder(unsigned e,unsigned s,bool elevated)
+{
+    return elevated ? (s&255)==0xd8 && (e&0xc00) && AtlasTiles_IsCliff(e&1023) : wfWall(e,s);
+}
+static bool wfShape(int left,int y,struct WfScene *scene,bool elevated)
 {
     unsigned e,s;
     if(!wfRead(left,y,&e,&s)||wfCode(s)!=5)return false;
-    if(!wfRead(left-1,y,&e,&s)||!wfWall(e,s))return false;
+    if(!wfRead(left-1,y,&e,&s)||!wfShoulder(e,s,elevated))return false;
     int width=0;
     while(width<=5 && wfRead(left+width,y,&e,&s) && wfCode(s)==5)width++;
-    if(width<3||width>4||!wfRead(left+width,y,&e,&s)||!wfWall(e,s))return false;
+    if(width<3||width>4||!wfRead(left+width,y,&e,&s)||!wfShoulder(e,s,elevated))return false;
     int rows=1;
     while(rows<=4&&wfRead(left,y+rows,&e,&s)&&wfCode(s)==6)rows++;
     if(rows<3||rows>4)return false;
@@ -42,8 +46,8 @@ static bool wfShape(int left,int y,struct WfScene *scene)
     unsigned high=s>>8,low=high-(rows-1),receive=0;
     for(int row=-1;row<=rows+1;row++){
         if(row>=0&&row<rows){
-            if(!wfRead(left-1,y+row,&e,&s)||!wfWall(e,s))return false;
-            if(!wfRead(left+width,y+row,&e,&s)||!wfWall(e,s))return false;
+            if(!wfRead(left-1,y+row,&e,&s)||!wfShoulder(e,s,elevated))return false;
+            if(!wfRead(left+width,y+row,&e,&s)||!wfShoulder(e,s,elevated))return false;
         }
         for(int lane=0;lane<width;lane++){
             if(!wfRead(left+lane,y+row,&e,&s))return false;
@@ -62,11 +66,11 @@ static bool wfShape(int left,int y,struct WfScene *scene)
     return true;
 }
 
-static bool wfFind(struct WfScene *scene)
+static bool wfFind(struct WfScene *scene,bool elevated)
 {
     int x,y,lx,ly;trPosition(&x,&y,&lx,&ly);
     for(int dy=-9;dy<=7;dy++)for(int dx=-12;dx<=12;dx++)
-        if(wfShape(x+dx,y+dy,scene))return true;
+        if(wfShape(x+dx,y+dy,scene,elevated))return true;
     printf("NATIVE compact search diagnostic player=(%d,%d)\n",x,y);
     for(int dy=-9;dy<=4;dy++){
         printf("%+3d ",dy);
@@ -190,7 +194,7 @@ static bool wfViewpoint(const struct WfScene *w)
     return false;
 }
 
-static unsigned wfNativeMeta(int lx,int ly,const unsigned *ids,unsigned count)
+static unsigned wfMatchNative(int lx,int ly,const unsigned *ids,unsigned count)
 {
     unsigned bottom[4],middle[4],top[4];hyLayers(lx,ly,3,bottom);hyLayers(lx,ly,2,middle);hyLayers(lx,ly,1,top);
     uint32_t native=symbol("gMetatiles_General");
@@ -202,6 +206,12 @@ static unsigned wfNativeMeta(int lx,int ly,const unsigned *ids,unsigned count)
         }
         if(match)return ids[i];
     }
+    return 0xffff;
+}
+static unsigned wfNativeMeta(int lx,int ly,const unsigned *ids,unsigned count)
+{
+    unsigned id=wfMatchNative(lx,ly,ids,count);if(id!=0xffff)return id;
+    unsigned bottom[4],middle[4];hyLayers(lx,ly,3,bottom);hyLayers(lx,ly,2,middle);
     fprintf(stderr,"Compact waterfall non-native words at local %d,%d BG3=%04x/%04x/%04x/%04x BG2=%04x/%04x/%04x/%04x\n",
             lx,ly,bottom[0],bottom[1],bottom[2],bottom[3],middle[0],middle[1],middle[2],middle[3]);
     assert(!"Compact waterfall metatile did not match native General artwork");
@@ -243,7 +253,8 @@ static void wfArt(const struct WfScene *w)
 static void wfShot(const char *suffix)
 {
     char path[128];
-    snprintf(path,sizeof path,"build/atlas-emulator/g41-waterfall-%u-%s.ppm",core->busRead32(core,symbol("gAtlasWorldSeed")),suffix);
+    snprintf(path,sizeof path,"build/atlas-emulator/%s-%u-%s.ppm",
+        core->busRead16(core,symbol("sAtlasGenerationVersion"))==43?"g43-elevated-waterfall":"g41-waterfall",core->busRead32(core,symbol("gAtlasWorldSeed")),suffix);
     shot(path);
 }
 static void wfAnimation(void)
@@ -354,7 +365,7 @@ static int waterfallVisualTour(void)
         if(core->busRead8(core,symbol("gAtlasGeoStatus"))!=1)continue;
         trWait();ltWaitPopup();
         struct WfScene w;
-        if(!wfFind(&w)){
+        if(!wfFind(&w,false)){
             printf("NOTE visit %u no complete compact fall in the ready native map\n",visit);
             continue;
         }

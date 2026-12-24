@@ -13,6 +13,8 @@ unsigned AtlasWater_SmallFallCandidates(s32 x, s32 y);
 bool8 AtlasWater_SmallFallProbe(s32 x, s32 y, unsigned index, struct AtlasSmallFall *out);
 bool8 AtlasWater_SmallFallSearchProbe(u16 node, u8 attempt, u8 part, s32 *x, s32 *y);
 
+bool8 AtlasWater_OutletSearchProbe(u16 node,u8 attempt,u8 slot,s32 *x,s32 *y);
+
 /* Gen42 terrain-derived incised headwater. x,y is the independently
  * qualified cross-section/ramp site; A is the retained head and B its
  * actual receiver. Ramp side 1 is negative (px*dy-py*dx), 2 positive.

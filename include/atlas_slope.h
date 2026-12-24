@@ -18,7 +18,7 @@ static inline unsigned AtlasSlope_Material(unsigned id)
     return 4;
 }
 
-static inline u16 AtlasSlope_Quarter(unsigned material, unsigned q, const u16 *cells)
+static inline u16 AtlasSlope_QuarterStyled(unsigned material, unsigned q, const u16 *cells, bool8 gorge)
 {
     unsigned a = cells[0], b = cells[1], c = cells[3], d = cells[4];
     if ((a | b | c | d) & 3) return 0;
@@ -48,13 +48,18 @@ static inline u16 AtlasSlope_Quarter(unsigned material, unsigned q, const u16 *c
     if (d < low) low = d;
     unsigned mask = (a > low) | ((b > low) << 1) | ((c > low) << 2) | ((d > low) << 3);
     unsigned index = mask * 4 + (3 - q);
-    if (highland)
+    if (highland || gorge)
     {
         u16 word = gAtlasHighlandSlopeWords[(material == 0 ? 0 : 64) + index];
         if (word && material == 3) word = (word & 0x0FFF) | 0x9000;
         return word;
     }
     return gAtlasSlopeWords[material * 64 + index];
+}
+
+static inline u16 AtlasSlope_Quarter(unsigned material,unsigned q,const u16 *cells)
+{
+    return AtlasSlope_QuarterStyled(material,q,cells,FALSE);
 }
 
 static inline bool8 AtlasSlope_Select(unsigned material, const u16 cells[9], u16 out[4])

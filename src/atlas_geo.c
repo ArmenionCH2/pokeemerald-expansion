@@ -37,6 +37,7 @@ static s32 CrossingX(s32 offset){return sCX + (sType==ATLAS_GEO_SWIM_NS ? 0 : of
 static s32 CrossingY(s32 offset){return sCY + (sType==ATLAS_GEO_SWIM_NS ? offset : 0);}
 static bool8 CascadeTarget(void){return sType==ATLAS_GEO_WATERFALL || sType==ATLAS_GEO_RAPIDS;}
 static bool8 SmallFallTarget(void){return sType==ATLAS_GEO_WATERFALL && AtlasWorld_Generation()==41;}
+static bool8 ElevatedFallTarget(void){return sType==ATLAS_GEO_ELEVATED_WATERFALL;}
 static bool8 GorgeTarget(void){return sType==ATLAS_GEO_GORGE;}
 
 /* A prepared gorge descriptor is canonical and cannot cross a bucket seam.
@@ -196,10 +197,15 @@ void AtlasGeo_Begin(u8 type)
     {
         u8 i;
         for(i=0;i<ATLAS_GEO_COUNT;i++)sNext[i]=ATLAS_PLAN_WIDTH*(ATLAS_PLAN_HEIGHT/2)+(gAtlasWorldSeed%ATLAS_PLAN_WIDTH)+i*13;
+        /* Start the rare-feature survey near the equator, where the nominal
+         * atlas origin lies, rather than inheriting menu-ID dependent latitude. */
+        sNext[ATLAS_GEO_ELEVATED_WATERFALL]=ATLAS_PLAN_WIDTH*(ATLAS_PLAN_HEIGHT/2-2)
+            +gAtlasWorldSeed%ATLAS_PLAN_WIDTH;
         sLastLand=0;sSeed=gAtlasWorldSeed;sGeneration=AtlasWorld_Generation();sInitialized=TRUE;
     }
     sType=type;sPhase=0;sVisited=0;sDirection=0;sWork=0;
     gAtlasGeoStatus=type<ATLAS_GEO_COUNT && type!=ATLAS_GEO_RETURN?0:3;
+    if(ElevatedFallTarget() && AtlasWorld_Generation()<43)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_GORGE && AtlasWorld_Generation()<42)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_FORD && AtlasWorld_Generation()<32)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_CAVE && AtlasWorld_Generation()<30)gAtlasGeoStatus=3;
@@ -226,6 +232,13 @@ static bool8 Candidate(u16 id)
 {
     struct AtlasPlanNode *n=&gAtlasPlan[id];
     if(sType==ATLAS_GEO_PASS || sType==ATLAS_GEO_CAVE)return n->height>=196 && !(n->basin&ATLAS_LAKE_FLAG) && n->runoff<240;
+    if(ElevatedFallTarget())
+    {
+        /* Parent runoff governs child width; the individual child probe
+         * checks its true orientation, not the macro river's compass point. */
+        return AtlasWater_CreekSource(id) && n->rain>=96 && n->height>=150
+            && n->runoff<3072;
+    }
     if(GorgeTarget())
         // A high macro source is only a search hint, not a physical claim.
         // Probe real prepared narrow carriers rather than all atlas cells.
@@ -476,13 +489,16 @@ u8 AtlasGeo_Step(void)
      * bucket; these phase-local scratch fields are shared with other scenes. */
     if (sPhase == 62)
     {
-        for (i=0;i<4 && sTrial<384;i++)
+        const bool8 elevated=ElevatedFallTarget();
+        unsigned total=elevated?256:384;
+        for (i=0;i<(elevated?12:4) && sTrial<total;i++)
         {
             unsigned probe=sTrial++;
-            if (!AtlasWater_SmallFallSearchProbe(sNode,probe/3,probe%3,&sWX,&sWY)) continue;
+            if (elevated ? !AtlasWater_OutletSearchProbe(sNode,probe/2,probe%2,&sWX,&sWY)
+                         : !AtlasWater_SmallFallSearchProbe(sNode,probe/3,probe%3,&sWX,&sWY)) continue;
             sCheck=0;sPhase=63;return 0;
         }
-        if (sTrial>=384) sPhase=0;
+        if (sTrial>=total) sPhase=0;
         return 0;
     }
     if (sPhase == 63)
@@ -496,6 +512,17 @@ u8 AtlasGeo_Step(void)
             if (fall.width<3 || fall.width>4 || fall.rows<3 || fall.rows>4
                 || fall.top!=fall.bottom+fall.rows-1
                 || Abs(fall.y)>=ATLAS_WORLD_HALF_HEIGHT-20) continue;
+            if (ElevatedFallTarget())
+            {
+                /* The curtain and the downstream walking grade must belong
+                 * to the SAME real river piece, not two landmarks which
+                 * happen to share a cache bucket. Southward flow maps the
+                 * negative cross product to the west bank. */
+                struct AtlasGorge g;
+                if (!AtlasWater_GorgeProbe(sWX,sWY,sCheck-1,&g)
+                    || !g.rampSide || g.rampSide>2 || g.by<=g.ay) continue;
+                sDirection=g.rampSide;
+            }
             sCX=fall.x;sCY=fall.y;
             sDX=sCX-fall.width/2;sDY=sDX+fall.width-1;
             sMouthDX=fall.top;sMouthDY=fall.bottom;sSceneTarget=fall.rows;
@@ -543,7 +570,8 @@ u8 AtlasGeo_Step(void)
             }
             else if (flank)
             {
-                if (c.waterform!=ATLAS_DRY || c.landform!=ATLAS_HYDRAULIC_WALL
+                if (c.waterform!=ATLAS_DRY
+                    || (c.landform!=ATLAS_HYDRAULIC_WALL && !(ElevatedFallTarget() && c.landform==ATLAS_GORGE_WALL))
                     || !(tile&0xC00) || !AtlasTiles_IsCliff(tile&1023))
                     {sPhase=63;return 0;}
             }
@@ -562,6 +590,19 @@ nextFallCell:
         /* Lower shelf, just beyond the falling water. Alternate banks,
          * prefer the nearest safe dry patch, reject view-unfriendly sites
          * whose opposite wall is more than seven tiles from the landing. */
+        if (ElevatedFallTarget())
+        {
+            /* Stay on the ramp bank, within a single GBA viewport of the
+             * actual first white-water row. Check three toe rows rather
+             * than treating a curved river's bank as a perfect rectangle. */
+            static const s8 toeRows[]={0,1,-1};
+            if (sAttempt>=12) {sPhase=63;return 0;}
+            s32 offset=2+sAttempt%4;
+            sLX=sDirection==1?sDX-offset:sDY+offset;
+            sLY=sCY+sSceneTarget+toeRows[sAttempt/4];
+            if (sLY-sCY>5 || Abs(sLX-sCX)>6) {sAttempt++;return 0;}
+            sSceneAt=0;sPhase=66;return 0;
+        }
         bool8 west=sAttempt&1;
         s32 offset=2+(sAttempt/2)%2;
         sLX=west?sDX-offset:sDY+offset;
@@ -1081,6 +1122,10 @@ nextFallCell:
                 sTrial = 0;
                 sPhase = 53;
                 return 0;
+            }
+            if (ElevatedFallTarget())
+            {
+                sTrial=0;sPhase=62;return 0;
             }
             if (GorgeTarget())
             {
