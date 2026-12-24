@@ -50,6 +50,12 @@ static struct AtlasActorAdmissionRoster roster;
 struct AtlasActorAdmissionRoster *AtlasActorRuntime_PeekRoster(void) { return &roster; }
 bool8 AtlasWorld_IsActive(void) { return TRUE; }
 bool8 AtlasWorld_InCave(void) { return FALSE; }
+// Native wildlife ownership is tested separately. Exercise the adapter's
+// existing habitat/collision policy in ordinary and retained-range cases.
+static bool8 excursionRangeBlocked;
+bool8 AtlasWildlife_ExcursionStepAllowed(unsigned slot,s16 x,s16 y)
+{ return !excursionRangeBlocked; }
+
 u16 AtlasWorld_Generation(void) { return 34; }
 void AtlasWorld_GetPosition(s32 *x, s32 *y) { *x = longitude; *y = 10; }
 s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nx, s32 ny) { return 0; }

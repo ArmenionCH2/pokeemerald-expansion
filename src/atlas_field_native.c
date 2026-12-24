@@ -101,7 +101,9 @@ bool8 AtlasField_Legal(struct ObjectEvent *a, u8 dir)
 {
     s16 x = a->currentCoords.x, y = a->currentCoords.y;
     s16 nx = x + sX[dir], ny = y + sY[dir];
-    return AtlasField_Habitable(a,nx,ny)
+    unsigned slot=a->localId-100;
+    return (slot>=ATLAS_ACTOR_ROSTER_CAPACITY || AtlasWildlife_ExcursionStepAllowed(slot,nx,ny))
+        && AtlasField_Habitable(a,nx,ny)
         && !AtlasStream_Grade(gBackupMapLayout.map, x, y, nx, ny)
         && GetCollisionInDirection(a, dir) == COLLISION_NONE;
 }

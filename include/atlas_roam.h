@@ -2,7 +2,7 @@
 #define GUARD_ATLAS_ROAM_H
 #include "atlas_actor_identity.h"
 
-enum { ATLAS_TRACKS = 50, ATLAS_RETRACE_TICKS = 180 };
+enum { ATLAS_TRACKS = 50, ATLAS_RETRACE_TICKS = 180, ATLAS_EXCURSION_ANCHORS = 4 };
 struct AtlasTrack
 {
     s32 homeX, homeY;
@@ -16,26 +16,59 @@ struct AtlasTrack
     u8 turn;
 };
 
+// Four session-only relocated territories. A retained resident is not an
+// ordinary eviction candidate, even when no native actor represents it.
+enum AtlasExcursionState
+{
+    ATLAS_EXCURSION_EMPTY,
+    ATLAS_EXCURSION_RETAINED,
+    ATLAS_EXCURSION_RESERVED_NEW,
+    ATLAS_EXCURSION_RESERVED_REUSE,
+    ATLAS_EXCURSION_RIDING,
+};
+
+struct AtlasExcursionAnchor
+{
+    s32 x, y;
+    u8 resident; // one-based index in the same pool, zero is absent
+    u8 state; // enum AtlasExcursionState
+};
+
 struct AtlasRoam
 {
     struct AtlasTrack tracks[ATLAS_TRACKS];
     u8 cursor, count, phase;
     u32 seed;
     u16 version;
+    struct AtlasExcursionAnchor excursions[ATLAS_EXCURSION_ANCHORS];
 };
 
 _Static_assert(sizeof(struct AtlasTrack)==24, "Resident layout used by emulator");
 _Static_assert(__builtin_offsetof(struct AtlasTrack, wait)==20, "Trail/layer ABI");
-_Static_assert(sizeof(struct AtlasRoam)==1212, "Shared population budget");
+_Static_assert(__builtin_offsetof(struct AtlasRoam, excursions)==1212, "Existing population ABI");
+_Static_assert(sizeof(struct AtlasExcursionAnchor)==12, "Bounded session-only anchor");
+_Static_assert(sizeof(struct AtlasRoam)==1260, "Shared population + four relocation anchors");
 struct AtlasActorSpawnKey AtlasRoam_Key(const struct AtlasRoam *pool, const struct AtlasTrack *t);
 s32 AtlasRoam_X(s32 x);
 s32 AtlasRoam_Delta(s32 x, s32 origin);
 struct AtlasTrack *AtlasRoam_Find(struct AtlasRoam *pool, const struct AtlasActorSpawnKey *key);
+bool8 AtlasRoam_CanAttach(const struct AtlasRoam *pool, const struct AtlasActorSpawnKey *key, s32 x, s32 y);
 struct AtlasTrack *AtlasRoam_Attach(struct AtlasRoam *pool, const struct AtlasActorSpawnKey *key, s32 x, s32 y);
 void AtlasRoam_Record(struct AtlasTrack *track, s32 x, s32 y);
 // Called for each proposed step. Only a verified trail can cross unloaded tiles.
 typedef bool8 (*AtlasRoamPermit)(const struct AtlasTrack *, s32 x, s32 y, bool8 trail, void *context);
-bool8 AtlasRoam_InRange(const struct AtlasTrack *t, s32 x, s32 y);
+bool8 AtlasRoam_InRange(const struct AtlasRoam *pool, const struct AtlasTrack *t, s32 x, s32 y);
+// Begin before native retirement; cancel only before moving. Mount movement
+// and release require a valid same/cardinal step. The caller verifies the
+// actual native collision/ownership before committing either operation.
+bool8 AtlasRoam_ExcursionAvailable(const struct AtlasRoam *pool, const struct AtlasTrack *t);
+bool8 AtlasRoam_ExcursionTracked(const struct AtlasRoam *pool, const struct AtlasTrack *t);
+bool8 AtlasRoam_ExcursionWithin(s32 originX,s32 originY,s32 x,s32 y,unsigned maxDistance);
+bool8 AtlasRoam_ExcursionActive(const struct AtlasRoam *pool, const struct AtlasTrack *t);
+bool8 AtlasRoam_ExcursionBegin(struct AtlasRoam *pool, struct AtlasTrack *t);
+bool8 AtlasRoam_ExcursionCancel(struct AtlasRoam *pool, struct AtlasTrack *t);
+bool8 AtlasRoam_ExcursionMove(struct AtlasRoam *pool, struct AtlasTrack *t, s32 x, s32 y);
+bool8 AtlasRoam_ExcursionRelease(struct AtlasRoam *pool, struct AtlasTrack *t, s32 x, s32 y);
 void AtlasRoam_Step(struct AtlasRoam *pool, struct AtlasTrack *track, bool8 awake,
                     unsigned elapsed, AtlasRoamPermit permit, void *context);
 struct AtlasTrack *AtlasRoam_Next(struct AtlasRoam *pool);

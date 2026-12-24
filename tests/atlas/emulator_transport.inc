@@ -83,7 +83,7 @@ static int mountTestApproach(unsigned maxSteps,bool greeting)
         uint32_t p=mountTestPlayer();
         unsigned playerFace=core->busRead8(core,p+0x18)&15;
         if(attempt%16==0)printf("Approach %u player=%d,%d actor=%d,%d face=%u playerFace=%u fear/noise=%u/%u adjacent=%d avatar=%u\n",attempt,px,py,ax,ay,face,playerFace,core->busRead8(core,mtBrain+28*slot+22),core->busRead8(core,mtBrain+28*slot+20),d,core->busRead8(core,mtAvatar+3));
-        if(d && (!fear||greeting) && (!mtReady || mountTestDistance(px,py,sMountTestKey.x,sMountTestKey.y)<=5))
+        if(d && (!fear||greeting))
         {
             if(playerFace!=(unsigned)d){frames(mtDirKey[d],2);frames(0,4);continue;}
             // Do not insist on a held position while a native actor is
@@ -110,7 +110,6 @@ static int mountTestApproach(unsigned maxSteps,bool greeting)
         {
             int gx=av.x[slot]-mtDx[k],gy=av.y[slot]-mtDy[k];
             if(!mountTestDry(gx,gy))continue;
-            if(mtReady && mountTestDistance(huntX(gx),huntY(gy),sMountTestKey.x,sMountTestKey.y)>5)continue;
             unsigned distance=mountTestDistance(px,py,huntX(gx),huntY(gy));
             unsigned score=2*distance+(k==face?0:1);
             if(score<best){best=score;desired=k;}
@@ -164,6 +163,153 @@ static void mtWaitCooldown(void)
         frames(0,1);
     }
     assert(!"Ride cooldown did not expire");
+}
+/* Read-only settled step receipt. The observer never changes native save,
+ * object, map, trust or transport state. */
+static bool mountTestSettled(void)
+{
+    if(mountTestBusy() || core->busRead8(core,mtAvatar+3)==1)return false;
+    uint32_t p=mountTestPlayer();
+    return !(core->busRead8(core,p)&2) &&
+        core->busRead16(core,p+0x10)==core->busRead16(core,p+0x14) &&
+        core->busRead16(core,p+0x12)==core->busRead16(core,p+0x16);
+}
+static void mountTestWaitSettled(void)
+{
+    for(unsigned f=0;f<160;f++){
+        if(mountTestSettled())return;
+        frames(0,1);
+    }
+    assert(!"Mounted native tile failed to settle");
+}
+static void mountTestChunk(s32 *cx,s32 *cy)
+{
+    uint32_t vars=core->busRead32(core,mtSave)+0x139c;
+    *cx=(s32)(core->busRead16(core,vars+2*0xfb)|(u32)core->busRead16(core,vars+2*0xfc)<<16);
+    *cy=(s32)(core->busRead16(core,vars+2*0xfd)|(u32)core->busRead16(core,vars+2*0xfe)<<16);
+}
+static uint32_t mountTestAnchor(unsigned resident)
+{
+    uint32_t found=0;
+    for(unsigned i=0;i<4;i++){
+        uint32_t a=layerRoam+1212+12*i;
+        if(core->busRead8(core,a+9)&&core->busRead8(core,a+8)==resident){
+            assert(!found);
+            found=a;
+        }
+    }
+    assert(found);
+    return found;
+}
+static void mountTestRideReceipt(uint32_t mount,uint32_t pin,unsigned resident,unsigned sid,int px,int py)
+{
+    assert(mountTestSettled());
+    s32 sx,sy;nativeWorldPosition(&sx,&sy,FALSE);
+    assert(sx==px&&sy==py);
+    assert(core->busRead8(core,mount+17)&&core->busRead8(core,pin)==resident);
+    assert(core->busRead8(core,mount+16)==sid);
+    assert((core->busRead32(core,mount+4)&0x7ffffff)==sMountTestKey.x &&
+           core->busRead32(core,mount+8)==sMountTestKey.y &&
+           core->busRead16(core,mount+12)==sMountTestKey.species);
+    const unsigned count=core->busRead8(core,layerRoam+1201);
+    assert(resident&&resident<=count&&count<=50);
+    unsigned copies=0;
+    for(unsigned i=0;i<count;i++){
+        uint32_t r=layerRoam+24*i;
+        if(core->busRead32(core,r)==sMountTestKey.x&&core->busRead32(core,r+4)==sMountTestKey.y&&
+           core->busRead16(core,r+16)==sMountTestKey.species&&!(core->busRead8(core,r+19)&0x18)){
+            copies++;
+            assert(i+1==resident && core->busRead8(core,r+22));
+            assert(core->busRead32(core,r+8)==(uint32_t)px&&core->busRead32(core,r+12)==(uint32_t)py);
+        }
+    }
+    assert(copies==1);
+    uint32_t anchor=mountTestAnchor(resident);
+    assert(core->busRead8(core,anchor+9)==4);
+    assert(core->busRead32(core,anchor)==(uint32_t)px && core->busRead32(core,anchor+4)==(uint32_t)py);
+    struct ActorView av=actors();
+    for(unsigned i=0;i<3;i++)if(av.mask&(1u<<i)){
+        uint32_t slot=rosterAddr+28*i;
+        assert((core->busRead32(core,slot+4)&0x7ffffff)!=sMountTestKey.x ||
+            core->busRead32(core,slot+8)!=sMountTestKey.y ||
+            core->busRead16(core,slot+12)!=sMountTestKey.species);
+    }
+    uint32_t sprite=spritesAddr+sid*0x44;
+    uint32_t rider=spritesAddr+0x44*core->busRead8(core,mountTestPlayer()+0x23);
+    assert((core->busRead32(core,sprite+0x1c)&~1u)==symbol("MountSpriteCallback"));
+    assert((core->busRead8(core,sprite+0x3e)&5)==1);
+    assert(core->busRead16(core,paletteTags+2*(core->busRead16(core,sprite+4)>>12))==(0x4000|sMountTestKey.species));
+    assert(core->busRead16(core,sprite+0x20)==core->busRead16(core,rider+0x20));
+    assert(core->busRead16(core,sprite+0x22)==core->busRead16(core,rider+0x22));
+    assert((int16_t)core->busRead16(core,rider+0x26)==-12);
+    assert(presentationOam(sprite,symbol("sOamTables_32x32"),core->busRead16(core,sprite),core->busRead16(core,sprite+2),core->busRead16(core,sprite+4)));
+}
+/* Send one exact cardinal D-pad step. Drop the button as soon as the native
+ * logical tile changes, then await real movement and camera settlement.
+ * A transient camera/reconcile frame is not a completed movement receipt. */
+static bool mountTestRideStep(int direction,int px,int py)
+{
+    int x,y;mountTestWaitSettled();mountTestWorld(&x,&y);
+    assert(x==px&&y==py);
+    for(unsigned retry=0;retry<3;retry++){
+        for(unsigned f=0;f<100;f++){
+            frames(mtDirKey[direction],1);
+            if(mountTestBusy())break;
+            mountTestWorld(&x,&y);
+            if(x!=px||y!=py)break;
+        }
+        frames(0,2);mountTestWaitSettled();mountTestWorld(&x,&y);
+        if(x!=px||y!=py){
+            frames(0,2);mountTestWaitSettled();
+            mountTestWorld(&x,&y);
+            assert(huntDelta(x,px)==mtDx[direction]&&y-py==mtDy[direction]);
+            return true;
+        }
+        frames(0,30);
+    }
+    return false;
+}
+/* Sustain one D-pad direction across four distinct native strides.
+ * The pin/anchor must acknowledge each committed cardinal move without
+ * losing the carrier or skipping a tile while player input is held. */
+static unsigned mountTestHoldSouth(uint32_t mount,uint32_t pin,unsigned resident,unsigned sid,int px,int py)
+{
+    int lastY=py;unsigned commits=0,partial=0;
+    bool endpoint=false;
+    uint32_t r=layerRoam+24*(resident-1);
+    mountTestRideReceipt(mount,pin,resident,sid,px,py);
+    for(unsigned f=0;f<240;f++){
+        frames(128,1);
+        if(mountTestBusy())continue;
+        assert(core->busRead8(core,mount+17)&&core->busRead8(core,pin)==resident&&core->busRead8(core,mount+16)==sid);
+        int cy=(int32_t)core->busRead32(core,r+12);
+        assert(core->busRead32(core,r+8)==(uint32_t)px);
+        uint32_t anchor=mountTestAnchor(resident);
+        assert(core->busRead8(core,anchor+9)==4&&core->busRead32(core,anchor)==(uint32_t)px);
+        // A VBlank probe may interrupt the few stores in the native
+        // commit. Require coherence next frame, rather than count a
+        // half-written resident/anchor as a completed receipt.
+        if(core->busRead32(core,anchor+4)!=(uint32_t)cy){assert(++partial<=2);continue;}
+        partial=0;
+        if(cy!=lastY){
+            assert(cy==lastY+1);
+            lastY=cy;commits++;
+        }
+        int x,y;mountTestWorld(&x,&y);
+        assert(x==px&&y>=py&&y<=py+4);
+        if(y==py+4){endpoint=true;break;}
+    }
+    frames(0,2);mountTestWaitSettled();frames(0,2);
+    if(!endpoint)return 0;
+    int cy=(int32_t)core->busRead32(core,r+12);
+    if(cy!=lastY){
+        assert(cy==lastY+1);
+        lastY=cy;commits++;
+    }
+    assert(lastY==py+4&&commits==4);
+    mountTestRideReceipt(mount,pin,resident,sid,px,py+4);
+    printf("PASS sustained SOUTH D-pad: four consecutive native strides, four exact pin receipts, no duplication\n");
+    return commits;
 }
 static int transportGroundTour(void)
 {
@@ -267,41 +413,81 @@ static int transportGroundTour(void)
     assert(presentationOam(sprite,symbol("sOamTables_32x32"),core->busRead16(core,sprite),core->busRead16(core,sprite+2),core->busRead16(core,sprite+4)));
     printf("PASS natural mount after three deliberate greetings: carrier sprite=%u resident=%u\n",sid,core->busRead8(core,pin));
     shot("build/atlas-emulator/transport-mounted.ppm");
-    int px,py;mountTestWorld(&px,&py);
-    int moved=0;
-    for(int d=1;d<=4;d++){
-        int x=px+mtDx[d],y=py+mtDy[d];
-        if(mountTestDistance(x,y,sMountTestKey.x,sMountTestKey.y)>5)continue;
-        frames(mtDirKey[d],24);frames(0,24);
-        int nx,ny;mountTestWorld(&nx,&ny);
-        printf("Ride direction=%d world %d,%d -> %d,%d active=%u pin=%u avatar=%u\n",d,px,py,nx,ny,core->busRead8(core,mount+17),core->busRead8(core,pin),core->busRead8(core,mtAvatar+3));
-        if(nx!=px||ny!=py){moved=1;break;}
+    int px,py;mountTestWaitSettled();mountTestWorld(&px,&py);
+    // The two previously observed natural approaches have different
+    // boarding positions because native wildlife schedules can change.
+    // Both are in the independently qualified flat plateau component.
+    bool westernBoarding=px==4591857&&py==3617475;
+    assert(westernBoarding||(px==4591860&&py==3617474));
+    assert(core->busRead32(core,mount+20)==(uint32_t)px&&core->busRead32(core,mount+24)==(uint32_t)py);
+    unsigned resident=core->busRead8(core,pin);
+    mountTestRideReceipt(mount,pin,resident,sid,px,py);
+    // Independent host terrain witness found this dry, constant-floor and
+    // terrace routes across the actual X and Y chunk seams. All path cells
+    // had normal passable terrain; no test teleport or map mutations.
+    static const int oldBoardDirections[]={1,3,3,3,1,1,1,1,4,1,4,1};
+    static const int westBoardDirections[]={4,4,4,3,3,3,1,1,1,1,4,1,4,1};
+    const int *directions=westernBoarding?westBoardDirections:oldBoardDirections;
+    unsigned routeLen=westernBoarding?sizeof(westBoardDirections)/sizeof(*westBoardDirections):
+                     sizeof(oldBoardDirections)/sizeof(*oldBoardDirections);
+    s32 cx0,cy0;mountTestChunk(&cx0,&cy0);
+    int moved=0,crossedX=0,crossedY=0;
+    for(unsigned i=0;i<routeLen;i++){
+        int d=directions[i],nx=px+mtDx[d],ny=py+mtDy[d];
+        if(d==1 && px==4591857&&py==3617475 && i+3<routeLen &&
+           directions[i+1]==1&&directions[i+2]==1&&directions[i+3]==1){
+            assert(px==4591857&&py==3617475);
+            unsigned commits=mountTestHoldSouth(mount,pin,resident,sid,px,py);
+            if(commits!=4){fprintf(stderr,"Natural sustained south hold did not reach endpoint\n");return 3;}
+            ny=py+4;i+=3;moved+=4;
+        }else{
+            if(!mountTestRideStep(d,px,py)){
+                fprintf(stderr,"Long natural ride step %u blocked at (%d,%d), direction=%d active=%u\n",
+                        i+1,px,py,d,core->busRead8(core,mount+17));
+                return 3;
+            }
+            moved++;
+        }
+        px=nx;py=ny;
+        mountTestRideReceipt(mount,pin,resident,sid,px,py);
+        s32 cx,cy;mountTestChunk(&cx,&cy);
+        assert(cx==px/20&&cy==py/20);
+        if(cx!=cx0&&!crossedX){
+            assert(cx==cx0+(westernBoarding?1:-1));
+            crossedX=1;shot("build/atlas-emulator/transport-chunk-x.ppm");
+        }
+        if(cy!=cy0&&!crossedY){
+            assert(cy==cy0+1);
+            crossedY=1;shot("build/atlas-emulator/transport-chunk-south.ppm");
+        }
+        printf("Long ride step %u: world=(%d,%d) chunk=(%d,%d) home distance=%u pin=%u sprite=%u\n",
+               i+1,px,py,cx,cy,mountTestDistance(px,py,sMountTestKey.x,sMountTestKey.y),resident,sid);
     }
-    assert(moved&&core->busRead8(core,mount+17));
-    mountTestWorld(&px,&py);
-    unsigned resident=core->busRead8(core,pin)-1;
-    uint32_t r=layerRoam+24*resident;
-    assert(core->busRead32(core,r+8)==(uint32_t)px && core->busRead32(core,r+12)==(uint32_t)py);
+    assert(moved==routeLen&&px==4591859&&py==3617481&&crossedX&&crossedY);
+    assert(mountTestDistance(px,py,sMountTestKey.x,sMountTestKey.y)==12);
+    int birthLocalX=huntDelta(sMountTestKey.x,(int32_t)core->busRead32(core,rivalryMapX));
+    int birthLocalY=(int32_t)sMountTestKey.y-(int32_t)core->busRead32(core,rivalryMapY);
+    assert(birthLocalX<0||birthLocalX>=35||birthLocalY<0||birthLocalY>=34);
+    printf("PASS natural long ride beyond old radius5, actual chunk rebases on both axes, origin outside loaded map, one live identity with unchanged native sprite\n");
     shot("build/atlas-emulator/transport-movement.ppm");
-    // The first southward step is at the actual local territory edge.
-    // Continue one more tile south: even a sustained direction cannot
-    // drag the carrier farther from its immutable birth.
-    assert(mountTestDistance(px,py,sMountTestKey.x,sMountTestKey.y)==5);
-    frames(128,40);frames(0,24);
-    int nx,ny;mountTestWorld(&nx,&ny);
-    assert(nx==px&&ny==py&&core->busRead8(core,mount+17));
-    printf("PASS mounted local territory boundary preserves position and carrier\n");
+    int nx,ny;
     frames(1,2);frames(0,24);
     assert(!core->busRead8(core,mount+17)&&!core->busRead8(core,pin));
     struct LayerView v;struct ActorView av;
     assert(mountTestRead(&v,&av) && mountTestTarget(&v)>=0);
     assert(v.generation[mountTestTarget(&v)] &&
            (mountTestTarget(&v)!=mountedSlot || v.generation[mountTestTarget(&v)]!=mountedGeneration));
-    printf("PASS ordinary A dismount restores same immutable native Stantler\n");
+    uint32_t anchor=mountTestAnchor(resident);
+    assert(core->busRead8(core,anchor+9)==1);
+    int ax=core->busRead32(core,anchor),ay=core->busRead32(core,anchor+4);
+    assert(mountTestDistance(ax,ay,px,py)==1);
+    assert(mountTestDistance(ax,ay,sMountTestKey.x,sMountTestKey.y)>6);
+    assert(layerFind(&v,sMountTestKey)==resident);
+    printf("PASS ordinary A dismount restores same immutable native Stantler; retained territory (%d,%d)\n",ax,ay);
     shot("build/atlas-emulator/transport-dismount.ppm");
     mountTestWorld(&px,&py);
     for(unsigned i=0;i<12;i++){
-        mountTestWalk(4591861,3617475);
+        mountTestWalk(4591860,3617481);
         mountTestWorld(&nx,&ny);
         if(nx!=px||ny!=py)break;
     }
@@ -309,6 +495,8 @@ static int transportGroundTour(void)
     mapOpen(ATLAS_DISCOVERY_SURFACE);mapClose();
     featureColdContinue(16);
     assert(!core->busRead8(core,mount+17)&&!core->busRead8(core,pin));
-    printf("PASS map, save and cold Continue after natural ride\n");
+    for(unsigned i=0;i<4;i++)assert(!core->busRead8(core,layerRoam+1212+12*i+9));
+    assert(!mtPoints());
+    printf("PASS map, save and cold Continue after natural long ride; session anchor/consent cleared\n");
     return 0;
 }

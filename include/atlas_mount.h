@@ -4,6 +4,8 @@
 #include "atlas_actor_identity.h"
 #include "atlas_transport.h"
 
+#define ATLAS_MOUNT_EXCURSION_RADIUS 48
+
 /* Local, voluntary surface ride. The caller has already established
  * consent for this exact living, generation-verified individual. */
 bool8 AtlasMount_CanRideSpecies(u16 species);
@@ -19,6 +21,7 @@ void AtlasMount_OnNativeClear(void);
 
 /* Resident ownership remains with the wildlife pool. Only atlas_mount.c
  * calls these generation-checked transactional operations. */
+bool8 AtlasWildlife_CanBeginMount(struct AtlasActorHandle handle, const struct AtlasActorSpawnKey *key);
 bool8 AtlasWildlife_BeginMount(struct AtlasActorHandle handle, const struct AtlasActorSpawnKey *key);
 bool8 AtlasWildlife_MountPosition(const struct AtlasActorSpawnKey *key);
 bool8 AtlasWildlife_EndMount(const struct AtlasActorSpawnKey *key);

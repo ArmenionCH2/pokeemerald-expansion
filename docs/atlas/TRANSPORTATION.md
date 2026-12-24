@@ -206,3 +206,119 @@ farthest reachable site (22 steps, 129 open tiles). The next existing strict
 `caveTour` surface-exact-detail-count invariant at `emulator.c:592` failed.
 The independent broad suite remains incomplete; the cave/discovery issue
 requires investigation, and the invariant was not weakened.
+
+## Extended local excursions (second batch)
+
+The initial five-tile birthplace radius above was a qualification boundary,
+not the final design. A consented ground ride now uses a separate **boarding
+coordinate**, with a 48-Manhattan-tile temporary local excursion radius.
+That coordinate is distinct from the immutable spawn key. The radius is a
+deliberately bounded first streaming test; it is not the planned cruise
+distance or a finalized fatigue system. Legal backtracking remains available;
+a refused outward direction never automatically unloads a rider. The normal
+physical, native collision and dry/flat checks still apply.
+
+The resident pool appends four session-only relocation anchors (48 B) without
+changing the 50 × 24-byte track layout or original key/track offsets.
+At most one active mount owns a pinned resident. The ownership transaction
+reserves an anchor and checks capacity before retiring the native actor.
+Completed cardinal movement records canonical world coordinates (including
+longitude wrap) and does not fabricate a return trail. During in-place
+chunk streaming the carrier remains the same native presentation. Global
+native teardown clears presentation and leaves the last proven location.
+
+After a safe adjacent dismount beyond the original neighborhood, the
+resident retains its original birth identity but gets a local roaming anchor
+at the actual release location. Native movement and detached ecology
+recognize this anchor. Returning within the original six-tile neighborhood
+releases the extra anchor; riding the same individual again reuses it.
+Retained relocation records are protected from normal eviction, and
+fresh habitat admissions cannot recreate their old birth. Capacity
+preflight follows the existing native reserve/commit contract. This is not
+a permanent companion system: anchors, trust and resident records still
+reset on cold Continue/New Game, and a fifth distinct relocated individual
+cannot receive an anchor until one is freed. No persistent save fields
+or terrain versions changed.
+
+Further proposals for climbing, swimmer carrier transitions and general
+self-locomotion reactions are in [transition design](TRANSPORT_TRANSITIONS.md).
+They are source-audited designs, not claimed playable features.
+
+### Extended excursion verification
+
+Initial full-link ROM was built before the excursion source changes and did
+not contain the new anchors; it was not accepted for transport qualification.
+After recompiling the native callers, the verified linked ROM is SHA-256
+`be87695445271efe96d7cb2d075c57a40dead23636c2d58b8cad9783e9b93e64`,
+ELF `94f16ce955dcb180113ddbd0741d6edc448ee8e60b4d1e226e19586e49a67831`.
+Linked EWRAM 258,072/262,144 (4,072 free, +56); IWRAM 28,752/32,768 unchanged;
+ROM 27,010,024/33,554,432 (+3,496). Linked roster remains 500.
+The native mount radius uses the shared tested seam/pole geometry helper.
+
+Host sanitizer regressions passed for roam, orchard, water/land ecology,
+behavior, encounters, bonds, native groups, state codec, discovery and caves.
+Four anchors, transactional rollback, retained eviction refusal, correct
+re-attachment, local roaming and home return were tested; 122,412 excursion
+seam, pole and radius checks passed. No physical GBA hardware test yet.
+
+The optimized native `transport-ground` observer on the unchanged production
+ROM found the same naturally admitted Stantler birth (4591862,3617472), seed
+2928217779, fixed RTC 1744718405000. It verified an unearned refusal and
+three real greetings. The actor had wandered since the previous build;
+boarding actually occurred at (4591857,3617475), not the former scripted
+route position. Fourteen normal cardinal riding strides crossed the east
+chunk 229592→229593, back west to 229592, and south chunk row 180873→180874.
+Four uninterrupted south strides used held D-pad input, each recording exactly
+one completed pinned coordinate. Native sprite 4 and resident 14 were unchanged
+through both streaming axes; the original birthplace was outside the loaded
+map at destination (4591859,3617481), twelve Manhattan tiles from birth.
+Ordinary A restored the same original native key into the retained local
+territory (4591859,3617482). Foot controls, map, saving (0→1) and cold Continue
+(21.062 emulated seconds) passed; transient trust and anchors cleared as
+documented. No fixture substitution or game-state injection. The native test
+proves this actual 14-step route, not the full 48-tile physical limit or all
+mount profiles.
+
+The separate cave-discovery observer now verifies exact-record pressure
+compaction rather than assuming a shared bounded journal never evicts old
+surface details. A host pressure fixture validates minimal oldest-prefix
+eviction while preserving other exact records in order, permanent layer
+histories and pins. On the final ROM a natural cave entry at
+(3339611,4043105), 22 steps to the farthest point and 129 reachable open
+tiles passed; 40 exact writes with no eviction in the focused empty-journal
+case, map viewing/pins, cold cave Continue and return to original surface
+also passed. Full broad pressure replay is evaluated separately.
+
+Full pre-publication-token ROM `be876954...` fixed-RTC broad smoke passed
+all 29 saves, including the previously failing full-journal cave path.
+At frame 235157 the actual old journal used 964 bytes; expanding the
+cave record from 36 to 40 bytes required 968 bytes, exceeding 967. The
+observer proved that exactly the minimum oldest surface record (23 bytes)
+was evicted, leaving 945 bytes; 40 cave writes, every surviving record and
+all permanent histories preserved. Cave Continue and the final taiga
+Continue passed. The supposed previous cave regression was expected
+compaction, not cross-layer corruption.
+
+A focused map-revamp run on that ROM exposed a second observer issue:
+the emulator display boundary interrupted the engine inside native journal
+memmove, so a snapshot could read partially copied bytes. Read-only natural
+CPU stepping recovered a valid journal without injecting state. Added
+a one-byte volatile publication marker around the synchronous discovery
+batch in `atlas_world.c`. The observer waits at most 100,000 native CPU
+instructions, asserts the same display frame, and still fails malformed
+committed records or more than eight new marks in a display frame.
+No save or discovery-policy change and no additional linked memory.
+
+The final token-enabled ROM SHA-256 is
+`5e963e966cec3cc3065716c8d324a5ea184c36cc61157a3db0ab10c9689014b6`,
+ELF `7dd3db7eb72852680fe8368a3c0cbe31ae178b9e5d80610f1a0a7edf2951c17a`.
+EWRAM/IWRAM remain 258,072/28,752 bytes; linked ROM 27,010,032 bytes.
+Final optimized natural 14-step transport tour re-passed with identical
+identity, positions and save/Continue; all nine previous habitat,
+aquatic, underwater and population focused tours passed. Map-revamp
+passed 21/21 held field positions, peak seven marks per display frame,
+independent layers, pins, map and native Continue (21.447s).
+The repaired observer waited 23,955 instructions at the former failure
+frame 5073, without extra display frames (max observed 59,142).
+The complete broad smoke above is verified on the pre-token ROM;
+the token-enabled full replay has been launched separately.

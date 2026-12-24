@@ -40,6 +40,8 @@ void AtlasWildlife_Tick(void);
 /* Notify the resident pool only after native ownership retirement is confirmed. */
 void AtlasWildlife_OnNativeRetired(unsigned slot);
 void AtlasWildlife_OnNativeClear(void);
+/* Only relocated tracked wildlife has a newly retained local territory. */
+bool8 AtlasWildlife_ExcursionStepAllowed(unsigned slot,s16 x,s16 y);
 /* Field transition only, before changing dive state; may refuse a dive. */
 bool8 AtlasWildlife_ChangeLayer(unsigned target);
 void AtlasWorld_Move(u8 direction);

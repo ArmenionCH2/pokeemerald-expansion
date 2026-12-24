@@ -26,8 +26,12 @@ static EWRAM_DATA struct
     struct AtlasActorSpawnKey key;
     u8 spriteId;
     bool8 active;
+    u8 boundaryRefused; // suppress repeated held-direction boundary feedback
+    // Boarding location is independent of the resident's immutable birthplace.
+    // Keep canonical longitude so a ride can safely cross the date line.
+    s32 originX,originY;
 } sMount={0};
-_Static_assert(sizeof(sMount)<=20,"Local carrier session budget");
+_Static_assert(sizeof(sMount)<=28,"Local carrier session budget");
 
 /* Authored young rider+equipment estimate, not a canon measurement. */
 static const struct AtlasTransportBody sRider={14,4,3,450};
@@ -58,6 +62,20 @@ bool8 AtlasMount_CanRideSpecies(u16 species)
     struct AtlasTransportProfile profile;
     return AtlasTransport_Profile(species,&profile)
         && AtlasTransport_ProfileValid(&profile) && (profile.carryModes&ATLAS_TRANSPORT_GROUND);
+}
+
+/* After native CameraUpdate the settled player occupies the save/map tile.
+ * Require this invariant before recording origin or issuing a new stride.
+ * AtlasWorld_GetPosition then composes the current streamed chunk coordinates. */
+static bool8 BoardingPosition(const struct ObjectEvent *p,s32 *x,s32 *y)
+{
+    if (!p || !gSaveBlock1Ptr
+        || p->currentCoords.x!=gSaveBlock1Ptr->pos.x+MAP_OFFSET
+        || p->currentCoords.y!=gSaveBlock1Ptr->pos.y+MAP_OFFSET)return FALSE;
+    AtlasWorld_GetPosition(x,y);
+    if (*y< -ATLAS_WORLD_HALF_HEIGHT || *y>=ATLAS_WORLD_HALF_HEIGHT
+        || *x<0 || *x>=ATLAS_WORLD_WIDTH)return FALSE;
+    return TRUE;
 }
 
 static bool8 LocalField(void)
@@ -175,13 +193,14 @@ struct AtlasTransportResult AtlasMount_Assess(unsigned slot, u32 generation)
         || Distance(mon->currentCoords.x-p->currentCoords.x,mon->currentCoords.y-p->currentCoords.y)!=1)
         return Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
     s32 wx,wy;
-    AtlasWorld_GetPosition(&wx,&wy);
-    if (Distance(AtlasRoam_Delta(AtlasRoam_X(wx),a->key.worldX),wy-a->key.worldY)>5)
-        return Stop(ATLAS_TRANSPORT_REASON_DESTINATION);
+    if (!BoardingPosition(p,&wx,&wy))return Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
     u16 species=a->key.species;
     if (!AtlasMount_CanRideSpecies(species))return Stop(ATLAS_TRANSPORT_REASON_CAPABILITY);
     struct AtlasTransportResult result=GroundResult(species,mon->currentCoords.x,mon->currentCoords.y,
                                                     p->currentCoords.x,p->currentCoords.y);
+    if (result.state!=ATLAS_TRANSPORT_BLOCKED && result.pace
+        && !AtlasWildlife_CanBeginMount((struct AtlasActorHandle){.slot=slot,.generation=generation},&a->key))
+        return Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
     return result;
 }
 
@@ -193,7 +212,8 @@ struct AtlasTransportResult AtlasMount_Try(unsigned slot,u32 generation)
     struct AtlasActorAdmissionSlot *a=&r->slots[slot];
     struct ObjectEvent *mon=AtlasBehavior_Owner(slot,generation);
     u16 species=a->key.species;
-    if (!mon)return Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    s32 originX,originY;
+    if (!mon || !BoardingPosition(Player(),&originX,&originY))return Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
 
     // Share ONLY a verified already-present compressed 32x32 native
     // image/palette. CopySprite allocates one sprite slot but does not
@@ -224,6 +244,7 @@ struct AtlasTransportResult AtlasMount_Try(unsigned slot,u32 generation)
         return Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
     }
     sMount.key=key;sMount.spriteId=id;sMount.active=TRUE;
+    sMount.originX=originX;sMount.originY=originY;sMount.boundaryRefused=DIR_NONE;
     AtlasMount_Update();
     return result;
 }
@@ -247,11 +268,21 @@ u8 AtlasMount_Step(u8 direction)
     s16 x=p->currentCoords.x,y=p->currentCoords.y,nx=x,ny=y;
     MoveCoords(direction,&nx,&ny);
     s32 wx,wy;
-    AtlasWorld_GetPosition(&wx,&wy);
-    s32 dx=AtlasRoam_Delta(AtlasRoam_X(wx+nx-x),sMount.key.worldX),dy=wy+ny-y-sMount.key.worldY;
-    // Local wild carrier remains close to its original roaming territory;
-    // reserve an adjacent restoration tile. No indefinite wild relocation.
-    if (Distance(dx,dy)>5)return 0;
+    // At the start of a native stride the previous camera move has settled.
+    // Refuse if camera/world position is inconsistent. The next camera update
+    // may recenter the chunk but keeps the actual carrier sprite and pin.
+    if (!BoardingPosition(p,&wx,&wy))return 0;
+    s32 nextX=AtlasRoam_X(wx+nx-x),nextY=wy+ny-y;
+    // Bounded excursion from boarding, not a mutation of the birth key.
+    // No fuel cutoff: retreat is always allowed inside this radius, so a
+    // narrow passage with no safe release does not strand the rider.
+    if (!AtlasRoam_ExcursionWithin(sMount.originX,sMount.originY,nextX,nextY,ATLAS_MOUNT_EXCURSION_RADIUS))
+    {
+        if (sMount.boundaryRefused!=direction)PlaySE(SE_FAILURE);
+        sMount.boundaryRefused=direction;
+        return 0;
+    }
+    sMount.boundaryRefused=DIR_NONE;
     struct AtlasTransportResult r=GroundResult(sMount.key.species,x,y,nx,ny);
     if (r.state==ATLAS_TRANSPORT_BLOCKED || !r.pace)
     {

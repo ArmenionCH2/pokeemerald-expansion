@@ -65,6 +65,10 @@ int main(void)
     }
     roster.slots[0].key.species=SPECIES_GOLDEEN;
     assert(AtlasField_Legal(fish,DIR_NORTH) && !AtlasField_Legal(fish,DIR_EAST));
+    excursionRangeBlocked=TRUE;
+    assert(!AtlasField_Legal(fish,DIR_NORTH));
+    excursionRangeBlocked=FALSE;
+    assert(AtlasField_Legal(fish,DIR_NORTH));
     assert(AtlasField_ClearLane(11,10,0,-2,fish,NULL));
     assert(AtlasBehavior_WaterStep(fish,11,9));
     roster.slots[0].bound=FALSE;

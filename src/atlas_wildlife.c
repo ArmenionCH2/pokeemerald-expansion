@@ -14,6 +14,7 @@
 #include "atlas_actor_spawn.h"
 #include "atlas_mount.h"
 #include "atlas_transport_terrain.h"
+#include "atlas_discovery.h"
 
 #include "event_object_movement.h"
 #include "fieldmap.h"
@@ -25,7 +26,7 @@
 
 // Position memory survives native culling, never written to flash.
 static EWRAM_DATA struct AtlasRoam sRoam = {0};
-_Static_assert(sizeof(sRoam) == 1212, "Roaming memory budget");
+_Static_assert(sizeof(sRoam) == 1260, "Roaming + bounded excursion memory budget");
 static EWRAM_DATA struct AtlasBonds sBonds = {0};
 _Static_assert(sizeof(sBonds)<=100, "Detached relationship budget");
 static u16 sScan;
@@ -52,8 +53,15 @@ void AtlasWildlife_OnNativeRetired(unsigned slot)
 
 void AtlasWildlife_OnNativeClear(void)
 {
+    // Native clear means genuine field teardown, not ordinary chunk
+    // streaming (which rebases objects in place). Preserve the final known
+    // excursion position for this session; never reconstruct a new birth.
     if (sMountedResident && sMountedResident<=sRoam.count)
-        sRoam.tracks[sMountedResident-1].live=FALSE;
+    {
+        struct AtlasTrack *t=&sRoam.tracks[sMountedResident-1];
+        (void)AtlasRoam_ExcursionRelease(&sRoam,t,t->x,t->y);
+        t->live=FALSE;
+    }
     sMountedResident=0;
     AtlasMount_OnNativeClear();
     for(unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
@@ -169,7 +177,22 @@ static struct AtlasTrack *MountedTrack(const struct AtlasActorSpawnKey *key)
         return NULL;
     struct AtlasTrack *t=&sRoam.tracks[sMountedResident-1];
     struct AtlasActorSpawnKey cached=AtlasRoam_Key(&sRoam,t);
-    return t->live && AtlasActor_SpawnKeyEquals(key,&cached) ? t : NULL;
+    return t->live && AtlasRoam_ExcursionActive(&sRoam,t)
+        && AtlasActor_SpawnKeyEquals(key,&cached) ? t : NULL;
+}
+
+// CameraUpdate completes chunk rebasing before this adapter runs.
+// A save-local/player-coordinate disagreement is never treated as travel.
+static bool8 SettledMountPlayer(s32 *x,s32 *y)
+{
+    if (gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT || !gSaveBlock1Ptr)return FALSE;
+    const struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
+    if (!p->active || !p->isPlayer || p->singleMovementActive
+        || p->currentCoords.x!=p->previousCoords.x || p->currentCoords.y!=p->previousCoords.y
+        || p->currentCoords.x!=gSaveBlock1Ptr->pos.x+MAP_OFFSET
+        || p->currentCoords.y!=gSaveBlock1Ptr->pos.y+MAP_OFFSET)return FALSE;
+    AtlasWorld_GetPosition(x,y);
+    return (u32)*x<ATLAS_WORLD_WIDTH && *y>=-ATLAS_WORLD_HALF_HEIGHT && *y<ATLAS_WORLD_HALF_HEIGHT;
 }
 
 bool8 AtlasWildlife_MountPosition(const struct AtlasActorSpawnKey *key)
@@ -181,15 +204,28 @@ bool8 AtlasWildlife_MountPosition(const struct AtlasActorSpawnKey *key)
         || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT) return FALSE;
     const struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
     if (!p->active || !p->isPlayer) return FALSE;
-    // CurrentCoords can claim a destination before the sprite finishes its
-    // movement. Only record physically completed cardinal player strides.
-    if (p->currentCoords.x!=p->previousCoords.x || p->currentCoords.y!=p->previousCoords.y)
-        return TRUE;
+    // Share the discovery system's native completed-tile receipt. Holding
+    // a direction may already claim the next destination while the prior
+    // step is complete, so use previousCoords for that verified cardinal
+    // stride. Camera rebases both coordinates; save-local must match one.
+    if (!gSaveBlock1Ptr || (u16)gSaveBlock1Ptr->pos.x>=ATLAS_CHUNK_SIZE
+        || (u16)gSaveBlock1Ptr->pos.y>=ATLAS_CHUNK_SIZE)return TRUE;
+    s16 sx=gSaveBlock1Ptr->pos.x+MAP_OFFSET,sy=gSaveBlock1Ptr->pos.y+MAP_OFFSET;
+    unsigned action=p->movementActionId;
+    bool8 cardinal=(action>=MOVEMENT_ACTION_WALK_NORMAL_DOWN && action<=MOVEMENT_ACTION_WALK_NORMAL_RIGHT)
+        || (action>=MOVEMENT_ACTION_WALK_FAST_DOWN && action<=MOVEMENT_ACTION_WALK_FAST_RIGHT)
+        || (action>=MOVEMENT_ACTION_WALK_FASTER_DOWN && action<=MOVEMENT_ACTION_WALK_FASTER_RIGHT)
+        || (action>=MOVEMENT_ACTION_RIDE_WATER_CURRENT_DOWN && action<=MOVEMENT_ACTION_RIDE_WATER_CURRENT_RIGHT);
+    s32 gx,gy;
+    if (!AtlasDiscovery_OccupiedTile(p->previousCoords.x,p->previousCoords.y,
+        p->currentCoords.x,p->currentCoords.y,sx,sy,cardinal,
+        !p->singleMovementActive && gPlayerAvatar.tileTransitionState!=T_TILE_TRANSITION,
+        &gx,&gy) || !Loaded(gx,gy))return TRUE;
     s32 x,y;
     AtlasWorld_GetPosition(&x,&y);
-    if (y< -ATLAS_WORLD_HALF_HEIGHT || y>=ATLAS_WORLD_HALF_HEIGHT)return FALSE;
-    AtlasRoam_Record(t,x,y);
-    return TRUE;
+    if ((u32)x>=ATLAS_WORLD_WIDTH || y< -ATLAS_WORLD_HALF_HEIGHT || y>=ATLAS_WORLD_HALF_HEIGHT)
+        return FALSE;
+    return AtlasRoam_ExcursionMove(&sRoam,t,AtlasRoam_X(x+gx-sx),y+gy-sy);
 }
 
 void AtlasWildlife_AbandonMount(const struct AtlasActorSpawnKey *key)
@@ -197,28 +233,54 @@ void AtlasWildlife_AbandonMount(const struct AtlasActorSpawnKey *key)
     struct AtlasTrack *t=MountedTrack(key);
     if (t)
     {
+        (void)AtlasRoam_ExcursionRelease(&sRoam,t,t->x,t->y);
         t->live=FALSE;
         sMountedResident=0;
     }
 }
 
-bool8 AtlasWildlife_BeginMount(struct AtlasActorHandle handle, const struct AtlasActorSpawnKey *key)
+bool8 AtlasWildlife_CanBeginMount(struct AtlasActorHandle handle,const struct AtlasActorSpawnKey *key)
 {
     struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
     if (!r || !key || sWildlifeUpdating || sMountedResident
-        || handle.slot>=ATLAS_ACTOR_ROSTER_CAPACITY) return FALSE;
-    struct AtlasActorAdmissionSlot *slot=&r->slots[handle.slot];
+        || handle.slot>=ATLAS_ACTOR_ROSTER_CAPACITY || !AtlasWorld_IsActive()
+        || AtlasWorld_InCave() || AtlasSwim_Submerged()
+        || key->worldSeed!=gAtlasWorldSeed || key->generationVersion!=AtlasWorld_Generation())
+        return FALSE;
+    const struct AtlasActorAdmissionSlot *slot=&r->slots[handle.slot];
     unsigned resident=sAttached[handle.slot];
     if (slot->generation!=handle.generation || slot->state!=ATLAS_ACTOR_LIVE
         || !slot->bound || !AtlasActor_SpawnKeyEquals(&slot->key,key)
-        || !resident || resident>sRoam.count) return FALSE;
-    struct AtlasTrack *t=&sRoam.tracks[resident-1];
+        || !resident || resident>sRoam.count)return FALSE;
+    const struct AtlasTrack *t=&sRoam.tracks[resident-1];
     struct AtlasActorSpawnKey cached=AtlasRoam_Key(&sRoam,t);
-    if (!t->live || !AtlasActor_SpawnKeyEquals(&cached,key)) return FALSE;
-    sWildlifeUpdating=TRUE;
+    if (!t->live || !AtlasActor_SpawnKeyEquals(&cached,key)
+        || !AtlasRoam_ExcursionAvailable(&sRoam,t))return FALSE;
+    const struct ObjectEvent *mon=AtlasBehavior_Owner(handle.slot,handle.generation);
+    s32 px,py;
+    if (!mon || mon->singleMovementActive || mon->currentCoords.x!=mon->previousCoords.x
+        || mon->currentCoords.y!=mon->previousCoords.y || !SettledMountPlayer(&px,&py))return FALSE;
+    const struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
+    int dx=mon->currentCoords.x-p->currentCoords.x,dy=mon->currentCoords.y-p->currentCoords.y;
+    s32 wx=AtlasRoam_X(px+dx),wy=py+dy;
+    // Synchronize only a stationary verified native carrier; its completed
+    // world location must already be known by ordinary track reconciliation.
+    return (dx<0?-dx:dx)+(dy<0?-dy:dy)==1 && t->x==wx && t->y==wy;
+}
+
+bool8 AtlasWildlife_BeginMount(struct AtlasActorHandle handle, const struct AtlasActorSpawnKey *key)
+{
+    if (!AtlasWildlife_CanBeginMount(handle,key))return FALSE;
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    struct AtlasActorAdmissionSlot *slot=&r->slots[handle.slot];
+    unsigned resident=sAttached[handle.slot];
+    struct AtlasTrack *t=&sRoam.tracks[resident-1];
+    s32 px,py;
+    if (!SettledMountPlayer(&px,&py))return FALSE;
     struct AtlasActorNativeBinding old=slot->binding;
-    if (old.objectEventId>=OBJECT_EVENTS_COUNT || old.spriteId>=MAX_SPRITES)
-    {sWildlifeUpdating=FALSE;return FALSE;}
+    if (old.objectEventId>=OBJECT_EVENTS_COUNT || old.spriteId>=MAX_SPRITES
+        || !AtlasRoam_ExcursionBegin(&sRoam,t))return FALSE;
+    sWildlifeUpdating=TRUE;
     bool8 ok=AtlasActorSpawn_TryRetireBound(r,handle)==ATLAS_ACTOR_RETIRE_COMPLETED
         && !gObjectEvents[old.objectEventId].active && !gSprites[old.spriteId].inUse;
     if (ok)
@@ -226,12 +288,38 @@ bool8 AtlasWildlife_BeginMount(struct AtlasActorHandle handle, const struct Atla
         AtlasWildlife_OnNativeRetired(handle.slot);
         sMountedResident=resident;
         t->live=TRUE;
-        // Pin immediately at the stationary player. No player teleport.
-        AtlasWildlife_MountPosition(key);
+        // Boarding is one preverified adjacent relocation. No player
+        // teleport, and the anchor allocation preceded native retirement.
+        ok=AtlasRoam_ExcursionMove(&sRoam,t,px,py);
+        if (!ok)AtlasWildlife_AbandonMount(key);
         sLayerCooldown=TRUE;
     }
+    else
+        (void)AtlasRoam_ExcursionCancel(&sRoam,t);
     sWildlifeUpdating=FALSE;
     return ok;
+}
+
+// Ordinary wildlife movement remains unchanged. A previously relocated
+// carrier observes its retained local territory in both native and
+// detached simulation, never the original distant birth as a new home.
+bool8 AtlasWildlife_ExcursionStepAllowed(unsigned slot,s16 x,s16 y)
+{
+    if (slot>=ATLAS_ACTOR_ROSTER_CAPACITY)return FALSE;
+    unsigned id=sAttached[slot];
+    if (!id || id>sRoam.count)return TRUE;
+    const struct AtlasTrack *t=&sRoam.tracks[id-1];
+    if (!AtlasRoam_ExcursionTracked(&sRoam,t))return TRUE;
+    if (!gSaveBlock1Ptr || !Loaded(x,y))return FALSE;
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if (!r || !AtlasField_BoundAnyLayer(&r->slots[slot]))return FALSE;
+    struct AtlasActorSpawnKey cached=AtlasRoam_Key(&sRoam,t);
+    if (!AtlasActor_SpawnKeyEquals(&cached,&r->slots[slot].key))return FALSE;
+    s32 px,py;
+    AtlasWorld_GetPosition(&px,&py);
+    s32 wx=AtlasRoam_X(px+x-(gSaveBlock1Ptr->pos.x+MAP_OFFSET));
+    s32 wy=py+y-(gSaveBlock1Ptr->pos.y+MAP_OFFSET);
+    return AtlasRoam_InRange(&sRoam,t,wx,wy);
 }
 
 static unsigned CurrentLayer(void)
@@ -252,7 +340,7 @@ static bool8 HasOtherLayer(const struct AtlasActorAdmissionRoster *r,unsigned la
 // An unfinished pending reservation is not evidence of a removable actor.
 static bool8 ChangeLayer(unsigned target)
 {
-    if(!AtlasActor_LayerValid(target) || !AtlasWorld_IsActive() || AtlasWorld_InCave()
+    if(sMountedResident || !AtlasActor_LayerValid(target) || !AtlasWorld_IsActive() || AtlasWorld_InCave()
      || !gAtlasPlanReady || !gSaveBlock1Ptr || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT
      || !gObjectEvents[gPlayerAvatar.objectEventId].active)return FALSE;
     struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
@@ -383,7 +471,7 @@ bool8 AtlasWildlife_EndMount(const struct AtlasActorSpawnKey *key)
     for (unsigned i=0;i<MAX_SPRITES;i++)freeSprites+=!gSprites[i].inUse;
     if (freeObjects<=2 || freeSprites<=4)return FALSE;
     s32 px,py;
-    AtlasWorld_GetPosition(&px,&py);
+    if (!SettledMountPlayer(&px,&py) || t->x!=px || t->y!=py)return FALSE;
     static const s8 dx[]={0,0,-1,1},dy[]={1,-1,0,0};
     for (unsigned i=0;i<4;i++)
     {
@@ -418,7 +506,9 @@ bool8 AtlasWildlife_EndMount(const struct AtlasActorSpawnKey *key)
         if (result==ATLAS_ACTOR_SPAWN_COMMITTED)
         {
             sAttached[slot]=sMountedResident;
-            AtlasRoam_Record(t,wx,wy);
+            // The native commit is already proven. The token and adjacent
+            // position were preflighted, so this cannot allocate or evict.
+            (void)AtlasRoam_ExcursionRelease(&sRoam,t,wx,wy);
             sMountedResident=0;
             t->live=TRUE;
             sLayerCooldown=TRUE;
@@ -522,7 +612,7 @@ static void WildlifeTick(void)
         if (!gObjectEvents[i].active) freeObjects++;
     }
     for (i=0;i<MAX_SPRITES;i++) if (!gSprites[i].inUse) freeSprites++;
-    if (!HasGraphicsSpace(spawn.graphicsId)) return;
+    if (!AtlasRoam_CanAttach(&sRoam,&key,x,y) || !HasGraphicsSpace(spawn.graphicsId)) return;
     object.localId=100+slot;
     object.graphicsId=spawn.graphicsId;
     object.kind=OBJ_KIND_NORMAL;

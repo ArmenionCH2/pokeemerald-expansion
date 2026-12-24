@@ -489,6 +489,8 @@ $(C_BUILDDIR)/atlas_transport_profile.o: include/atlas_transport_profile.h $(C_S
 $(C_BUILDDIR)/atlas_transport.o $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_behavior.o $(C_BUILDDIR)/atlas_wildlife.o $(C_BUILDDIR)/field_control_avatar.o $(C_BUILDDIR)/field_player_avatar.o: include/atlas_transport_profile.h include/atlas_transport.h include/atlas_mount.h
 $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_transport_terrain.o $(C_BUILDDIR)/atlas_wildlife.o: include/atlas_transport_terrain.h
 $(C_BUILDDIR)/atlas_ride_trust.o $(C_BUILDDIR)/atlas_behavior.o: include/atlas_ride_trust.h
+# Resident excursion storage and movement contracts are shared by native and detached actors.
+$(C_BUILDDIR)/atlas_roam.o $(C_BUILDDIR)/atlas_wildlife.o $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_behavior.o $(C_BUILDDIR)/atlas_ecology.o $(C_BUILDDIR)/atlas_field_native.o: include/atlas_roam.h
 
 $(C_BUILDDIR)/%.o: $(C_SUBDIR)/%.c
 ifneq ($(KEEP_TEMPS),1)

@@ -16,6 +16,7 @@
 #include "../../include/atlas_calls.h"
 #include "../../include/atlas_intent.h"
 #include "../../include/atlas_state.h"
+#include "../../include/atlas_discovery.h"
 #include "../../include/atlas_world.h"
 #include "../../include/atlas_place.h"
 #include "../../include/atlas_tiles.h"
@@ -34,6 +35,10 @@ static void mapCaveArchiveCheck(void);
 static void mapSnapshot(struct AtlasSaveState *state);
 static unsigned mapExactCount(const struct AtlasSaveState *state,unsigned layer);
 static void mapCheckHistoryLayer(const struct AtlasSaveState *a,const struct AtlasSaveState *b,unsigned layer);
+static void mapObserveCaveStart(const struct AtlasSaveState *initial);
+static void mapObserveCaveFrame(void);
+static void mapObserveCaveFinish(void);
+static bool8 caveDiscoveryObserved;
 static bool8 startMenuReady(void);
 static void waitForStartMenu(void);
 static void openStartMenu(void);
@@ -107,6 +112,7 @@ static void frames(unsigned keys,unsigned count)
     while(count--)
     {
         core->runFrame(core);elapsedFrames++;
+        if(caveDiscoveryObserved)mapObserveCaveFrame();
         if(profilingGeneration)
         {
             unsigned state=core->busRead8(core,creationStateAddr);
@@ -557,6 +563,7 @@ static void caveTour(uint32_t savePointer)
     printf("PASS entered through the cliff mouth, ladder in view, no surface actors\n");
     caveMapCheck("build/atlas-emulator/map-cave-entry.ppm");
     struct AtlasSaveState caveEntry,caveFar;mapSnapshot(&caveEntry);
+    mapObserveCaveStart(&caveEntry);
 
     // Discover a path using only the loaded map, independent of the generator.
     int queue[400]={50}, parent[400], path[400], count=1, length=0;
@@ -588,8 +595,9 @@ static void caveTour(uint32_t savePointer)
     printf("PASS visited farthest cave tile after %d steps, all %d open tiles reachable\n",length,count);
     caveMapCheck("build/atlas-emulator/map-cave-far.ppm");
     mapSnapshot(&caveFar);
-    assert(mapExactCount(&caveFar,ATLAS_DISCOVERY_CAVE)>mapExactCount(&caveEntry,ATLAS_DISCOVERY_CAVE));
-    assert(mapExactCount(&caveFar,ATLAS_DISCOVERY_SURFACE)==mapExactCount(&caveEntry,ATLAS_DISCOVERY_SURFACE));
+    mapObserveCaveFinish();
+    // Per-frame observer proves this exact cave grew. An older cave record
+    // may also legally compact, so a global cave bit total is not monotonic.
     mapCheckHistoryLayer(&caveFar,&caveEntry,ATLAS_DISCOVERY_SURFACE);
     mapCheckHistoryLayer(&caveFar,&caveEntry,ATLAS_DISCOVERY_UNDERWATER);
     featureColdContinue(48);

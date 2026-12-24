@@ -27,7 +27,7 @@ static void Crowd(void)
         struct AtlasTrack *t=AtlasRoam_Attach(&pool,&key,key.worldX,key.worldY);
         assert(t && t->live);
     }
-    assert(pool.count==50 && sizeof(pool)==1212);
+    assert(pool.count==50 && sizeof(pool)==1260);
     struct AtlasActorSpawnKey extra=Birth(1000);
     assert(!AtlasRoam_Attach(&pool,&extra,1000,0));
     for (unsigned i=3; i<ATLAS_TRACKS; i++) pool.tracks[i].live=FALSE;
@@ -97,9 +97,178 @@ static void CheckLayerPool(void)
     puts("PASS same XY layers, layer-filtered occupancy/return and 40+10 bounded retention");
 }
 
+static void RideEast(struct AtlasRoam *p,struct AtlasTrack *t,unsigned n)
+{
+    assert(AtlasRoam_ExcursionBegin(p,t));
+    for (unsigned i=0;i<n;i++) assert(AtlasRoam_ExcursionMove(p,t,t->x+1,t->y));
+    assert(AtlasRoam_ExcursionRelease(p,t,t->x,t->y));
+}
+
+static void CheckExcursions(void)
+{
+    struct AtlasRoam p={0};
+    struct AtlasActorSpawnKey key=Birth(-9),other=Birth(94);
+    struct AtlasTrack *a=AtlasRoam_Attach(&p,&key,key.worldX,0),
+                      *b=AtlasRoam_Attach(&p,&other,other.worldX,0);
+    assert(a && b && AtlasRoam_ExcursionAvailable(&p,a));
+    AtlasRoam_Record(a,a->x+1,0);
+    assert(a->steps==1);
+    struct AtlasRoam original=p;
+    assert(AtlasRoam_ExcursionBegin(&p,a));
+    assert(AtlasRoam_ExcursionTracked(&p,a) && AtlasRoam_ExcursionActive(&p,a));
+    assert(!AtlasRoam_ExcursionBegin(&p,b) && !AtlasRoam_ExcursionAvailable(&p,b));
+    assert(!AtlasRoam_CanAttach(&p,&key,a->x,0));
+    assert(AtlasRoam_ExcursionCancel(&p,a));
+    assert(!memcmp(&p,&original,sizeof(p)));
+
+    assert(AtlasRoam_ExcursionBegin(&p,a));
+    // Invalid steps cannot move the resident, consume its reservation, or
+    // attach a replacement if a synchronous owner temporarily drops live.
+    struct AtlasRoam reserved=p;
+    assert(!AtlasRoam_ExcursionMove(&p,a,a->x+2,0));
+    assert(!AtlasRoam_ExcursionMove(&p,a,a->x+1,1));
+    assert(!AtlasRoam_ExcursionMove(&p,a,INT32_MIN,INT32_MIN));
+    assert(!memcmp(&p,&reserved,sizeof(p)));
+    a->live=FALSE;
+    assert(!AtlasRoam_ExcursionMove(&p,a,a->x+1,0));
+    assert(!AtlasRoam_Near(&p,a->x+3,0));
+    bool8 open=TRUE;
+    AtlasRoam_Step(&p,a,TRUE,180,Permit,&open);
+    a->live=TRUE;
+    assert(!memcmp(&p,&reserved,sizeof(p)));
+    for (unsigned i=0;i<48;i++)
+        assert(AtlasRoam_ExcursionMove(&p,a,a->x+1,0) && !a->steps && !a->trail);
+    assert(a->x==40 && !AtlasRoam_ExcursionCancel(&p,a));
+    assert(!AtlasRoam_ExcursionRelease(&p,a,a->x+2,0));
+    assert(AtlasRoam_ExcursionRelease(&p,a,a->x,1));
+    assert(a->x==40 && a->y==1 && !a->steps && !a->trail);
+    assert(!AtlasRoam_ExcursionActive(&p,a) && AtlasRoam_ExcursionTracked(&p,a));
+    assert(AtlasRoam_Find(&p,&key)==a);
+    struct AtlasActorSpawnKey actual=AtlasRoam_Key(&p,a);
+    assert(AtlasActor_SpawnKeyEquals(&actual,&key));
+    assert(!AtlasRoam_CanAttach(&p,&key,key.worldX,key.worldY));
+    assert(!AtlasRoam_CanAttach(&p,&key,a->x,a->y)); // still native owned
+    assert(AtlasRoam_OccupiedLayer(&p,40,1,ATLAS_LAYER_SURFACE));
+    assert(!AtlasRoam_OccupiedLayer(&p,key.worldX,key.worldY,ATLAS_LAYER_SURFACE));
+    // Cancellation after re-reserving an already displaced resident retains
+    // the original anchor and exact track state.
+    struct AtlasRoam displaced=p;
+    assert(AtlasRoam_ExcursionBegin(&p,a));
+    assert(AtlasRoam_ExcursionCancel(&p,a));
+    assert(!memcmp(&p,&displaced,sizeof(p)));
+    a->live=FALSE;
+    assert(AtlasRoam_CanAttach(&p,&key,a->x,a->y));
+    assert(!AtlasRoam_Attach(&p,&key,key.worldX,key.worldY));
+    assert(AtlasRoam_Near(&p,a->x+4,a->y)==a);
+    assert(!AtlasRoam_Near(&p,key.worldX+3,key.worldY));
+    assert(AtlasRoam_InRange(&p,a,46,1));assert(!AtlasRoam_InRange(&p,a,47,1));
+    // A former ride is not proof of a traversable trail through unloaded
+    // terrain; a detached relocated actor must not retrace it.
+    for (unsigned i=0;i<200;i++) AtlasRoam_Step(&p,a,TRUE,180,Permit,NULL);
+    assert(a->x==40 && a->y==1 && !a->steps);
+    for (unsigned i=0;i<200;i++)
+    {
+        AtlasRoam_Step(&p,a,TRUE,180,Permit,&open);
+        assert(AtlasRoam_ExcursionWithin(40,1,a->x,a->y,6));
+        assert(AtlasRoam_Find(&p,&key)==a);
+    }
+    // Native normal local movement can leave the local radius briefly;
+    // detached policy then permits only improvement toward new anchor.
+    AtlasRoam_Record(a,49,1);assert(!a->steps);
+    assert(AtlasRoam_InRange(&p,a,48,1));
+    assert(!AtlasRoam_InRange(&p,a,50,1));
+    assert(AtlasRoam_Attach(&p,&key,a->x,a->y)==a);
+    assert(AtlasRoam_ExcursionBegin(&p,a));
+    for (unsigned i=0;i<58;i++) assert(AtlasRoam_ExcursionMove(&p,a,a->x-1,a->y));
+    assert(a->x==key.worldX);
+    assert(AtlasRoam_ExcursionRelease(&p,a,a->x,0)); // near original home
+    assert(!AtlasRoam_ExcursionTracked(&p,a));
+    assert(AtlasActor_SpawnKeyEquals(&key,&actual));
+
+    // Fill all four relocation anchors, preserve them indefinitely for this
+    // session, and test the ordinary layer eviction floor under pressure.
+    memset(&p,0,sizeof(p));
+    struct AtlasActorSpawnKey keys[5];
+    struct AtlasTrack *retained[4];
+    for (unsigned i=0;i<5;i++)
+    {
+        keys[i]=Birth(1000+i*100);
+        struct AtlasTrack *t=AtlasRoam_Attach(&p,&keys[i],keys[i].worldX,0);
+        assert(t);
+        if (i==4)
+        {
+            assert(!AtlasRoam_ExcursionAvailable(&p,t) && !AtlasRoam_ExcursionBegin(&p,t));
+            t->live=FALSE;
+        }
+        else {retained[i]=t;RideEast(&p,t,20);t->live=FALSE;}
+    }
+    for (unsigned i=0;i<300;i++)
+    {
+        struct AtlasActorSpawnKey fresh;
+        assert(AtlasActor_MakeSpawnKeyLayer(&fresh,7,5000+i*16,0,42,1,i%2));
+        struct AtlasTrack *t=AtlasRoam_Attach(&p,&fresh,fresh.worldX,0);
+        assert(t);t->live=FALSE;
+        for (unsigned j=0;j<4;j++)
+        {
+            assert(AtlasRoam_Find(&p,&keys[j])==retained[j]);
+            assert(AtlasRoam_ExcursionTracked(&p,retained[j]));
+            assert(!AtlasRoam_CanAttach(&p,&keys[j],keys[j].worldX,0));
+        }
+    }
+    assert(p.count==50);
+    struct AtlasTrack *r=retained[0];
+    assert(AtlasRoam_Attach(&p,&keys[0],r->x,r->y)==r);
+    assert(AtlasRoam_ExcursionBegin(&p,r));
+    assert(AtlasRoam_ExcursionMove(&p,r,r->x-1,r->y));
+    assert(AtlasRoam_ExcursionRelease(&p,r,r->x,r->y)); // simulated abandon
+    r->live=FALSE;
+    assert(AtlasRoam_ExcursionTracked(&p,r));
+    // Refuse native admission before external ownership commits if no
+    // permitted track can be replaced. Four retained and 46 live records.
+    for(unsigned i=0;i<p.count;i++) p.tracks[i].live=!AtlasRoam_ExcursionTracked(&p,&p.tracks[i]);
+    struct AtlasActorSpawnKey fresh=Birth(30000);
+    assert(!AtlasRoam_CanAttach(&p,&fresh,fresh.worldX,0) && !AtlasRoam_Attach(&p,&fresh,fresh.worldX,0));
+    assert(AtlasRoam_Attach(&p,&keys[0],r->x,r->y)==r);
+    assert(AtlasRoam_ExcursionBegin(&p,r));
+    for(unsigned i=0;i<19;i++) assert(AtlasRoam_ExcursionMove(&p,r,r->x-1,0));
+    assert(AtlasRoam_ExcursionRelease(&p,r,r->x,0) && !AtlasRoam_ExcursionTracked(&p,r));
+    r->live=FALSE;
+    assert(AtlasRoam_CanAttach(&p,&fresh,fresh.worldX,0));
+    assert(AtlasRoam_Attach(&p,&fresh,fresh.worldX,0)==r);
+    assert(!AtlasRoam_Find(&p,&keys[0]));
+    for(unsigned i=1;i<4;i++) assert(AtlasRoam_Find(&p,&keys[i])==retained[i]);
+    memset(&p,0,sizeof(p));assert(!AtlasRoam_Find(&p,&keys[1]));
+    struct AtlasActorSpawnKey underwater=keys[0];underwater.layer=ATLAS_LAYER_UNDERWATER;
+    r=AtlasRoam_Attach(&p,&underwater,underwater.worldX,0);
+    assert(r && !AtlasRoam_ExcursionAvailable(&p,r) && !AtlasRoam_ExcursionBegin(&p,r));
+    puts("PASS four retained relocation anchors, immutable origin, no duplicate/eviction, transactional rollback, local wander, home return and bounded admission preflight");
+}
+
+static void CheckExcursionBoundary(void)
+{
+    unsigned checks=0;
+    const s32 origins[]={0,1,ATLAS_WORLD_WIDTH-1,ATLAS_WORLD_WIDTH/2};
+    const s32 latitudes[]={0,-ATLAS_WORLD_HALF_HEIGHT,ATLAS_WORLD_HALF_HEIGHT-1};
+    for(unsigned i=0;i<sizeof(origins)/sizeof(*origins);i++)
+    for(unsigned j=0;j<sizeof(latitudes)/sizeof(*latitudes);j++)
+    for(int dx=-50;dx<=50;dx++)
+    for(int dy=-50;dy<=50;dy++)
+    {
+        s32 x=origins[i]+dx,y=latitudes[j]+dy;
+        bool8 expected=y>=-ATLAS_WORLD_HALF_HEIGHT && y<ATLAS_WORLD_HALF_HEIGHT && abs(dx)+abs(dy)<=48;
+        assert(AtlasRoam_ExcursionWithin(origins[i],latitudes[j],x,y,48)==expected);
+        checks++;
+    }
+    assert(!AtlasRoam_ExcursionWithin(0,INT32_MIN,0,0,48));
+    assert(!AtlasRoam_ExcursionWithin(0,0,0,INT32_MAX,48));
+    printf("PASS %u seam/pole/48-tile excursion boundary checks\n",checks);
+}
+
 int main(void)
 {
     CheckLayerPool();
+    CheckExcursions();
+    CheckExcursionBoundary();
     Crowd();
     struct AtlasRoam pool = {0};
     struct AtlasActorSpawnKey key = Birth(-1);

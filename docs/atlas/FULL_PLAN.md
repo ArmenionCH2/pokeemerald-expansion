@@ -62,7 +62,7 @@
 - A layered world is desired: surface, underground/caves and suitable elevated or aerial/underwater areas. This need not be visually represented as fully continuous 3D; player-facing continuity matters.
 - Bridges, passes, cave entrances, water routes and other connections should make exploration feel physically grounded.
 - Above-ground overhangs and roofs should not make the player's position unreadable; interior/cave presentation should remain clear.
-- Pokémon with relevant abilities can make different terrain accessible: swimming, flying, burrowing, riding and other species-appropriate movement, with natural limitations. See [property-driven transportation](TRANSPORTATION.md) for the current implementation and agreed transport design.
+- Pokémon with relevant abilities can make different terrain accessible: swimming, flying, burrowing, riding and other species-appropriate movement, with natural limitations.
 - Terrain may be transformed, destroyed or constructed by applicable moves and environmental events. Examples: fire scorches grass, cold freezes water, water creates wet patches, suitable moves raise rock or encourage plant growth.
 - Terrain changes can be temporary, condition-dependent or persistent. Their recovery follows plausible environmental causes rather than arbitrary resets.
 - Wild Pokémon can also affect the environment through their own behavior; the world is not exclusively editable by the player.

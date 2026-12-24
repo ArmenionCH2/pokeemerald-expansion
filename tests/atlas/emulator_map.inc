@@ -3,6 +3,19 @@
  * checks use palette colors sampled from the actual rendered framebuffer. */
 static void mapSnapshot(struct AtlasSaveState *state)
 {
+    // mGBA may end a display frame inside the native journal's memmove.
+    // Observe the completed field transaction, not partially copied bytes.
+    // CPU stepping is ordinary game execution (no writes or fixture calls).
+    // Do not silently burn additional display frames or accept corruption.
+    uint32_t updating=symbol("sAtlasDiscoveryUpdating");
+    if(core->busRead8(core,updating))
+    {
+        uint32_t display=core->frameCounter(core);
+        unsigned steps=0;
+        while(core->busRead8(core,updating) && steps<100000){core->step(core);steps++;}
+        assert(!core->busRead8(core,updating) && core->frameCounter(core)==display);
+        printf("Discovery observer waited %u native instructions for committed display frame %u\n",steps,elapsedFrames);
+    }
     bytes(core->busRead32(core,symbol("gSaveBlock3Ptr")),state,sizeof(*state));
     assert(state->magic==ATLAS_STATE_MAGIC && state->version==ATLAS_STATE_VERSION);
 }
@@ -69,6 +82,134 @@ static unsigned mapExactCount(const struct AtlasSaveState *state,unsigned layer)
         at+=size;
     }
     return count;
+}
+/* V3 has one shared adaptive journal and separate permanent histories.
+ * For each native frame inside one known cave, independently reconstruct
+ * the only legal write: grow this cave's exact record, evict the minimum
+ * oldest prefix needed for its actual encoded size, preserve every other
+ * surviving record byte-for-byte in original order. This proves pressure
+ * eviction, not merely a weaker assertion that another layer lost tiles.
+ * The field batches all visible cave marks into a single chunk per frame. */
+struct CaveObserverRecord {unsigned offset,size,kind;};
+static struct AtlasSaveState caveObservedPrevious;
+static s32 caveObservedX,caveObservedY;
+static unsigned caveObservedWrites,caveObservedEvictions[ATLAS_DISCOVERY_LAYER_COUNT],caveObservedBytes;
+
+static unsigned caveObserverRecords(const struct AtlasSaveState *state,
+    struct CaveObserverRecord records[ATLAS_DISCOVERY_MAX_CHUNKS],unsigned *anchor)
+{
+    unsigned at=0;
+    *anchor=ATLAS_DISCOVERY_MAX_CHUNKS;
+    assert(state->count<=ATLAS_DISCOVERY_MAX_CHUNKS);
+    for(unsigned i=0;i<state->count;i++)
+    {
+        assert(at+7<=ATLAS_DISCOVERY_BYTES);
+        const u8 *p=state->journal+at;
+        unsigned kind=readJournal24(p)>>22;
+        assert(kind<ATLAS_DISCOVERY_LAYER_COUNT);
+        unsigned h=kind==ATLAS_DISCOVERY_CAVE?8:7;
+        assert(at+h<=ATLAS_DISCOVERY_BYTES);
+        unsigned fmt=p[h-1],runs=fmt&127,size=h+(runs?runs*4:50);
+        assert(runs<=12 && fmt!=128 && at+size<=ATLAS_DISCOVERY_BYTES);
+        records[i]=(struct CaveObserverRecord){at,size,kind};
+        if(kind==ATLAS_DISCOVERY_CAVE)
+        {
+            assert(!(p[6]&0xE0));
+            s32 x=(readJournal24(p)&0x3FFFFF)|((u32)(p[6]&15)<<22);
+            s32 y=(s32)(readJournal24(p+3)|((u32)(p[6]&16)<<20))-ATLAS_WORLD_HALF_HEIGHT;
+            if(x==caveObservedX && y==caveObservedY)
+            {
+                assert(*anchor==ATLAS_DISCOVERY_MAX_CHUNKS);
+                *anchor=i;
+            }
+        }
+        at+=size;
+    }
+    assert(*anchor<state->count);
+    return at;
+}
+static void caveObserverBits(const struct AtlasSaveState *state,const struct CaveObserverRecord *r,u8 out[50])
+{
+    assert(r->kind==ATLAS_DISCOVERY_CAVE);
+    const u8 *p=state->journal+r->offset;
+    unsigned fmt=p[7],runs=fmt&127,previous=0;
+    memset(out,0,50);
+    if(!fmt){memcpy(out,p+8,50);return;}
+    for(unsigned i=0;i<runs;i++)
+    {
+        unsigned first=readJournal16(p+8+4*i),last=readJournal16(p+10+4*i);
+        assert(first<=last && last<400 && (!i || first>previous+1));
+        for(unsigned t=first;t<=last;t++)
+        {
+            unsigned bit=fmt&128?(t%20)*20+t/20:t;
+            out[bit/8]|=1u<<(bit%8);
+        }
+        previous=last;
+    }
+}
+static void mapObserveCaveStart(const struct AtlasSaveState *initial)
+{
+    nativeWorldPosition(&caveObservedX,&caveObservedY,TRUE);
+    caveObservedPrevious=*initial;
+    caveObservedWrites=caveObservedBytes=0;
+    memset(caveObservedEvictions,0,sizeof(caveObservedEvictions));
+    caveDiscoveryObserved=TRUE;
+}
+static void mapObserveCaveFrame(void)
+{
+    struct AtlasSaveState current;
+    const struct AtlasSaveState *before=&caveObservedPrevious;
+    mapSnapshot(&current);
+    assert(before->seed==current.seed);
+    for(unsigned l=0;l<ATLAS_DISCOVERY_LAYER_COUNT;l++)mapCheckHistoryLayer(before,&current,l);
+    if(before->count==current.count && !memcmp(before->journal,current.journal,ATLAS_DISCOVERY_BYTES))
+    {
+        // Explicit temporary pin actions during the map check are separately
+        // verified by caveMapCheck; no exploration bytes may change there.
+        caveObservedPrevious=current;return;
+    }
+    assert(!memcmp(before->journal+ATLAS_PIN_OFFSET,current.journal+ATLAS_PIN_OFFSET,
+                   ATLAS_JOURNAL_BYTES-ATLAS_PIN_OFFSET));
+    struct CaveObserverRecord old[ATLAS_DISCOVERY_MAX_CHUNKS],next[ATLAS_DISCOVERY_MAX_CHUNKS];
+    unsigned oa,na;
+    unsigned oldUsed=caveObserverRecords(before,old,&oa),newUsed=caveObserverRecords(&current,next,&na);
+    assert(na==current.count-1u);
+    u8 oldBits[50],newBits[50];caveObserverBits(before,&old[oa],oldBits);caveObserverBits(&current,&next[na],newBits);
+    bool8 grew=FALSE;
+    for(unsigned i=0;i<50;i++)
+    {
+        assert((oldBits[i]&newBits[i])==oldBits[i]);
+        grew|=oldBits[i]!=newBits[i];
+    }
+    assert(grew && countBits(newBits,50)-countBits(oldBits,50)<=ATLAS_DISCOVERY_FRAME_BUDGET);
+    unsigned remaining=oldUsed-old[oa].size,index=0,dropBytes=0;
+    for(unsigned i=0;i<before->count;i++)
+    {
+        if(i==oa)continue;
+        if(remaining+next[na].size>ATLAS_DISCOVERY_BYTES)
+        {
+            remaining-=old[i].size;
+            caveObservedEvictions[old[i].kind]++;
+            caveObservedBytes+=old[i].size;
+            dropBytes+=old[i].size;
+            continue;
+        }
+        assert(index<na && old[i].size==next[index].size);
+        assert(!memcmp(before->journal+old[i].offset,current.journal+next[index].offset,old[i].size));
+        index++;
+    }
+    assert(index==na && remaining+next[na].size==newUsed && newUsed<=ATLAS_DISCOVERY_BYTES);
+    if(dropBytes)printf("Cave journal pressure at frame %u: %u used - %u old cave + %u grown cave > %u; drop %u oldest bytes, now %u used\n",
+                       elapsedFrames,oldUsed,old[oa].size,next[na].size,ATLAS_DISCOVERY_BYTES,dropBytes,newUsed);
+    caveObservedWrites++;
+    caveObservedPrevious=current;
+}
+static void mapObserveCaveFinish(void)
+{
+    caveDiscoveryObserved=FALSE;
+    assert(caveObservedWrites);
+    printf("PASS cave discovery %u exact writes: capacity-necessary oldest evictions surface=%u underwater=%u cave=%u (%u bytes); all survivors and permanent histories intact\n",
+           caveObservedWrites,caveObservedEvictions[0],caveObservedEvictions[1],caveObservedEvictions[2],caveObservedBytes);
 }
 static void mapCheckDiscovery(const struct AtlasSaveState *a,const struct AtlasSaveState *b)
 {

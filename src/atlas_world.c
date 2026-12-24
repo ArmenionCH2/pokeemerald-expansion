@@ -158,6 +158,9 @@ static void TickAtlasClock(void)
 
 static EWRAM_DATA bool8 sBedVisible = FALSE;
 static struct AtlasDiscoveryCursor sDiscovery;
+// Observers may stop at a display boundary inside native memmove/encoding.
+// The journal is authoritative only after this synchronous batch completes.
+static EWRAM_DATA volatile bool8 sAtlasDiscoveryUpdating = FALSE;
 #define DISCOVERY_SIDE (2*ATLAS_DISCOVERY_RADIUS_MAX+1)
 static u16 sDiscoverySeen[DISCOVERY_SIDE];
 extern bool8 gAtlasMapActive;
@@ -303,12 +306,15 @@ static void CommitDiscovery(struct DiscoveryFieldFrame *frame)
     // Merge each touched chunk once, avoiding one journal decode/encode per
     // individual visible tile. The recent window remembers only successful
     // durable marks; rejected/corrupt updates are never pretended discovered.
+    if(!frame->count)return;
+    sAtlasDiscoveryUpdating=TRUE;
     for(unsigned i=0;i<frame->count;i++)
         if(AtlasState_MarkChunk(&gSaveBlock3Ptr->atlas,&frame->chunks[i]))
             for(unsigned m=0;m<frame->marked;m++)
                 if(frame->marks[m].chunk==i)
                     sDiscoverySeen[frame->marks[m].dy+ATLAS_DISCOVERY_RADIUS_MAX]
                         |=1u<<(frame->marks[m].dx+ATLAS_DISCOVERY_RADIUS_MAX);
+    sAtlasDiscoveryUpdating=FALSE;
 }
 
 static bool8 DiscoveryCardinalStride(u8 action)

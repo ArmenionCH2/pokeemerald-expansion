@@ -45,7 +45,7 @@ static bool8 Approach(const struct AtlasTrack *t, s32 x, s32 y, bool8 trail, voi
 }
 
 // Look along four short, clear lanes. Only the first legal approach is
-// pursued. Exact collision, grade, occupancy and home range still apply.
+// pursued. Exact collision, grade, occupancy and local territory range still apply.
 static bool8 Farm(const struct AtlasFarmView *view, struct AtlasRoam *pool, struct AtlasTrack *t,
                   struct AtlasOrchard *farm, u8 id, bool8 hungry)
 {
@@ -82,7 +82,7 @@ static bool8 Farm(const struct AtlasFarmView *view, struct AtlasRoam *pool, stru
             else if (hungry && !t->steps && AtlasOrchard_Stock(farm,wx,wy))
             {
                 struct Route route={view->permit,view->context,AtlasRoam_X(t->x+dx[dir]),t->y+dy[dir]};
-                if (!AtlasRoam_InRange(t,route.x,route.y)
+                if (!AtlasRoam_InRange(pool,t,route.x,route.y)
                  || !view->permit(t,route.x,route.y,FALSE,view->context)
                  || AtlasRoam_OccupiedLayer(pool,route.x,route.y,t->layer)) continue;
                 AtlasRoam_Step(pool,t,TRUE,ATLAS_TRACKS,Approach,&route);

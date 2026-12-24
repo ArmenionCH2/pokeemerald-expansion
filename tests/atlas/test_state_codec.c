@@ -211,9 +211,59 @@ static void LayersAndPins(void)
     state=before;assert(AtlasState_ClearPin(&state,1));assert(AtlasState_GetDestination(&state)==ATLAS_PIN_NONE);
     assert(!AtlasState_GetPin(&state,1,&out));assert(AtlasState_Valid(&state,123));
 }
+static void CrossLayerPressure(void)
+{
+    struct AtlasSaveState state,before;
+    struct AtlasDiscoveryChunk mark={0},a,b;
+    AtlasState_Init(&state,123);
+    // 16 incompressible checkerboards occupy 912 bytes. Alternate layers
+    // so the oldest surface loses exact detail first, not the newer
+    // underwater record or either layer's permanent geographic history.
+    const s32 stride=ATLAS_WORLD_WIDTH/ATLAS_HISTORY_WIDTH/20+1;
+    for(unsigned n=0;n<16;n++)
+    {
+        // Distinct coarse cells ensure the evicted record's history bit
+        // is unique, not accidentally preserved by another nearby visit.
+        mark.x=n*stride;mark.y=0;mark.layer=n&1;
+        memset(mark.tiles,0,sizeof(mark.tiles));
+        for(unsigned t=0;t<400;t++)
+            if(!((t/20+t%20)&1))mark.tiles[t/8]|=1u<<(t%8);
+        assert(AtlasState_MarkChunk(&state,&mark));
+    }
+    assert(state.count==16 && AtlasState_UsedBytes(&state)==16*57);
+    assert(AtlasState_Mark(&state,ATLAS_DISCOVERY_CAVE,0,0,1234,5678));
+    struct AtlasMapPin pin={.x=0,.y=0,.caveX=1234,.caveY=5678,.layer=ATLAS_DISCOVERY_CAVE};
+    assert(AtlasState_SetPin(&state,0,&pin) && AtlasState_SetDestination(&state,0));
+    assert(state.count==17 && AtlasState_UsedBytes(&state)==16*57+12);
+    before=state;
+    assert(AtlasState_Query(&before,ATLAS_DISCOVERY_SURFACE,0,0,0,0)==ATLAS_DISCOVERY_EXACT);
+    mark.x=1234;mark.y=5678;mark.layer=ATLAS_DISCOVERY_CAVE;
+    assert(AtlasState_MarkChunk(&state,&mark));
+    // 912+58 would exceed 967. Exactly the oldest 57-byte record
+    // is dropped, 15 surviving surface/underwater records are unchanged,
+    // and the same cave's 200 actual marked tiles remain exact.
+    assert(AtlasState_UsedBytes(&state)==15*57+58 && state.count==16);
+    assert(AtlasState_Valid(&state,123));
+    assert(!memcmp(state.journal+ATLAS_HISTORY_OFFSET,before.journal+ATLAS_HISTORY_OFFSET,
+                   ATLAS_JOURNAL_BYTES-ATLAS_HISTORY_OFFSET));
+    assert(AtlasState_Query(&state,ATLAS_DISCOVERY_SURFACE,0,0,0,0)==ATLAS_DISCOVERY_COARSE);
+    assert(AtlasState_Query(&state,ATLAS_DISCOVERY_UNDERWATER,stride*20,0,0,0)==ATLAS_DISCOVERY_EXACT);
+    assert(AtlasState_Query(&state,ATLAS_DISCOVERY_SURFACE,stride*20,0,0,0)==ATLAS_DISCOVERY_UNKNOWN);
+    for(unsigned t=0;t<400;t++)
+        assert(AtlasState_Query(&state,ATLAS_DISCOVERY_SURFACE,t%20,t/20,0,0)==ATLAS_DISCOVERY_COARSE);
+    for(unsigned i=0;i<15;i++)
+    {
+        assert(AtlasState_GetDiscoveryChunk(&before,i+1,&a));
+        assert(AtlasState_GetDiscoveryChunk(&state,i,&b));
+        assert(a.x==b.x && a.y==b.y && a.layer==b.layer && !memcmp(a.tiles,b.tiles,50));
+    }
+    for(unsigned t=0;t<400;t++)
+        assert(Exact(&state,ATLAS_DISCOVERY_CAVE,t%20,t/20,1234,5678)==!((t/20+t%20)&1));
+    puts("PASS cave exact growth evicts only necessary oldest surface detail, retains other layers and permanent history/pins");
+}
 int main(void)
 {
-    RandomCoverage();LongWalks();LegacyUpgrade();LayersAndPins();
+    RandomCoverage();LongWalks();LegacyUpgrade();LayersAndPins();CrossLayerPressure();
     puts("PASS adaptive journal, exact/approx history, old v1/v2 migration, independent layers/caves, bounded pins and capacity");
     return 0;
 }
