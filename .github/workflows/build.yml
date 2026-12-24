@@ -57,8 +57,10 @@ jobs:
           python3 dev_scripts/test_atlas_emulator.py --generation 39 --tour linked-terrain-visual
           python3 dev_scripts/test_atlas_emulator.py --generation 39 --tour seabed-visual
           python3 dev_scripts/test_atlas_emulator.py --generation 40 --tour seabed-visual
-          python3 dev_scripts/test_atlas_emulator.py --tour waterfall-visual
-          ATLAS_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour waterfall-visual
+          python3 dev_scripts/test_atlas_emulator.py --generation 41 --tour waterfall-visual
+          ATLAS_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --generation 41 --tour waterfall-visual
+          python3 dev_scripts/test_atlas_emulator.py --tour gorge-visual
+          ATLAS_GORGE_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour gorge-visual
       - name: Native Atlas smoke test
         run: python3 dev_scripts/test_atlas_emulator.py --smoke-rtc=1744718435000
       - name: Package AtlasGBA ROM

@@ -2,6 +2,7 @@
  * clipped pieces directly so rare endpoints, zero lengths, overlap ordering,
  * all valley bands and bucket edges do not depend on random macro worlds. */
 #include "../../src/atlas_water.c"
+#include "legacy_prewater_stub.h"
 #include <assert.h>
 #include <stdio.h>
 u8 AtlasDune_Envelope(s32 x,s32 y,const struct AtlasPlanSample *p){return 0;}

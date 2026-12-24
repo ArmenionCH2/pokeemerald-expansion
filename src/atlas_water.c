@@ -4,6 +4,8 @@
 #include "atlas_dune.h"
 #include "atlas_water.h"
 #include "atlas_waterfall_profile.h"
+#include "atlas_landscape.h"
+#include "atlas_gorge_profile.h"
 
 /* Cache only short river pieces intersecting a 4 km tile-query neighborhood. */
 #define WATER_BUCKET 4096
@@ -26,13 +28,16 @@
 #define HEADWATER_FLAG 0x80
 #define CREEK_FLAG 0x8000
 #define SMALL_FALL_MASK 0x70
+#define GORGE_NEGATIVE_RAMP 1
+#define GORGE_POSITIVE_RAMP 2
 #define WATER_T_ONE 16777216
 #define COAST_ONE 1048576u
 #define COAST_QUARTER (COAST_ONE / 4)
 /* widthB's high bit marks a constant-width local creek. Bits 8–14 encode
  * its flat receiving fraction /128. Low bit 0x80 marks generation21 children;
  * bits 4..6 of flagged creek records (unused by their width1..10) retain
- * a validated compact-waterfall anchor variant from generation41 only.
+ * a validated compact-waterfall anchor variant in gen41; in gen42
+ * they describe an independently admitted gorge and its ramp side.
  * TipWidth reads the separate physical width and never treats flags as width. */
 struct RiverPiece { s16 ax, ay, bx, by; u16 ha, hb, width, widthB; };
 EWRAM_DATA static struct RiverPiece sPieceBank[4][WATER_SEGMENTS] = {{{0}}};
@@ -41,10 +46,11 @@ EWRAM_DATA static struct RiverPiece sPieceBank[4][WATER_SEGMENTS] = {{{0}}};
 EWRAM_DATA static u8 sOwnerSlots[4][(WATER_SEGMENTS+1)/2] = {{0}};
 struct CreekLine {s32 ax,ay,bx,by;u16 ha,hb;u8 width,join;};
 _Static_assert(sizeof(struct AtlasSmallFall)<=sizeof(struct CreekLine), "Small waterfall shares existing preparation scratch");
+struct GorgePreparation {u8 negativeGap,positiveGap;};
 struct WaterBucket {
     s32 x,y,col,row;u32 stamp,coastLo,coastHi;u16 coastNode;
     u8 count,cursor,coastPhase,coastPart;bool8 valid,ready;
-    union {struct CreekLine creek;struct AtlasSmallFall smallFall;};
+    union {struct CreekLine creek;struct AtlasSmallFall smallFall;struct GorgePreparation gorge;};
     u8 microSlot,microProbe,microPass,microStart,microEnd;
     u8 deltaProbe,deltaSea,deltaValid;
 };
@@ -511,6 +517,7 @@ static void HeadwaterAdvance(struct WaterBucket *b)
     if(++b->microSlot==2){b->microSlot=0;b->cursor++;}
 }
 static void SmallFallPrepare(struct WaterBucket *b);
+static void GorgePrepare(struct WaterBucket *b);
 static void HeadwaterStep(struct WaterBucket *b)
 {
     while(b->cursor<b->microEnd)
@@ -572,7 +579,12 @@ static void HeadwaterStep(struct WaterBucket *b)
 static void PreparePart(void)
 {
     struct WaterBucket *b = &sBuckets[sActive];
-    if(b->microPass==3){SmallFallPrepare(b);return;}
+    if(b->microPass==3)
+    {
+        if(AtlasWorld_Generation()>=42)GorgePrepare(b);
+        else SmallFallPrepare(b);
+        return;
+    }
     if(b->microPass==2){HeadwaterStep(b);return;}
     u8 cursor = b->cursor, part = cursor % 4, node = cursor / 4;
     s32 gx = b->col + node % 4 - 1, gy = b->row + node / 4 - 1, shift = 0;
@@ -731,6 +743,165 @@ static bool8 PieceNear(const struct RiverPiece *p,int x,int y,unsigned radius)
     return cross*cross<=(s64)r*r*len;
 }
 
+/* Incised highland streams are not required to face south or be
+ * waterfalls. The conservative whole-piece containment preserves the
+ * same geometry in every cache and prevents the localized profile from
+ * reaching another bucket or the longitude/polar boundary. */
+static bool8 GorgeCarrier(const struct WaterBucket *b,const struct RiverPiece *p)
+{
+    if((p->widthB&(CREEK_FLAG|HEADWATER_FLAG))!=(CREEK_FLAG|HEADWATER_FLAG)
+        || p->width<1 || p->width>2 || p->ha<=p->hb || (p->hb>>8)<=ATLAS_PLAN_SEA)
+        return FALSE;
+    int dx=p->bx-p->ax,dy=p->by-p->ay;
+    int length=dx<0?-dx:dx;if((dy<0?-dy:dy)>length)length=dy<0?-dy:dy;
+    unsigned flow=128-((p->widthB>>8)&127);
+    if(length*(int)flow/128<144)return FALSE;
+    const int margin=100;
+    s32 ox=b->x*WATER_BUCKET,oy=b->y*WATER_BUCKET;
+    return p->ax>=margin && p->bx>=margin && p->ay>=margin && p->by>=margin
+        && p->ax<WATER_BUCKET-margin && p->bx<WATER_BUCKET-margin
+        && p->ay<WATER_BUCKET-margin && p->by<WATER_BUCKET-margin
+        && ox+p->ax<ATLAS_WORLD_WIDTH-margin && ox+p->bx<ATLAS_WORLD_WIDTH-margin
+        && oy+p->ay> -ATLAS_WORLD_HALF_HEIGHT+margin && oy+p->by> -ATLAS_WORLD_HALF_HEIGHT+margin
+        && oy+p->ay<ATLAS_WORLD_HALF_HEIGHT-margin && oy+p->by<ATLAS_WORLD_HALF_HEIGHT-margin;
+}
+
+static unsigned GorgeSide(const struct RiverPiece *p)
+{
+    unsigned code=(p->widthB&SMALL_FALL_MASK)>>4;
+    return (p->widthB&(CREEK_FLAG|HEADWATER_FLAG))==(CREEK_FLAG|HEADWATER_FLAG)
+        && code>=GORGE_NEGATIVE_RAMP && code<=GORGE_POSITIVE_RAMP?code:0;
+}
+
+static void GorgeAnchor(const struct RiverPiece *p,s32 *x,s32 *y)
+{
+    int flow=128-((p->widthB>>8)&127);
+    *x=p->ax+(p->bx-p->ax)*flow/384;
+    *y=p->ay+(p->by-p->ay)*flow/384;
+}
+static int GorgeLength(const struct RiverPiece *p)
+{
+    int dx=p->bx-p->ax,dy=p->by-p->ay;
+    if(dx<0)dx=-dx;
+    if(dy<0)dy=-dy;
+    return dx>dy?dx:dy;
+}
+static bool8 GorgeClear(const struct RiverPiece *p,unsigned own)
+{
+    s32 x,y;GorgeAnchor(p,&x,&y);
+    int dx=p->bx-p->ax,dy=p->by-p->ay,len=GorgeLength(p);
+    for(int d=-24;d<=24;d+=24)
+    {
+        int cx=x+dx*d/len,cy=y+dy*d/len;
+        for(unsigned i=0;i<sPieceCount;i++)
+        {
+            if(i==own)continue;
+            const struct RiverPiece *other=&sPieces[i];
+            unsigned radius=TipWidth(other);
+            if(radius<other->width)radius=other->width;
+            if(PieceNear(other,cx,cy,radius+48))return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/* Independently qualify a raised landscape on both sides of the river
+ * at three sections across a 48-cell corridor. Each preparation call
+ * performs at most one pure pre-water terrain query. Near and far flank
+ * samples verify that a real underlying highland supports the incision.
+ * The ordinary channel's full original grade and width are untouched. */
+static void GorgePrepare(struct WaterBucket *b)
+{
+    while(b->cursor<sPieceCount && !GorgeCarrier(b,&sPieces[b->cursor]))
+    {b->cursor++;b->microProbe=0;}
+    if(b->cursor>=sPieceCount){b->ready=TRUE;return;}
+    struct RiverPiece *p=&sPieces[b->cursor];
+    if(!b->microProbe)
+    {
+        if(!GorgeClear(p,b->cursor)){b->cursor++;return;}
+        b->gorge=(struct GorgePreparation){0};
+    }
+    unsigned probe=b->microProbe,section=probe/4,side=probe&1;
+    int dx=p->bx-p->ax,dy=p->by-p->ay,len=GorgeLength(p);
+    s32 x,y;GorgeAnchor(p,&x,&y);
+    int along=(int)section*24-24;
+    int across=(p->width+((probe&2)?8:4))*(side?1:-1);
+    x+=dx*along/len+dy*across/len;
+    y+=dy*along/len-dx*across/len;
+    int dot=(x-p->ax)*dx+(y-p->ay)*dy,length=dx*dx+dy*dy;
+    unsigned bed=PieceHeight(p,dot,length);
+    struct AtlasGroundProfile ground;
+    if(!AtlasTerrain_PreWaterProfile(b->x*WATER_BUCKET+x,b->y*WATER_BUCKET+y,&ground)
+        || !ground.highland || ground.height<166 || ground.height<bed+ATLAS_GORGE_WALL_RISE
+        || ground.height>bed+32)
+    {b->cursor++;b->microProbe=0;return;}
+    if(section==1 && (probe&2))
+    {
+        if(side)b->gorge.positiveGap=ground.height-bed;
+        else b->gorge.negativeGap=ground.height-bed;
+    }
+    if(++b->microProbe==12)
+    {
+        /* Prefer the supported flank with the lesser grade change.
+         * Equal slopes use the canonical upstream endpoint as tie-break. */
+        unsigned chosen=b->gorge.negativeGap<b->gorge.positiveGap?GORGE_NEGATIVE_RAMP
+            :b->gorge.positiveGap<b->gorge.negativeGap?GORGE_POSITIVE_RAMP
+            :1+(((u32)(b->x*WATER_BUCKET+p->ax)^(u32)(b->y*WATER_BUCKET+p->ay)^gAtlasWorldSeed)&1);
+        p->widthB|=(u16)chosen<<4;
+        b->cursor++;b->microProbe=0;
+    }
+}
+
+/* Full connected incision through the verified cross sections and a
+ * longitudinal blend back into the old bank shape. The metric derives
+ * from actual uncut endpoints, not a camera-relative rectangle. */
+static unsigned GorgeBlend(const struct RiverPiece *p,s32 dot,s32 length,int *along)
+{
+    int flow=128-((p->widthB>>8)&127);
+    s32 middle=(s64)length*flow/384;
+    s64 scaled=(s64)(dot-middle)*GorgeLength(p);
+    if(scaled<=-(s64)length*40 || scaled>=(s64)length*40)return 0;
+    *along=scaled/length;
+    int distance=*along<0?-*along:*along;
+    return distance<=24?16:distance>=40?0:40-distance;
+}
+
+/* At the side of a cut ramp only, check its actual cardinally adjacent
+ * pass strip. Its upper-bound height is the fitted water shelf plus the
+ * permitted radial ramp grade; a raw flank exceeding that bound is a
+ * real steep boundary regardless of the neighboring raw ground. No
+ * terrain recursion or arbitrary collision on a gentle upper exit. */
+static u8 GorgeRampBorder(const struct RiverPiece *p,s32 dot,s32 length,s64 cross,
+                          unsigned width,unsigned shell,u8 ground,u8 *height,unsigned side)
+{
+    int dx=p->bx-p->ax,dy=p->by-p->ay;
+    static const s8 offX[]={1,-1,0,0},offY[]={0,0,1,-1};
+    for(unsigned k=0;k<4;k++)
+    {
+        s32 ndot=dot+offX[k]*dx+offY[k]*dy;
+        s64 ncross=cross+(s64)offX[k]*dy-(s64)offY[k]*dx;
+        int along;
+        if(ndot<=0 || ndot>=length || !GorgeBlend(p,ndot,length,&along)
+            || along< -2 || along>2
+            || (ncross<0?GORGE_NEGATIVE_RAMP:GORGE_POSITIVE_RAMP)!=side)
+            continue;
+        s64 metric=ncross*ncross;
+        if(metric<=(s64)width*width*length)continue;  // Actual wet cell.
+        unsigned d=shell>1?shell-1:1;
+        while(d<=shell+1)
+        {
+            unsigned r=width+d;
+            if(metric<=(s64)r*r*length)break;
+            d++;
+        }
+        if(d>shell+1)continue;
+        u8 bed=PieceHeight(p,ndot,length);
+        u8 role=AtlasGorge_RampBorder(ground,bed,d,height);
+        if(role)return role;
+    }
+    return 0;
+}
+
 /* Anchor variant is stored only after preparation proved the whole
  * scene. Reconstruct the two exact integer edges from the retained
  * uncut headwater line; no per-tile object or extra graphics cache. */
@@ -846,9 +1017,22 @@ bool8 AtlasWater_SmallFallProbe(s32 x,s32 y,unsigned index,struct AtlasSmallFall
 {
     unsigned bucket;
     const struct WaterBucket *b=SmallFallBucket(x,y,&bucket);
-    if(!out || !b || index>=b->count)return FALSE;
+    if(AtlasWorld_Generation()!=41 || !out || !b || index>=b->count)return FALSE;
     const struct RiverPiece *p=&sPieceBank[bucket][index];
     return SmallFallShape(b,p,(p->widthB&SMALL_FALL_MASK)>>4,out);
+}
+bool8 AtlasWater_GorgeProbe(s32 x,s32 y,unsigned index,struct AtlasGorge *out)
+{
+    unsigned bucket;
+    const struct WaterBucket *b=SmallFallBucket(x,y,&bucket);
+    if(AtlasWorld_Generation()<42 || !out || !b || index>=b->count)return FALSE;
+    const struct RiverPiece *p=&sPieceBank[bucket][index];
+    unsigned side=GorgeSide(p);
+    if(!side)return FALSE;
+    s32 ax,ay;GorgeAnchor(p,&ax,&ay);
+    s32 ox=b->x*WATER_BUCKET,oy=b->y*WATER_BUCKET;
+    *out=(struct AtlasGorge){ox+ax,oy+ay,ox+p->ax,oy+p->ay,ox+p->bx,oy+p->by,p->width,p->ha>>8,p->hb>>8,side};
+    return TRUE;
 }
 
 // Reserve one or two contour intervals for a historical transverse ledge;
@@ -862,7 +1046,7 @@ static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature, bool8 dry
     const struct RiverPiece *piece = &sPieces[index];
     u8 level = PieceHeight(piece, dot, length);
     if((piece->widthB&CREEK_FLAG) && (piece->widthB&SMALL_FALL_MASK)
-        && AtlasWorld_Generation()>=41)
+        && AtlasWorld_Generation()==41)
     {
         int row=y-sBucketY*WATER_BUCKET-SmallFallY(piece,(piece->widthB&SMALL_FALL_MASK)>>4);
         int top=piece->ha>>8,bottom=piece->hb>>8,rows=top-bottom+1;
@@ -955,8 +1139,11 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
      * water plane has been considered. A later overlapping wet owner wins. */
     u8 rockRole = 0, rockHeight = 0;
     u8 smallRole = 0, smallHeight = 0;
+    u8 gorgeRole=0;
+    bool8 ordinaryBank=FALSE;
     bool8 rockyBanks = bank && AtlasWorld_Generation() >= 38;
     bool8 escarpment = rockyBanks && AtlasWorld_Generation() >= 39;
+    bool8 gorgeGeneration=AtlasWorld_Generation()>=42;
     *valley=255;
     if(bank){bank->height=terrainHeight;bank->wetness=bank->canyon=bank->flood=bank->cascade=0;}
     UseBucket(x, y);
@@ -998,6 +1185,10 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
             if(dot>=length && length)width=tip;
             else if(dot>0 && length)width+=(s64)((s32)tip-p->width)*dot/length;
         }
+        unsigned gorgeSide=0,gorgeWeight=0;
+        int gorgeAlong=0;
+        if(gorgeGeneration && length && (gorgeSide=GorgeSide(p)))
+            gorgeWeight=GorgeBlend(p,dot,length,&gorgeAlong);
         /* Water and its valley use the same capsule distance. A wet tile is
          * necessarily inside the innermost valley band. Preserve first-water
          * ownership and the minimum cap from preceding overlapping pieces. */
@@ -1006,7 +1197,7 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
             if(bank && terrainHeight>=ATLAS_PLAN_SEA)
             {
                 if((p->widthB&CREEK_FLAG) && (p->widthB&SMALL_FALL_MASK)
-                    && AtlasWorld_Generation()>=41
+                    && AtlasWorld_Generation()==41
                     && localY>=SmallFallY(p,(p->widthB&SMALL_FALL_MASK)>>4)-3
                     && localY<=SmallFallY(p,(p->widthB&SMALL_FALL_MASK)>>4)+6
                     && metric<=(s64)(width+12)*(width+12)*unit)
@@ -1122,17 +1313,73 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
                             wetness=damp[band-1];
                         }
                         bool8 carved=canyon && strength>=1 && band<8 && target<terrainHeight;
+                        u8 gorge=0;
+                        if(gorgeWeight)
+                        {
+                            /* Exact first enclosing dry shell. Bounded
+                             * binary search uses the same capsule metric
+                             * as wet and ordinary bank ownership. */
+                            unsigned lo=1,hi=reach;
+                            while(lo<hi)
+                            {
+                                unsigned mid=(lo+hi)/2,r=width+mid;
+                                if(metric<=(s64)r*r*unit)hi=mid;
+                                else lo=mid+1;
+                            }
+                            s64 cross=(s64)px*dy-(s64)py*dx;
+                            bool8 ramp=gorgeAlong>=-2 && gorgeAlong<=2
+                                && (cross<0?GORGE_NEGATIVE_RAMP:GORGE_POSITIVE_RAMP)==gorgeSide;
+                            u8 fit;
+                            gorge=AtlasGorge_Bank(terrainHeight,bed,lo,ramp,&fit);
+                            if(gorge==ATLAS_GORGE_FLANK && gorgeWeight==16
+                                && (gorgeAlong== -3 || gorgeAlong==3)
+                                && (cross<0?GORGE_NEGATIVE_RAMP:GORGE_POSITIVE_RAMP)==gorgeSide)
+                            {
+                                u8 border=GorgeRampBorder(p,dot,length,cross,width,lo,terrainHeight,&fit,gorgeSide);
+                                if(border)gorge=border;
+                            }
+                            if(gorge)
+                            {
+                                target=(target*(16-gorgeWeight)+(unsigned)fit*gorgeWeight+8)/16;
+                                /* At the fading ends, do not retain a solid
+                                 * wall if its actual height above the shelf
+                                 * is too small to support a steep cliff. */
+                                if(gorge==ATLAS_GORGE_WALL && target<bed+ATLAS_GORGE_WALL_RISE)
+                                    gorge=ATLAS_GORGE_FLANK;
+                                carved=FALSE;flood=ATLAS_BANK_NONE;
+                            }
+                        }
                         /* Lowest fitted floor owns its material. Ties combine
                          * labels, so overlap order cannot change the result. */
-                        if(target<bank->height){bank->height=target;bank->canyon=carved;bank->flood=flood;}
+                        if(target<bank->height)
+                        {
+                            bank->height=target;bank->canyon=carved;bank->flood=flood;
+                            gorgeRole=gorge;ordinaryBank=!gorge;
+                        }
                         else if(target==bank->height)
-                        {if(carved)bank->canyon=TRUE;if(flood>bank->flood)bank->flood=flood;}
+                        {
+                            if(carved)bank->canyon=TRUE;
+                            if(flood>bank->flood)bank->flood=flood;
+                            /* Earlier/later ordinary *incision* gets the
+                             * same conservative priority at equal height.
+                             * An unchanged raw-height apron is not a claim
+                             * that should suppress a real raised flank. */
+                            if(!gorge && (target<terrainHeight || carved || flood))
+                            {ordinaryBank=TRUE;gorgeRole=0;}
+                            else if(gorge && !ordinaryBank
+                                && (!gorgeRole || (gorgeRole==ATLAS_GORGE_WALL && gorge!=ATLAS_GORGE_WALL)
+                                    || (gorgeRole!=ATLAS_GORGE_WALL && gorge!=ATLAS_GORGE_WALL && gorge>gorgeRole)))
+                                gorgeRole=gorge;
+                        }
                         if(wetness>bank->wetness)bank->wetness=wetness;
                         break;
                     }
                 }
             }
-            if (terrainHeight > 155)
+            if(terrainHeight>155 && gorgeWeight
+                && metric<=(s64)(width+ATLAS_GORGE_BENCH_WIDTH)*(width+ATLAS_GORGE_BENCH_WIDTH)*unit)
+                *valley=0;
+            else if (terrainHeight > 155 && !gorgeWeight)
                 for (cap = 0; cap < 4 && cap < *valley; cap++)
                 {
                     s32 radius = width + (cap == 0 ? 8 : cap == 1 ? 18 : cap == 2 ? 30 : 48);
@@ -1172,6 +1419,8 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
         bank->cascade=smallRole;
         bank->height=smallHeight;
     }
+    if(gorgeRole && !rockRole && !smallRole)
+        bank->cascade=gorgeRole;
     return ATLAS_DRY;
 }
 u8 AtlasWater_Sample(s32 x,s32 y,u8 terrainHeight,const struct AtlasPlanSample *plan,u8 *surface,u8 *valley)

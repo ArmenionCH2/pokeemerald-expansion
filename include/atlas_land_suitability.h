@@ -42,7 +42,7 @@ static inline bool8 AtlasLandSuitability_Shore(const struct AtlasCell *cell)
 static inline bool8 AtlasLandSuitability_Crag(const struct AtlasCell *cell)
 {
     return cell->landform==ATLAS_ROCK_COAST || cell->landform==ATLAS_CANYON
-        || cell->landform==ATLAS_MESA || cell->landform==ATLAS_HYDRAULIC_SHOULDER || (cell->landform==ATLAS_MOUNTAIN && cell->elevation>185);
+        || cell->landform==ATLAS_MESA || AtlasLandform_IsOpenHydraulicShoulder(cell->landform) || (cell->landform==ATLAS_MOUNTAIN && cell->elevation>185);
 }
 
 /* The same major biome/relief gates as native grove generation. This is
@@ -55,7 +55,7 @@ static inline bool8 AtlasLandSuitability_Woodland(const struct AtlasCell *cell)
         && cell->elevation<186 && !AtlasLandSuitability_Shore(cell)
         && cell->landform!=ATLAS_SINKHOLE && cell->landform!=ATLAS_CANYON
         && cell->landform!=ATLAS_BACKSWAMP && cell->landform!=ATLAS_LEVEE
-        && cell->landform!=ATLAS_HYDRAULIC_SHOULDER;
+        && !AtlasLandform_IsOpenHydraulicShoulder(cell->landform);
 }
 
 static inline bool8 AtlasLandSuitability_PeatWetland(const struct AtlasCell *cell)
@@ -83,7 +83,7 @@ static inline bool8 AtlasLandSuitability_RiverMargin(const struct AtlasCell *cel
 static inline bool8 AtlasLandSuitability_Allows(u16 species,const struct AtlasCell *cell)
 {
     if(!cell || species==SPECIES_NONE || cell->waterform!=ATLAS_DRY
-        || cell->biome==ATLAS_OCEAN || cell->biome>ATLAS_WETLAND || (cell->landform>ATLAS_KNOLL && cell->landform!=ATLAS_HYDRAULIC_SHOULDER))
+        || cell->biome==ATLAS_OCEAN || cell->biome>ATLAS_WETLAND || (cell->landform>ATLAS_KNOLL && !AtlasLandform_IsOpenHydraulicShoulder(cell->landform)))
         return FALSE;
     switch(AtlasLandSuitability_Rule(species))
     {

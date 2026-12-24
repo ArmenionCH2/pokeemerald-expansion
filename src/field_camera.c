@@ -5,6 +5,7 @@
 #include "atlas_vegetation.h"
 #include "atlas_cascade_art.h"
 #include "atlas_native_fall_art.h"
+#include "atlas_landscape_cliff_art.h"
 #include "atlas_hydraulic_banks.h"
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
@@ -320,6 +321,30 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         for (unsigned q=0;q<4;q++)
             gOverworldTilemapBuffer_Bg1[offset+(q&1)+(q>>1)*32]=gAtlasCaveCapWords[q];
         return;
+    }
+    if (surface && AtlasWorld_Generation()>=42)
+    {
+        u16 native;
+        u8 material;
+        if (AtlasLandscapeCliff_Art(gBackupMapLayout.map,x,y,metatileId,&native,&material))
+        {
+            const u16 *words=gTileset_General.metatiles+native*8;
+            if (material==2 || material==3)
+            {
+                // Native transparent rock edge over its *actual* lower
+                // material floor; the solid Atlas map entry is unchanged.
+                const u16 *floor=material==2
+                    ? gAtlasPrimaryMetatiles+ATLAS_ROCK_FLOOR_FIRST*8
+                    : gAtlasNatureMetatiles+(ATLAS_NATURE_SNOW_FIRST-512)*8;
+                u16 composed[8];
+                for (unsigned q=0;q<4;q++)
+                { composed[q]=floor[q]; composed[q+4]=words[q+4]; }
+                DrawMetatile(METATILE_LAYER_TYPE_COVERED,composed,offset);
+            }
+            else
+                DrawMetatile(METATILE_LAYER_TYPE_COVERED,words,offset);
+            return;
+        }
     }
     if (surface)
     {

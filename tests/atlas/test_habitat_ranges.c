@@ -497,11 +497,37 @@ static void CheckRejected(void)
     assert(!AtlasPokemon_BirthTileAllowed(SPECIES_WIGLETT,ATLAS_NATURE_WATER_FIRST));
     assert(AtlasPokemon_BirthTileAllowed(SPECIES_PIKACHU,ATLAS_NATURE_GRASS_FIRST));
 }
+static void CheckGorgeShoulders(void)
+{
+    unsigned found=0;
+    for(unsigned biome=ATLAS_FOREST;biome<=ATLAS_WETLAND;biome++)
+    for(int x=0;x<4096;x++)
+    {
+        struct AtlasCell c={.elevation=170,.temperature=100,.moisture=180,.valley=255,.biome=biome,.waterform=ATLAS_DRY};
+        struct AtlasPokemonSpawn a,b;
+        c.landform=ATLAS_HYDRAULIC_SHOULDER;
+        bool8 allowed=AtlasPokemon_Select(x,123,42,&c,&a);
+        found+=allowed;
+        c.landform=ATLAS_GORGE_BENCH;
+        assert(AtlasPokemon_Select(x,123,42,&c,&b)==allowed);
+        assert(a.species==b.species&&a.graphicsId==b.graphicsId&&a.rarity==b.rarity);
+        c.landform=ATLAS_GORGE_RAMP;
+        assert(AtlasPokemon_Select(x,123,42,&c,&b)==allowed);
+        assert(a.species==b.species&&a.graphicsId==b.graphicsId&&a.rarity==b.rarity);
+        c.landform=ATLAS_GORGE_WALL;
+        assert(!AtlasPokemon_Select(x,123,42,&c,&b)&&b.species==SPECIES_NONE);
+        c.landform=ATLAS_GORGE_FLANK;
+        assert(!AtlasPokemon_Select(x,123,42,&c,&b)&&b.species==SPECIES_NONE);
+    }
+    assert(found); // Exercise actual positive ecological choices as well as rejection.
+}
+
 int main(void)
 {
     CheckRoster();
     CheckRejected();
     CheckSelection();
+    CheckGorgeShoulders();
     puts("PASS active ecology: regional ranges, synthetic habitat restrictions, layer isolation, deterministic seam and complete roster");
     return 0;
 }

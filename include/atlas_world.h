@@ -4,14 +4,24 @@
 #define ATLAS_WORLD_WIDTH 40075000
 #define ATLAS_WORLD_HALF_HEIGHT 10001500
 #define ATLAS_WORLD_SIZE ATLAS_WORLD_WIDTH
-#define ATLAS_GENERATION_VERSION 41
+#define ATLAS_GENERATION_VERSION 42
 #define ATLAS_GENERATION_OCEAN_BALANCE 4
 #define ATLAS_GENERATION_LEGACY 3
 #define ATLAS_SAVE_MAGIC 0xA756
 enum AtlasBiome { ATLAS_OCEAN, ATLAS_JUNGLE, ATLAS_FOREST, ATLAS_GRASSLAND, ATLAS_SAVANNA, ATLAS_DESERT, ATLAS_TAIGA, ATLAS_TUNDRA, ATLAS_WETLAND };
 enum AtlasWaterform { ATLAS_DRY, ATLAS_SEA, ATLAS_RIVER, ATLAS_LAKE };
-enum AtlasLandform { ATLAS_PLAIN, ATLAS_HILL, ATLAS_MOUNTAIN, ATLAS_COAST, ATLAS_DUNE, ATLAS_DUNE_CREST, ATLAS_MESA, ATLAS_ROCK_COAST, ATLAS_SINKHOLE, ATLAS_CANYON, ATLAS_BACKSWAMP, ATLAS_LEVEE, ATLAS_KNOLL, ATLAS_FALL_LIP, ATLAS_FALL_FACE, ATLAS_FALL_FOAM, ATLAS_RAPID, ATLAS_HYDRAULIC_WALL, ATLAS_HYDRAULIC_SHOULDER, ATLAS_SMALL_FALL_LIP, ATLAS_SMALL_FALL_FACE, ATLAS_SMALL_FALL_FOOT };
+enum AtlasLandform { ATLAS_PLAIN, ATLAS_HILL, ATLAS_MOUNTAIN, ATLAS_COAST, ATLAS_DUNE, ATLAS_DUNE_CREST, ATLAS_MESA, ATLAS_ROCK_COAST, ATLAS_SINKHOLE, ATLAS_CANYON, ATLAS_BACKSWAMP, ATLAS_LEVEE, ATLAS_KNOLL, ATLAS_FALL_LIP, ATLAS_FALL_FACE, ATLAS_FALL_FOAM, ATLAS_RAPID, ATLAS_HYDRAULIC_WALL, ATLAS_HYDRAULIC_SHOULDER, ATLAS_SMALL_FALL_LIP, ATLAS_SMALL_FALL_FACE, ATLAS_SMALL_FALL_FOOT,
+    ATLAS_GORGE_WALL, ATLAS_GORGE_BENCH, ATLAS_GORGE_FLANK, ATLAS_GORGE_RAMP };
 struct AtlasCell { u8 elevation, temperature, moisture, biome, landform, humidity, seasonalRange, waterform, valley; };
+/* New gorge benches and ramps are ordinary walkable hydraulic shelves
+ * for habitat and place selection. FLANK is an internal bank-fit role
+ * and must resolve back to the actual ordinary landform; designated
+ * walls are never included. Older worlds never emit the appended values. */
+static inline bool8 AtlasLandform_IsOpenHydraulicShoulder(u8 landform)
+{
+    return landform == ATLAS_HYDRAULIC_SHOULDER
+        || landform == ATLAS_GORGE_BENCH || landform == ATLAS_GORGE_RAMP;
+}
 struct AtlasPlanSample;
 u8 AtlasTerrain_KnollRise(s32 x,s32 y,const struct AtlasPlanSample *plan,u8 ground);
 void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell);

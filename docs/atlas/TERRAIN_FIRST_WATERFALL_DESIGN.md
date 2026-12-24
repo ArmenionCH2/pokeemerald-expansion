@@ -1,7 +1,8 @@
 # Terrain first: elevated river landscapes and waterfalls
 
-**Status: design research, no production terrain changes.** Generation 41
-remains the released implementation (c2e0e761). The owner observed that
+**Status: generation 42 landscape foundation implemented and verified.**
+Generation 41 (c2e0e761) provided compact waterfall art; the research and
+observations below record why a landscape-first change was needed. The owner observed that
 the waterfall itself resembles Emerald, but the surrounding ground is
 flat: the original fall is part of an already elevated landscape. Six
 Astra 6.2 Ultra specialists re-examined actual original source layouts,
@@ -282,3 +283,147 @@ refine the local carrier eligibility/routing without rewriting macro
 drainage. Do not select an arbitrary point in an elevated but flat
 plateau and call it a proven natural waterfall. Compose the verified
 water feature only on a terrain-defined outlet.
+
+
+## Generation 42 implementation: qualified landscape before the waterfall
+
+The independent terrain foundation is now implemented, with no claim
+that a genuine new compact waterfall has been found. A pure
+`AtlasTerrain_PreWaterProfile` and `AtlasMountain_PreWaterProfile` expose
+the pre-water terrain height and existing continuous relief in the
+same ordinal datum. Ordinary foothill physical uplift is limited
+to base156–178, smoothly bounded by both ends of the envelope and a
+ten-unit cap. The shared field depends on actual geography and seed,
+not whether any river or fall is selected. The legacy normalized
+mountain surface is not applied a second time. Existing high mountains,
+lowlands and protected terrain retain their prior profile. Diagnostic
+mountain potential is distinct from the physically applied height.
+
+The production gorge profile qualifies a naturally elevated existing
+narrow headwater (radius1–2) using 12 bounded pure ground probes across
+actual flanks, plus receiving/peer envelope and bucket containment
+checks. The actual uncut river's width, original bed and receiver are
+not changed. Landscape incision no longer forces the wide wetness
+apron's dry ground to remain flat. It creates a narrow, three-cell lower
+shelf, true raw-supported rock returns, preserved outer high terrain,
+and a real graded passage on the verified flank. Full local fit spans
+the anchor±24 projected tiles, tapering back to the old fit out to±40;
+unrelated water wins in overlapping ownership. Water moisture remains
+unchanged. A two-column stone face and actual steep ramp-edge neighbor
+contours use a generation42-specific collision/semantic role (D8).
+The latter protects genuine height discontinuities, not decorative
+walls; the actual high ground remains at its supported elevation.
+The physical plateau exit and real cardinal uphill path are separately
+qualified by the GEO inspector. No new compact waterfall stamp is
+generated on a flat or unqualified site in generation42. Older
+generation41 compact falls and broad legacy falls remain intact.
+
+The renderer chooses existing Emerald oriented rock edges, long native
+longitudinal side-face strips, corners, crests and foot tiles from
+the actual ready blocked cliff topology. It does not add camera-only
+solids, palettes, glyphs or graphics transfers. The ecology adapters
+recognize open benches and ramps as existing shoulder-equivalent
+habitat, retain ordinary flank biome and forbid solid wall births.
+The dedicated **Elevated river gorge** GEO entry is gen42-only, ID53;
+the historic labels/numbers and old generation menu count remain.
+
+### Host evidence
+
+- Isolated and integrated independent landscape contract:
+  3 seeds, 1,049 physically raised foothill samples, 1,200 actual
+  native-semantic grade receipts, 3,600 exact unaffected lowland/high
+  mountain/river cells. Stratified pre-water impact audit (3 seeds,
+  8,000 cells) found no biome, landform or waterform changes with
+  this bounded field and 30 existing GEO cases unchanged including
+  their status, coordinates and search steps. Macro plan/habitat hashes
+  identical. The wider initial unbounded uplift was rejected.
+- `gorge_profile42`: 1,447,200 physical cross-section samples,
+  157,759 ramp, 16,256 base wall, 283,284 independently supported
+  ramp-side return checks, generation/marker/habitat parity.
+- `gorge_water42`: independently discovered known elevated headwater,
+  actual prepared marker isolation on host only; 4,949 exact
+  waterform/surface/ecological moisture comparisons, 882 exact
+  samples beyond the bounded projected corridor, 129 monotonic
+  actual river-center samples and longitude replay; 237 warm steps.
+- `gorge42`: five genuine sites with 12,005 actual sampled cells;
+  990 solid wall cells, 1,573 open benches, 288 ramp cells, 876
+  selected native art (469 oriented side faces), 508 unchanged wet
+  cells. All five bounded GEO landings admit real graded uphill
+  routes, including a second or later search where required. Five
+  former lowland compact sites do not qualify as gorges. Ten
+  pre-existing deterministic ford cells verify direct/ready equality
+  and zero depth only when actual ford. 21,600 historical gen41
+  samples exact. Before ramp-boundary refinement there were
+  grade-zero sideways steps as high as23; explicit actual
+  neighbor-discontinuity support removes the false shortcuts.
+  Final permanent multi-site test: 597 passable ramp-adjacent edges,
+  11 with
+  ordinal difference4, all signed reciprocal native grades; no
+  grade-zero or >4 shortcuts in these sampled scenes.
+- Historic gen3–41 physical fidelity: 124,800 frozen samples;
+  macro plan hashes exact through gen42. Prior native compact
+  waterfall's 9,600 historical terrain/art samples and five natural
+  host witnesses retained. 11 isolated historical water contracts
+  passed, including 4,544,768 independent water comparisons. Existing
+  slope, cave, swim, ford, underwater, transport and stream tests
+  passed. Synthetic roster remained 500/500; open ramp/bench habitat
+  exact shoulder parity with wall exclusion over 28,672 positions.
+
+### Native game evidence
+
+The exact linked production ROM
+`8e2245eae525bd3b48bcdca39dc09f7e6bf1620d580cf6d1df06c2022b2bd3be`
+and ELF
+`ffe2883575a4f7a4cf641fdd53415c39177addec55552ebc32f1b73aa5b6ce31`
+were used for two true `--gorge-visual` native gameplay witnesses:
+- Seed2928217779: lower elevation168 to upper186 via 29 actual
+  controller moves; four genuine uphill native climb motions, exact
+  inverse 29 moves with four downhill sprite dips and exact dry return.
+  Actual two wall connected spans18/35 rows and raised land masses
+  409/323 cells. Rain/angled landscape.
+- Seed1571784640: lower143 to upper169 via 29 actual controller
+  moves, seven genuine native uphill climbs, exact reverse seven
+  downhill dips and dry return. Wall spans28/34 rows; raised land
+  masses585/197 cells. Clear daylight with 16/16 stock rock hardware
+  palette colors, both longitudinal orientations verified. Player
+  swam real river, held against real blocked banks. Both routes
+  have maximum ordinal step3. Captured actual upper/lower/side/ramp
+  play views, not fixtures or rendered mockups.
+
+Neither scene contains a verified independent terrain-defined compact
+falling outlet. This is a proved **river landscape foundation**.
+The first stage is deliberately complete independently of a waterfall.
+The user can inspect a gorge from upper and lower land, walk around
+the terrain, and climb/descend genuinely. New broad legacy falls remain
+separate; the gen41 historical native compact waterfall replay passes
+with original animation and swim/collision; gen40 historical seabed
+also passes. Current aquatic/underwater/dive/map revamp tours passed. Full native
+smoke on the final exact ROM produced 276 PASS receipts, including
+29 save/Continue checks, broad waterfall/rapids, cave walk-in/out and
+real GEO cancellation. As designed, some optional bounded searches
+(types22,23,29 on this traversal) reported no safe destination, not
+false terrain receipts. All required smoke assertions passed.
+
+Linked memory: EWRAM 258,072/262,144 (4 bytes less than gen41,
+4,072 free), IWRAM 28,760/32,768 unchanged, ROM 27,058,048/33,554,432
+(+11,784 bytes); no new graphics slots or palette banks. Physical
+GBA remains untested.
+
+### Next development
+
+Select a genuine steep longitudinal channel outlet in the qualified
+landscape, or independently generate a geologically meaningful
+bedrock step before fitting the local stream to it. A waterfall must
+arise from that actual terrain: do not resurrect the lowland stamp.
+Then integrate the proven gen41 native lip/body/shadowed pool with
+both physically connected valley walls and walkable terrain.
+
+Visible limitations of the gorge stage: long cliffs sometimes resemble
+straight parallel strips; adjacent raised grass and lower grass have
+similar color, the upper terrain could use more recognizable stepped
+contours, small gray rock patches interrupt the brown ramp-side faces,
+and ordinary narrow water is still pale with thin reddish banks.
+Address those by coherent physical contour/material/terrain transitions
+on the qualified landscape, not by adding imaginary rocks or globally
+recoloring rivers. Verify the eventual waterfall with actual native
+upper/side/lower views before reporting original visual parity.

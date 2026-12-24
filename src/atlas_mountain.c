@@ -5,6 +5,7 @@
 #include "atlas_volcano.h"
 #include "atlas_mesa.h"
 #include "atlas_karst.h"
+#include "atlas_landscape.h"
 
 /* Continuous periodic fields, not one independent mound per owner cell.
  * Macro elevation bounds the relief; existing rivers carve its cross-section.
@@ -105,6 +106,44 @@ bool8 AtlasMountain_PassAxis(s32 x, s32 y, s32 *cx, s32 *cy)
     return (h >> 8) & 1;
 }
 
+/* Generation 42 uses the existing continuous ridge/saddle field BEFORE
+ * hydrology. Keep the macro height as a datum; add only bounded local
+ * physical relief, rather than the legacy normalized visual surface
+ * (165 + compressed base + score/4). Smoothly fade the lower foothills
+ * into the old lowland terrain. A contour tier corresponds to actual
+ * local uplift and cannot appear merely because a waterfall is present. */
+void AtlasMountain_PreWaterProfile(s32 x,s32 y,u8 base,struct AtlasGroundProfile *out)
+{
+    *out=(struct AtlasGroundProfile){.height=base,.base=base};
+    if(AtlasWorld_Generation()<42 || base<=155)return;
+    struct MountainField35 f=MountainField35(x,y);
+    out->highland=TRUE;
+    out->potential=f.raw<0?0:f.raw>255?255:f.raw;
+    /* Preserve established high mountain terrain outside the foothill
+     * transition. The local physical envelope fades at both ends, and
+     * its maximum is ten ordinal units, independent of any stream. */
+    if(base>=179)return;
+    unsigned envelope=base-155;
+    if(envelope>179u-base)envelope=179-base;
+    if(envelope>10)envelope=10;
+    unsigned shape=out->potential>160?160:out->potential;
+    unsigned rise=shape*envelope/160;
+    if(f.saddleDistance<12)rise=rise*(18+f.saddleDistance)/30;
+    unsigned tier=rise>=22?3:rise>=14?2:rise>=6?1:0;
+    bool8 pass=(f.saddleDistance<=2 && tier) || (tier && f.crestDistance<=4);
+    if(!pass && tier)
+    {
+        s32 cx,cy;
+        x%=ATLAS_WORLD_WIDTH;if(x<0)x+=ATLAS_WORLD_WIDTH;
+        bool8 horizontal=AtlasMountain_PassAxis(x,y,&cx,&cy);
+        pass=horizontal ? Abs(x-cx)<=20 && Abs(y-cy)<=1
+                        : Abs(y-cy)<=20 && Abs(x-cx)<=1;
+    }
+    out->height=base+rise;
+    out->relief=(tier<<4)|(pass?0x80:0);
+    out->localRelief=TRUE;
+}
+
 u8 AtlasMountain_Relief(s32 x,s32 y,const struct AtlasCell *c)
 {
     return AtlasMountain_Profile(x,y,c,NULL);
@@ -118,6 +157,30 @@ u8 AtlasMountain_Profile(s32 x,s32 y,const struct AtlasCell *c,u8 *surface)
     bool8 pass;
     struct AtlasVolcano volcano;
     if(c->waterform!=ATLAS_DRY)return 0;
+    if(AtlasWorld_Generation()>=42)
+    {
+        if(c->landform==ATLAS_GORGE_WALL)return ATLAS_GORGE_WALL_RELIEF;
+        if(c->landform==ATLAS_GORGE_BENCH)return 0;
+        if(c->landform==ATLAS_GORGE_RAMP || (c->elevation>155
+            && (c->landform==ATLAS_HILL || c->landform==ATLAS_MOUNTAIN)))
+        {
+            struct AtlasGroundProfile ground;
+            bool8 ramp=c->landform==ATLAS_GORGE_RAMP;
+            if(AtlasTerrain_PreWaterProfile(x,y,&ground) && (ground.localRelief || ramp))
+            {
+                /* River fitting may lower a physical terrace. Derive its
+                 * remaining relief from the same pre-water datum; never add
+                 * the ridge score a second time, and don't remove a raised
+                 * bank solely because its soil is wet. */
+                unsigned rise=c->elevation>ground.base?c->elevation-ground.base:0;
+                unsigned tier=rise>=22?3:rise>=14?2:rise>=6?1:0;
+                if(surface)*surface=c->elevation;
+                return (tier<<4)|((ramp || (ground.relief&0x80)
+                    || (!tier && c->valley==0))?0x80:0);
+            }
+            if(ramp)return 0x80;
+        }
+    }
     if(c->landform==ATLAS_HYDRAULIC_WALL)
         return AtlasWorld_Generation() >= 39 ? ATLAS_HYDRAULIC_ESCARPMENT_RELIEF : ATLAS_HYDRAULIC_WALL_RELIEF;
     if(c->landform==ATLAS_HYDRAULIC_SHOULDER)return 0;

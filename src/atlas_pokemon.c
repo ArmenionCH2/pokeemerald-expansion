@@ -336,7 +336,7 @@ bool8 AtlasPokemon_SelectHabitatLayer(s32 x, s32 y, u32 seed, const struct Atlas
     if (!AtlasActor_LayerValid(layer) || cell == NULL || y < -ATLAS_WORLD_HALF_HEIGHT
      || y >= ATLAS_WORLD_HALF_HEIGHT || cell->biome > ATLAS_WETLAND
      || cell->waterform > ATLAS_LAKE || (cell->landform > ATLAS_KNOLL
-         && !(cell->waterform == ATLAS_DRY && cell->landform == ATLAS_HYDRAULIC_SHOULDER))
+         && !(cell->waterform == ATLAS_DRY && AtlasLandform_IsOpenHydraulicShoulder(cell->landform)))
      || (layer == ATLAS_LAYER_UNDERWATER && cell->waterform == ATLAS_DRY))
         return FALSE;
 

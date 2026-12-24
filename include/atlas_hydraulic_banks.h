@@ -14,6 +14,16 @@
  * them before interpreting the bit. GroundEdge keeps the stream's
  * stencil path active even though its ordinary pass fast path is set. */
 #define ATLAS_HYDRAULIC_ESCARPMENT_RELIEF 0xE0
+/* Gen42's actual longitudinal gorge cliff shares the blocked hydraulic
+ * rock floor but needs a distinct rendering orientation. Tier5 + pass +
+ * rock (D8) is not the native sand dune tier. The floor and collision
+ * contract remains authoritative; no extra semantic bits or VRAM. */
+#define ATLAS_GORGE_WALL_RELIEF 0xD0
+static inline bool8 AtlasHydraulicBank_IsGorgeWall(u16 semantic)
+{
+    return AtlasWorld_Generation() >= 42
+        && (semantic & 0xff) == (ATLAS_GORGE_WALL_RELIEF | (2 << 2));
+}
 static inline bool8 AtlasHydraulicBank_IsEscarpment(u16 semantic)
 {
     return (semantic & 0xff) == (ATLAS_HYDRAULIC_ESCARPMENT_RELIEF | (2 << 2));
@@ -21,7 +31,8 @@ static inline bool8 AtlasHydraulicBank_IsEscarpment(u16 semantic)
 static inline bool8 AtlasHydraulicBank_WallSemantic(u16 semantic)
 {
     return (semantic & 0xff) == (ATLAS_HYDRAULIC_WALL_RELIEF | (2 << 2))
-        || (AtlasWorld_Generation() >= 39 && AtlasHydraulicBank_IsEscarpment(semantic));
+        || (AtlasWorld_Generation() >= 39 && AtlasHydraulicBank_IsEscarpment(semantic))
+        || AtlasHydraulicBank_IsGorgeWall(semantic);
 }
 #define ATLAS_HYDRAULIC_WALL_FLOOR (PACK_METATILE(ATLAS_ROCK_FLOOR_FIRST) | PACK_COLLISION(1) | PACK_ELEVATION(3))
 static inline bool8 AtlasHydraulicBank_IsWall(u16 floor, u16 center)

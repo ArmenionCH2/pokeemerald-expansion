@@ -28,7 +28,7 @@ static inline bool8 AtlasRouteFall_DryWall(u16 entry,u16 semantic)
     unsigned id=entry&1023;
     return (entry&0xFC00)==0x3400
         && id>=ATLAS_ROCK_CLIFF_FIRST && id<ATLAS_ROCK_CLIFF_FIRST+47
-        && AtlasHydraulicBank_IsEscarpment(semantic);
+        && (AtlasHydraulicBank_IsEscarpment(semantic) || AtlasHydraulicBank_IsGorgeWall(semantic));
 }
 
 /* Require actual ready river cells and their packed collision/elevation,

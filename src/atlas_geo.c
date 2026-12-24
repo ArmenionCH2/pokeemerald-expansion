@@ -8,6 +8,7 @@
 #include "atlas_tiles.h"
 #include "atlas_swim.h"
 #include "atlas_hydraulic.h"
+#include "atlas_climb.h"
 #include "atlas_ford.h"
 #include "atlas_region.h"
 #include "atlas_vegetation.h"
@@ -35,7 +36,19 @@ static bool8 SwimTarget(void){return sType==ATLAS_GEO_SWIM || sType==ATLAS_GEO_S
 static s32 CrossingX(s32 offset){return sCX + (sType==ATLAS_GEO_SWIM_NS ? 0 : offset);}
 static s32 CrossingY(s32 offset){return sCY + (sType==ATLAS_GEO_SWIM_NS ? offset : 0);}
 static bool8 CascadeTarget(void){return sType==ATLAS_GEO_WATERFALL || sType==ATLAS_GEO_RAPIDS;}
-static bool8 SmallFallTarget(void){return sType==ATLAS_GEO_WATERFALL && AtlasWorld_Generation()>=41;}
+static bool8 SmallFallTarget(void){return sType==ATLAS_GEO_WATERFALL && AtlasWorld_Generation()==41;}
+static bool8 GorgeTarget(void){return sType==ATLAS_GEO_GORGE;}
+
+/* A prepared gorge descriptor is canonical and cannot cross a bucket seam.
+ * The two vectors describe its actual axial direction; inspect the shared
+ * physical field rather than assuming every headwater flows due south. */
+static void GorgePoint(s32 across,s32 along,s32 *x,s32 *y)
+{
+    s32 span=Abs(sDX)>Abs(sDY)?Abs(sDX):Abs(sDY);
+    s32 nx=sDY*across+sDX*along,ny=-sDX*across+sDY*along;
+    *x=sCX+(nx+(nx<0?-span/2:span/2))/span;
+    *y=sCY+(ny+(ny<0?-span/2:span/2))/span;
+}
 static bool8 GroveTarget(void){return sType==ATLAS_GEO_GROVE || sType==ATLAS_GEO_TAIGA;}
 static bool8 HillsTarget(void){return sType==ATLAS_GEO_LOW_HILLS || sType==ATLAS_GEO_WOODED_HILLS;}
 static bool8 BloomTarget(void){return sType>=ATLAS_GEO_BLOOMS && sType<=ATLAS_GEO_GOLD_BLOOMS;}
@@ -109,6 +122,57 @@ static bool8 ReadyPoint(s32 x,s32 y)
 {
     return Warm(x-1,y-1) && Warm(x+1,y-1) && Warm(x-1,y+1) && Warm(x+1,y+1);
 }
+/* Small deterministic path witness for the natural gorge inspector.
+ * All positions are in the already prepared real channel neighborhood.
+ * No extra resident BFS arrays or unbounded native work: projected
+ * cardinal/diagonal samples validate at most four physical tiles/call. */
+struct GorgeWalkCell {u16 tile,semantic;u8 height,role;};
+static u8 GorgeRead(s32 x,s32 y,struct GorgeWalkCell *out)
+{
+    if(!ReadyPoint(x,y))return 0;
+    struct AtlasCell c;u16 floor;
+    AtlasTerrain_Sample(x,y,&c);
+    out->tile=AtlasTerrain_Tile(x,y);
+    out->semantic=AtlasTiles_Describe(x,y,&floor);
+    out->height=c.elevation;out->role=c.landform;
+    return c.waterform||(out->tile&0xc00)?2:1;
+}
+static bool8 GorgeEdge(const struct GorgeWalkCell *a,const struct GorgeWalkCell *b,s32 dy,u8 *grade)
+{
+    if(Abs((s32)b->height-a->height)>3)return FALSE;
+    if(b->height>a->height && (a->role==ATLAS_GORGE_RAMP || b->role==ATLAS_GORGE_RAMP)
+        && AtlasClimb_Grade(a->tile,b->tile,a->semantic,b->semantic,dy)>0)
+        *grade=1;
+    return TRUE;
+}
+static u8 GorgeWalkStep(s32 ax,s32 ay,s32 bx,s32 by,struct GorgeWalkCell *end,u8 *grade)
+{
+    struct GorgeWalkCell a;
+    u8 status=GorgeRead(ax,ay,&a);if(status!=1)return status;
+    status=GorgeRead(bx,by,end);if(status!=1)return status;
+    s32 dx=bx-ax,dy=by-ay;
+    if(Abs(dx)>1||Abs(dy)>1)return 2;
+    if(!dx||!dy)return GorgeEdge(&a,end,dy,grade)?1:2;
+    // A rounded projection can move diagonally. Test the two actual
+    // cardinal routes and prefer one with verified native uphill grade.
+    bool8 valid=FALSE;
+    for(unsigned i=0;i<2;i++){
+        s32 mx=i?ax:bx,my=i?by:ay;
+        struct GorgeWalkCell mid;
+        status=GorgeRead(mx,my,&mid);if(!status)return 0;
+        if(status!=1)continue;
+        u8 climbed=0;
+        if(GorgeEdge(&a,&mid,my-ay,&climbed)
+            && GorgeEdge(&mid,end,by-my,&climbed))
+        {
+            valid=TRUE;
+            if(climbed){*grade=1;return 1;}
+        }
+    }
+    return valid?1:2;
+}
+static const s8 sGorgeLandingOffsets[]={-8,8,-6,6,-12,12};
+
 static bool8 Wet(s32 x,s32 y)
 {
     struct AtlasCell c;
@@ -136,6 +200,7 @@ void AtlasGeo_Begin(u8 type)
     }
     sType=type;sPhase=0;sVisited=0;sDirection=0;sWork=0;
     gAtlasGeoStatus=type<ATLAS_GEO_COUNT && type!=ATLAS_GEO_RETURN?0:3;
+    if(type==ATLAS_GEO_GORGE && AtlasWorld_Generation()<42)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_FORD && AtlasWorld_Generation()<32)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_CAVE && AtlasWorld_Generation()<30)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_PASS && AtlasWorld_Generation()<29)gAtlasGeoStatus=3;
@@ -161,6 +226,10 @@ static bool8 Candidate(u16 id)
 {
     struct AtlasPlanNode *n=&gAtlasPlan[id];
     if(sType==ATLAS_GEO_PASS || sType==ATLAS_GEO_CAVE)return n->height>=196 && !(n->basin&ATLAS_LAKE_FLAG) && n->runoff<240;
+    if(GorgeTarget())
+        // A high macro source is only a search hint, not a physical claim.
+        // Probe real prepared narrow carriers rather than all atlas cells.
+        return AtlasWater_CreekSource(id) && n->rain>=96 && n->height>=155;
     if(SmallFallTarget())
         // A two-tile-radius child of a four-to-seven-radius creek is the
         // likely 3--4-cell native curtain. The creek initially branches
@@ -270,6 +339,136 @@ u8 AtlasGeo_Step(void)
     struct AtlasCell c;
     if(gAtlasGeoStatus)return gAtlasGeoStatus;
     if(++sWork>=ATLAS_GEO_SEARCH_STEPS){gAtlasGeoStatus=2;return 2;}
+    /* Generation42 terrain-first gorge inspection. The descriptor is
+     * biome-independent real river geometry; no falling-water role or
+     * artificial camera overlay is admitted as landscape evidence. */
+    if (sPhase == 67)
+    {
+        for(i=0;i<4&&sTrial<384;i++)
+        {
+            unsigned probe=sTrial++;
+            if(!AtlasWater_SmallFallSearchProbe(sNode,probe/3,probe%3,&sWX,&sWY))continue;
+            sCheck=0;sPhase=68;return 0;
+        }
+        if(sTrial>=384)sPhase=0;
+        return 0;
+    }
+    if (sPhase == 68)
+    {
+        if(!Warm(sWX,sWY))return 0;
+        unsigned count=AtlasWater_SmallFallCandidates(sWX,sWY);
+        struct AtlasGorge g;
+        for(i=0;i<4&&sCheck<count;i++)
+        {
+            if(!AtlasWater_GorgeProbe(sWX,sWY,sCheck++,&g)
+                || !g.radius || g.radius>3 || !g.rampSide || g.rampSide>2
+                || (g.ax==g.bx&&g.ay==g.by) || Abs(g.y)>=ATLAS_WORLD_HALF_HEIGHT-32)continue;
+            sCX=g.x;sCY=g.y;sDX=g.bx-g.ax;sDY=g.by-g.ay;
+            sDirection=g.rampSide;sSceneTarget=g.radius;
+            sSceneAt=sSceneWalls=sAttempt=0;sPhase=69;return 0;
+        }
+        if(sCheck>=count)sPhase=67;
+        return 0;
+    }
+    if (sPhase == 69)
+    {
+        // Two separate transverse cuts away from the access ramp.
+        // Each must have a normal swimmable river, open near-water
+        // benches, a real blocked cliff and substantially higher flanks.
+        s32 along=sAttempt?8:-8;
+        if(!sSceneAt)
+        {
+            GorgePoint(0,along,&x,&y);
+            if(!ReadyPoint(x,y))return 0;
+            AtlasTerrain_Sample(x,y,&c);
+            if(c.waterform!=ATLAS_RIVER || AtlasHydraulic_LandformRole(&c)
+                || !AtlasSwim_Water(AtlasTerrain_Tile(x,y)))
+                {sPhase=68;return 0;}
+            sMouthDX=c.elevation;sSceneAt++;return 0;
+        }
+        unsigned n=sSceneAt-1,side=n&1,off=n/2+1;
+        GorgePoint(side?(s32)off:-(s32)off,along,&x,&y);
+        if(!ReadyPoint(x,y))return 0;
+        AtlasTerrain_Sample(x,y,&c);
+        u16 tile=AtlasTerrain_Tile(x,y);
+        if(!c.waterform)
+        {
+            if(c.landform==ATLAS_GORGE_BENCH && !(tile&0xC00))
+                sSceneWalls|=1u<<side;
+            if(c.landform==ATLAS_GORGE_WALL && (tile&0xC00) && AtlasTiles_IsCliff(tile&1023))
+                sSceneWalls|=4u<<side;
+            // High natural flank uses the ordinary terrain role.
+            // It must not be inferred merely from the authored wall.
+            if(c.landform!=ATLAS_GORGE_WALL && c.landform!=ATLAS_GORGE_BENCH
+                && c.landform!=ATLAS_GORGE_RAMP && c.elevation>=sMouthDX+5)
+                sSceneWalls|=16u<<side;
+        }
+        if(++sSceneAt>32)
+        {
+            if(sSceneWalls!=63){sPhase=68;return 0;}
+            sSceneAt=sSceneWalls=0;
+            if(++sAttempt==2){sAttempt=0;sPhase=70;}
+        }
+        return 0;
+    }
+    if (sPhase == 70)
+    {
+        // Choose a real clear lower-shelf approach on the same side
+        // as the cut's access ramp. Keep all nine native tiles dry and
+        // open, not only the center of a proposed template.
+        if(sAttempt>=24){sPhase=68;return 0;}
+        s32 sign=sDirection==1?-1:1;
+        if(!sSceneAt)
+        {
+            s32 across=sign*(sSceneTarget+1+sAttempt%4);
+            GorgePoint(across,sGorgeLandingOffsets[sAttempt/4],&sLX,&sLY);
+            if(!ReadyPoint(sLX,sLY))return 0;
+            AtlasTerrain_Sample(sLX,sLY,&c);
+            if(c.landform!=ATLAS_GORGE_BENCH || c.waterform)
+                {sAttempt++;return 0;}
+            sMouthDY=c.elevation;
+        }
+        x=sLX+sSceneAt%3-1;y=sLY+sSceneAt/3-1;
+        if(!ReadyPoint(x,y))return 0;
+        AtlasTerrain_Sample(x,y,&c);
+        if(c.waterform || (AtlasTerrain_Tile(x,y)&0xC00))
+            {sSceneAt=0;sAttempt++;return 0;}
+        if(++sSceneAt==9)
+            {sSceneAt=sSceneWalls=0;sPhase=71;}
+        return 0;
+    }
+    if (sPhase == 71)
+    {
+        // Walk a real projected path along the lower shelf to the
+        // ramp anchor, then ascend out to the independently high flank.
+        // Merely finding a ramp somewhere is not an accessible gorge.
+        s32 sign=sDirection==1?-1:1;
+        s32 across=sign*(sSceneTarget+1+sAttempt%4);
+        int along=sGorgeLandingOffsets[sAttempt/4],run=Abs(along);
+        s32 aAcross=across,bAcross=across,aAlong=0,bAlong=0;
+        if(sSceneAt<run)
+        {
+            int step=along<0?1:-1;
+            aAlong=along+step*sSceneAt;bAlong=aAlong+step;
+        }
+        else
+        {
+            aAcross+=sign*(sSceneAt-run);
+            bAcross=aAcross+sign;
+        }
+        s32 ax,ay,bx,by;
+        GorgePoint(aAcross,aAlong,&ax,&ay);GorgePoint(bAcross,bAlong,&bx,&by);
+        struct GorgeWalkCell end;
+        u8 grade=0,status=GorgeWalkStep(ax,ay,bx,by,&end,&grade);
+        if(!status)return 0;
+        if(status==2){sSceneAt=0;sAttempt++;sPhase=70;return 0;}
+        sSceneWalls|=grade;
+        if(sSceneAt>=run && sSceneWalls && end.role!=ATLAS_GORGE_BENCH
+            && end.role!=ATLAS_GORGE_RAMP && end.height>=sMouthDY+6)
+            {sPhase=9;return 0;}
+        if(++sSceneAt>=run+20){sSceneAt=0;sAttempt++;sPhase=70;}
+        return 0;
+    }
     /* Compact waterfall inspection: sTrial is the bounded creek probe
      * ordinal (128 branches, 3 points each), (sWX,sWY) is its prepared bucket, sCheck is the raw
      * piece index. Do not fabricate a narrow fall at the old broad reach.
@@ -882,6 +1081,10 @@ nextFallCell:
                 sTrial = 0;
                 sPhase = 53;
                 return 0;
+            }
+            if (GorgeTarget())
+            {
+                sTrial=0;sPhase=67;return 0;
             }
             if (CascadeTarget())
             {

@@ -129,7 +129,19 @@ See [waterfall design and validation](docs/atlas/WATERFALL_NATIVE_DESIGN.md).
 The surrounding shallow-water transition and broader hillside still need
 visual refinement.
 
-Existing generation-3 through generation-40 worlds keep their original
+Generation 42 introduces terrain-first elevated river gorges. A shared,
+bounded foothill height field precedes water fitting; narrow natural
+headwaters can retain their surrounding raised land, instead of flattening
+the whole valley. Long connected rock walls, lower walkable shelves and
+real graded ramps form the landscape independently of a waterfall.
+Try **Elevated river gorge** on page nine of GEO TP. It verifies a safe
+lower landing and actual accessible uphill path. Compact waterfall
+stamps on unsupported lowland terrain are no longer created in new
+worlds; the broad waterfall inspection remains. Terrain-defined compact
+fall outlets are the next step, not a feature of this release.
+See [terrain-first design and validation](docs/atlas/TERRAIN_FIRST_WATERFALL_DESIGN.md).
+
+Existing generation-3 through generation-41 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

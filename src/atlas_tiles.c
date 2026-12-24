@@ -59,6 +59,11 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor)
     u8 surface;
     u8 relief = AtlasMountain_Profile(x, y, c, &surface);
     *floor = AtlasTerrain_BaseTile(x, y, c, !!(relief & 0x80));
+    // A gen42 gorge wall owns the blocked rock-floor proposal and actual
+    // terrain height. Its dedicated D8 stencil marker must not be lost
+    // to biome snow/sand, ordinary surface shading or boulder selection.
+    if (AtlasWorld_Generation()>=42 && !c->waterform && c->landform==ATLAS_GORGE_WALL)
+        return ((u16)c->elevation<<8) | ATLAS_GORGE_WALL_RELIEF | (2<<2);
     // A temporary collision bit tags prospective mouths until we have
     // the full neighbor stencil. Only dry, raised, non-pass cells qualify.
     if (c->landform == ATLAS_MOUNTAIN && c->valley == 255 && relief >= 0x10 && relief <= 0x30

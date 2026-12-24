@@ -34,6 +34,14 @@ int main(void)
     assert(AtlasPlace_Name(&b,2,name) && !strcmp(name,"Low hills"));
     cell.landform=ATLAS_HYDRAULIC_SHOULDER;
     assert(AtlasPlace_Identify(0,0,&cell,&b) && b.kind==ATLAS_PLACE_FOOTHILLS);
+    cell.landform=ATLAS_GORGE_BENCH;
+    assert(AtlasPlace_Identify(0,0,&cell,&c) && !memcmp(&b,&c,sizeof(b)));
+    cell.landform=ATLAS_GORGE_RAMP;
+    assert(AtlasPlace_Identify(0,0,&cell,&c) && !memcmp(&b,&c,sizeof(b)));
+    cell.landform=ATLAS_GORGE_WALL;
+    assert(!AtlasPlace_Identify(0,0,&cell,&c));
+    cell.landform=ATLAS_GORGE_FLANK; /* Internal ownership marker must not become a place. */
+    assert(!AtlasPlace_Identify(0,0,&cell,&c));
     cell.landform=ATLAS_HYDRAULIC_WALL;
     assert(!AtlasPlace_Identify(0,0,&cell,&b));
     cell.landform=ATLAS_PLAIN;

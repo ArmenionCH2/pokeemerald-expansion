@@ -9,6 +9,7 @@
 #include "atlas_mesa.h"
 #include "atlas_coast.h"
 #include "atlas_karst.h"
+#include "atlas_landscape.h"
 #include "constants/metatile_labels.h"
 
 /* Geographic generation 1 for box 3, not the missing historical generator. */
@@ -435,11 +436,77 @@ static s32 RollingGround(s32 x, s32 y, const struct AtlasPlanSample *plan, s32 b
     return base + knoll + roll;
 }
 
+/* One pre-water landscape for both fitting and actual terrain. The flags
+ * retain the existing special landform classifications; mountains do not
+ * reshape a lake, volcano, mesa, coastal escarpment, dune, karst or knoll.
+ * No water owner or rendering state is used here. */
+struct GroundShape42
+{
+    struct AtlasGroundProfile profile;
+    bool8 mesa,rockCoast,dune,karst;
+    u8 duneRise,knollRise;
+};
+static void GroundShape42(s32 x,s32 y,struct AtlasPlanSample *plan,struct GroundShape42 *out)
+{
+    AtlasPlan_SampleDetail(x,y,plan);
+    *out=(struct GroundShape42){0};
+    s32 e=plan->lake?plan->height:Clamp(plan->height+(Noise(x,y,3)-128)/16);
+    bool8 protected=plan->lake!=0;
+    struct AtlasVolcano volcano;
+    if(!plan->lake && AtlasVolcano_Sample(x,y,&volcano))
+        {e=Clamp(e+volcano.uplift);protected=TRUE;}
+    struct AtlasMesa mesa;
+    if(!plan->lake && AtlasMesa_Sample(x,y,&mesa))
+        {e=Clamp(e+mesa.uplift);out->mesa=mesa.uplift>0;protected=TRUE;}
+    unsigned coastRise=AtlasCoast_Rise(x,y,plan,e);
+    out->rockCoast=coastRise>=8;e=Clamp(e+coastRise);
+    protected|=coastRise!=0;
+    unsigned duneWeight=AtlasDune_Envelope(x,y,plan);
+    out->dune=duneWeight>0;
+    if(out->dune)
+    {
+        out->duneRise=DuneScore(x,y)*6*duneWeight/(254*128);
+        e=Clamp(e+out->duneRise);protected=TRUE;
+    }
+    if(!plan->lake)
+    {
+        unsigned cut=KarstCut(x,y,e);
+        out->karst=cut>0;e-=cut;protected|=out->karst;
+    }
+    out->knollRise=AtlasTerrain_KnollRise(x,y,plan,e);
+    e=RollingGround(x,y,plan,e,out->knollRise);
+    out->profile.height=out->profile.base=e;
+    if(!protected && out->knollRise<3 && plan->height>=150)
+        AtlasMountain_PreWaterProfile(x,y,e,&out->profile);
+}
+bool8 AtlasTerrain_PreWaterProfile(s32 x,s32 y,struct AtlasGroundProfile *out)
+{
+    if(!out)return FALSE;
+    *out=(struct AtlasGroundProfile){0};
+    if(!gAtlasPlanReady || y< -ATLAS_WORLD_HALF_HEIGHT || y>=ATLAS_WORLD_HALF_HEIGHT)return FALSE;
+    struct AtlasPlanSample plan;
+    if(AtlasWorld_Generation()<42)
+    {
+        out->height=out->base=AtlasTerrain_GroundHeight(x,y,&plan);
+        return TRUE;
+    }
+    struct GroundShape42 ground;
+    GroundShape42(Wrap(x),y,&plan,&ground);
+    *out=ground.profile;
+    return TRUE;
+}
+
 u8 AtlasTerrain_GroundHeight(s32 x,s32 y,struct AtlasPlanSample *plan)
 {
     x=Wrap(x);
     if(y< -ATLAS_WORLD_HALF_HEIGHT)y= -ATLAS_WORLD_HALF_HEIGHT;
     if(y>=ATLAS_WORLD_HALF_HEIGHT)y=ATLAS_WORLD_HALF_HEIGHT-1;
+    if(AtlasWorld_Generation()>=42)
+    {
+        struct GroundShape42 ground;
+        GroundShape42(x,y,plan,&ground);
+        return ground.profile.height;
+    }
     AtlasPlan_SampleDetail(x,y,plan);
     s32 height=plan->lake?plan->height:Clamp(plan->height+(Noise(x,y,3)-128)/16);
     struct AtlasVolcano volcano;
@@ -471,18 +538,29 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
     if (gAtlasPlanReady)
     {
         struct AtlasPlanSample plan;
-        AtlasPlan_SampleDetail(x,y,&plan);
-        e = plan.lake ? plan.height : Clamp(plan.height + (Noise(x,y,3)-128)/16);
-        struct AtlasVolcano volcano;
-        if(!plan.lake && AtlasVolcano_Sample(x,y,&volcano))e=Clamp(e+volcano.uplift);
-        struct AtlasMesa mesa;
-        if(!plan.lake && AtlasMesa_Sample(x,y,&mesa)){e=Clamp(e+mesa.uplift);mesaGround=mesa.uplift>0;}
-        unsigned coastRise=AtlasWorld_Generation()>=22?AtlasCoast_Rise(x,y,&plan,e):0;rockCoast=coastRise>=8;e=Clamp(e+coastRise);
-        unsigned duneWeight=AtlasDune_Envelope(x,y,&plan);dune=duneWeight>0;
-        if(dune){duneRise=DuneScore(x,y)*6*duneWeight/(254*128);e=Clamp(e+duneRise);}
-        if(!plan.lake && AtlasWorld_Generation()>=23){unsigned cut=KarstCut(x,y,e);karstGround=cut>0;e-=cut;}
-        knollRise = AtlasTerrain_KnollRise(x, y, &plan, e);
-        e = RollingGround(x, y, &plan, e, knollRise);
+        if (AtlasWorld_Generation()>=42)
+        {
+            struct GroundShape42 ground;
+            GroundShape42(x,y,&plan,&ground);
+            e=ground.profile.height;
+            mesaGround=ground.mesa;rockCoast=ground.rockCoast;dune=ground.dune;
+            karstGround=ground.karst;duneRise=ground.duneRise;knollRise=ground.knollRise;
+        }
+        else
+        {
+            AtlasPlan_SampleDetail(x,y,&plan);
+            e = plan.lake ? plan.height : Clamp(plan.height + (Noise(x,y,3)-128)/16);
+            struct AtlasVolcano volcano;
+            if(!plan.lake && AtlasVolcano_Sample(x,y,&volcano))e=Clamp(e+volcano.uplift);
+            struct AtlasMesa mesa;
+            if(!plan.lake && AtlasMesa_Sample(x,y,&mesa)){e=Clamp(e+mesa.uplift);mesaGround=mesa.uplift>0;}
+            unsigned coastRise=AtlasWorld_Generation()>=22?AtlasCoast_Rise(x,y,&plan,e):0;rockCoast=coastRise>=8;e=Clamp(e+coastRise);
+            unsigned duneWeight=AtlasDune_Envelope(x,y,&plan);dune=duneWeight>0;
+            if(dune){duneRise=DuneScore(x,y)*6*duneWeight/(254*128);e=Clamp(e+duneRise);}
+            if(!plan.lake && AtlasWorld_Generation()>=23){unsigned cut=KarstCut(x,y,e);karstGround=cut>0;e-=cut;}
+            knollRise = AtlasTerrain_KnollRise(x, y, &plan, e);
+            e = RollingGround(x, y, &plan, e, knollRise);
+        }
         rain = Clamp(plan.rain + (Noise(x, y, 4) - 128) / 8); vapor = plan.humidity;
         if(AtlasWorld_Generation()>=9)
         {
@@ -491,7 +569,10 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
             if(water==ATLAS_DRY)
             {
                 e=bank.height;
-                if(cell->valley==255 && bank.wetness>=6)cell->valley=0;
+                if(AtlasWorld_Generation()>=42
+                    && (bank.cascade==ATLAS_GORGE_FLANK || bank.cascade==ATLAS_GORGE_RAMP))
+                    cell->valley=255; // Preserve the genuine retained hillside.
+                else if(cell->valley==255 && bank.wetness>=6)cell->valley=0;
                 /* Lake fitting already identifies its dry shoreline apron.
                  * Wetness follows height above that lake, not sea level. */
                 if(plan.lake==2 && e>=plan.water && e-plan.water<=3)
@@ -545,6 +626,15 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
     if (water == ATLAS_DRY && AtlasWorld_Generation() >= 38
      && (bank.cascade == ATLAS_HYDRAULIC_WALL || bank.cascade == ATLAS_HYDRAULIC_SHOULDER))
         cell->landform = bank.cascade;
+    if(water==ATLAS_DRY && AtlasWorld_Generation()>=42)
+    {
+        if(bank.cascade==ATLAS_GORGE_WALL || bank.cascade==ATLAS_GORGE_BENCH
+            || bank.cascade==ATLAS_GORGE_RAMP)
+            cell->landform=bank.cascade;
+        else if(bank.cascade==ATLAS_GORGE_FLANK)
+            // Internal fitting ownership, not an unfamiliar wildlife biome.
+            cell->landform=e>185?ATLAS_MOUNTAIN:e>155?ATLAS_HILL:ATLAS_PLAIN;
+    }
 }
 
 /* Blend the four nearest cover samples on already wrapped longitude.
@@ -732,8 +822,17 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
     detail = Hash(x, y, 0x47524E44);
     // Solid ledges carry native collision from the raw floor onwards.
     // The renderer uses that marker to draw a face against actual water.
-    if (AtlasWorld_Generation() >= 38 && c->landform == ATLAS_HYDRAULIC_WALL)
+    if ((AtlasWorld_Generation() >= 38 && c->landform == ATLAS_HYDRAULIC_WALL)
+        || (AtlasWorld_Generation()>=42 && c->landform==ATLAS_GORGE_WALL))
         return PACK_METATILE(ATLAS_ROCK_FLOOR_FIRST) | PACK_COLLISION(1) | PACK_ELEVATION(3);
+    if(AtlasWorld_Generation()>=42 && (c->landform==ATLAS_GORGE_BENCH || c->landform==ATLAS_GORGE_RAMP))
+    {
+        // Real open approach floor. No obstacle proposals may seal a ramp.
+        unsigned first=c->biome==ATLAS_TUNDRA?ATLAS_NATURE_SNOW_FIRST
+            : c->biome==ATLAS_DESERT?ATLAS_NATURE_SAND_FIRST
+            : c->elevation>205?ATLAS_ROCK_FLOOR_FIRST:ATLAS_NATURE_GRASS_FIRST;
+        return PACK_METATILE(first+((detail&15)<4?(detail&3):0))|PACK_ELEVATION(3);
+    }
     if (AtlasWorld_Generation() >= 38 && c->landform == ATLAS_HYDRAULIC_SHOULDER)
     {
         // The old small rock apron stays frozen for generation38. A real

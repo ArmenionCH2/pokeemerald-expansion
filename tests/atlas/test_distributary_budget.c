@@ -1,4 +1,5 @@
 #include "../../src/atlas_water.c"
+#include "legacy_prewater_stub.h"
 #include <assert.h>
 #include <stdio.h>
 struct AtlasPlanNode gAtlasPlan[ATLAS_PLAN_COUNT];

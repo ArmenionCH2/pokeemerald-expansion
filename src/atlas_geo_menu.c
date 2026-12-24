@@ -73,7 +73,8 @@ static const u8 sIceShore[] = _("Cold sea / surface ice");
 static const u8 sGoldBlooms[] = _("Gold warm clearing");
 static const u8 sBlooms[] = _("Warm flowering clearing");
 static const u8 sIsland[] = _("Island / island chain");
-static const u8 *const sLabels[]={sLand,sMountain,sLake,sRiver,sCoast,sVolcano,sReturn,sRidge,sValley,sFoothills,sMouth,sTributary,sForest,sDesert,sTundra,sWetland,sPlateau,sGrove,sSandEdge,sIsland,sEstuary,sFloodplain,sCreek,sDunes,sRockEdge,sSnowEdge,sMesa,sHeadwater,sSeaCliff,sRockSand,sSinkhole,sRockSnow,sCanyon,sBackswamp,sLevee,sDistributary,sBlooms,sPurpleBlooms,sGoldBlooms,sIceShore,sSandCorner,sRockCorner,sSnowCorner,sLowHills,sWoodedHills,sWaterfall,sRapids,sPass,sCave,sTaiga,sSwim,sSwimNS,sFord};
+static const u8 sGorge[] = _("Elevated river gorge");
+static const u8 *const sLabels[]={sLand,sMountain,sLake,sRiver,sCoast,sVolcano,sReturn,sRidge,sValley,sFoothills,sMouth,sTributary,sForest,sDesert,sTundra,sWetland,sPlateau,sGrove,sSandEdge,sIsland,sEstuary,sFloodplain,sCreek,sDunes,sRockEdge,sSnowEdge,sMesa,sHeadwater,sSeaCliff,sRockSand,sSinkhole,sRockSnow,sCanyon,sBackswamp,sLevee,sDistributary,sBlooms,sPurpleBlooms,sGoldBlooms,sIceShore,sSandCorner,sRockCorner,sSnowCorner,sLowHills,sWoodedHills,sWaterfall,sRapids,sPass,sCave,sTaiga,sSwim,sSwimNS,sFord,sGorge};
 static const u8 sX[] = _("X: ");
 static const u8 sY[] = _("  Y: ");
 static const u8 sArrow[] = _(">");
@@ -95,6 +96,8 @@ static u8 *Coordinate(u8 *dest, s32 value)
     return ConvertUIntToDecimalStringN(dest,value<0 ? 0u-(u32)value : (u32)value,STR_CONV_MODE_LEFT_ALIGN,8);
 }
 
+static unsigned GeoCount(void){return AtlasWorld_Generation()>=42?ATLAS_GEO_COUNT:ATLAS_GEO_GORGE;}
+
 static void Draw(void)
 {
     u8 i,first=(sGeoChoice/6)*6;
@@ -103,8 +106,8 @@ static void Draw(void)
     FillWindowPixelBuffer(0,PIXEL_FILL(1));Print(2,0,sTitle);
     end=ConvertIntToDecimalStringN(line,sGeoChoice/6+1,STR_CONV_MODE_LEFT_ALIGN,1);
     end=StringCopy(end,COMPOUND_STRING("/"));
-    ConvertIntToDecimalStringN(end,(ATLAS_GEO_COUNT+5)/6,STR_CONV_MODE_LEFT_ALIGN,1);Print(196,0,line);
-    for(i=first;i<ATLAS_GEO_COUNT && i<first+6;i++)
+    ConvertIntToDecimalStringN(end,(GeoCount()+5)/6,STR_CONV_MODE_LEFT_ALIGN,1);Print(196,0,line);
+    for(i=first;i<GeoCount() && i<first+6;i++)
     {Print(14,22+13*(i-first),sLabels[i]);if(i==sGeoChoice)Print(2,22+13*(i-first),sArrow);}
     AtlasWorld_GetPosition(&x,&y);end=StringCopy(line,sX);
     end=Coordinate(end,x);
@@ -162,14 +165,14 @@ static void GeoMenu_Run(void)
         if(status){sSearchingNow=FALSE;sMessage=status==3?2:1;Draw();}
         return;
     }
-    if(JOY_NEW(DPAD_UP)){sGeoChoice=sGeoChoice?sGeoChoice-1:ATLAS_GEO_COUNT-1;sMessage=0;Draw();}
-    if(JOY_NEW(DPAD_DOWN)){sGeoChoice=(sGeoChoice+1)%ATLAS_GEO_COUNT;sMessage=0;Draw();}
+    if(JOY_NEW(DPAD_UP)){sGeoChoice=sGeoChoice?sGeoChoice-1:GeoCount()-1;sMessage=0;Draw();}
+    if(JOY_NEW(DPAD_DOWN)){sGeoChoice=(sGeoChoice+1)%GeoCount();sMessage=0;Draw();}
     if(JOY_NEW(L_BUTTON) || JOY_NEW(R_BUTTON))
     {
-        unsigned pages=(ATLAS_GEO_COUNT+5)/6,page=sGeoChoice/6,slot=sGeoChoice%6;
+        unsigned pages=(GeoCount()+5)/6,page=sGeoChoice/6,slot=sGeoChoice%6;
         page=(page+(JOY_NEW(R_BUTTON)?1:pages-1))%pages;
         sGeoChoice=page*6+slot;
-        if(sGeoChoice>=ATLAS_GEO_COUNT)sGeoChoice=ATLAS_GEO_COUNT-1;
+        if(sGeoChoice>=GeoCount())sGeoChoice=GeoCount()-1;
         sMessage=0;Draw();
     }
     if(JOY_NEW(A_BUTTON))
@@ -184,6 +187,7 @@ static void GeoMenu_Run(void)
 }
 void CB2_AtlasGeoMenu(void)
 {
+    if(sGeoChoice>=GeoCount())sGeoChoice=GeoCount()-1;
     SetMainCallback1(NULL);SetVBlankCallback(NULL);SetGpuReg(REG_OFFSET_DISPCNT,0);
     ResetSpriteData();ResetPaletteFade();ResetBgsAndClearDma3BusyFlags(0);InitBgsFromTemplates(0,sBg,1);
     ChangeBgX(0,0,BG_COORD_SET);ChangeBgY(0,0,BG_COORD_SET);
