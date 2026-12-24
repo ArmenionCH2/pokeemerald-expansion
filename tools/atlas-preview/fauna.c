@@ -3,6 +3,7 @@
 #include "atlas_plan.h"
 #include "atlas_pokemon.h"
 #include "atlas_swim.h"
+#include "atlas_volcano.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -28,7 +29,7 @@ int main(int argc, char **argv)
     unsigned seen[12][SITE_COUNT] = {0};
     unsigned count = 0;
     enum { W=384, H=192 };
-    printf("sector,biome,center_x,center_y,x,y,temperature,moisture,elevation,landform,water,species_id,rarity,basin_height%s\n",details?",layer,material,tile_rejected,raw_species_id,tile_entry,valley,bank_stratum":"");
+    printf("sector,biome,center_x,center_y,x,y,temperature,moisture,elevation,landform,water,species_id,rarity,basin_height%s\n",details?",layer,material,tile_rejected,raw_species_id,tile_entry,valley,bank_stratum,volcano_radius,volcano_distance":"");
     for (unsigned i=0; i<W*H+ATLAS_PLAN_COUNT*(strict?2:1) && count<sites*sectors*(strict?SITE_COUNT:SITE_COUNT-1); i++)
     {
         unsigned k=(i*7919)%(W*H), sector=(k%W)/(W/sectors);
@@ -114,6 +115,8 @@ int main(int argc, char **argv)
             }
             u16 floor;
             unsigned material=details ? (AtlasTiles_Describe(x,y,&floor)>>2)&3 : 0;
+            struct AtlasVolcano volcano={0};
+            if(details && actualWater==ATLAS_DRY)AtlasVolcano_Sample(x,y,&volcano);
             for (unsigned layer=0;layer<(ranges?2:1);layer++)
             {
                 if ((layer==ATLAS_LAYER_SURFACE && !surface) || (layer==ATLAS_LAYER_UNDERWATER && !underwater))
@@ -132,7 +135,7 @@ int main(int argc, char **argv)
                 printf("%u,%u,%d,%d,%d,%d,%u,%u,%u,%u,%u,%u,%d,%u",sector,cell.biome,cx,cy,x,y,
                        cell.temperature,cell.moisture,cell.elevation,cell.landform,cell.waterform,
                        spawn.species,ok ? (int)spawn.rarity : -1,basinHeight);
-                if(details)printf(",%u,%u,%u,%u,%u,%u,%u",layer,material,tileRejected,rawSpecies,tile,cell.valley,bankSample);
+                if(details)printf(",%u,%u,%u,%u,%u,%u,%u,%u,%u",layer,material,tileRejected,rawSpecies,tile,cell.valley,bankSample,volcano.radius,volcano.distance);
                 putchar('\n');
             }
         }

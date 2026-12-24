@@ -19,6 +19,52 @@ from atlas_survey import NAMES
 WATER = ("DRY", "SEA", "RIVER", "LAKE")
 TIERS = ("COMMON", "UNCOMMON", "RARE", "VERY_RARE")
 
+# Independent replay of the authored specialist policy, not a call into
+# the selector. Columns are original tier, slope tickets, crater tickets.
+VOLCANIC_SPECIALISTS = (
+    ("NUMEL", "UNCOMMON", 4, 2),
+    ("TORKOAL", "UNCOMMON", 2, 1),
+    ("CAMERUPT", "RARE", 0, 4),
+    ("GOLEM", "RARE", 0, 2),
+    ("TURTONATOR", "VERY_RARE", 1, 1),
+)
+
+
+def volcanic_zone(row):
+    """Birth context from independently exposed real cone radius/distance."""
+    radius = int(row.get("volcano_radius", row.get("radius", 0)))
+    distance = int(row.get("volcano_distance", row.get("distance", 0)))
+    if (not radius or not 0 <= distance < radius or int(row["water"])
+            or int(row.get("layer", 0)) or int(row["temperature"]) < 45
+            or not 1 <= int(row["biome"]) <= 8 or int(row["biome"]) == 7
+            or int(row["landform"]) > 12
+            or int(row.get("generation", 34)) < 13):
+        return None
+    return "VOLCANIC_CRATER" if distance < radius // 4 else "VOLCANIC_SLOPE"
+
+
+def volcanic_expected(row, seed, masks, land_rules):
+    zone = volcanic_zone(row)
+    if not zone:
+        return None, 0, 0
+    x, y = int(row["x"]) % 40075000, int(row["y"])
+    h = mix(seed ^ x * 0x9E3779B1 ^ y * 0x85EBCA77)
+    if (mix(h ^ 0xB7493A21) & 3) >= (3 if zone == "VOLCANIC_CRATER" else 1):
+        return None, 0, 0
+    tier = candidate_rarity(row, seed)
+    band = x * 12 // 40075000
+    column = 3 if zone == "VOLCANIC_CRATER" else 2
+    members = [(r[0], r[column]) for r in VOLCANIC_SPECIALISTS
+               if r[1] == tier and r[column] and masks[r[0]] & (1 << band)
+               and (r[0] not in land_rules or land_rule_allows(land_rules[r[0]], row))]
+    total = sum(weight for _, weight in members)
+    if not total:
+        return None, 0, 0
+    # Expanded-ticket oracle independently verifies weighted ordering.
+    tickets = [name for name, weight in members for _ in range(weight)]
+    return tickets[mix(h ^ 0x39B4D168) % len(tickets)], len(members), total
+
+
 
 def aquatic_rows(*, baseline=False, legacy=False):
     for row in atlas_water_habitats.rows(baseline=baseline, legacy=legacy):
@@ -139,6 +185,9 @@ def terrain_classes(row):
         ("biome", "elevation", "temperature", "landform", "water", "basin_height"))
     if water == 0:
         result = ["dry", NAMES[biome].lower()]
+        zone = volcanic_zone(row)
+        if zone:
+            result.append(zone.lower())
         if landform in (3, 7) and temperature < 85:
             result.append("cold_shore")
         if landform == 2 and temperature < 45 and elevation > 185:
@@ -257,6 +306,9 @@ def expected_candidate(row, seed, pools, weights, masks, land_rules):
     if int(row["landform"]) > 12 or (water == "DRY" and (layer or int(row["biome"]) == 0)):
         return None, 0, 0
     if water == "DRY":
+        specialist = volcanic_expected(row, seed, masks, land_rules)
+        if specialist[0]:
+            return specialist
         pool = actual_land_pool(row, seed)
         draw = mix(hash_value ^ 0xDE97B31D)
         pick = draw >> 4
@@ -305,7 +357,13 @@ def report_missing_opportunities(out, roster, examples, seed, family_ids, names,
                 layer = int(row.get("layer", 0))
                 pool = actual_land_pool(row, seed) if water == "DRY" else actual_water_pool(water, int(row["temperature"]), int(row["basin_height"]), layer)
                 band = (int(row["x"]) % 40075000) * 12 // 40075000
-                for name in pool_missing[pool]:
+                eligible_missing = set(pool_missing[pool])
+                zone = volcanic_zone(row)
+                if zone:
+                    column = 3 if zone == "VOLCANIC_CRATER" else 2
+                    eligible_missing.update(r[0] for r in VOLCANIC_SPECIALISTS
+                                            if r[0] in missing and r[column])
+                for name in eligible_missing:
                     if roster[name].get("layer") == "UNDERWATER" and not layer:
                         continue
                     if name in land_rules and not land_rule_allows(land_rules[name], row):
@@ -441,6 +499,7 @@ def main():
         for member, family in re.findall(r"ATLAS_RANGE_FAMILY\(\s*(\w+)\s*,\s*(\w+)\s*\)", (ROOT / "include/atlas_range_families.def").read_text()):
             family_ids[member] = ids[family]
         land_rules = dict(re.findall(r"ATLAS_LAND_RULE\(\s*(\w+)\s*,\s*(\w+)\s*\)", (ROOT / "include/atlas_land_suitability.def").read_text()))
+    masks = {name: family_range(seed, family_ids.get(name, ids[name])) for name in roster} if not expected_count else {}
     pools = defaultdict(list)
     weights = defaultdict(lambda: 2)
     if not expected_count and args.ranges:
@@ -453,7 +512,6 @@ def main():
             weights[(habitat, name)] = row["weight"]
             if row["extra"]:
                 pools[(habitat, row["rarity"])].append(name)
-        masks = {name: family_range(seed, family_ids.get(name, ids[name])) for name in roster}
         weighted_counts = defaultdict(Counter)
     sites = defaultdict(Counter)
     sites_by_layer = defaultdict(Counter)
@@ -468,6 +526,9 @@ def main():
             layer = int(row.get("layer", 0))
             band = (int(row["x"]) % 40075000) * 12 // 40075000
             classes = terrain_classes(row)
+            specialist = volcanic_expected(row, seed, masks, land_rules)[0] if not expected_count else None
+            if specialist and int(row["raw_species_id"]) != ids[specialist]:
+                raise ValueError(f"volcanic selector mismatch for {specialist} at {row['x']},{row['y']}")
             if row.get("bank_stratum") == "1":
                 classes.append("targeted_bank_stratum")
             if args.ranges and not expected_count:
@@ -478,7 +539,7 @@ def main():
                     raise ValueError(f"Weighted selector mismatch at {row['x']},{row['y']}: expected {expected_species}, got {names.get(raw_species, raw_species)}")
                 pool = actual_land_pool(row, seed) if water == "DRY" else actual_water_pool(water, int(row["temperature"]), int(row["basin_height"]), layer)
                 tier = candidate_rarity(row, seed)
-                summary = weighted_counts[(pool, tier, layer, band)]
+                summary = weighted_counts[(volcanic_zone(row) if specialist else pool, tier, layer, band)]
                 summary["tested"] += 1
                 summary["eligible_members"] += eligibility
                 summary["total_weight"] += weight_sum
@@ -497,7 +558,9 @@ def main():
                 entry = roster[name]
                 expected = entry["habitats"]
                 actual = actual_land_pool(row, seed) if water == "DRY" else actual_water_pool(water, int(row["temperature"]), int(row["basin_height"]), layer, bool(expected_count))
-                if actual not in expected:
+                if specialist == name:
+                    actual = volcanic_zone(row)
+                elif actual not in expected:
                     raise ValueError(f"{name}: expected {expected}, selected in {actual}")
                 if not expected_count:
                     if name in land_rules and not land_rule_allows(land_rules[name], row):

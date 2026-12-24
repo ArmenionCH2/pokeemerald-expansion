@@ -17,6 +17,8 @@
 #include "../../include/atlas_intent.h"
 #include "../../include/atlas_state.h"
 #include "../../include/atlas_world.h"
+#include "../../include/atlas_place.h"
+#include "../../include/atlas_tiles.h"
 static color_t pixels[240*160];
 static struct mCore *core;
 static const char *symbolFile;
@@ -1066,7 +1068,30 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
             else if (isShore || type==16)
             {
                 unsigned expected=type==35?29:type==27?22:type==22?19:type==16?13:type==2?2:(type==3 || type==20 || type==11)?1:3;
-                assert(core->busRead8(core,symbol("sAtlasPlaceTracker")+4)==expected);
+                unsigned kind=core->busRead8(core,symbol("sAtlasPlaceTracker")+4);
+                if(type==4 && kind==ATLAS_PLACE_SEA_CLIFF)
+                {
+                    // GEO Coast may legitimately find rocky sea cliffs rather
+                    // than a flat beach. The current real location classifier
+                    // upgrades Coast only for rocky coastal terrain.
+                    assert(core->busRead8(core,symbol("sPlace")+4)==ATLAS_PLACE_SEA_CLIFF);
+                    uint32_t map=core->busRead32(core,symbol("gBackupMapLayout")+8);
+                    uint32_t save=core->busRead32(core,savePointer);
+                    int px=(int16_t)core->busRead16(core,save)+7,py=(int16_t)core->busRead16(core,save+2)+7;
+                    unsigned walls=0,sea=0;
+                    for(int dy=-4;dy<=4;dy++)for(int dx=-6;dx<=6;dx++)
+                    {
+                        int nx=px+dx,ny=py+dy;
+                        if(nx<0 || nx>=35 || ny<0 || ny>=34)continue;
+                        unsigned tile=core->busRead16(core,map+(ny*35+nx)*2),id=tile&1023;
+                        walls+=AtlasTiles_IsCliff(id) && (tile&0xc00)==0x400;
+                        sea+=(dx==0 || dy==0) && abs(dx)+abs(dy)<=3
+                             && id>=700 && id<887;
+                    }
+                    assert(walls && sea);
+                    printf("PASS native coastal label: Sea cliffs (%u blocked cliff tiles, %u nearby sea tiles)\n",walls,sea);
+                }
+                else assert(kind==expected);
                 if(type==11)
                 {
                     unsigned node=core->busRead16(core,symbol("gAtlasGeoResult")+10);
@@ -3460,6 +3485,7 @@ presentationReport:;
 #include "emulator_map.inc"
 #include "emulator_habitat.inc"
 #include "emulator_roster500_water.inc"
+#include "emulator_volcano_habitat.inc"
 
 int main(int argc,char **argv)
 {
@@ -3486,6 +3512,7 @@ int main(int argc,char **argv)
     int habitatWoodland=argc==4 && !strcmp(argv[3],"--habitat-woodland");
     int riverMarill=argc==4 && !strcmp(argv[3],"--river-marill");
     int roster500Water=argc==4 && !strcmp(argv[3],"--roster500-water");
+    int habitatVolcano=argc==4 && !strcmp(argv[3],"--habitat-volcano");
     int mapV2Fixture=argc==4 && !strcmp(argv[3],"--map-v2-continue-fixture");
     int waterFood=argc==4 && !strcmp(argv[3],"--water-food");
     int landFood=argc==4 && (!strcmp(argv[3],"--land-food") || !strncmp(argv[3],"--land-food-rtc=",16));
@@ -3513,7 +3540,7 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano)
     {
         core->rtc.override=RTC_FIXED;
         core->rtc.value=(rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
@@ -3580,6 +3607,7 @@ int main(int argc,char **argv)
     if(habitatSand || habitatPenguin || habitatWoodland){int result=habitatObservation(habitatWoodland?2:habitatPenguin?1:0);core->deinit(core);return result;}
     if(riverMarill){int result=riverMarillTour();core->deinit(core);return result;}
     if(roster500Water){int result=roster500WaterTour();core->deinit(core);return result;}
+    if(habitatVolcano){int result=volcanoHabitatTour();core->deinit(core);return result;}
     if(mapV2Fixture){mapV2ContinueFixture(sav1);core->deinit(core);return 0;}
     if(rally){int result=rallyTour(rallyFixture);core->deinit(core);return result;}
     if(prideControlled){int result=prideControlledTour();core->deinit(core);return result;}

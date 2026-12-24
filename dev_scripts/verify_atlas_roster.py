@@ -57,6 +57,32 @@ def verify(rom,elf):
         if read(symbol)!=expected:raise ValueError("stale or incorrect linked table "+symbol)
     if read("sAtlasHabitatFixtureMode",width=1)!=[0]:
         raise ValueError("production ROM fixture mode is not the read-only zero default")
+    # The native actor path includes the inline world classifier. A stale
+    # atlas_wildlife.o can link new tables yet still call the old worldless
+    # basin API. Inspect the linked call sites, including the case where GCC
+    # outlines the inline classifier into a separate local function.
+    names = {line.split()[-1] for line in nm.splitlines() if len(line.split()) == 4}
+    def disassemble(name):
+        return subprocess.check_output(["arm-none-eabi-objdump", "-d", "--disassemble="+name,
+                                        str(elf)], text=True)
+    roots = ["AtlasWildlife_Tick"] + sorted(n for n in names if n == "Survey" or n.startswith("Survey."))
+    for root in roots:
+        code = disassemble(root)
+        helpers = {n for n in names if n == "AtlasPokemon_SelectWorldLayer" or n.startswith("AtlasPokemon_SelectWorldLayer.")}
+        for helper in helpers:
+            if re.search(r"<"+re.escape(helper)+r">", code):
+                code += disassemble(helper)
+        if not all(re.search(r"<"+name+r"(?:\.[^>]+)?>", code)
+                   for name in ("AtlasPokemon_SelectHabitatLayer", "AtlasVolcano_Sample")):
+            raise ValueError("stale native world habitat call path in "+root)
+    volcanic = bytes(read("sVolcanicSpecialists", width=1))
+    expected_volcanic = [("NUMEL",1,4,2),("TORKOAL",1,2,1),
+                         ("CAMERUPT",2,0,4),("GOLEM",2,0,2),("TURTONATOR",3,1,1)]
+    stride, remainder = divmod(len(volcanic), len(expected_volcanic))
+    if remainder or stride not in (6,8) or any(
+            struct.unpack_from("<HBBB", volcanic, i*stride) != (ids[name],rarity,slope,crater)
+            for i,(name,rarity,slope,crater) in enumerate(expected_volcanic)):
+        raise ValueError("incorrect linked volcanic specialist table")
     all_ids=expected_land+expected_water
     if len(set(all_ids))!=len(all_ids) or 0 in all_ids:raise ValueError("duplicate or zero species")
     # Supplemental membership is a separate ROM table, not another species
@@ -115,7 +141,8 @@ def verify(rom,elf):
                 aquatic=len(expected_water),total=len(all_ids),
                 land_memberships=counts["LAND"],aquatic_memberships=counts["WATER"],
                 total_memberships=sum(counts.values()),weighted_land_overrides=len(override_ids),
-                weighted_land_additions=len(extra_ids),ordered_spans_verified=True)
+                weighted_land_additions=len(extra_ids),ordered_spans_verified=True,
+                native_volcanic_path_verified=True,volcanic_specialists=len(expected_volcanic))
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)

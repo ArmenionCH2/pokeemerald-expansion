@@ -39,7 +39,9 @@ fingerprints are isolated with the compile-only legacy habitat policy.
 The [500-species rollout](ROSTER_500.md) adds reviewed terrestrial and aquatic
 profiles. Preserve the exact historical 400-pool contract; use the combined
 roster presentation runner for new species and the actual-terrain survey for
-production birth geography.
+production birth geography. The [specialized habitat guide](SPECIALIZED_HABITATS.md)
+documents the five-species volcanic overlay and its deterministic fallback.
+Use the actual-world selector for geographic proofs, not the worldless basin API.
 
 ## Checking premade tile groups
 

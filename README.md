@@ -104,6 +104,8 @@ births, and refines reviewed shoreline and mountain habitats. Travel to differen
 regions to find different Pokémon; a map zoom never changes wildlife selection.
 [Weighted habitat refinement](docs/atlas/HABITAT_REFINEMENT.md) adds source-reviewed
 individual preferences and shared family habitats without increasing the roster or RAM.
+[Specialized habitats](docs/atlas/SPECIALIZED_HABITATS.md) add actual volcanic
+slopes and craters as local wildlife preferences while retaining wider ranges.
 The runtime retains at most three native wildlife actors and
 50 resident records; the roster count is not a simultaneous sprite count.
 Surface and underwater residents have separate identities in this shared

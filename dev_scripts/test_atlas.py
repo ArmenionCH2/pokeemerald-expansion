@@ -28,9 +28,9 @@ groups = {
     'state weather': ['state','state_codec','weather'],
     'state map_nav weather': ['map_nav'],
     'discovery': ['discovery'],
-    'pokemon': ['atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint'],
+    'pokemon': ['atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint', 'volcanic_habitat_legacy'],
     'range': ['range'],
-    'pokemon range': ['habitat_ranges'],
+    'pokemon range': ['habitat_ranges', 'volcanic_habitat'],
     ' '.join(world)+' pokemon range': ['habitat_witnesses','family_habitat_witnesses'],
     'actor_identity roam': ['roam'],
     'actor_identity': ['atlas_actor_identity', 'actor_identity_property'],
@@ -50,7 +50,7 @@ selected=parser.parse_args().case
 if not selected or 'land_food' in selected:
     subprocess.run(['python3', 'dev_scripts/atlas_land_diets.py', '--check'], cwd=R, check=True)
     subprocess.run(['python3', 'tests/atlas/test_land_diet_catalog.py'], cwd=R, check=True)
-if not selected or any(case in selected for case in ('range', 'habitat_ranges', 'habitat_witnesses', 'family_habitat_witnesses', 'habitat_weight')):
+if not selected or any(case in selected for case in ('range', 'habitat_ranges', 'habitat_witnesses', 'family_habitat_witnesses', 'habitat_weight', 'volcanic_habitat')):
     subprocess.run(['python3', 'dev_scripts/atlas_range_families.py', '--check'], cwd=R, check=True)
     subprocess.run(['python3', 'dev_scripts/atlas_habitat_supplements.py', '--check'], cwd=R, check=True)
     subprocess.run(['python3', 'dev_scripts/atlas_land_calibration.py', '--check'], cwd=R, check=True)
@@ -72,7 +72,7 @@ for modules, cases in groups.items():
         if case == "encounters": cmd.append("-DATLAS_MEETING_TEST")
         # Historical climate/roster receipts test the released 400-species
         # broad-pool selector, not the new ecological suitability policy.
-        if case in ('atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint'):
+        if case in ('atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint', 'volcanic_habitat_legacy'):
             cmd.append('-DATLAS_HABITAT_LEGACY')
         test_text = (R / ('tests/atlas/test_' + case + '.c')).read_text()
         cmd += ['src/atlas_' + name + '.c' for name in modules.split()

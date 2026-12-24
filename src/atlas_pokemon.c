@@ -249,6 +249,67 @@ static u16 EcologicalLandSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell 
                             calibrated,calibratedCount,range,cell,pick);
 }
 
+/* Five reviewed members of the existing roster, retaining their original
+ * rarity tiers and family arcs. This small ROM-only overlay is independent
+ * of the local biome's primary pool. It does not remove coarse desert/upland
+ * membership, including in worlds predating volcanic terrain. Numel and
+ * Torkoal favor the cone; Camerupt and Golem gain the actual crater; a small
+ * authored preference places Turtonator on both. There is no lava model. */
+static const struct
+{
+    u16 species;
+    u8 rarity, slope, crater;
+} sVolcanicSpecialists[] =
+{
+    {SPECIES_NUMEL,      ATLAS_POKEMON_UNCOMMON,  4, 2},
+    {SPECIES_TORKOAL,    ATLAS_POKEMON_UNCOMMON,  2, 1},
+    {SPECIES_CAMERUPT,   ATLAS_POKEMON_RARE,      0, 4},
+    {SPECIES_GOLEM,      ATLAS_POKEMON_RARE,      0, 2},
+    {SPECIES_TURTONATOR, ATLAS_POKEMON_VERY_RARE, 1, 1},
+};
+
+static u16 VolcanicSpecies(enum AtlasPokemonMicrohabitat zone, const struct AtlasCell *cell,
+                           unsigned layer, u32 hash, u8 rarity, const struct AtlasRangeContext *range)
+{
+    // Keep ordinary residents: a quarter of slope draws and three quarters
+    // of crater draws are eligible for this same-rarity local preference.
+    // Independent coordinate salts preserve the candidate and rarity rolls.
+    unsigned gate = zone == ATLAS_MICROHABITAT_VOLCANIC_CRATER ? 3
+                  : zone == ATLAS_MICROHABITAT_VOLCANIC_SLOPE ? 1 : 0;
+    if (!gate || rarity == ATLAS_POKEMON_COMMON || !AtlasPokemon_MicrohabitatCell(cell, layer)
+        || (Mix(hash ^ 0xB7493A21u) & 3u) >= gate)
+        return SPECIES_NONE;
+
+    enum { SPECIALIST_COUNT = sizeof(sVolcanicSpecialists) / sizeof(sVolcanicSpecialists[0]) };
+    _Static_assert(SPECIALIST_COUNT <= 32, "Bounded volcanic specialist eligibility mask");
+    unsigned total = 0;
+    u32 eligible = 0;
+    for (unsigned i = 0; i < SPECIALIST_COUNT; i++)
+    {
+        unsigned weight = zone == ATLAS_MICROHABITAT_VOLCANIC_CRATER
+            ? sVolcanicSpecialists[i].crater : sVolcanicSpecialists[i].slope;
+        u16 species = sVolcanicSpecialists[i].species;
+        if (!weight || sVolcanicSpecialists[i].rarity != rarity
+            || !AtlasLandSuitability_Allows(species, cell) || !AtlasRange_Allows(range, species))
+            continue;
+        eligible |= 1u << i;
+        total += weight;
+    }
+    if (!total)
+        return SPECIES_NONE;
+    unsigned rank = Mix(hash ^ 0x39B4D168u) % total;
+    for (unsigned i = 0; i < SPECIALIST_COUNT; i++)
+    {
+        if (!(eligible & (1u << i))) continue;
+        unsigned weight = zone == ATLAS_MICROHABITAT_VOLCANIC_CRATER
+            ? sVolcanicSpecialists[i].crater : sVolcanicSpecialists[i].slope;
+        if (rank < weight)
+            return sVolcanicSpecialists[i].species;
+        rank -= weight;
+    }
+    return SPECIES_NONE;
+}
+
 static u16 EcologicalWaterSpecies(const struct AtlasCell *cell, u8 basinHeight,
                                   u32 hash, u8 rarity, unsigned layer,
                                   const struct AtlasRangeContext *range)
@@ -261,7 +322,7 @@ static u16 EcologicalWaterSpecies(const struct AtlasCell *cell, u8 basinHeight,
 }
 #endif
 
-bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, unsigned layer, struct AtlasPokemonSpawn *out)
+bool8 AtlasPokemon_SelectHabitatLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, unsigned layer, enum AtlasPokemonMicrohabitat microhabitat, struct AtlasPokemonSpawn *out)
 {
     u32 hash, roll;
     u8 rarity;
@@ -302,7 +363,11 @@ bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCe
         struct AtlasRangeContext range;
         if (!AtlasRange_Init(&range, x, y, seed)) return FALSE;
         if (cell->waterform == ATLAS_DRY)
-            species = EcologicalLandSpecies(x, y, seed, cell, hash, rarity, &range);
+        {
+            species = VolcanicSpecies(microhabitat, cell, layer, hash, rarity, &range);
+            if (species == SPECIES_NONE)
+                species = EcologicalLandSpecies(x, y, seed, cell, hash, rarity, &range);
+        }
         else
             species = EcologicalWaterSpecies(cell, basinHeight, hash, rarity, layer, &range);
         if (species == SPECIES_NONE) return FALSE;
@@ -312,6 +377,11 @@ bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCe
     out->graphicsId = OBJ_EVENT_MON | species;
     out->rarity = rarity;
     return TRUE;
+}
+
+bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, unsigned layer, struct AtlasPokemonSpawn *out)
+{
+    return AtlasPokemon_SelectHabitatLayer(x,y,seed,cell,basinHeight,layer,ATLAS_MICROHABITAT_NONE,out);
 }
 
 bool8 AtlasPokemon_SelectBasin(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, struct AtlasPokemonSpawn *out)
