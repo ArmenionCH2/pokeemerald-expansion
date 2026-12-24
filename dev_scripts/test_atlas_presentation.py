@@ -18,6 +18,7 @@ import tempfile
 import time
 from pathlib import Path
 from atlas_candidate_audit import audit_catalog, audit_aquatic_catalog, LEGACY_CATALOG
+from atlas_fixture_policy import activate_fixture, fixture_offset, historical_water_members
 
 ROOT = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser(description=__doc__)
@@ -68,6 +69,12 @@ for x in chosen:
     rows.append((r["species_id"],r["picture_table"],r["animation"],r["normal_palette"],r["width"],hashes))
 syms=subprocess.check_output(["arm-none-eabi-nm",str(elf)],text=True)
 sized=subprocess.check_output(["arm-none-eabi-nm","-S",str(elf)],text=True)
+try:
+    habitat_fixture_offset=fixture_offset(rom,sized)
+except ValueError as error:
+    p.error(str(error))
+if habitat_fixture_offset is not None:
+    print("CONTROLLED HABITAT POLICY: legacy classifier + substituted pools; not active ecological-range evidence", flush=True)
 names=Counter(x.split()[-1] for x in syms.splitlines() if x.split())
 if any(any(names[symbol]!=1 for symbol in (pic,anim,pal)) for _,pic,anim,pal,_,_ in rows):
     p.error("expected picture table missing in linked ELF")
@@ -102,11 +109,16 @@ if hasWaterSpans:
     for h in range(1,7):
         wr=wstarts[5*h:5*h+5]
         if wr[0]!=wstarts[5*h-1] or any(x>=y for x,y in zip(wr,wr[1:])):p.error("invalid water rarity spans")
+    if habitat_fixture_offset is None:
+        widths=[wstarts[5*h+t+1]-wstarts[5*h+t] for h in range(1,7) for t in range(4)]
+        firsts=[wold[wstarts[5*h+t]] for h in range(1,7) for t in range(4)]
+        if len(set(widths))!=1 or widths[0] not in (1,2) or firsts!=historical_water_members(ROOT):
+            p.error("missing fixture policy marker and unrecognized historical water spans")
 else:
     if water[1]!=56:p.error("unexpected legacy water pool layout")
     with rom.open("rb") as f:
         f.seek(water[0]);legacyWater=struct.unpack("<28H",f.read(56))
-    if legacyWater[:4]!=(0,)*4 or not all(legacyWater[4:]):p.error("invalid legacy water pool entries")
+    if habitat_fixture_offset is not None or list(legacyWater)!=[0]*4+historical_water_members(ROOT):p.error("invalid legacy water pool entries")
     # Legacy fixed-width row 0 is dry and must remain zero.
     wstarts=None
 with rom.open("rb") as f:
@@ -139,6 +151,7 @@ def run(batch):
     folder.mkdir(exist_ok=True)
     (folder/"build/atlas-emulator").mkdir(parents=True,exist_ok=True)
     fixture=folder/"atlas.gba";shutil.copyfile(rom,fixture)
+    activate_fixture(fixture,habitat_fixture_offset)
     (folder/"atlas.sav").unlink(missing_ok=True)
     manifest=folder/"manifest.txt";manifest.write_text("".join(f"{i} {pic} {anim} {pal} {w} {len(hashes)} "+" ".join(f"{h:08x}" for h in hashes)+"\n" for i,pic,anim,pal,w,hashes in batch))
     replacements=[]
@@ -208,7 +221,7 @@ qualified={species for r in all_results if r["status"] in (0,3) for species,rece
 wanted={r[0] for group in groups for r in group}
 hard=[r for r in all_results if r["status"] not in (0,3)]
 report=dict(rom_sha256=rom_hash,elf_sha256=elf_hash,harness_sha256=harness_hash,
-            catalog=str(catalog),catalog_sha256=catalog_hash,medium="water" if a.aquatic else "land",layer=a.layer,alternate_route=a.alternate_route,
+            catalog=str(catalog),catalog_sha256=catalog_hash,habitat_policy="controlled-legacy-pool-substitution",medium="water" if a.aquatic else "land",layer=a.layer,alternate_route=a.alternate_route,
             requested=sorted(wanted),qualified=sorted(qualified),unobserved=sorted(wanted-qualified),
             hard_failures=[r["batch"] for r in hard],results=all_results)
 (out/"qualification.json").write_text(json.dumps(report,indent=2)+"\n")

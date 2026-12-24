@@ -470,8 +470,10 @@ $(C_BUILDDIR)/pokemon.o: $(C_SUBDIR)/pokemon.c $(DATA_SRC_SUBDIR)/pokemon/teacha
 
 # scaninc does not currently track the Atlas water .def include. Explicitly
 # depend on both wildlife catalogs so incremental ROMs cannot keep stale pools.
-$(C_BUILDDIR)/atlas_pokemon.o: $(C_SUBDIR)/atlas_pokemon.c $(C_SUBDIR)/data/atlas_habitats.h $(C_SUBDIR)/data/atlas_water_habitats.h include/atlas_water_species.def include/atlas_water_species_active.def
+$(C_BUILDDIR)/atlas_pokemon.o: $(C_SUBDIR)/atlas_pokemon.c $(C_SUBDIR)/data/atlas_habitats.h $(C_SUBDIR)/data/atlas_water_habitats.h include/atlas_water_species.def include/atlas_water_species_active.def include/atlas_land_suitability.def include/atlas_land_suitability.h include/atlas_water_suitability.h include/atlas_range.h $(C_SUBDIR)/data/atlas_habitat_supplements.h
 # Diet and pair X-macro tables also affect live code; scaninc misses .def.
+$(C_BUILDDIR)/atlas_range.o: $(C_SUBDIR)/atlas_range.c include/atlas_range_families.def include/atlas_range.h
+
 $(C_BUILDDIR)/atlas_diet.o: $(C_SUBDIR)/atlas_diet.c include/atlas_diet_species.def include/atlas_land_diet.def include/atlas_rivalry_pairs.def include/atlas_water_species.def include/atlas_water_species_active.def include/atlas_water_diet_expansion.def
 $(C_BUILDDIR)/atlas_behavior.o: $(C_SUBDIR)/atlas_behavior.c include/atlas_water_species.def include/atlas_water_species_active.def include/atlas_group_species.def
 $(C_BUILDDIR)/atlas_group.o: $(C_SUBDIR)/atlas_group.c include/atlas_cooperation_pairs.def

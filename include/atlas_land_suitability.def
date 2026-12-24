@@ -1,0 +1,28 @@
+/* Sparse, reviewed birth-site rules for existing default forms. Keep the
+ * catalog's terrestrial roles: this does not add swimming, burrowing or
+ * climbing, change diets, or define continuously enforced movement ranges.
+ * Source: species descriptions in src/data/pokemon/species_info/; narrower
+ * Atlas climate/terrain thresholds are explicitly authored approximations. */
+
+// Gen 9 Wiglett hides in sand; Gen 7 sandcastle family is made from sand.
+ATLAS_LAND_RULE(WIGLETT, SANDY_SHORE)
+ATLAS_LAND_RULE(SANDYGAST, SANDY_SHORE)
+ATLAS_LAND_RULE(PALOSSAND, SANDY_SHORE)
+
+// Gen 4 Prinplup searches icy seas; family continuity supports cool shores.
+ATLAS_LAND_RULE(PIPLUP, COOL_SHORE)
+ATLAS_LAND_RULE(PRINPLUP, COOL_SHORE)
+ATLAS_LAND_RULE(EMPOLEON, COOL_SHORE)
+
+// Gen 9 Klawf inhabits cliffs. Rocky landforms approximate cliff margins.
+ATLAS_LAND_RULE(KLAWF, CRAG)
+
+// Gen 2 Sneasler's frozen highlands, Gen 7 Crabominable's snowy mountain.
+ATLAS_LAND_RULE(SNEASLER, SNOWY_HIGHLAND)
+ATLAS_LAND_RULE(CRABOMINABLE, SNOWY_HIGHLAND)
+
+// Gen 9 Frigibax lives in forests and craggy areas and cools its nest;
+// Arctibax/Baxcalibur retain an authored family range, not separate lore facts.
+ATLAS_LAND_RULE(FRIGIBAX, COOL_FOREST_OR_CRAG)
+ATLAS_LAND_RULE(ARCTIBAX, COOL_FOREST_OR_CRAG)
+ATLAS_LAND_RULE(BAXCALIBUR, COOL_FOREST_OR_CRAG)

@@ -23,6 +23,8 @@ struct AtlasPokemonSpawn
 /* Fast deterministic prefilter: sample expensive geographic data only for
  * candidate coordinates. X wraps at Atlas's dateline. */
 bool8 AtlasPokemon_IsCandidate(s32 x, s32 y, u32 seed);
+/* Final birth-site art check on a ready native tile, not a movement restriction. */
+bool8 AtlasPokemon_BirthTileAllowed(u16 species, u16 tile);
 bool8 AtlasPokemon_SelectBasin(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, struct AtlasPokemonSpawn *out);
 bool8 AtlasPokemon_IsCandidateLayer(s32 x, s32 y, u32 seed, unsigned layer);
 bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, unsigned layer, struct AtlasPokemonSpawn *out);

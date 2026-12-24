@@ -1,0 +1,5 @@
+medium,habitat,rarity,species,reason,source
+LAND,COAST,COMMON,PIPLUP,Family continuity on cool shores under existing COOL_SHORE gate; Atlas-authored secondary terrestrial birth habitat.,src/data/pokemon/species_info/gen_4_families.h:442-670
+LAND,COAST,UNCOMMON,PRINPLUP,Dex describes icy seas; cool-shore secondary pool avoids restricting all births to tundra while keeping the existing shore and temperature gate.,src/data/pokemon/species_info/gen_4_families.h:442-670
+LAND,COAST,RARE,EMPOLEON,Cool-shore family continuity under existing COOL_SHORE gate; no aquatic movement capability added.,src/data/pokemon/species_info/gen_4_families.h:442-670
+WATER,RIVER,UNCOMMON,MARILL,Freshwater swimmer; inland route water encounters and water-repellent fur support a river extension without a marine assignment.,src/data/pokemon/species_info/gen_2_families.h:2373-2445;src/data/wild_encounters.json

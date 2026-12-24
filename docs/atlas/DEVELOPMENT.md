@@ -24,6 +24,15 @@ relationships to populate a scene. See [mixed-species cooperation](WILDLIFE_PLAN
 
 
 
+## Ecological ranges
+
+The active selector now combines stable evolutionary family geography,
+existing biome/rarity pools, sparse species-specific habitat checks and
+reviewed secondary pool membership. See [ecological range calibration](ECOLOGICAL_RANGES.md)
+for implementation, coverage and limitations. Read [family audit](ECOLOGICAL_FAMILIES.md)
+before changing primary/secondary memberships or family keys. Historical roster
+fingerprints are isolated with the compile-only legacy habitat policy.
+
 ## Checking premade tile groups
 
 Before assigning an Atlas terrain role, inspect a premade map at gameplay

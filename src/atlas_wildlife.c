@@ -104,6 +104,7 @@ static void Survey(const struct RoamView *view, u16 version)
     struct AtlasActorSpawnKey key;
     AtlasTerrain_Sample(wx,wy,&cell);
     if (!AtlasPokemon_SelectWorldLayer(wx,wy,gAtlasWorldSeed,&cell,view->layer,&spawn)
+     || !AtlasPokemon_BirthTileAllowed(spawn.species, MapGridGetMetatileIdAt(x,y))
      || !AtlasField_SurfaceLayer(spawn.species,x,y,view->layer)
      || !AtlasActor_MakeSpawnKeyLayer(&key,gAtlasWorldSeed,wx,wy,spawn.species,version,view->layer)
      || AtlasRoam_Find(&sRoam,&key)) return;
@@ -350,7 +351,9 @@ static void WildlifeTick(void)
     }
     object.x=gSaveBlock1Ptr->pos.x+dx;
     object.y=gSaveBlock1Ptr->pos.y+dy;
-    if (!AtlasField_SurfaceLayer(key.species,object.x+MAP_OFFSET,object.y+MAP_OFFSET,layer)
+    if ((!returning && (!Loaded(object.x+MAP_OFFSET,object.y+MAP_OFFSET)
+        || !AtlasPokemon_BirthTileAllowed(key.species, MapGridGetMetatileIdAt(object.x+MAP_OFFSET,object.y+MAP_OFFSET))))
+     || !AtlasField_SurfaceLayer(key.species,object.x+MAP_OFFSET,object.y+MAP_OFFSET,layer)
      || !Vacant(object.x+MAP_OFFSET,object.y+MAP_OFFSET)) return;
     for (i=0;i<OBJECT_EVENTS_COUNT;i++)
     {

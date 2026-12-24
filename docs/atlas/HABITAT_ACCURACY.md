@@ -1,5 +1,9 @@
 # Wildlife habitat accuracy and calibration
 
+> Historical broad-pool audit. The subsequent [ecological range calibration](ECOLOGICAL_RANGES.md)
+> implements several reviewed recommendations below. Keep these original observations
+> as baseline evidence; the remaining gaps are tracked in that newer guide.
+
 **Status:** Broad habitat placement is implemented; per-species ecological
 accuracy is not yet certified. This audit examines the land/water selector,
 the 324-species baseline (commit `8595a1fb`), current terrain rules and authored
@@ -185,9 +189,9 @@ candidates on seed 3833228140.
 Reproduce with:
 
 ```sh
-python3 dev_scripts/atlas_fauna.py --seed 3833228140 --sites 32 --strict --require-all
-python3 dev_scripts/atlas_fauna.py --seed 42 --sites 32 --strict
-python3 dev_scripts/atlas_fauna.py --seed 42 --sites 64 --strict
+python3 dev_scripts/atlas_fauna.py --seed 3833228140 --sites 32 --strict --baseline400 --require-all
+python3 dev_scripts/atlas_fauna.py --seed 42 --sites 32 --strict --baseline400
+python3 dev_scripts/atlas_fauna.py --seed 42 --sites 64 --strict --baseline400
 python3 dev_scripts/atlas_fauna.py --seed 3833228140 --sites 32 --strict --baseline324 --require-all
 ```
 

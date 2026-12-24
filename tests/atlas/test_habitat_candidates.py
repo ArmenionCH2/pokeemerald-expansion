@@ -17,7 +17,7 @@ import atlas_water_habitats
 subprocess.run([sys.executable, "dev_scripts/atlas_water_habitats.py", "--check"], cwd=ROOT, check=True)
 legacy_aquatic = atlas_water_habitats.legacy_rows()
 assert len(legacy_aquatic) == len({r["species"] for r in legacy_aquatic}) == 24
-aquatic = atlas_water_habitats.rows()
+aquatic = atlas_water_habitats.rows(legacy=True)
 assert len(aquatic) == len({r["species"] for r in aquatic}) == 48
 for h in atlas_water_habitats.HABITATS:
     assert Counter(r["rarity"] for r in aquatic if r["habitat"] == h) == dict.fromkeys(atlas_water_habitats.TIERS, 2)
@@ -82,7 +82,8 @@ with tempfile.TemporaryDirectory() as td:
     (work / "candidate.c").write_text(source)
     common=[os.environ.get("CC","cc"),"-std=c99","-O1","-g","-Wall","-Wextra","-Werror",
             "-Wno-unused-parameter","-fsanitize=address,undefined","-fno-omit-frame-pointer",
-            "-ffunction-sections","-fdata-sections","-Wl,--gc-sections","-Itests/atlas/mocks","-Iinclude"]
+            "-ffunction-sections","-fdata-sections","-Wl,--gc-sections","-Itests/atlas/mocks","-Iinclude",
+            "-DATLAS_HABITAT_LEGACY"]
     for sources, per_habitat, count, baseline_water, land, full in (
         (atlas_habitats.BASELINE88_SOURCES,None,64,True,"0xa8572938u","0x35c35f26u"),
         (atlas_habitats.BASELINE150_SOURCES,None,126,True,"0xb32b6316u","0xf8238830u"),
@@ -93,7 +94,7 @@ with tempfile.TemporaryDirectory() as td:
         (atlas_habitats.ACTIVE_SOURCES,None,352,False,"0x5421074eu","0xedb79960u"),
     ):
         print(f"Checking {count+(24 if baseline_water else 48)} species",flush=True)
-        (work / "data/atlas_water_habitats.h").write_text(atlas_water_habitats.render(baseline=baseline_water))
+        (work / "data/atlas_water_habitats.h").write_text(atlas_water_habitats.render(baseline=baseline_water, legacy=True))
         (work/"data/atlas_habitats.h").write_text(atlas_habitats.render(sources, expansion_300_per_habitat=per_habitat))
         subprocess.run(common+[f"-DEXPECTED_LAND_COUNT={count}",
                               str(work/"atlas_pokemon.c"), str(work/"candidate.c"),

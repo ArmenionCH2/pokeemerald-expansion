@@ -11,7 +11,9 @@
 int main(int argc, char **argv)
 {
     if (argc != 3 && argc != 4) return 1;
-    bool8 strict=argc==4 && !strcmp(argv[3],"strict");
+    bool8 bands=argc==4 && !strcmp(argv[3],"range-bands");
+    bool8 ranges=bands || (argc==4 && !strcmp(argv[3],"ranges"));
+    bool8 strict=ranges || (argc==4 && !strcmp(argv[3],"strict"));
     if(argc==4 && !strict)return 1;
     unsigned sites = strtoul(argv[2], NULL, 10);
     if (!sites || sites>64) return 1;
@@ -19,13 +21,14 @@ int main(int argc, char **argv)
     if (!AtlasWorld_SetGeneration(34) || !AtlasPlan_Begin(seed)) return 1;
     while (!AtlasPlan_Step(256)) {}
     enum { RIVER_SITE=ATLAS_WETLAND+1, LAKE_SITE, COLD_LAKE_SITE, SITE_COUNT };
-    unsigned seen[3][SITE_COUNT] = {0};
+    const unsigned sectors=bands?12:3;
+    unsigned seen[12][SITE_COUNT] = {0};
     unsigned count = 0;
     enum { W=384, H=192 };
-    puts("sector,biome,center_x,center_y,x,y,temperature,moisture,elevation,landform,water,species_id,rarity,basin_height");
-    for (unsigned i=0; i<W*H+ATLAS_PLAN_COUNT*(strict?2:1) && count<sites*3*(strict?SITE_COUNT:SITE_COUNT-1); i++)
+    printf("sector,biome,center_x,center_y,x,y,temperature,moisture,elevation,landform,water,species_id,rarity,basin_height%s\n",ranges?",layer,material,tile_rejected":"");
+    for (unsigned i=0; i<W*H+ATLAS_PLAN_COUNT*(strict?2:1) && count<sites*sectors*(strict?SITE_COUNT:SITE_COUNT-1); i++)
     {
-        unsigned k=(i*7919)%(W*H), sector=(k%W)/(W/3);
+        unsigned k=(i*7919)%(W*H), sector=(k%W)/(W/sectors);
         s32 cx=(2LL*(k%W)+1)*ATLAS_WORLD_WIDTH/(2*W);
         s32 cy=(2LL*(k/W)+1)*ATLAS_WORLD_HALF_HEIGHT/H-ATLAS_WORLD_HALF_HEIGHT;
         // Narrow channels rarely intersect the global grid. Also visit
@@ -38,7 +41,7 @@ int main(int argc, char **argv)
             cx=(u32)(node%ATLAS_PLAN_WIDTH)*ATLAS_WORLD_WIDTH/ATLAS_PLAN_WIDTH;
             cy=(node/ATLAS_PLAN_WIDTH)*(2*ATLAS_WORLD_HALF_HEIGHT/(ATLAS_PLAN_HEIGHT-1))-ATLAS_WORLD_HALF_HEIGHT;
             if(cx<48 || cx>=ATLAS_WORLD_WIDTH-48 || cy<48-ATLAS_WORLD_HALF_HEIGHT || cy>=ATLAS_WORLD_HALF_HEIGHT-48)continue;
-            sector=(unsigned)cx*3/ATLAS_WORLD_WIDTH;
+            sector=(unsigned)cx*sectors/ATLAS_WORLD_WIDTH;
         }
         else if (i>=W*H)
         {
@@ -50,7 +53,7 @@ int main(int argc, char **argv)
             AtlasWater_Point(node,2,&cx,&cy,&level);
             if (cx<48 || cx>=ATLAS_WORLD_WIDTH-48 || cy<48-ATLAS_WORLD_HALF_HEIGHT
              || cy>=ATLAS_WORLD_HALF_HEIGHT-48) continue;
-            sector=(unsigned)cx*3/ATLAS_WORLD_WIDTH;
+            sector=(unsigned)cx*sectors/ATLAS_WORLD_WIDTH;
             if (seen[sector][RIVER_SITE]>=sites) continue;
         }
         struct AtlasCell cell;
@@ -66,23 +69,19 @@ int main(int argc, char **argv)
         for (s32 y=cy-48; y<cy+48; y++)
         for (s32 x=cx-48; x<cx+48; x++)
         {
-            if (!AtlasPokemon_IsCandidate(x,y,seed)) continue;
+            bool8 surface=AtlasPokemon_IsCandidateLayer(x,y,seed,ATLAS_LAYER_SURFACE);
+            bool8 underwater=ranges && water!=ATLAS_DRY && AtlasPokemon_IsCandidateLayer(x,y,seed,ATLAS_LAYER_UNDERWATER);
+            if (!surface && !underwater) continue;
             AtlasTerrain_Sample(x,y,&cell);
             if (cell.biome!=biome || cell.waterform!=water) continue;
+            u16 tile=0;
             if(strict || water!=ATLAS_DRY)
             {
-                u16 tile=AtlasTerrain_Tile(x,y);
+                tile=AtlasTerrain_Tile(x,y);
                 if(water!=ATLAS_DRY && !AtlasSwim_Water(tile))continue;
                 if(strict && water==ATLAS_DRY && ((tile&0x0c00)||AtlasSwim_Water(tile)))continue;
             }
-            struct AtlasPokemonSpawn spawn;
-            bool8 ok=AtlasPokemon_SelectWorld(x,y,seed,&cell,&spawn);
-            if(strict)
-            {
-                struct AtlasPokemonSpawn alias;
-                bool8 other=AtlasPokemon_SelectWorld(x-ATLAS_WORLD_WIDTH,y,seed,&cell,&alias);
-                if(ok!=other || (ok && (spawn.species!=alias.species || spawn.rarity!=alias.rarity || spawn.graphicsId!=alias.graphicsId)))return 2;
-            }
+            // Use the real planner basin (the terrain cell holds waterline height).
             u8 basinHeight = ATLAS_PLAN_SEA;
             if (water == ATLAS_SEA && gAtlasPlanReady)
             {
@@ -90,9 +89,38 @@ int main(int argc, char **argv)
                 AtlasPlan_SampleDetail(x, y, &plan);
                 basinHeight = plan.height;
             }
-            printf("%u,%u,%d,%d,%d,%d,%u,%u,%u,%u,%u,%u,%d,%u\n",sector,biome,cx,cy,x,y,
-                   cell.temperature,cell.moisture,cell.elevation,cell.landform,cell.waterform,
-                   spawn.species,ok ? (int)spawn.rarity : -1,basinHeight);
+            if (underwater)
+            {
+                // Native dive admission requires ordinary water out to
+                // radius two. This host geographic proxy ignores transient
+                // occupancy, streaming readiness and local ford context.
+                for (int dy=-2;dy<=2 && underwater;dy++)
+                    for(int dx=-2;dx<=2;dx++)
+                        if(!AtlasSwim_Water(AtlasTerrain_Tile(x+dx,y+dy)))
+                        {underwater=FALSE;break;}
+            }
+            u16 floor;
+            unsigned material=ranges ? (AtlasTiles_Describe(x,y,&floor)>>2)&3 : 0;
+            for (unsigned layer=0;layer<(ranges?2:1);layer++)
+            {
+                if ((layer==ATLAS_LAYER_SURFACE && !surface) || (layer==ATLAS_LAYER_UNDERWATER && !underwater))
+                    continue;
+                struct AtlasPokemonSpawn spawn;
+                bool8 ok=AtlasPokemon_SelectWorldLayer(x,y,seed,&cell,layer,&spawn);
+                if(strict)
+                {
+                    struct AtlasPokemonSpawn alias;
+                    bool8 other=AtlasPokemon_SelectWorldLayer(x-ATLAS_WORLD_WIDTH,y,seed,&cell,layer,&alias);
+                    if(ok!=other || (ok && (spawn.species!=alias.species || spawn.rarity!=alias.rarity || spawn.graphicsId!=alias.graphicsId)))return 2;
+                }
+                bool8 tileRejected=strict && ok && !AtlasPokemon_BirthTileAllowed(spawn.species,tile);
+                if (tileRejected) { ok=FALSE;spawn.species=0; }
+                printf("%u,%u,%d,%d,%d,%d,%u,%u,%u,%u,%u,%u,%d,%u",sector,biome,cx,cy,x,y,
+                       cell.temperature,cell.moisture,cell.elevation,cell.landform,cell.waterform,
+                       spawn.species,ok ? (int)spawn.rarity : -1,basinHeight);
+                if(ranges)printf(",%u,%u,%u",layer,material,tileRejected);
+                putchar('\n');
+            }
         }
     }
     return fflush(stdout)!=0;

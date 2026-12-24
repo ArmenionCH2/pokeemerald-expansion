@@ -1,3 +1,8 @@
+/* Frozen historical-policy assertions. Active ecological behavior is
+ * qualified separately; do not change these baseline fingerprints. */
+#ifndef ATLAS_HABITAT_LEGACY
+#error "Historical habitat tests require ATLAS_HABITAT_LEGACY"
+#endif
 /* Selector fingerprint: fixed seeds, all land habitats, coast/upland overrides. */
 #include "global.h"
 #include "atlas_pokemon.h"

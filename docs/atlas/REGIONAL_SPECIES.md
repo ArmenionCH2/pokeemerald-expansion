@@ -1,5 +1,9 @@
 # Regional wildlife rollout
 
+**Current 400-species ecology:** See [ecological range calibration](ECOLOGICAL_RANGES.md).
+The earlier broad-pool selection and cold-lake marine assignments below document
+historical milestones, not the current geographic or vertical birth policy.
+
 [Full plan, lines 85–99](FULL_PLAN.md#L85-L99) calls for ecologically appropriate habitats and a broad roster. This proposal counts one default form per National Dex number. The target is 1,025 discoverable species across the world. Alternate forms are additional. Keep 50 resident records and three simultaneous native actors for this rollout.
 
 ## Original land pilot (64 species, historical baseline)
@@ -84,8 +88,8 @@ even though the source artwork does not alternate.
 ```sh
 python3 dev_scripts/atlas_candidate_audit.py
 python3 tests/atlas/test_habitat_candidates.py
-python3 dev_scripts/atlas_fauna.py --strict --sites 32 --seed 3833228140 --require-all
-python3 dev_scripts/atlas_fauna.py --strict --sites 32 --seed 42
+python3 dev_scripts/atlas_fauna.py --strict --sites 32 --seed 3833228140 --baseline150 --require-all
+python3 dev_scripts/atlas_fauna.py --strict --sites 32 --seed 42 --baseline150
 make -j2
 python3 dev_scripts/verify_atlas_roster.py
 python3 dev_scripts/test_atlas_presentation.py --jobs 3 --retry-unobserved
@@ -148,13 +152,13 @@ From the repo root with the ARM toolchain, standard headers and generated includ
 ```sh
 mkdir -p build/fauna
 arm-none-eabi-gcc -E -P -Iinclude -DMODERN=1 -DEMERALD -D__GBA__ src/pokemon.c > build/fauna/species.i
-python3 dev_scripts/atlas_fauna.py --species-source build/fauna/species.i
-python3 dev_scripts/atlas_fauna.py --strict --sites 32 --require-all --species-source build/fauna/species.i
-python3 dev_scripts/atlas_fauna.py --seed 42 --strict --sites 32
+python3 dev_scripts/atlas_fauna.py --baseline324 --species-source build/fauna/species.i
+python3 dev_scripts/atlas_fauna.py --strict --sites 32 --baseline324 --require-all --species-source build/fauna/species.i
+python3 dev_scripts/atlas_fauna.py --seed 42 --strict --sites 32 --baseline324
 python3 dev_scripts/test_atlas.py --case atlas_pokemon --case atlas_pokemon_boundaries
 ```
 
-Find `locations.csv` and `coverage.csv` under `build/fauna/<seed>/active324/` (or `baseline88/`, `baseline150/`, `baseline300/` for isolated historical rosters). Without the optional preprocessed file the graphics columns are unchecked. Location species ID zero indicates rejection. The selector_reference column now records generated pool membership. Expanded runs write to the sites-N subdirectory. species_sites.csv lists the first selected coordinate per species.
+Find `locations.csv` and `coverage.csv` under `build/fauna/<seed>/baseline324/` (or `baseline88/`, `baseline150/`, `baseline300/` for isolated historical rosters). Without the optional preprocessed file the graphics columns are unchecked. Location species ID zero indicates rejection. The selector_reference column now records generated pool membership. Expanded runs write to the sites-N subdirectory. species_sites.csv lists the first selected coordinate per species.
 
 ## Historical field log before the land pilot
 
@@ -367,7 +371,7 @@ python3 dev_scripts/atlas_water_habitats.py --check
 python3 dev_scripts/atlas_candidate_audit.py --aquatic
 python3 tests/atlas/test_aquatic_catalog.py
 python3 dev_scripts/test_atlas.py --case atlas_pokemon --case atlas_pokemon_boundaries --case habitat_fingerprint --case diet --case water_ecology --case encounters
-python3 dev_scripts/atlas_fauna.py --seed 3833228140 --sites 32 --strict --require-all
+python3 dev_scripts/atlas_fauna.py --seed 3833228140 --sites 32 --strict --baseline324 --require-all
 ```
 
 The exact linked candidate ROM SHA256 is
@@ -502,8 +506,8 @@ python3 dev_scripts/atlas_habitats.py --check
 python3 dev_scripts/atlas_candidate_audit.py --catalog data/atlas/habitat_expansion_400.csv
 python3 tests/atlas/test_habitat_candidates.py
 python3 tests/atlas/test_land_diet_catalog.py
-python3 dev_scripts/atlas_fauna.py --seed 3833228140 --sites 32 --strict --require-all
-python3 dev_scripts/atlas_fauna.py --seed 42 --sites 64 --strict
+python3 dev_scripts/atlas_fauna.py --seed 3833228140 --sites 32 --strict --baseline400 --require-all
+python3 dev_scripts/atlas_fauna.py --seed 42 --sites 64 --strict --baseline400
 ```
 
 ### Linked and native verification

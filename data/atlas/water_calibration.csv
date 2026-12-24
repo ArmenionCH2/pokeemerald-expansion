@@ -1,0 +1,17 @@
+species,habitat,rarity,layer,reason
+SPHEAL,COLD_SEA,COMMON,BOTH,Dex describes ice floes and diving in the sea; cold marine birth class.
+SHELLDER,COLD_SEA,COMMON,BOTH,Dex describes seafloor sleeping; cold marine class is an authored specialization not an exclusive canonical temperature.
+SEEL,COLD_SEA,UNCOMMON,BOTH,Dex explicitly describes frigid ice-covered seas.
+SEALEO,COLD_SEA,UNCOMMON,BOTH,Dex describes ice-floe herds and dives at sea.
+DEWGONG,COLD_SEA,RARE,BOTH,Dex describes bitterly cold ice and glaciers; marine continuity with Seel.
+CLOYSTER,COLD_SEA,VERY_RARE,BOTH,Dex explicitly describes swimming in the sea; cold class is an authored specialization not an exclusive canonical temperature.
+WALREIN,COLD_SEA,VERY_RARE,BOTH,Marine ice-associated family continuity with Spheal and Sealeo; cold marine birth class.
+FLOATZEL,RIVER,RARE,BOTH,Freshwater swimmer associated with the Buizel family; not restricted to cold-only habitat.
+CHINCHOU,DEEP_SEA,COMMON,UNDERWATER,Dex explicitly describes living in depths beyond sunlight.
+FRILLISH,DEEP_SEA,COMMON,UNDERWATER,Dex describes a deep submerged lair; authored deep-marine birth preference.
+CLAMPERL,DEEP_SEA,UNCOMMON,UNDERWATER,Benthic bivalve-associated design; depth restriction is an authored birth preference rather than an exclusive canonical range.
+LUMINEON,DEEP_SEA,UNCOMMON,UNDERWATER,Dex explicitly describes swimming in darkness of the deep sea.
+LANTURN,DEEP_SEA,RARE,UNDERWATER,Dex explicitly describes illuminating the darkness of deep seas.
+HUNTAIL,DEEP_SEA,RARE,UNDERWATER,Dex explicitly describes surviving crushing pressure deep under the sea.
+RELICANTH,DEEP_SEA,VERY_RARE,UNDERWATER,Dex describes walking on the seafloor using pectoral fins.
+JELLICENT,DEEP_SEA,VERY_RARE,UNDERWATER,Dex describes seawater propulsion and seafloor lore; authored deep-marine birth preference.

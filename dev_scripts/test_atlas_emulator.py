@@ -16,7 +16,8 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rom',type=Path,default=R/'pokeemerald.gba')
 parser.add_argument('--elf',type=Path,default=R/'pokeemerald.elf')
 parser.add_argument('--save',type=Path,help='Copy a test save; never alter the supplied file')
-parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga','map-revamp','map-v2-continue-fixture'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
+parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga','map-revamp','map-v2-continue-fixture','habitat-sand','habitat-penguin','river-marill'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
+parser.add_argument('--smoke-rtc',type=int,help='fixed RTC for reproducible full new-game smoke; no tour/save/snapshot')
 parser.add_argument('--group-rtc',type=int,help='test-only fixed RTC for natural group route')
 parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC override for rivalry route (legacy option name)')
 parser.add_argument('--underwater-rtc',type=int,help='test-only fixed RTC override for underwater route')
@@ -26,6 +27,7 @@ parser.add_argument('--legacy150',action='store_true',help='replay the prior 150
 parser.add_argument('--snapshot',type=Path,help='Dump the live journal after world entry instead of the full smoke test')
 args=parser.parse_args()
 # Historical CLI aliases remain supported.
+if args.smoke_rtc is not None and (args.smoke_rtc<=0 or args.tour or args.save or args.snapshot or args.legacy150):parser.error('--smoke-rtc requires full new-game smoke and positive milliseconds')
 if args.tour in ('rivalry','rivalry-escape'):args.tour=args.tour.replace('rivalry','predation')
 if args.group_rtc is not None and (args.tour!='group' or args.group_rtc<=0):parser.error('--group-rtc requires group tour and positive milliseconds')
 if args.predation_rtc is not None and (args.tour!='predation' or args.predation_rtc<=0):parser.error('--predation-rtc requires predation tour and positive milliseconds')
@@ -34,7 +36,8 @@ if args.wildlife_rtc is not None and (args.tour!='wildlife' or args.wildlife_rtc
 if args.land_food_rtc is not None and (args.tour!='land-food' or args.land_food_rtc<=0):parser.error('--land-food-rtc requires land-food tour and positive milliseconds')
 if args.tour and args.snapshot:parser.error('--tour and --snapshot are mutually exclusive')
 if args.legacy150 and (args.save or args.snapshot or not args.tour):parser.error('--legacy150 requires a new-game tour')
-if args.tour in ('group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel','map-revamp','map-v2-continue-fixture') and args.save:parser.error('This tour requires a new game')
+if args.legacy150 and args.tour in ('habitat-sand','habitat-penguin','river-marill'):parser.error('Natural habitat tours require the unmodified production roster')
+if args.tour in ('group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel','map-revamp','map-v2-continue-fixture','habitat-sand','habitat-penguin','river-marill') and args.save:parser.error('This tour requires a new game')
 out=R/'build/atlas-emulator';out.mkdir(parents=True,exist_ok=True)
 # The native core maps the test ROM/save. Never overwrite them while another
 # check is still running, even if its controlling Python process exits first.
@@ -65,14 +68,24 @@ symbols.write_bytes(subprocess.check_output(['arm-none-eabi-nm',str(args.elf)]))
 fixed_habitat_tours=('pride-guard-fixture','rival-warning-fixture','pride-controlled','rally-fixture')
 land_water_patch_tours=('social','large','large-duel','large-forage','cooperation-water-fixture','duel-controlled')+fixed_habitat_tours
 if args.legacy150 or args.tour in land_water_patch_tours:
+    from atlas_fixture_policy import activate_fixture, fixture_offset, historical_water_members, verify_pair
     nm = subprocess.check_output(['arm-none-eabi-nm', '-S', str(args.elf)], text=True)
+    try:
+        habitat_fixture_offset = fixture_offset(rom, nm)
+        if habitat_fixture_offset is not None:
+            verify_pair(R, rom, args.elf)
+        activate_fixture(rom, habitat_fixture_offset)
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        parser.error(str(error))
+    if habitat_fixture_offset is not None:
+        print("CONTROLLED HABITAT POLICY: legacy birth classifier in disposable ROM; no active ecological-range claim", flush=True)
     def pool_symbol(name, size=None):
         rows = [line.split() for line in nm.splitlines() if line.endswith(' ' + name)]
         if len(rows) != 1 or (size is not None and int(rows[0][1], 16) != size):
             parser.error(f"Unexpected {name} layout")
         size = int(rows[0][1], 16)
         offset = int(rows[0][0], 16) - 0x08000000
-        if offset < 0 or offset + size > rom.stat().st_size:
+        if rows[0][2].lower() != "r" or offset < 0 or offset + size > rom.stat().st_size:
             parser.error(f"{name} outside ROM")
         return offset, size
 
@@ -122,23 +135,32 @@ if args.legacy150 or args.tour in land_water_patch_tours:
                 parser.error('Invalid expanded water rarity spans')
             historical_starts.extend(range(len(old24),len(old24)+5))
             old24.extend(water_old[row[t]] for t in range(4))
-        if len(set(old24))!=24:parser.error('Invalid historical water members')
-        # Verify the actual first member against the pinned historical list.
-        source=(R/'include/constants/species.h').read_text()
-        ids={n:int(v) for n,v in re.findall(r"^\s*SPECIES_(\w+)\s*=\s*(\d+)\s*,",source,re.M)}
-        for name,target in re.findall(r"^\s*SPECIES_(\w+)\s*=\s*SPECIES_(\w+)\s*,",source,re.M):
-            if target in ids:ids[name]=ids[target]
-        order=[]
-        for line in (R/'include/atlas_water_species.def').read_text().splitlines():
-            if line.startswith('ATLAS_FISH('):order.extend(line[11:-1].split(', ')[1:])
-        if len(order)!=24 or old24!=[ids[n] for n in order]:parser.error('Historical water members mismatch')
+        # Reconstruct the pinned historical members explicitly; calibrated
+        # active water rows need not have their old first-tier member.
+        try:
+            pinned=historical_water_members(R)
+        except ValueError as error:
+            parser.error(str(error))
+        if habitat_fixture_offset is None:
+            widths=[water_starts[5*h+t+1]-water_starts[5*h+t] for h in range(1,7) for t in range(4)]
+            if old24!=pinned or len(set(widths))!=1 or widths[0] not in (1,2):
+                parser.error('Missing fixture marker and water pools are not a known historical layout')
+        elif water_size//2!=48 or len(set(water_old))!=48:
+            parser.error('Unexpected calibrated aquatic roster')
+        old24=pinned
         if args.legacy150 or args.tour=='cooperation-water-fixture':
             values=([223,226,226,223]*6 if args.tour=='cooperation-water-fixture' else old24)
             with rom.open('r+b') as f:
                 f.seek(water_off);f.write(struct.pack(f'<{water_size//2}H',*(values+[0]*(water_size//2-24))))
                 f.seek(start_off);f.write(struct.pack('<35H',*historical_starts))
-    elif water_size!=56:
+    elif water_size!=56 or habitat_fixture_offset is not None:
         parser.error('Unexpected legacy water pool layout')
+    else:
+        with rom.open('rb') as f:
+            f.seek(water_off)
+            old_fixed=struct.unpack('<28H',f.read(56))
+        if list(old_fixed)!=[0]*4+historical_water_members(R):
+            parser.error('Unexpected historical fixed aquatic members')
     if args.tour in land_water_patch_tours:
         with rom.open('r+b') as f:
             if args.tour == 'cooperation-water-fixture':
@@ -237,6 +259,7 @@ if args.tour in ('large','large-duel','large-forage','duel-controlled'):
 exe=out/'emulator'
 subprocess.run([os.environ.get('CC','cc'),'-O2',str(R/'tests/atlas/emulator.c'),'-lmgba','-o',str(exe)],check=True)
 option=[str(args.snapshot)] if args.snapshot else ['--'+args.tour] if args.tour else []
+if args.smoke_rtc is not None:option=['--smoke-rtc='+str(args.smoke_rtc)]
 if args.group_rtc is not None:option=['--group-rtc='+str(args.group_rtc)]
 if args.predation_rtc is not None:option=['--predation-rtc='+str(args.predation_rtc)]
 if args.underwater_rtc is not None:option=['--underwater-rtc='+str(args.underwater_rtc)]

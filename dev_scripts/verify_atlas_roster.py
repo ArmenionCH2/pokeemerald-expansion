@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 import atlas_habitats
 import atlas_water_habitats
+import atlas_habitat_supplements
 
 ROOT=Path(__file__).resolve().parents[1]
 def verify(rom,elf):
@@ -42,21 +43,47 @@ def verify(rom,elf):
     expected_water = [ids[n] for n in water_names]
     expected_water_starts = [n for row in water_starts for n in row]
     nm=subprocess.check_output(["arm-none-eabi-nm","-S",str(elf)],text=True)
-    def read(symbol):
+    def read(symbol,width=2):
         matches=[line.split() for line in nm.splitlines() if line.endswith(" "+symbol)]
         if len(matches)!=1 or len(matches[0])!=4:raise ValueError("missing table "+symbol)
         addr,size,kind,_=matches[0]
         offset=int(addr,16)-0x08000000;size=int(size,16)
-        if kind.lower()!="r" or offset<0 or size%2 or offset+size>len(data):
+        if width not in (1,2) or kind.lower()!="r" or offset<0 or size%width or offset+size>len(data):
             raise ValueError("invalid ROM span "+symbol)
-        return list(struct.unpack("<"+"H"*(size//2),data[offset:offset+size]))
+        return list(struct.unpack("<"+("H" if width==2 else "B")*(size//width),data[offset:offset+size]))
     for symbol,expected in (("sLandPools",expected_land),("sLandPoolStarts",expected_starts),
                             ("sWaterPools",expected_water),("sWaterPoolStarts",expected_water_starts)):
         if read(symbol)!=expected:raise ValueError("stale or incorrect linked table "+symbol)
+    if read("sAtlasHabitatFixtureMode",width=1)!=[0]:
+        raise ValueError("production ROM fixture mode is not the read-only zero default")
     all_ids=expected_land+expected_water
     if len(set(all_ids))!=len(all_ids) or 0 in all_ids:raise ValueError("duplicate or zero species")
+    # Supplemental membership is a separate ROM table, not another species
+    # roster. Rebuild expected ordered spans directly from validated data
+    # instead of comparing generator totals or symbol sizes alone.
+    supplements=atlas_habitat_supplements.rows()
+    counts={}
+    for medium,title,habitats,primary in (
+      ("LAND","Land",atlas_habitats.HABITATS,expected_land),
+      ("WATER","Water",atlas_water_habitats.ACTIVE_HABITATS,expected_water)):
+        members=[]; starts=[0]*5 if medium=="WATER" else []
+        for habitat in habitats:
+            starts.append(len(members))
+            for tier in atlas_habitats.TIERS:
+                ids_here=[ids[r["species"]] for r in supplements if
+                          (r["medium"],r["habitat"],r["rarity"])==(medium,habitat,tier)]
+                if len(ids_here)!=len(set(ids_here)) or not set(ids_here)<=set(primary):
+                    raise ValueError(f"invalid supplemental IDs: {medium}/{habitat}/{tier}")
+                members.extend(ids_here);starts.append(len(members))
+        if read(f"s{title}Supplements")!=(members or [0]):
+            raise ValueError("stale supplemental "+title+" IDs")
+        if read(f"s{title}SupplementStarts",width=1)!=starts:
+            raise ValueError("stale supplemental "+title+" spans")
+        counts[medium]=len(primary)+len(members)
     return dict(rom_sha256=hashlib.sha256(data).hexdigest(),land=len(expected_land),
-                aquatic=len(expected_water),total=len(all_ids),ordered_spans_verified=True)
+                aquatic=len(expected_water),total=len(all_ids),
+                land_memberships=counts["LAND"],aquatic_memberships=counts["WATER"],
+                total_memberships=sum(counts.values()),ordered_spans_verified=True)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)

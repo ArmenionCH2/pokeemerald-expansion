@@ -1062,6 +1062,20 @@ u8 AtlasGeo_Step(void)
         }
         sPhase=9;
     }
+    if(sPhase==61)
+    {
+        /* A semantic shore/savanna boundary can render as sand on both
+         * sides. Require a visible final sand/grass border, yielding after
+         * each prepared tile just like the other scene inspections. */
+        x=sLX+(s32)(sSceneAt%13)-6;y=sLY+(s32)(sSceneAt/13)-4;
+        if(!ReadyPoint(x,y))return 0;
+        if(AtlasTiles_IsSandBorder(AtlasTerrain_Tile(x,y)&1023))sPhase=9;
+        else if(++sSceneAt>=117)
+        {
+            if(++sDirection<4)SandDirection();else sPhase=0;
+        }
+        return 0;
+    }
     if(sPhase==9)
     {
         gAtlasGeoResult.distance = (SwimTarget() || sType == ATLAS_GEO_FORD) ? sDX - sWX + 2 : 0;
@@ -1105,6 +1119,7 @@ u8 AtlasGeo_Step(void)
         if(CascadeTarget()){sSceneAt=0;sPhase=52;return 0;}
         if(HillsTarget()){sSceneAt=sSceneWalls=sSceneTarget=0;sPhase=50;return 0;}
         if(CornerTarget()){sSceneAt=0;sPhase=46;return 0;}
+        if(sType==ATLAS_GEO_SAND_EDGE){sSceneAt=0;sPhase=61;return 0;}
         if(sType==ATLAS_GEO_ICE_SHORE){sSceneAt=0;sPhase=45;return 0;}
         if(sType==ATLAS_GEO_SEA_CLIFF)
         {

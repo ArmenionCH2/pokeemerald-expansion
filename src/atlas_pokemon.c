@@ -4,6 +4,12 @@
 #include "constants/event_objects.h"
 #include "constants/species.h"
 #include "data/atlas_habitats.h"
+#include "atlas_water_suitability.h"
+#ifndef ATLAS_HABITAT_LEGACY
+#include "atlas_range.h"
+#include "atlas_land_suitability.h"
+#include "data/atlas_habitat_supplements.h"
+#endif
 
 /* Expansion's species graphics include directional walking frames and dynamic
  * palettes. Keep the full 16-bit graphics identity through native spawning. */
@@ -84,7 +90,7 @@ static enum LandPool LandPoolFor(const struct AtlasCell *cell, u32 draw)
     }
 }
 
-static u16 RegionalSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u32 hash, u8 rarity)
+static u16 LegacyRegionalSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u32 hash, u8 rarity)
 {
     u32 draw = Mix(hash ^ 0xDE97B31Du);
     enum LandPool habitat = LandPoolFor(cell, draw);
@@ -105,37 +111,116 @@ static u16 RegionalSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell *cell,
     return sLandPools[begin + pick % count];
 }
 
-enum { ATLAS_OFFSHORE_SEA = ATLAS_LAKE + 1, ATLAS_DEEP_SEA, ATLAS_COLD_LAKE };
-
-// Birth habitat uses stable terrain, independent of the loaded camera window.
-static unsigned WaterPool(const struct AtlasCell *cell, u8 basinHeight)
-{
-    if (cell->waterform == ATLAS_SEA)
-    {
-        int drop = ATLAS_PLAN_SEA - basinHeight;
-        if (drop >= 32) return ATLAS_DEEP_SEA;
-        if (drop >= 10) return ATLAS_OFFSHORE_SEA;
-    }
-    if (cell->waterform == ATLAS_LAKE && cell->temperature < 135)
-        return ATLAS_COLD_LAKE;
-    return cell->waterform;
-}
-
 #include "data/atlas_water_habitats.h"
 
-static u16 WaterSpecies(const struct AtlasCell *cell, u8 basinHeight, u32 hash, u8 rarity)
+// A ROM-only marker used by historical controlled emulator fixtures. It
+// cannot be enabled by gameplay, saved data, or a runtime setting. Fixtures
+// explicitly substitute a disposable ROM's pool tables and this byte.
+#ifndef ATLAS_HABITAT_LEGACY
+static const u8 sAtlasHabitatFixtureMode __attribute__((used)) = 0;
+#endif
+
+static bool8 HistoricalHabitat(void)
 {
-    const u16 *starts = sWaterPoolStarts[WaterPool(cell, basinHeight)];
+#ifdef ATLAS_HABITAT_LEGACY
+    return TRUE;
+#else
+    return *(const volatile u8 *)&sAtlasHabitatFixtureMode == 1;
+#endif
+}
+
+bool8 AtlasPokemon_BirthTileAllowed(u16 species, u16 tile)
+{
+#ifdef ATLAS_HABITAT_LEGACY
+    return TRUE;
+#else
+    return HistoricalHabitat() || AtlasLandSuitability_AllowsTile(species, tile);
+#endif
+}
+
+static u16 LegacyWaterSpecies(const struct AtlasCell *cell, u8 basinHeight, u32 hash, u8 rarity, unsigned layer)
+{
+    const u16 *starts = sWaterPoolStarts[AtlasWaterSuitability_LegacyPool(cell, basinHeight, layer)];
     u16 begin = starts[rarity], count = starts[rarity + 1] - begin;
-    // The original four-tier catalog had one species in each span. Retain
-    // its exact result when replayed; expanded spans draw independently
-    // of the birth probability, rarity and surface/underwater hash.
     if (!count)
         return SPECIES_NONE;
     if (count == 1)
         return sWaterPools[begin];
     return sWaterPools[begin + Mix(hash ^ 0x6A09E667u) % count];
 }
+
+#ifndef ATLAS_HABITAT_LEGACY
+// Select uniformly over the eligible members of a single rarity span.
+// No cross-rarity promotion or unsuitable fallbacks. A region with no
+// compatible species in this tier simply has no birth for that draw.
+// Two bounded passes over a small ROM span; no heap and no full Dex scan.
+static u16 EcologicalPick(const u16 *pool, unsigned baseCount,
+                          const u16 *extra, unsigned extraCount,
+                          const struct AtlasRangeContext *range,
+                          const struct AtlasCell *land, u32 pick)
+{
+    unsigned eligible = 0, count = baseCount + extraCount;
+    // Use a bit mask for the current small pools; preserve correctness if a
+    // future roster expands a span past 32 by using an explicit second pass.
+    u32 mask = 0;
+    for (unsigned i = 0; i < count; i++)
+    {
+        u16 member = i < baseCount ? pool[i] : extra[i - baseCount];
+        if ((!land || AtlasLandSuitability_Allows(member, land))
+          && AtlasRange_Allows(range, member))
+        {
+            eligible++;
+            if (i < 32) mask |= 1u << i;
+        }
+    }
+    if (!eligible)
+        return SPECIES_NONE;
+    unsigned rank = pick % eligible;
+    for (unsigned i = 0; i < count; i++)
+    {
+        u16 member = i < baseCount ? pool[i] : extra[i - baseCount];
+        bool8 allowed = i < 32 ? !!(mask & (1u << i))
+             : ((!land || AtlasLandSuitability_Allows(member, land))
+                  && AtlasRange_Allows(range, member));
+        if (allowed && rank-- == 0)
+            return member;
+    }
+    return SPECIES_NONE;
+}
+
+static u16 EcologicalLandSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell *cell,
+                                 u32 hash, u8 rarity, const struct AtlasRangeContext *range)
+{
+    u32 draw = Mix(hash ^ 0xDE97B31Du);
+    enum LandPool habitat = LandPoolFor(cell, draw);
+    const u16 *starts = sLandPoolStarts[habitat];
+    unsigned begin = starts[rarity], count = starts[rarity + 1] - begin;
+    u32 pick = draw >> 4;
+    if (rarity < ATLAS_POKEMON_RARE && (draw & 12))
+    {
+        // Retain the local dominant-species behavior, but choose only
+        // from species that actually inhabit this broader family range.
+        x = CanonicalX(x);
+        pick = Mix(seed ^ ((u32)x >> 16) * 0x9E3779B1u
+                   ^ ((u32)(y + ATLAS_WORLD_HALF_HEIGHT) >> 16) * 0x85EBCA77u
+                   ^ (u32)habitat * 0xC2B2AE35u ^ rarity);
+    }
+    unsigned extraCount;
+    const u16 *extra = AtlasHabitatSupplement_LandSpan(habitat, rarity, &extraCount);
+    return EcologicalPick(sLandPools + begin, count, extra, extraCount, range, cell, pick);
+}
+
+static u16 EcologicalWaterSpecies(const struct AtlasCell *cell, u8 basinHeight,
+                                  u32 hash, u8 rarity, unsigned layer,
+                                  const struct AtlasRangeContext *range)
+{
+    unsigned habitat = AtlasWaterSuitability_Pool(cell, basinHeight, layer);
+    const u16 *starts = sWaterPoolStarts[habitat];
+    unsigned begin = starts[rarity], count = starts[rarity + 1] - begin, extraCount;
+    const u16 *extra = AtlasHabitatSupplement_WaterSpan(habitat, rarity, &extraCount);
+    return EcologicalPick(sWaterPools + begin, count, extra, extraCount, range, NULL, Mix(hash ^ 0x6A09E667u));
+}
+#endif
 
 bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, unsigned layer, struct AtlasPokemonSpawn *out)
 {
@@ -162,13 +247,28 @@ bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCe
            : roll < 920 ? ATLAS_POKEMON_UNCOMMON
            : roll < 990 ? ATLAS_POKEMON_RARE : ATLAS_POKEMON_VERY_RARE;
 
-    if (cell->waterform == ATLAS_DRY)
-        species = RegionalSpecies(x, y, seed, cell, hash, rarity);
+    if (HistoricalHabitat())
+    {
+        if (cell->waterform == ATLAS_DRY)
+            species = LegacyRegionalSpecies(x, y, seed, cell, hash, rarity);
+        else
+        {
+            species = LegacyWaterSpecies(cell, basinHeight, hash, rarity, layer);
+            if (species == SPECIES_NONE) return FALSE;
+        }
+    }
+#ifndef ATLAS_HABITAT_LEGACY
     else
     {
-        species = WaterSpecies(cell, basinHeight, hash, rarity);
+        struct AtlasRangeContext range;
+        if (!AtlasRange_Init(&range, x, y, seed)) return FALSE;
+        if (cell->waterform == ATLAS_DRY)
+            species = EcologicalLandSpecies(x, y, seed, cell, hash, rarity, &range);
+        else
+            species = EcologicalWaterSpecies(cell, basinHeight, hash, rarity, layer, &range);
         if (species == SPECIES_NONE) return FALSE;
     }
+#endif
     out->species = species;
     out->graphicsId = OBJ_EVENT_MON | species;
     out->rarity = rarity;

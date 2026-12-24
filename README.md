@@ -93,10 +93,15 @@ save while swimming and Continue in the water.
 Press **A** in open water at least three meters deep to dive. Press **A**
 again to surface. Watch the air gauge and check depth in **Start → GEO TP**.
 Try **Coast** or **Lake shore** to compare regional swimmers. Offshore
-and deep ocean basins have distinct wildlife, as do cooler lakes.
+and deep ocean basins have distinct wildlife; there are cold-sea specialists
+without treating cold freshwater as seawater.
 The active [regional roster](docs/atlas/REGIONAL_SPECIES.md) contains 400 default
 species (352 land and 48 aquatic). The [habitat accuracy audit](docs/atlas/HABITAT_ACCURACY.md)
 distinguishes broad habitat rules from individual ecological fidelity.
+The [ecological range calibration](docs/atlas/ECOLOGICAL_RANGES.md) constrains
+families to overlapping seed-dependent regions, separates freshwater and marine
+births, and refines reviewed shoreline and mountain habitats. Travel to different
+regions to find different Pokémon; a map zoom never changes wildlife selection.
 The runtime retains at most three native wildlife actors and
 50 resident records; the roster count is not a simultaneous sprite count.
 Surface and underwater residents have separate identities in this shared
