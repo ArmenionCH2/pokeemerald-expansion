@@ -19,6 +19,7 @@
 #include "atlas_geo.h"
 #include "atlas_state.h"
 #include "atlas_duel.h"
+#include "atlas_behavior.h"
 #include "atlas_weather.h"
 #include "field_weather.h"
 #include "field_screen_effect.h"
@@ -316,6 +317,7 @@ static bool8 DiscoveryCardinalStride(u8 action)
         || (action>=MOVEMENT_ACTION_WALK_FAST_DOWN && action<=MOVEMENT_ACTION_WALK_FAST_RIGHT)
         || (action>=MOVEMENT_ACTION_WALK_FASTER_DOWN && action<=MOVEMENT_ACTION_WALK_FASTER_RIGHT)
         || (action>=MOVEMENT_ACTION_PLAYER_RUN_DOWN && action<=MOVEMENT_ACTION_PLAYER_RUN_RIGHT)
+        || (action>=MOVEMENT_ACTION_RIDE_WATER_CURRENT_DOWN && action<=MOVEMENT_ACTION_RIDE_WATER_CURRENT_RIGHT)
         || (action>=MOVEMENT_ACTION_WALK_SLOW_STAIRS_DOWN && action<=MOVEMENT_ACTION_WALK_SLOW_STAIRS_RIGHT);
 }
 
@@ -445,6 +447,7 @@ void AtlasWorld_NewGame(void)
     VarSet(VAR_ATLAS_CAVE_ANCHOR, 0);
     WriteCoord(VAR_ATLAS_SEED_LOW, seed);
     AtlasDuel_Reset();
+    AtlasBehavior_ResetRideTrust();
     AtlasState_Init(&gSaveBlock3Ptr->atlas, seed);
     VarSet(VAR_ATLAS_GENERATION, ATLAS_GENERATION_VERSION);
     gAtlasGeoStatus = 0;
@@ -460,6 +463,7 @@ u32 AtlasWorld_ReadSeed(void)
 }
 bool8 AtlasWorld_RestoreGeneration(void)
 {
+    AtlasBehavior_ResetRideTrust();
     ResetDiscovery();
     AtlasSwim_Surface();
     return AtlasWorld_SetGeneration(VarGet(VAR_ATLAS_GENERATION));

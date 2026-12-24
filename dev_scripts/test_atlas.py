@@ -12,6 +12,10 @@ OUT.mkdir(parents=True, exist_ok=True)
 world = ['terrain','mountain','tiles','tiles_data','stream','plan','climate','region','habitat','water','geo','ocean']
 groups = {
     'group actor_identity': ['group'],
+    'transport': ['transport'],
+    'actor_identity ride_trust': ['ride_trust'],
+    'transport_profile transport': ['transport_profile'],
+    ' '.join(world)+' cave transport_terrain': ['transport_terrain'],
     'vitals': ['vitals'],
     'diet actor_identity': ['diet'],
     'water_food': ['water_food'],
@@ -20,7 +24,7 @@ groups = {
     'sight': ['sight'],
     'calls': ['calls'],
     'relations': ['relations'],
-    'sight duel vitals actor_identity tactics calls relations social roam orchard ecology diet water_food land_food group': ['behavior','encounters','bonds','orchard','water_ecology','land_ecology','predation','group_native','signal_native','protection','rally_native'],
+    'sight duel vitals actor_identity tactics calls relations social roam orchard ecology diet water_food land_food group ride_trust': ['behavior','encounters','bonds','orchard','water_ecology','land_ecology','predation','group_native','signal_native','protection','rally_native'],
     ' '.join(world)+' cave': ['caves'],
     'climate': ['climate','rain33'],
     'region': ['region'],
@@ -47,6 +51,9 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--case',action='append',choices=sorted(case for cases in groups.values() for case in cases),
                     help='Run a named contract; repeat for multiple cases. Default: complete suite.')
 selected=parser.parse_args().case
+if not selected or 'transport_profile' in selected:
+    subprocess.run(['python3', 'dev_scripts/atlas_transport_profiles.py', '--check'], cwd=R, check=True)
+    subprocess.run(['python3', 'tests/atlas/test_transport_profiles.py'], cwd=R, check=True)
 if not selected or 'land_food' in selected:
     subprocess.run(['python3', 'dev_scripts/atlas_land_diets.py', '--check'], cwd=R, check=True)
     subprocess.run(['python3', 'tests/atlas/test_land_diet_catalog.py'], cwd=R, check=True)

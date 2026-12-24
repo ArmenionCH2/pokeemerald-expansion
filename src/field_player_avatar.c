@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_swim.h"
+#include "atlas_mount.h"
 #include "atlas_climb.h"
 #include "atlas_world.h"
 #include "main.h"
@@ -850,6 +851,25 @@ static void PlayerNotOnBikeTurningInPlace(enum Direction direction, u16 heldKeys
 
 static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
 {
+    if (AtlasMount_Active())
+    {
+        // Side-effect-free native collision check: a rider never triggers
+        // ledge jumping, boulder pushing or shoreline mode changes.
+        if (CheckForPlayerAvatarStaticCollision(direction) != COLLISION_NONE)
+            return;
+        u8 pace=AtlasMount_Step(direction);
+        if (!pace)return;
+        ResetSpinTimer();
+        gPlayerAvatar.creeping=FALSE;
+        switch (pace)
+        {
+        case 1: PlayerWalkNormal(direction);break;
+        case 2: PlayerWalkFast(direction);break;
+        case 3: PlayerRideWaterCurrent(direction);break; // native six-update stride
+        default: PlayerWalkFaster(direction);break;
+        }
+        return;
+    }
     enum Collision collision = CheckForPlayerAvatarCollision(direction);
 
     if (collision)

@@ -145,7 +145,9 @@ static void saveGame(unsigned slot)
     uint32_t callback=symbol("sSaveDialogCallback"),counter=symbol("gSaveCounter");
     uint32_t cursor=symbol("sStartMenuCursorPos"),before=core->busRead32(core,counter);
     unsigned overwrite=0,defaultNo=0,waited;
-    press(8);
+    // The last uphill movement may have claimed the destination without
+    // completing the native transition; wait for the real menu handler.
+    openStartMenu();
     for(unsigned i=0;core->busRead8(core,cursor)!=slot && i<8;i++)press(128);
     assert(core->busRead8(core,cursor)==slot);press(1);
     for(waited=0;waited<1800;waited++)
@@ -3486,6 +3488,7 @@ presentationReport:;
 #include "emulator_habitat.inc"
 #include "emulator_roster500_water.inc"
 #include "emulator_volcano_habitat.inc"
+#include "emulator_transport.inc"
 
 int main(int argc,char **argv)
 {
@@ -3512,6 +3515,7 @@ int main(int argc,char **argv)
     int habitatWoodland=argc==4 && !strcmp(argv[3],"--habitat-woodland");
     int riverMarill=argc==4 && !strcmp(argv[3],"--river-marill");
     int roster500Water=argc==4 && !strcmp(argv[3],"--roster500-water");
+    int transportGround=argc==4 && !strcmp(argv[3],"--transport-ground");
     int habitatVolcano=argc==4 && !strcmp(argv[3],"--habitat-volcano");
     int mapV2Fixture=argc==4 && !strcmp(argv[3],"--map-v2-continue-fixture");
     int waterFood=argc==4 && !strcmp(argv[3],"--water-food");
@@ -3540,10 +3544,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=transportGround ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
         if(smokeRtc)
         {
             char *end;long long value=strtoll(argv[3]+12,&end,10);
@@ -3607,6 +3611,7 @@ int main(int argc,char **argv)
     if(habitatSand || habitatPenguin || habitatWoodland){int result=habitatObservation(habitatWoodland?2:habitatPenguin?1:0);core->deinit(core);return result;}
     if(riverMarill){int result=riverMarillTour();core->deinit(core);return result;}
     if(roster500Water){int result=roster500WaterTour();core->deinit(core);return result;}
+    if(transportGround){int result=transportGroundTour();core->deinit(core);return result;}
     if(habitatVolcano){int result=volcanoHabitatTour();core->deinit(core);return result;}
     if(mapV2Fixture){mapV2ContinueFixture(sav1);core->deinit(core);return 0;}
     if(rally){int result=rallyTour(rallyFixture);core->deinit(core);return result;}

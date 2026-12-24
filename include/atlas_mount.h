@@ -1,0 +1,27 @@
+#ifndef GUARD_ATLAS_MOUNT_H
+#define GUARD_ATLAS_MOUNT_H
+
+#include "atlas_actor_identity.h"
+#include "atlas_transport.h"
+
+/* Local, voluntary surface ride. The caller has already established
+ * consent for this exact living, generation-verified individual. */
+bool8 AtlasMount_CanRideSpecies(u16 species);
+struct AtlasTransportResult AtlasMount_Assess(unsigned slot, u32 generation);
+struct AtlasTransportResult AtlasMount_Try(unsigned slot, u32 generation);
+bool8 AtlasMount_Active(void);
+bool8 AtlasMount_Dismount(void);
+/* Returns 0 for a refused step; otherwise the validated native pace.
+ * Called before any move setup, after the ordinary stream/collision gate. */
+u8 AtlasMount_Step(u8 direction);
+void AtlasMount_Update(void);
+void AtlasMount_OnNativeClear(void);
+
+/* Resident ownership remains with the wildlife pool. Only atlas_mount.c
+ * calls these generation-checked transactional operations. */
+bool8 AtlasWildlife_BeginMount(struct AtlasActorHandle handle, const struct AtlasActorSpawnKey *key);
+bool8 AtlasWildlife_MountPosition(const struct AtlasActorSpawnKey *key);
+bool8 AtlasWildlife_EndMount(const struct AtlasActorSpawnKey *key);
+void AtlasWildlife_AbandonMount(const struct AtlasActorSpawnKey *key);
+
+#endif

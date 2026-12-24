@@ -64,6 +64,11 @@ static int riverMarillTour(void)
     // farther upriver than the historical route. Walk/swim West then North
     // through the real generation-34 diveable rectangle to its vicinity.
     // Re-dive on the stationary river surface when breath expires.
+    // Aim exactly two tiles south of the immutable birth. Fresh admission
+    // excludes the player's 3x3 neighborhood; a looser 2x2 endpoint can
+    // accidentally hold the player diagonally adjacent to the birth.
+    // Short directional pulses with settling tolerate frame-time changes
+    // without crossing the target in the same pulse.
     for(unsigned i=0;i<120 && !riverMarillNear;i++)
     {
         if(!core->busRead16(core,layerBreath) && core->busRead8(core,symbol("sSwimming")))
@@ -72,8 +77,8 @@ static int riverMarillTour(void)
         int32_t px=(int32_t)(core->busRead16(core,save+0x139c+2*0xfb) | (uint32_t)core->busRead16(core,save+0x139c+2*0xfc)<<16)*20+core->busRead16(core,save);
         int32_t py=(int32_t)(core->busRead16(core,save+0x139c+2*0xfd) | (uint32_t)core->busRead16(core,save+0x139c+2*0xfe)<<16)*20+core->busRead16(core,save+2);
         px=(px%40075000+40075000)%40075000;
-        unsigned keys=px>22114201?34:px<22114200?18:py>-5532762?66:py< -5532763?130:0;
-        riverMarillFrames(keys,20);riverMarillFrames(0,8);
+        unsigned keys=px>22114201?34:px<22114201?18:py>-5532762?66:py< -5532762?130:0;
+        riverMarillFrames(keys,8);riverMarillFrames(0,24);
     }
     return riverMarillSeen && riverMarillNear?0:3;
 }

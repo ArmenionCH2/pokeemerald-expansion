@@ -1,0 +1,45 @@
+species,width_dm,length_dm,carry_hg,abilities,carry_modes,traction,ground_pace,water_pace,sky_pace,min_water_depth_m,reason
+CYCLIZAR,7,18,1100,GROUND,GROUND,1,4,0,0,0,Gen9 Dex explicitly describes sprinting with a human; envelope and upper passenger load authored conservatively.
+RHYHORN,10,16,1000,GROUND,GROUND,1,2,0,0,0,Reviewed stocky quadruped load support; Gen1 Dex describes powerful running; cautious pace and payload are design estimates.
+RHYDON,12,18,0,GROUND,NONE,1,1,0,0,0,Gen1 Dex describes hind-leg stance and horn; upright strong body is not a validated passenger seat.
+RHYPERIOR,16,22,0,GROUND,NONE,1,1,0,0,0,Reviewed heavy armored biped; strength does not establish safe passenger support.
+TAUROS,9,19,1200,GROUND,GROUND,1,3,0,0,0,Reviewed quadruped carrying estimate; Gen1 Dex describes charging; cooperation and safety separate.
+PONYTA,5,12,0,GROUND,NONE,1,2,0,0,0,Gen1 Dex describes young individual developing leg strength; no reviewed passenger capacity for smaller evolution.
+RAPIDASH,8,21,1200,GROUND,GROUND,1,4,0,0,0,Gen1 Dex describes very fast gallop across fields and plains; mature quadruped passenger capacity is authored.
+ARCANINE,9,22,1200,GROUND,GROUND,1,4,0,0,0,Gen1 Dex describes exceptional running speed; broad quadruped mount support is an authored estimate.
+ARON,4,6,0,GROUND,NONE,1,1,0,0,0,Reviewed small armored quadruped; density alone does not imply human carrying.
+LAIRON,8,12,0,GROUND,NONE,1,1,0,0,0,Reviewed armored intermediate quadruped; saddle support unreviewed.
+AGGRON,15,22,0,GROUND,NONE,1,1,0,0,0,Reviewed large armored biped; great mass alone is not a reviewed passenger seating or carrying role.
+MUDBRAY,7,12,0,GROUND,NONE,1,2,0,0,0,Gen7 Dex describes hoof grip and powerful gait; smaller stage passenger suitability not reviewed.
+MUDSDALE,13,27,1800,GROUND,GROUND,2,2,0,0,0,Gen7 Dex describes great strength; robust equine body supports cautious authored passenger load and traction estimate.
+STANTLER,7,16,850,GROUND,GROUND,1,2,0,0,0,Reviewed deerlike quadruped carrier candidate; smaller payload than mature Wyrdeer.
+WYRDEER,9,21,1200,GROUND,GROUND,1,3,0,0,0,Reviewed mature deerlike quadruped carrier candidate; body support inference not a ride script.
+DONPHAN,11,15,1000,GROUND,GROUND,1,2,0,0,0,Gen2 Dex describes hauling a dump truck; cautious quadruped passenger support estimate not literal lift strength.
+ZEBSTRIKA,8,20,1000,GROUND,GROUND,1,3,0,0,0,Gen5 Dex describes full-speed running and electrical anger; reviewed quadruped payload requires calm consent.
+STOUTLAND,7,14,0,GROUND,NONE,1,2,0,0,0,Gen5 Dex describes good-natured human association; smaller body not reviewed for an adult passenger.
+URSALUNA,14,23,1200,GROUND,GROUND,2,2,0,0,0,Gen2 Dex describes burly swamp-adapted physique; broad quadruped support and traction are estimates without swamp bypass.
+MAGIKARP,4,9,0,GROUND|WATER,NONE,0,1,1,0,1,Reviewed fish self mobility including limited dry flopping; too small for human passenger; no native land-swimming grant.
+GYARADOS,10,65,0,WATER,NONE,0,0,3,0,2,Gen1 Dex describes violent temperament; long-bodied swimmer but no safe passenger-support profile reviewed.
+LAPRAS,15,27,1500,GROUND|WATER,WATER,0,1,2,0,2,Reviewed broad shelled aquatic carrier form with cautious passenger buoyancy estimate; slow dry self movement does not imply ground riding.
+VAPOREON,6,12,0,GROUND|WATER,NONE,1,1,2,0,1,Gen1 Dex describes aquatic adaptation; small amphibious body no reviewed passenger load.
+FERALIGATR,12,29,0,GROUND|WATER,NONE,1,2,2,0,1,Gen2 Dex describes powerful hind-leg charging; amphibious self movement without reviewed passenger support.
+BUIZEL,4,8,0,GROUND|WATER,NONE,1,1,2,0,1,Reviewed small aquatic raft-family stage; no approved passenger capacity.
+FLOATZEL,8,14,1100,GROUND|WATER,WATER,1,2,3,0,1,Gen4 Dex explicitly describes raft flotation and human rescue; payload is a conservative authored buoyancy estimate; ground movement not riding.
+MANTINE,22,20,1100,WATER,WATER,0,0,2,0,2,Gen2 Dex describes Remoraid hitching rides; broad aquatic support suitable for reviewed human-load estimate but not explicit Dex assertion.
+SHARPEDO,8,18,0,WATER,NONE,0,0,4,0,2,Gen3 Dex describes superb water speed; dorsal support for human passenger not reviewed.
+WAILMER,18,20,0,GROUND|WATER,NONE,0,1,1,0,2,Gen3 Dex explicitly permits temporary land survival but drying harm; barely mobile dry self estimate no passenger support reviewed.
+MILOTIC,10,62,0,WATER,NONE,0,0,2,0,2,Gen3 Dex describes lake-floor residence; narrow long aquatic body no reviewed passenger support.
+BRAVIARY,14,18,1100,GROUND|SKY,SKY,0,1,0,3,0,Gen5 Dex explicitly describes airborne car carrying; cautious human payload and local pace estimate.
+YANMEGA,12,21,1000,GROUND|SKY,SKY,0,1,0,3,0,Gen2 family Gen4 evolution Dex explicitly supports transporting an adult in flight; no ground passenger support inferred.
+CORVIKNIGHT,15,24,1100,GROUND|SKY,SKY,0,1,0,3,0,Gen8 Dex describes sky mastery; passenger support is an authored large-flyer design estimate pending flight adapter.
+PIDGEOT,9,17,0,GROUND|SKY,NONE,0,1,0,3,0,Reviewed self-flying carrier candidate; no passenger support inferred from feathers or type alone.
+STARAPTOR,8,14,0,GROUND|SKY,NONE,0,1,0,3,0,Reviewed self-flying body; no passenger capacity assessed.
+SKARMORY,10,19,0,GROUND|SKY,NONE,0,1,0,2,0,Gen2 Dex describes steel wings; hard wings do not establish safe passenger support.
+FLYGON,12,25,0,GROUND|SKY,NONE,1,1,0,3,0,Gen3 Dex describes flapping wings in desert; flight capability not evidence of human passenger support.
+GLIGAR,8,12,0,GROUND|SKY,NONE,1,1,0,1,0,Gen2 Dex describes self gliding; sky bit represents reviewed gliding self mobility not powered passenger flight.
+GLISCOR,12,22,0,GROUND|SKY,NONE,1,1,0,2,0,Gen2 family Gen4 evolution Dex describes swooping flight; passenger support not reviewed.
+SNEASLER,6,14,0,GROUND,NONE,3,2,0,0,0,Gen2 family Gen8 evolution Dex supports frozen mountain prowess; traction estimate not a permission to cross native blocked cliffs or carry a rider.
+ONIX,10,88,0,GROUND,NONE,1,1,0,0,0,Gen1 Dex describes directional tunneling; nominal Dex height is lengthlike; no passenger or burrow path capability yet.
+EXCADRILL,6,9,0,GROUND,NONE,1,1,0,0,0,Gen5 Dex describes underground tunnels; existing surface self movement only and no new dig travel or terrain edit.
+NUMEL,5,9,0,GROUND,NONE,1,1,0,0,0,Gen3 Dex describes carrying a load of 220 pounds but boiling magma hump; passenger support not reviewed.
+TORKOAL,7,10,0,GROUND,NONE,1,1,0,0,0,Gen3 Dex coal energy; no passenger support inferred from shell or fire affinity.

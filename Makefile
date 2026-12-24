@@ -484,6 +484,12 @@ $(C_BUILDDIR)/atlas_combat.o: $(C_SUBDIR)/atlas_combat.c include/atlas_water_spe
 # on nested .def inputs; keep these dependencies explicit.
 $(C_BUILDDIR)/atlas_wildlife.o: $(C_SUBDIR)/atlas_wildlife.c include/atlas_water_species.def include/atlas_water_species_active.def include/atlas_pokemon.h include/atlas_volcano.h include/atlas_plan.h include/atlas_world.h
 
+# Transport profiles and shared physical ABI must relink the native callers.
+$(C_BUILDDIR)/atlas_transport_profile.o: include/atlas_transport_profile.h $(C_SUBDIR)/data/atlas_transport_profiles.h
+$(C_BUILDDIR)/atlas_transport.o $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_behavior.o $(C_BUILDDIR)/atlas_wildlife.o $(C_BUILDDIR)/field_control_avatar.o $(C_BUILDDIR)/field_player_avatar.o: include/atlas_transport_profile.h include/atlas_transport.h include/atlas_mount.h
+$(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_transport_terrain.o $(C_BUILDDIR)/atlas_wildlife.o: include/atlas_transport_terrain.h
+$(C_BUILDDIR)/atlas_ride_trust.o $(C_BUILDDIR)/atlas_behavior.o: include/atlas_ride_trust.h
+
 $(C_BUILDDIR)/%.o: $(C_SUBDIR)/%.c
 ifneq ($(KEEP_TEMPS),1)
 	@echo "$(CC1) <flags> -o $@ $<"

@@ -2,6 +2,7 @@
 #include "atlas_world.h"
 #include "atlas_swim.h"
 #include "atlas_behavior.h"
+#include "atlas_mount.h"
 #include "atlas_duel.h"
 #include "atlas_cave.h"
 #include "battle_setup.h"
@@ -101,7 +102,7 @@ void FieldClearPlayerInput(struct FieldInput *input)
     input->tookStep = FALSE;
     input->pressedBButton = FALSE;
     input->pressedRButton = FALSE;
-    input->input_field_1_1 = FALSE;
+    input->heldRideModifier = FALSE;
     input->input_field_1_2 = FALSE;
     input->input_field_1_3 = FALSE;
     input->dpadDirection = 0;
@@ -112,6 +113,7 @@ void FieldGetPlayerInput(struct FieldInput *input, u16 newKeys, u16 heldKeys)
     u8 tileTransitionState = gPlayerAvatar.tileTransitionState;
     u8 runningState = gPlayerAvatar.runningState;
     bool8 forcedMove = MetatileBehavior_IsForcedMovementTile(GetPlayerCurMetatileBehavior(runningState));
+    input->heldRideModifier = (heldKeys & R_BUTTON) != 0;
 
     if ((tileTransitionState == T_TILE_CENTER && forcedMove == FALSE) || tileTransitionState == T_NOT_MOVING)
     {
@@ -218,6 +220,19 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     if (input->heldDirection && (input->dpadDirection == playerDirection) && (TrySetUpWalkIntoSignpostScript(&position, metatileBehavior, playerDirection) == TRUE))
         return TRUE;
 
+    // A while riding requests a safe dismount, never a cave/duel action.
+    // Menus and registered items cannot unload an occupied carrier.
+    if (AtlasMount_Active())
+    {
+        if (input->pressedAButton)
+        {
+            AtlasMount_Dismount();
+            return FALSE;
+        }
+        if ((input->pressedStartButton || input->pressedSelectButton) && !AtlasMount_Dismount())
+            return FALSE;
+    }
+
     if (input->pressedAButton && playerDirection == DIR_NORTH && AtlasWorld_IsActive())
     {
         u16 tile = MapGridGetMetatileIdAt(position.x, position.y);
@@ -230,7 +245,17 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     if (input->pressedAButton && AtlasSwim_Submerged() && AtlasSwim_ToggleDive())
         return FALSE;
 
+    // An intentional ride request must not inadvertently stop a duel or
+    // consume an injury-care action. Ordinary A preserves those actions.
+    if (input->pressedAButton && input->heldRideModifier
+        && AtlasBehavior_RideInteract(position.x,position.y,TRUE))
+        return FALSE;
+
     if (input->pressedAButton && AtlasDuel_Intervene(position.x,position.y))
+        return FALSE;
+
+    if (input->pressedAButton && !input->heldRideModifier
+        && AtlasBehavior_RideInteract(position.x,position.y,FALSE))
         return FALSE;
 
     if (input->pressedAButton && TryStartInteractionScript(&position, metatileBehavior, playerDirection) == TRUE)
@@ -260,7 +285,7 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     if (input->pressedSelectButton && UseRegisteredKeyItemOnField() == TRUE)
         return TRUE;
 
-    if (input->pressedRButton && TryStartDexNavSearch())
+    if (input->pressedRButton && !AtlasMount_Active() && TryStartDexNavSearch())
         return TRUE;
 
     if (input->input_field_1_2 && DEBUG_OVERWORLD_MENU && !DEBUG_OVERWORLD_IN_MENU)

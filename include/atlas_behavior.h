@@ -9,6 +9,9 @@ bool8 AtlasBehavior_WaterStep(struct ObjectEvent *actor, s16 x, s16 y);
 struct ObjectEvent *AtlasBehavior_Owner(unsigned slot, u32 generation);
 bool8 AtlasBehavior_IsOtherLayer(struct ObjectEvent *actor);
 void AtlasBehavior_HideEmotes(void);
+/* Explicit ordinary greeting or hold-R+press-A voluntary ride request. */
+bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request);
+void AtlasBehavior_ResetRideTrust(void);
 void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood);
 #include "atlas_roam.h"
 struct AtlasBonds;

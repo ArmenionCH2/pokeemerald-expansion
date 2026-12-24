@@ -606,6 +606,20 @@ bool8 AtlasStream_ReadSemantics(s32 x,s32 y,u16 *out)
     if (index<0 || !(sEntries[index]&READY)) return FALSE;
     *out=sSemantics[index];return TRUE;
 }
+bool8 AtlasStream_ReadLocalSemantics(const u16 *map,s32 x,s32 y,u16 *entry,u16 *semantics)
+{
+    if (!sActive || !map || map != sMap || !entry || !semantics
+        || (u32)x >= 35 || (u32)y >= 34
+        || sMapY+y < -ATLAS_WORLD_HALF_HEIGHT || sMapY+y >= ATLAS_WORLD_HALF_HEIGHT)
+        return FALSE;
+    s32 at = Index(sMapX+x,sMapY+y);
+    if (at < 0 || !(sEntries[at]&READY)) return FALSE;
+    u16 ready = sEntries[at]&0x3FFF;
+    if (map[y*35+x] != ready) return FALSE;
+    *entry = ready;
+    *semantics = sSemantics[at];
+    return TRUE;
+}
 static void Render(s32 x, s32 y)
 {
     s32 index = Index(x,y), dx,dy,i,col,row,c,r;

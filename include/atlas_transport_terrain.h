@@ -1,0 +1,41 @@
+#ifndef GUARD_ATLAS_TRANSPORT_TERRAIN_H
+#define GUARD_ATLAS_TRANSPORT_TERRAIN_H
+
+/* Read-only native map evidence; not a traversal permission or 3D geometry.
+ * Coordinates are backup-grid tiles including the apron (35 x 34).
+ * Positive grade = native ascent, negative = native descent.
+ * floorIndex and reliefTier are ordinal terrain renderer values, NOT metres.
+ * Depth is the existing gameplay depth model, not independent physical Z.
+ * corridorWidth counts contiguous open tiles sideways, capped at three.
+ * No ceiling height, load capacity, flight volume or object overlap is proven. */
+enum AtlasTransportReadoutFlags
+{
+    ATLAS_TRANSPORT_READ_VALID = 1,
+    ATLAS_TRANSPORT_READ_DRY = 2,
+    ATLAS_TRANSPORT_READ_SWIM = 4,
+    ATLAS_TRANSPORT_READ_FORD = 8,
+    ATLAS_TRANSPORT_READ_BLOCKED = 16,
+    ATLAS_TRANSPORT_READ_FLOOR_KNOWN = 32,
+    ATLAS_TRANSPORT_READ_GRADE_KNOWN = 64,
+    ATLAS_TRANSPORT_READ_CAVE = 128,
+    ATLAS_TRANSPORT_READ_DEPTH_KNOWN = 256,
+    ATLAS_TRANSPORT_READ_CORRIDOR_KNOWN = 512,
+    ATLAS_TRANSPORT_READ_ICE = 1024,
+    ATLAS_TRANSPORT_READ_LEVEL_MODEL = 2048 /* equal ordinal floor/tier; no native ramp proof */
+};
+
+struct AtlasTransportReadout
+{
+    u16 entry, depthMeters, flags;
+    u8 floorIndex, reliefTier;
+    s8 grade;
+    u8 corridorWidth;
+};
+
+/* Caller supplies active backup map, cave flag only when actual cave is
+ * loaded, and optional preceding cardinal step. Returns FALSE for stale,
+ * mismatched, missing or unrecognized native destination. No generation. */
+bool8 AtlasTransportTerrain_Sample(const u16 *map, bool8 cave,
+                                   s32 x, s32 y, s32 nextX, s32 nextY,
+                                   struct AtlasTransportReadout *out);
+#endif
