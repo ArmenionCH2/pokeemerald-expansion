@@ -166,3 +166,15 @@ host surface-depth, highland, ascent, lowland-slope and grove tests also
 passed with current sources. The full exact final broad replay is separate
 from the completed pre-marker broad run. No change to immutable historical
 vision documents; provenance verification passed.
+
+### Final broad native replay (completed)
+
+The exact final ROM `b61770900052da7f202bf8ed3d88b48f4c48afd594256e02038da4ffddfadff5`
+passed the full fixed-RTC native smoke (`--smoke-rtc=1744718435000`, exit 0),
+including all 29 save/Continue operations. Cave discovery pressure preserved
+permanent histories and removed only the oldest 23-byte surface detail record
+when the 967-byte journal required space (964 − 36 + 40 = 968); all 40
+new exact writes succeeded. Final taiga observation counted 198 blocked tree
+tiles and 204 conifer foreground quadrants. Cold Continue completed in
+22.084 seconds in the observer wall-clock measurement. No source changes
+were needed after this replay. Physical handheld validation remains open.
