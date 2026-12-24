@@ -2,6 +2,8 @@
 #include "atlas_world.h"
 #include "atlas_plan.h"
 #include "atlas_dune.h"
+#include "atlas_water.h"
+#include "atlas_waterfall_profile.h"
 
 /* Cache only short river pieces intersecting a 4 km tile-query neighborhood. */
 #define WATER_BUCKET 4096
@@ -23,11 +25,14 @@
 #define LEGACY_CREEK_SEGMENTS 128
 #define HEADWATER_FLAG 0x80
 #define CREEK_FLAG 0x8000
+#define SMALL_FALL_MASK 0x70
 #define WATER_T_ONE 16777216
 #define COAST_ONE 1048576u
 #define COAST_QUARTER (COAST_ONE / 4)
 /* widthB's high bit marks a constant-width local creek. Bits 8–14 encode
  * its flat receiving fraction /128. Low bit 0x80 marks generation21 children;
+ * bits 4..6 of flagged creek records (unused by their width1..10) retain
+ * a validated compact-waterfall anchor variant from generation41 only.
  * TipWidth reads the separate physical width and never treats flags as width. */
 struct RiverPiece { s16 ax, ay, bx, by; u16 ha, hb, width, widthB; };
 EWRAM_DATA static struct RiverPiece sPieceBank[4][WATER_SEGMENTS] = {{{0}}};
@@ -35,10 +40,11 @@ EWRAM_DATA static struct RiverPiece sPieceBank[4][WATER_SEGMENTS] = {{{0}}};
  * in four bits per piece, rather than a 16-bit global node per piece (448 B). */
 EWRAM_DATA static u8 sOwnerSlots[4][(WATER_SEGMENTS+1)/2] = {{0}};
 struct CreekLine {s32 ax,ay,bx,by;u16 ha,hb;u8 width,join;};
+_Static_assert(sizeof(struct AtlasSmallFall)<=sizeof(struct CreekLine), "Small waterfall shares existing preparation scratch");
 struct WaterBucket {
     s32 x,y,col,row;u32 stamp,coastLo,coastHi;u16 coastNode;
     u8 count,cursor,coastPhase,coastPart;bool8 valid,ready;
-    struct CreekLine creek;
+    union {struct CreekLine creek;struct AtlasSmallFall smallFall;};
     u8 microSlot,microProbe,microPass,microStart,microEnd;
     u8 deltaProbe,deltaSea,deltaValid;
 };
@@ -369,6 +375,29 @@ bool8 AtlasWater_CreekProbe(u16 node,u8 attempt,s32 *x,s32 *y)
     if(!x || !y || attempt>=128 || !CreekGeometry(node,attempt/32,(attempt%32)/2+1,attempt&1,&line))return FALSE;
     *x=line.bx+(line.ax-line.bx)/2;*y=line.by+(line.ay-line.by)/2;return TRUE;
 }
+bool8 AtlasWater_SmallFallSearchProbe(u16 node,u8 attempt,u8 part,s32 *x,s32 *y)
+{
+    struct CreekLine line;
+    if(!x || !y || attempt>=128 || part>=3
+        || !CreekGeometry(node,attempt/32,(attempt%32)/2+1,attempt&1,&line))
+        return FALSE;
+    /* Midpoint first, then the two deterministic child-joining points. */
+    unsigned numerator=part==0 ? 1 : part,denominator=part==0 ? 2 : 3;
+    *x=line.ax+(s64)(line.bx-line.ax)*numerator/denominator;
+    *y=line.ay+(s64)(line.by-line.ay)*numerator/denominator;
+    s32 wx=*x%ATLAS_WORLD_WIDTH;if(wx<0)wx+=ATLAS_WORLD_WIDTH;
+    for(unsigned prior=0;prior<part;prior++)
+    {
+        numerator=prior==0?1:prior;denominator=prior==0?2:3;
+        s32 xx=line.ax+(s64)(line.bx-line.ax)*numerator/denominator;
+        s32 yy=line.ay+(s64)(line.by-line.ay)*numerator/denominator;
+        xx%=ATLAS_WORLD_WIDTH;if(xx<0)xx+=ATLAS_WORLD_WIDTH;
+        if(xx/WATER_BUCKET==wx/WATER_BUCKET
+            && AtlasTerrain_FloorDiv(yy,WATER_BUCKET)==AtlasTerrain_FloorDiv(*y,WATER_BUCKET))
+            return FALSE;
+    }
+    return TRUE;
+}
 /* Match the existing channel's integer receiving surface in the root's own
  * canonical bucket, independent of the bucket currently preparing the creek. */
 static bool8 CreekRootLevel(u16 id,u8 part,s32 shift,struct CreekLine *line)
@@ -481,6 +510,7 @@ static void HeadwaterAdvance(struct WaterBucket *b)
     b->microProbe=0;
     if(++b->microSlot==2){b->microSlot=0;b->cursor++;}
 }
+static void SmallFallPrepare(struct WaterBucket *b);
 static void HeadwaterStep(struct WaterBucket *b)
 {
     while(b->cursor<b->microEnd)
@@ -530,11 +560,19 @@ static void HeadwaterStep(struct WaterBucket *b)
         }
         return;
     }
-    b->ready=TRUE;
+    if(AtlasWorld_Generation()>=41)
+    {
+        b->microPass=3;
+        b->cursor=b->microEnd;
+        b->microSlot=1;
+        b->microProbe=0;
+    }
+    else b->ready=TRUE;
 }
 static void PreparePart(void)
 {
     struct WaterBucket *b = &sBuckets[sActive];
+    if(b->microPass==3){SmallFallPrepare(b);return;}
     if(b->microPass==2){HeadwaterStep(b);return;}
     u8 cursor = b->cursor, part = cursor % 4, node = cursor / 4;
     s32 gx = b->col + node % 4 - 1, gy = b->row + node / 4 - 1, shift = 0;
@@ -649,6 +687,170 @@ static s32 BankReach(s32 width)
     s32 reach=width*16;
     return reach<80?80:reach>1600?1600:reach;
 }
+
+/* First compact-fall carrier: naturally narrow headwaters, not a
+ * reduced-width main river. All changed portions of the short uncut
+ * piece, including its bank fitting, must lie within one actual cache
+ * bucket. This makes complete peer validation possible before publication
+ * without relying on another bucket's admission order or adding RAM. */
+static bool8 SmallFallCarrier(const struct WaterBucket *b,const struct RiverPiece *p)
+{
+    if((p->widthB&(CREEK_FLAG|HEADWATER_FLAG))!=(CREEK_FLAG|HEADWATER_FLAG)
+        || p->width<1 || p->width>2 || (p->ha>>8)<(p->hb>>8)+2
+        || (p->ha>>8)>(p->hb>>8)+3 || (p->hb>>8)<=ATLAS_PLAN_SEA)
+        return FALSE;
+    int dx=p->bx-p->ax,dy=p->by-p->ay;
+    if(dy<128 || (dx<0?-dx:dx)*5>dy) return FALSE;
+    /* BankReach is 80 for these widths; keep extra room for the ordinary
+     * stencil and ensure the terminal partial bucket and polar rows are
+     * not mistaken for full dry geometry. */
+    const int margin=100;
+    s32 originX=b->x*WATER_BUCKET,originY=b->y*WATER_BUCKET;
+    return p->ax>=margin && p->bx>=margin && p->ay>=margin && p->by>=margin
+        && p->ax<WATER_BUCKET-margin && p->bx<WATER_BUCKET-margin
+        && p->ay<WATER_BUCKET-margin && p->by<WATER_BUCKET-margin
+        && originX+p->ax<ATLAS_WORLD_WIDTH-margin && originX+p->bx<ATLAS_WORLD_WIDTH-margin
+        && originY+p->ay> -ATLAS_WORLD_HALF_HEIGHT+margin
+        && originY+p->by<ATLAS_WORLD_HALF_HEIGHT-margin;
+}
+
+/* Exact wet capsule test in cache-local integer coordinates. Used only
+ * for narrow-feature qualification and the bounded prepared probe. */
+static bool8 PieceNear(const struct RiverPiece *p,int x,int y,unsigned radius)
+{
+    int dx=p->bx-p->ax,dy=p->by-p->ay;
+    int minX=p->ax<p->bx?p->ax:p->bx,maxX=p->ax>p->bx?p->ax:p->bx;
+    int minY=p->ay<p->by?p->ay:p->by,maxY=p->ay>p->by?p->ay:p->by;
+    int r=radius;
+    if(x<minX-r || x>maxX+r || y<minY-r || y>maxY+r)return FALSE;
+    s64 px=x-p->ax,py=y-p->ay,len=(s64)dx*dx+(s64)dy*dy;
+    s64 dot=px*dx+py*dy;
+    if(dot<=0 || !len)return px*px+py*py<=(s64)r*r;
+    if(dot>=len){px=x-p->bx;py=y-p->by;return px*px+py*py<=(s64)r*r;}
+    s64 cross=px*dy-py*dx;
+    return cross*cross<=(s64)r*r*len;
+}
+
+/* Anchor variant is stored only after preparation proved the whole
+ * scene. Reconstruct the two exact integer edges from the retained
+ * uncut headwater line; no per-tile object or extra graphics cache. */
+static int SmallFallY(const struct RiverPiece *p,unsigned variant)
+{
+    unsigned join=(p->widthB>>8)&127;
+    int descend=(p->by-p->ay)*(128-join)/128;
+    return p->ay+descend*(4+variant*4)/128;
+}
+static bool8 SmallFallShape(const struct WaterBucket *b,const struct RiverPiece *p,unsigned variant,struct AtlasSmallFall *fall)
+{
+    if(!variant || variant>7 || !SmallFallCarrier(b,p))return FALSE;
+    int dx=p->bx-p->ax,dy=p->by-p->ay;
+    unsigned join=(p->widthB>>8)&127;
+    int descend=dy*(128-join)/128;
+    int cy=SmallFallY(p,variant);
+    int cx=p->ax+dx*(cy-p->ay)/dy;
+    int left=cx-4,right=cx+4;
+    while(left<=right && !PieceNear(p,left,cy,p->width))left++;
+    while(right>=left && !PieceNear(p,right,cy,p->width))right--;
+    unsigned width=right-left+1;
+    unsigned top=p->ha>>8,bottom=p->hb>>8,rows=top-bottom+1;
+    if(width<2 || width>5 || cy<p->ay+8 || cy+(int)rows+8>p->ay+descend)return FALSE;
+    *fall=(struct AtlasSmallFall){b->x*WATER_BUCKET+left+width/2,b->y*WATER_BUCKET+cy,width,rows,top,bottom};
+    return TRUE;
+}
+
+static bool8 SmallFallClear(const struct WaterBucket *b,unsigned own,const struct AtlasSmallFall *fall)
+{
+    const struct RiverPiece *p=&sPieces[own];
+    int cx=fall->x-b->x*WATER_BUCKET,cy=fall->y-b->y*WATER_BUCKET;
+    int left=cx-fall->width/2,right=left+fall->width-1;
+    /* Native face rows must share the same real wet cross-section as
+     * the upper and lower joins. Do not widen or narrow any wet cell. */
+    for(int row=-3;row<(int)fall->rows+3;row++)
+    {
+        if(!PieceNear(p,left,cy+row,p->width) || !PieceNear(p,right,cy+row,p->width)
+            || PieceNear(p,left-1,cy+row,p->width) || PieceNear(p,right+1,cy+row,p->width))
+            return FALSE;
+    }
+    for(unsigned i=0;i<sPieceCount;i++)
+    {
+        if(i==own)continue;
+        const struct RiverPiece *other=&sPieces[i];
+        unsigned radius=TipWidth(other);
+        if(radius<other->width)radius=other->width;
+        /* Exclude real receiving/overlapping water and the nearby large
+         * hydraulic bank envelope, conservatively, before any physical
+         * walls are proposed. */
+        if(PieceNear(other,cx,cy,radius+64))return FALSE;
+    }
+    return TRUE;
+}
+
+static void SmallFallAdvance(struct WaterBucket *b)
+{
+    b->microProbe=0;
+    if(++b->microSlot>7){b->cursor++;b->microSlot=1;}
+}
+
+/* One independent ground read per preparation call, just as creek and
+ * headwater admission. Every cell of the small bounded scene is
+ * qualified, not just the previously sampled coarse headwater line.
+ * Failed descriptors leave the original stream entirely unchanged. */
+static void SmallFallPrepare(struct WaterBucket *b)
+{
+    while(b->cursor<sPieceCount && !SmallFallCarrier(b,&sPieces[b->cursor]))
+    {b->cursor++;b->microProbe=0;b->microSlot=1;}
+    if(b->cursor>=sPieceCount){b->ready=TRUE;return;}
+    struct RiverPiece *p=&sPieces[b->cursor];
+    if(!b->microProbe
+        && (!SmallFallShape(b,p,b->microSlot,&b->smallFall)
+            || !SmallFallClear(b,b->cursor,&b->smallFall)))
+    {SmallFallAdvance(b);return;}
+    /* Validated candidate uses the exhausted CreekLine's scratch storage
+     * during this phase, avoiding repeated shape reconstruction. */
+    const struct AtlasSmallFall *fall=&b->smallFall;
+    unsigned at=b->microProbe;
+    s32 x=fall->x+(int)(at%21)-10,y=fall->y+(int)(at/21)-3;
+    struct AtlasPlanSample plan;
+    unsigned ground=AtlasTerrain_GroundHeight(x,y,&plan);
+    u8 height,role=AtlasSmallFall_Bank(fall,x,y,&height);
+    if(plan.lake || ground<=ATLAS_PLAN_SEA || AtlasDune_Envelope(x,y,&plan)
+        || (role==ATLAS_HYDRAULIC_WALL && ground+2<height))
+    {SmallFallAdvance(b);return;}
+    if(++b->microProbe==21*(fall->rows+6))
+    {
+        p->widthB|=(u16)b->microSlot<<4;
+        b->cursor++;b->microProbe=0;b->microSlot=1;
+    }
+}
+
+static const struct WaterBucket *SmallFallBucket(s32 x,s32 y,unsigned *bucket)
+{
+    if(!gAtlasPlanReady || AtlasWorld_Generation()<41
+        || y< -ATLAS_WORLD_HALF_HEIGHT || y>=ATLAS_WORLD_HALF_HEIGHT)return NULL;
+    x%=ATLAS_WORLD_WIDTH;if(x<0)x+=ATLAS_WORLD_WIDTH;
+    s32 bx=x/WATER_BUCKET,by=AtlasTerrain_FloorDiv(y,WATER_BUCKET);
+    for(unsigned i=0;i<4;i++)
+    {
+        const struct WaterBucket *b=&sBuckets[i];
+        if(b->valid && b->ready && b->x==bx && b->y==by){*bucket=i;return b;}
+    }
+    return NULL;
+}
+unsigned AtlasWater_SmallFallCandidates(s32 x,s32 y)
+{
+    unsigned bucket;
+    const struct WaterBucket *b=SmallFallBucket(x,y,&bucket);
+    return b?b->count:0;
+}
+bool8 AtlasWater_SmallFallProbe(s32 x,s32 y,unsigned index,struct AtlasSmallFall *out)
+{
+    unsigned bucket;
+    const struct WaterBucket *b=SmallFallBucket(x,y,&bucket);
+    if(!out || !b || index>=b->count)return FALSE;
+    const struct RiverPiece *p=&sPieceBank[bucket][index];
+    return SmallFallShape(b,p,(p->widthB&SMALL_FALL_MASK)>>4,out);
+}
+
 // Reserve one or two contour intervals for a historical transverse ledge;
 // generation37 uses two or four for its connected extended profile.
 // Use world Y and the original reach owner, never clipped bucket endpoints.
@@ -659,6 +861,20 @@ static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature, bool8 dry
 {
     const struct RiverPiece *piece = &sPieces[index];
     u8 level = PieceHeight(piece, dot, length);
+    if((piece->widthB&CREEK_FLAG) && (piece->widthB&SMALL_FALL_MASK)
+        && AtlasWorld_Generation()>=41)
+    {
+        int row=y-sBucketY*WATER_BUCKET-SmallFallY(piece,(piece->widthB&SMALL_FALL_MASK)>>4);
+        int top=piece->ha>>8,bottom=piece->hb>>8,rows=top-bottom+1;
+        if(row<0)return level<top?top:level;
+        if(row>=rows)
+        {
+            if(!dryRock && feature && row==rows)*feature=ATLAS_SMALL_FALL_FOOT;
+            return level>bottom?bottom:level;
+        }
+        if(!dryRock && feature)*feature=row?ATLAS_SMALL_FALL_FACE:ATLAS_SMALL_FALL_LIP;
+        return top-row;
+    }
     if (piece->widthB || AtlasWorld_Generation() < 28)
         return level;
     unsigned slot = (sOwnerSlots[sActive][index / 2] >> ((index & 1) * 4)) & 15;
@@ -738,6 +954,7 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
     /* Do not publish dry rock candidates until every capsule and receiving
      * water plane has been considered. A later overlapping wet owner wins. */
     u8 rockRole = 0, rockHeight = 0;
+    u8 smallRole = 0, smallHeight = 0;
     bool8 rockyBanks = bank && AtlasWorld_Generation() >= 38;
     bool8 escarpment = rockyBanks && AtlasWorld_Generation() >= 39;
     *valley=255;
@@ -788,6 +1005,22 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
         {
             if(bank && terrainHeight>=ATLAS_PLAN_SEA)
             {
+                if((p->widthB&CREEK_FLAG) && (p->widthB&SMALL_FALL_MASK)
+                    && AtlasWorld_Generation()>=41
+                    && localY>=SmallFallY(p,(p->widthB&SMALL_FALL_MASK)>>4)-3
+                    && localY<=SmallFallY(p,(p->widthB&SMALL_FALL_MASK)>>4)+6
+                    && metric<=(s64)(width+12)*(width+12)*unit)
+                {
+                    struct AtlasSmallFall fall;
+                    u8 height;
+                    if(SmallFallShape(&sBuckets[sActive],p,(p->widthB&SMALL_FALL_MASK)>>4,&fall))
+                    {
+                        u8 role=AtlasSmallFall_Bank(&fall,x,y,&height);
+                        if(role && (!smallRole || (role==ATLAS_HYDRAULIC_WALL && smallRole!=role)
+                            || (role==smallRole && height>smallHeight)))
+                        {smallRole=role;smallHeight=height;}
+                    }
+                }
                 unsigned band;
                 s32 reach=BankReach(width);
                 /* River-scaled floodplains fit inside the creation epoch's
@@ -929,6 +1162,15 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
     {
         bank->cascade = rockRole;
         if (bank->height < rockHeight) bank->height = rockHeight;
+    }
+    if(smallRole)
+    {
+        /* The qualified compact scene owns its actual lower/upper
+         * terraces as well as the solid rock face. A maximum-height
+         * decorative overlay would retain the former high bank through
+         * the proposed lower landing. Only final dry cells reach here. */
+        bank->cascade=smallRole;
+        bank->height=smallHeight;
     }
     return ATLAS_DRY;
 }

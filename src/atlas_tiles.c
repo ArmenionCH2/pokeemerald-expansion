@@ -118,7 +118,7 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor)
     // Water has no dry relief; the real river drop phase is independent of
     // whether the shoreline renderer can represent its animated bank mask.
     if (c->waterform == ATLAS_RIVER)
-        relief = AtlasHydraulic_LandformRole(c) << 4;
+        relief = AtlasHydraulic_LandformCode(c) << 4;
     return ((u16)(surface ? surface : c->elevation) << 8) | relief | (material << 2) | c->waterform;
 }
 u16 AtlasTiles_DescribeBiome(s32 x, s32 y, u16 *floor, u8 *biome)

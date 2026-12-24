@@ -719,6 +719,9 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
         unsigned water=AtlasTiles_Water(255,0,c->waterform);
         if (c->waterform == ATLAS_RIVER && c->landform >= ATLAS_FALL_LIP && c->landform <= ATLAS_RAPID)
             water = ATLAS_FALL_FIRST + c->landform - ATLAS_FALL_LIP;
+        if (AtlasWorld_Generation()>=41 && c->waterform==ATLAS_RIVER
+            && (c->landform==ATLAS_SMALL_FALL_LIP || c->landform==ATLAS_SMALL_FALL_FACE))
+            water=ATLAS_FALL_FIRST+(c->landform==ATLAS_SMALL_FALL_FACE);
         if(c->temperature<65 && (c->waterform==ATLAS_SEA || c->waterform==ATLAS_LAKE)
          && (Hash(Wrap(x),y,0x49434546u)&31)==0)
             water=c->waterform==ATLAS_SEA?ATLAS_ICE_SEA:ATLAS_ICE_LAKE;

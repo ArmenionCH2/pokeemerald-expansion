@@ -32,17 +32,24 @@ static inline u16 AtlasCascade_GlyphWord(unsigned role,unsigned q,unsigned first
 static inline bool8 AtlasCascade_Compose(u16 entry,u16 semantic,unsigned firstTile,u16 out[8])
 {
     unsigned id=entry&1023,role=AtlasHydraulic_Role(semantic);
-    if (!out || !role || (semantic&0x80) || (entry&0xfc00)!=0x3400
+    unsigned generation=AtlasWorld_Generation();
+    bool8 small=generation>=41 && (role==ATLAS_HYDRAULIC_SMALL_LIP || role==ATLAS_HYDRAULIC_SMALL_FACE);
+    if (!out || !role || (role>ATLAS_HYDRAULIC_RAPID && !small)
+        || (semantic&0x80) || (entry&0xfc00)!=0x3400
         || !AtlasCascade_Candidate(id)
         || firstTile<512 || firstTile>1024-ATLAS_FLOW_SLOT_COUNT)
         return FALSE;
+    // Small route falls have full-width native faces, no generic bank
+    // foreground. A ready-only camera stencil selects precise lip corners;
+    // this plain native fallback never guesses a pending bank silhouette.
+    if (small)
+        role=role==ATLAS_HYDRAULIC_SMALL_LIP?ATLAS_HYDRAULIC_LIP:ATLAS_HYDRAULIC_FACE;
     const u16 *original=id<512?gAtlasPrimaryMetatiles+id*8
         :gAtlasNatureMetatiles+(id-512)*8;
-    unsigned generation=AtlasWorld_Generation();
     for (unsigned q=0;q<4;q++)
     {
         out[q]=AtlasCascade_GlyphWord(role,q,firstTile,generation);
-        out[q+4]=original[q+4];
+        out[q+4]=small?0:original[q+4];
     }
     return TRUE;
 }

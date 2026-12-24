@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_plan.h"
+#include "atlas_water.h"
 #include "atlas_geo.h"
 #include "atlas_cave.h"
 #include "atlas_place.h"
@@ -34,6 +35,7 @@ static bool8 SwimTarget(void){return sType==ATLAS_GEO_SWIM || sType==ATLAS_GEO_S
 static s32 CrossingX(s32 offset){return sCX + (sType==ATLAS_GEO_SWIM_NS ? 0 : offset);}
 static s32 CrossingY(s32 offset){return sCY + (sType==ATLAS_GEO_SWIM_NS ? offset : 0);}
 static bool8 CascadeTarget(void){return sType==ATLAS_GEO_WATERFALL || sType==ATLAS_GEO_RAPIDS;}
+static bool8 SmallFallTarget(void){return sType==ATLAS_GEO_WATERFALL && AtlasWorld_Generation()>=41;}
 static bool8 GroveTarget(void){return sType==ATLAS_GEO_GROVE || sType==ATLAS_GEO_TAIGA;}
 static bool8 HillsTarget(void){return sType==ATLAS_GEO_LOW_HILLS || sType==ATLAS_GEO_WOODED_HILLS;}
 static bool8 BloomTarget(void){return sType>=ATLAS_GEO_BLOOMS && sType<=ATLAS_GEO_GOLD_BLOOMS;}
@@ -159,6 +161,15 @@ static bool8 Candidate(u16 id)
 {
     struct AtlasPlanNode *n=&gAtlasPlan[id];
     if(sType==ATLAS_GEO_PASS || sType==ATLAS_GEO_CAVE)return n->height>=196 && !(n->basin&ATLAS_LAKE_FLAG) && n->runoff<240;
+    if(SmallFallTarget())
+        // A two-tile-radius child of a four-to-seven-radius creek is the
+        // likely 3--4-cell native curtain. The creek initially branches
+        // roughly across its main reach and the child across the creek;
+        // prefer the north/south owner before spending time warming sites.
+        // Authoritative admission is still the prepared geometry.
+        return AtlasWater_CreekSource(id) && n->rain>=96
+            && n->runoff>=1024 && n->runoff<3072
+            && n->parent%ATLAS_PLAN_WIDTH==id%ATLAS_PLAN_WIDTH;
     if(CascadeTarget())return AtlasWater_Drop(id)==(sType==ATLAS_GEO_WATERFALL ? 2 : 1);
     if(HillsTarget())
     {
@@ -259,6 +270,117 @@ u8 AtlasGeo_Step(void)
     struct AtlasCell c;
     if(gAtlasGeoStatus)return gAtlasGeoStatus;
     if(++sWork>=ATLAS_GEO_SEARCH_STEPS){gAtlasGeoStatus=2;return 2;}
+    /* Compact waterfall inspection: sTrial is the bounded creek probe
+     * ordinal (128 branches, 3 points each), (sWX,sWY) is its prepared bucket, sCheck is the raw
+     * piece index. Do not fabricate a narrow fall at the old broad reach.
+     * Copy the canonical descriptor before validating a possibly different
+     * bucket; these phase-local scratch fields are shared with other scenes. */
+    if (sPhase == 62)
+    {
+        for (i=0;i<4 && sTrial<384;i++)
+        {
+            unsigned probe=sTrial++;
+            if (!AtlasWater_SmallFallSearchProbe(sNode,probe/3,probe%3,&sWX,&sWY)) continue;
+            sCheck=0;sPhase=63;return 0;
+        }
+        if (sTrial>=384) sPhase=0;
+        return 0;
+    }
+    if (sPhase == 63)
+    {
+        struct AtlasSmallFall fall;
+        if (!Warm(sWX,sWY)) return 0;
+        unsigned count=AtlasWater_SmallFallCandidates(sWX,sWY);
+        for (i=0;i<4 && sCheck<count;i++)
+        {
+            if (!AtlasWater_SmallFallProbe(sWX,sWY,sCheck++,&fall)) continue;
+            if (fall.width<3 || fall.width>4 || fall.rows<3 || fall.rows>4
+                || fall.top!=fall.bottom+fall.rows-1
+                || Abs(fall.y)>=ATLAS_WORLD_HALF_HEIGHT-20) continue;
+            sCX=fall.x;sCY=fall.y;
+            sDX=sCX-fall.width/2;sDY=sDX+fall.width-1;
+            sMouthDX=fall.top;sMouthDY=fall.bottom;sSceneTarget=fall.rows;
+            sSceneAt=0;sPhase=64;return 0;
+        }
+        if (sCheck>=count) sPhase=62;
+        return 0;
+    }
+    if (sPhase == 64)
+    {
+        /* Require the complete descending wet curtain and solid adjoining
+         * shoulders, not just one column a few tiles from the player.
+         * Verify the feeder and the dark receiving water first. Each
+         * call does at most one qualified world position. */
+        if (!sSceneAt)
+        {
+            x=sCX;y=sCY+sSceneTarget+1;
+            if (!ReadyPoint(x,y)) return 0;
+            AtlasTerrain_Sample(x,y,&c);
+            u16 tile=AtlasTerrain_Tile(x,y);
+            if (c.waterform!=ATLAS_RIVER || !AtlasSwim_Water(tile)
+                || AtlasHydraulic_LandformRole(&c)!=ATLAS_HYDRAULIC_NONE
+                || c.landform==ATLAS_SMALL_FALL_FOOT || c.elevation>sMouthDY)
+                {sPhase=63;return 0;}
+        }
+        else
+        {
+            unsigned span=sDY-sDX+3;
+            s32 row=(s32)((sSceneAt-1)/span)-1;
+            unsigned col=(sSceneAt-1)%span;
+            bool8 flank=!col || col==span-1;
+            bool8 pool=row<0 || row==sSceneTarget;
+            if (flank && pool) goto nextFallCell;
+            x=sDX-1+(s32)col;y=sCY+row;
+            if (!ReadyPoint(x,y)) return 0;
+            AtlasTerrain_Sample(x,y,&c);
+            u16 tile=AtlasTerrain_Tile(x,y);
+            if (pool)
+            {
+                if (c.waterform!=ATLAS_RIVER || !AtlasSwim_Water(tile)
+                    || AtlasHydraulic_LandformRole(&c)!=ATLAS_HYDRAULIC_NONE
+                    || (row<0 ? c.landform==ATLAS_SMALL_FALL_FOOT || c.elevation<sMouthDX
+                              : c.landform!=ATLAS_SMALL_FALL_FOOT || c.elevation!=sMouthDY))
+                    {sPhase=63;return 0;}
+            }
+            else if (flank)
+            {
+                if (c.waterform!=ATLAS_DRY || c.landform!=ATLAS_HYDRAULIC_WALL
+                    || !(tile&0xC00) || !AtlasTiles_IsCliff(tile&1023))
+                    {sPhase=63;return 0;}
+            }
+            else if (c.waterform!=ATLAS_RIVER || !(tile&0xC00)
+                || c.landform!=(row?ATLAS_SMALL_FALL_FACE:ATLAS_SMALL_FALL_LIP)
+                || c.elevation!=sMouthDX-(s32)row)
+                {sPhase=63;return 0;}
+        }
+nextFallCell:
+        if (++sSceneAt==1+(sDY-sDX+3)*(sSceneTarget+2))
+            {sAttempt=0;sPhase=65;}
+        return 0;
+    }
+    if (sPhase == 65)
+    {
+        /* Lower shelf, just beyond the falling water. Alternate banks,
+         * prefer the nearest safe dry patch, reject view-unfriendly sites
+         * whose opposite wall is more than seven tiles from the landing. */
+        bool8 west=sAttempt&1;
+        s32 offset=2+(sAttempt/2)%2;
+        sLX=west?sDX-offset:sDY+offset;
+        sLY=sCY+sSceneTarget+1+sAttempt/4;
+        if (sAttempt>=8) {sPhase=63;return 0;}
+        if (sLY-sCY>5 || Abs(sLX-(west?sDY+1:sDX-1))>7) {sAttempt++;return 0;}
+        sSceneAt=0;sPhase=66;return 0;
+    }
+    if (sPhase == 66)
+    {
+        x=sLX+sSceneAt%3-1;y=sLY+sSceneAt/3-1;
+        if (!ReadyPoint(x,y)) return 0;
+        AtlasTerrain_Sample(x,y,&c);
+        if (c.waterform!=ATLAS_DRY || (AtlasTerrain_Tile(x,y)&0xC00))
+            {sAttempt++;sPhase=65;return 0;}
+        if (++sSceneAt==9) sPhase=9;
+        return 0;
+    }
     if (sPhase == 60)
     {
         // Near a real creek midpoint, sample the nearest aligned rows first.
@@ -763,6 +885,10 @@ u8 AtlasGeo_Step(void)
             }
             if (CascadeTarget())
             {
+                if (SmallFallTarget())
+                {
+                    sTrial=0;sPhase=62;return 0;
+                }
                 u16 height;
                 AtlasWater_Point(sNode,2,&sCX,&sCY,&height);
                 sDirection=0;

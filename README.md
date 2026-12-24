@@ -119,7 +119,17 @@ Raised reef and rock cores obstruct
 submerged movement while leaving open swimming corridors; surface swimming
 and the ability to surface safely are unchanged.
 
-Existing generation-3 through generation-39 worlds keep their original
+Generation 41 adds compact, naturally narrow headwater waterfalls inspired by
+the original Route 119 and Route 114 layouts. True connected rock walls frame a
+short descending river, with the native animated lip, face and dark receiving
+water. The receiving pool is swimmable; the fall itself blocks swimming.
+The waterfall inspector prioritizes these compact sites where suitable
+geography exists. Broad waterfalls and rapids retain their existing geography.
+See [waterfall design and validation](docs/atlas/WATERFALL_NATIVE_DESIGN.md).
+The surrounding shallow-water transition and broader hillside still need
+visual refinement.
+
+Existing generation-3 through generation-40 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

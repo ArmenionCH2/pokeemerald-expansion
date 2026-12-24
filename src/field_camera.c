@@ -4,6 +4,7 @@
 #include "atlas_cave_art.h"
 #include "atlas_vegetation.h"
 #include "atlas_cascade_art.h"
+#include "atlas_native_fall_art.h"
 #include "atlas_hydraulic_banks.h"
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
@@ -259,7 +260,9 @@ static const u16 *HydraulicCliffArt(const u16 *map, int x, int y, unsigned id)
         if ((entry&0xC00) && (AtlasHydraulicBank_IsEscarpment(semantic)
             || AtlasHydraulic_Role(semantic)==ATLAS_HYDRAULIC_LIP
             || AtlasHydraulic_Role(semantic)==ATLAS_HYDRAULIC_FACE
-            || AtlasHydraulic_Role(semantic)==ATLAS_HYDRAULIC_RAPID))
+            || AtlasHydraulic_Role(semantic)==ATLAS_HYDRAULIC_RAPID
+            || AtlasHydraulic_Role(semantic)==ATLAS_HYDRAULIC_SMALL_LIP
+            || AtlasHydraulic_Role(semantic)==ATLAS_HYDRAULIC_SMALL_FACE))
             connected|=1u<<i;
     }
     // At a real transverse end, the native left/right side face closes
@@ -324,6 +327,18 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         if (cliff)
         {
             DrawMetatile(METATILE_LAYER_TYPE_COVERED,cliff,offset);
+            return;
+        }
+    }
+    // Small Route119-style falls match the stock lip/face/shadowed
+    // receiving row using only resident General words. The packed Atlas
+    // physical entry, behavior, depth and collision remain authoritative.
+    if (surface && AtlasWorld_Generation()>=41)
+    {
+        u16 native=AtlasRouteFall_Art(gBackupMapLayout.map,x,y,metatileId);
+        if (native!=ATLAS_ROUTE_FALL_ART_NONE)
+        {
+            DrawMetatile(METATILE_LAYER_TYPE_COVERED,gTileset_General.metatiles+native*8,offset);
             return;
         }
     }

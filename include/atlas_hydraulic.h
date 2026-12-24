@@ -13,22 +13,52 @@ enum AtlasHydraulicRole
     ATLAS_HYDRAULIC_LIP,
     ATLAS_HYDRAULIC_FACE,
     ATLAS_HYDRAULIC_FOAM,
-    ATLAS_HYDRAULIC_RAPID
+    ATLAS_HYDRAULIC_RAPID,
+    ATLAS_HYDRAULIC_SMALL_LIP,
+    ATLAS_HYDRAULIC_SMALL_FACE,
+    ATLAS_HYDRAULIC_SMALL_FOOT
 };
+
+static inline u8 AtlasHydraulic_Code(u16 semantic)
+{
+    unsigned role = (semantic >> 4) & 15;
+    return (semantic & 3) == ATLAS_RIVER
+        && (role <= ATLAS_HYDRAULIC_RAPID
+            || (role <= ATLAS_HYDRAULIC_SMALL_FOOT && AtlasWorld_Generation() >= 41))
+        ? role : ATLAS_HYDRAULIC_NONE;
+}
 
 static inline u8 AtlasHydraulic_Role(u16 semantic)
 {
-    unsigned role = (semantic >> 4) & 15;
-    return (semantic & 3) == ATLAS_RIVER && role <= ATLAS_HYDRAULIC_RAPID
-        ? role : ATLAS_HYDRAULIC_NONE;
+    u8 code=AtlasHydraulic_Code(semantic);
+    return code==ATLAS_HYDRAULIC_SMALL_FOOT ? ATLAS_HYDRAULIC_NONE : code;
+}
+
+static inline u8 AtlasHydraulic_LandformCode(const struct AtlasCell *cell)
+{
+    if (cell->waterform != ATLAS_RIVER) return ATLAS_HYDRAULIC_NONE;
+    if(cell->landform>=ATLAS_FALL_LIP && cell->landform<=ATLAS_RAPID
+        && AtlasWorld_Generation()>=37)
+        return cell->landform - ATLAS_FALL_LIP + ATLAS_HYDRAULIC_LIP;
+    if(cell->landform>=ATLAS_SMALL_FALL_LIP && cell->landform<=ATLAS_SMALL_FALL_FOOT
+        && AtlasWorld_Generation()>=41)
+        return cell->landform - ATLAS_SMALL_FALL_LIP + ATLAS_HYDRAULIC_SMALL_LIP;
+    return ATLAS_HYDRAULIC_NONE;
 }
 
 static inline u8 AtlasHydraulic_LandformRole(const struct AtlasCell *cell)
 {
-    if (cell->waterform != ATLAS_RIVER || cell->landform < ATLAS_FALL_LIP
-        || cell->landform > ATLAS_RAPID || AtlasWorld_Generation() < 37)
-        return ATLAS_HYDRAULIC_NONE;
-    return cell->landform - ATLAS_FALL_LIP + ATLAS_HYDRAULIC_LIP;
+    u8 code=AtlasHydraulic_LandformCode(cell);
+    return code==ATLAS_HYDRAULIC_SMALL_FOOT ? ATLAS_HYDRAULIC_NONE : code;
+}
+
+/* The compact fall's first receiving row is ordinary water. Its code
+ * carries presentation, not a falling or hazardous state. Keep unknown
+ * nonzero relief reserved, including in historical generation replays. */
+static inline bool8 AtlasHydraulic_Hazard(u16 semantic)
+{
+    if ((semantic&3)!=ATLAS_RIVER || !(semantic&0xF0)) return FALSE;
+    return (semantic&0xF0)!=0x70 || AtlasWorld_Generation()<41;
 }
 
 // These native bank IDs may have ordinary-water art. An encoded hydraulic
@@ -37,8 +67,7 @@ static inline u8 AtlasHydraulic_LandformRole(const struct AtlasCell *cell)
 // an unclassified hydraulic obstacle.
 static inline bool8 AtlasHydraulic_Swimmable(u16 entry, u16 semantic)
 {
-    return AtlasSwim_Water(entry) &&
-        ((semantic & 3) != ATLAS_RIVER || !(semantic & 0xF0));
+    return AtlasSwim_Water(entry) && !AtlasHydraulic_Hazard(semantic);
 }
 
 // Ready, current surface binding only. Returns zero for stale/pending

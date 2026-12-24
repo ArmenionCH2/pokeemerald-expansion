@@ -1,10 +1,11 @@
 # Native-looking procedural waterfalls — research and design
 
-**Status:** research only, not implemented. Current released master is
-generation 40 (de1bdfeeaad78700690292012163d2471e75695d).
-The owner requested that six Astra 6.2 Ultra agents study real original
-Emerald reference images together before changing the waterfall. Cave
-and underwater re-research are intentionally separate later tasks.
+**Status:** generation 41 compact waterfall prototype implemented and
+verified in mGBA on two natural seeds, with five natural host witnesses.
+The original six-agent research is retained below as design provenance.
+Cave and underwater re-research are intentionally separate later tasks.
+The ordinary scene is now functional and original-like; final subjective
+visual approval remains with the owner. Broad-landmark redesign is pending.
 
 ## Primary observations and reference provenance
 
@@ -94,7 +95,7 @@ semantics.
    passing smoke receipts were necessary but not a sufficient
    visual acceptance check.
 
-## Proposed approach (design, NOT a committed implementation)
+## Original research proposal (retained for provenance)
 
 Generate a **local bedrock-notch profile**, instead of adding a rock
 wall or just changing tiles after the water channel is assigned.
@@ -226,7 +227,7 @@ map, saves, art and existing proven systems.
   before reporting that the actual waterfall appearance is fixed.
   Passing generic smoke tests alone is not evidence of this.
 
-## Decision
+## Original research decision
 
 All six agents independently converged on local physically coherent
 shape and class-specific native composition, rather than further
@@ -236,3 +237,97 @@ frequency and seam/profile qualification are concrete implementation
 tasks, not a reason for another unfocused research swarm. Cave and underwater morphology must
 subsequently get their own reference-first reviews. No source
 implementation, ROM or save was changed in this research.
+
+## Generation 41 implementation and validation
+
+The compact carrier is a naturally narrow headwater with radius 1 or 2,
+a well-aligned southward grade of two or three ordinal units, and a stable
+unclipped endpoint identity. The whole changed piece and bank apron must
+be inside its canonical water bucket. Preparation examines other ready
+channel envelopes and every point in the bounded local scene; unsuitable
+carriers remain entirely unchanged. It stores only the accepted anchor
+variant in previously unused creek flags, and reuses the existing exhausted
+creek scratch. No added persistent storage or graphics slots.
+
+The engine uses the same genuine wet capsule across every row. Local
+physical banks provide two connected solid rock runs, with narrowing stepped
+returns, an upper terrace and flat lower shelves. The physical profile
+retains the fitted high and low endpoints and genuine ordinary water below
+the last descending row. Code 5 and 6 describe hazardous lip and face;
+code 7 describes the swimmable, shaded first receiving row, not a hazard.
+Fords reject marked hydraulic cells. Existing broad waterfalls and rapids
+retain their geometry, animation and historical roles. The ready-only
+camera stencil selects resident native B3/BB/BC, B9, 02C/034/03C and
+190/170/192 art; no global palette rewrite, new DMA or new graphics.
+The selector accepts occasional 2–5-cell physical carriers; the inspector
+requires actual 3–4-cell compact scenes with both solid banks and a
+safe dry landing. Some seeds have no qualifying compact inspector target.
+
+Five natural host cases; all yielded 4×4 curtains, with actual terrain
+and safe lower dry landing (no injected cells):
+
+| Seed | Lip center x,y | Landing x,y | GEO steps |
+|---|---|---|---:|
+| 2928217779 | 25467960,-190067 | 25467963,-190062 | 371 |
+| 1571784640 | 7102619,-1302211 | 7102622,-1302206 | 1710 |
+| 42 | 5843148,-2514360 | 5843151,-2514355 | 803 |
+| 4220706268 | 18785060,1512788 | 18785063,1512793 | 324 |
+| 3833228140 | 10857188,1095064 | 10857191,1095069 | 2223 (third attempt) |
+
+Seed 0 and 1704718496 did not yield a qualified compact site during
+the bounded survey. The strict renderer/physical host test verified
+9,600 frozen gen37–40 observations, 80 directly attached blocked bank
+contacts, 160 hazardous cells and 40 swimmable shadow-foot cells, 80
+native water joins and 140 ready reload reads. An independent geometry
+audit checked 130 actual wall cells, 375 walkable shoulder cells and
+1,433 exact ready ring matches against point, row and wrapped queries.
+The pure profile test passed 1,876,992 dry cross-section checks.
+The general historical physical fingerprint retained all 121,600
+samples in gens3–40 and the macro planner matches through gen41.
+A complete natural 129-point headwater trace remains wet and monotonically
+descending. Its cold preparation expanded from 185 to 398 bounded
+steps; 200 warmed host stream steps crossed 11 chunks with zero waits,
+and 80,000 paired ready queries had unchanged host timing. Host timing
+is not hardware cycle evidence.
+
+The production ARM link measured EWRAM 258,076/262,144, IWRAM
+28,760/32,768 and ROM 27,046,264/33,554,432 bytes: RAM unchanged,
+ROM +8,112 bytes from generation 40. No new palette banks, tile slots,
+or animation transfers. Exact verified ROM SHA-256
+`ad55bc6eb39978846109cd533eaab5ef3379a34e855bd29edb7b95db80dc17a7`;
+ELF SHA-256
+`2a55fc1179b25bd40b37121bc2f6146399a3806333230e7a9939d92e8b077a28`.
+
+Native mGBA tour `--waterfall-visual`, using two fixed hardware RTC
+seeds (external RTC is advanced to local noon after New Game, without
+changing the world or injecting a scene), verified:
+- Seed 2928217779, left lip cell (25467958,-190067), complete scene
+  bounds [144,240)x[24,136) within the actual 240x160 display.
+- Seed 1571784640, left lip cell (7102617,-1302211), complete bounds
+  [0,96)x[24,136) within the actual display.
+- Both have native daylight 32/32 exact hardware palette entries with
+  no weather gamma; all four live animation phases observed; real
+  controller attempts into both solid walls blocked.
+- The player swam in the ordinary receiving pool and its shadowed toe;
+  an upstream stroke into the falling face was blocked.
+- Native full-scene and centered swimmer screenshots are actual gameplay,
+  not source renders. The centered view shows both tapered sides and
+  the player under the fall. The full side view includes the upper feeder.
+- The full native smoke passed all 276 PASS receipts, including compact
+  waterfall, broad rapids, 42 geographic visits and 29 save/Continue
+  checks. The waterfall-area Continue retained visible terrain, position,
+  seed and discovery exactly. Aquatic, underwater, dive, map-revamp and
+  generation-40 historical seabed native regressions also passed.
+  Physical GBA remains untested.
+
+**Visible remaining work:** the stock blue pool joins pale Atlas depth
+water too abruptly beyond the immediate native rows; the outer rock
+terraces are flatter and shorter than original Route 119 hills, and
+the second scene has an inconsistent gray patch. These are visible
+differences, not hidden by the passing animation and collision tests.
+Before claiming identical appearance, extend the bounded, contiguous
+native blue feeder/pool treatment with a natural outer transition, and
+develop physically connected raised hill returns. Do not recolor every
+river or add visual-only impassable geometry. Medium/grand waterfall
+morphology, varied ordinary heights, rare-region coverage and the
+cave/underwater reference-first swarms remain separate.

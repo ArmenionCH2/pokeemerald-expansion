@@ -45,7 +45,7 @@ EWRAM_DATA static u8 sAccent[(SIDE*SIDE+3)/4] = {0};
 
 static inline bool8 HydraulicSemantic(u16 semantic)
 {
-    return (semantic&3)==ATLAS_RIVER && (semantic&0xF0);
+    return AtlasHydraulic_Hazard(semantic);
 }
 
 static void PublishSemantic(s32 index,u16 semantic)
@@ -213,7 +213,8 @@ static enum FordCell FordCellAt(s32 x, s32 y, bool8 streamed)
         if (at < 0 || !(sEntries[at] & READY)) return FORD_STOP;
         tile = sEntries[at] & 0x3FFF;
         water = sSemantics[at] & 3;
-        hydraulic = water==ATLAS_RIVER && (sSemantics[at]&0xF0);
+        hydraulic = AtlasHydraulic_Hazard(sSemantics[at])
+            || AtlasHydraulic_Code(sSemantics[at])==ATLAS_HYDRAULIC_SMALL_FOOT;
     }
     else
     {
@@ -222,7 +223,7 @@ static enum FordCell FordCellAt(s32 x, s32 y, bool8 streamed)
         if (x >= ATLAS_WORLD_WIDTH) x -= ATLAS_WORLD_WIDTH;
         AtlasTerrain_Sample(x, y, &cell);
         water = cell.waterform;
-        hydraulic = AtlasHydraulic_LandformRole(&cell);
+        hydraulic = AtlasHydraulic_LandformCode(&cell);
         tile = AtlasTiles_At(x, y, &cell);
     }
     if (water == ATLAS_DRY && !(tile & 0xC00)) return FORD_BANK;
