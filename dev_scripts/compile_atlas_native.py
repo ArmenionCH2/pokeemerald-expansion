@@ -173,6 +173,14 @@ for variant in range(2):
  primary_attrs[367+variant]=0x0000
 for i,words in enumerate(rock_floor):
  primary[(431+i)*8:(432+i)*8]=words;primary_attrs[431+i]=0x1000
+# Atlas historically classifies primary 255 and 287 as unassigned. Reuse
+# their existing clone slots for complete original 0xE0 boulder foregrounds.
+# No new glyph/palette, original layouts unchanged; physical generation36
+# alone emits these native solid roles, separately from small passive scree.
+boulder_words=remap(meta(0xE0)[4:],{3:8})
+for role,base in [(255,rock_floor[0][:4]),(287,meta(1)[:4])]:
+ primary[role*8:(role+1)*8]=base+boulder_words;primary_attrs[role]=0x1000
+
 # Ground transitions preserve native rounded sand-edge geometry. Only the
 # material colors change; fully interior quarters keep the actual floor art.
 used={pixel(w,x,y)[0] for w in rock_floor[0][:4] for y in range(8) for x in range(8)}
@@ -1069,6 +1077,7 @@ array('u16','gAtlasNatureMetatiles',4096,definitions);array('u16','gAtlasNatureA
 families=[dict(first=512+i*47,count=46 if i==7 else 47,role=f'water_{i//4}_{i%4}') for i in range(8)]
 families += [dict(first=a,count=b,role=c) for a,b,c in [(887,1,'sand_ground_edge_north'),(888,4,'grass'),(892,4,'sand'),(896,4,'snow'),(900,1,'marsh_ground_cover'),(901,14,'sand_ground_edges'),(915,9,'grove'),(924,47,'mountains'),(971,47,'snow_mountains'),(1018,4,'passes'),(1022,2,'flowers')]]
 families += [dict(first=384,count=47,role='primary_rock_cliffs'),dict(first=431,count=4,role='primary_rock_floor'),dict(first=435,count=47,role='primary_walkable_sand_ridges')]
+families += [dict(first=role,count=1,role=name,source='General 0xE0 full boulder foreground, rock palette 8; generation36 solid obstacle') for role,name in [(255,'solid_rock_boulder'),(287,'solid_grass_boulder')]]
 families += [dict(first=128,count=47,role='primary_lowland_sand_cliffs',source='Native sand ridge quarters, separate blocking terrain roles')]
 families += [dict(first=192,count=31,role='primary_rock_inner_edges'),dict(first=224,count=31,role='primary_snow_inner_edges')]
 families += [dict(first=256,count=31,role='primary_sand_inner_edges',source='General sand quarters and 0xC0/0xC2 inner-corner silhouettes')]

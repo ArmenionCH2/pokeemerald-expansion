@@ -1,6 +1,43 @@
 #ifndef GUARD_ATLAS_VEGETATION_H
 #define GUARD_ATLAS_VEGETATION_H
 #include "atlas_tiles.h"
+
+/* Unassigned Atlas-primary roles, never emitted by generations 3–35. */
+#define ATLAS_SOLID_ROCK_BOULDER 255
+#define ATLAS_SOLID_GRASS_BOULDER 287
+static inline bool8 AtlasVegetation_IsBoulder(u16 entry)
+{
+    unsigned id = entry & 1023;
+    return id == ATLAS_SOLID_ROCK_BOULDER || id == ATLAS_SOLID_GRASS_BOULDER;
+}
+
+/* The halo is semantic, not artwork. Only an ordinary flat dry surface
+ * with room for a full local bypass can own a one-cell obstacle. The
+ * distinct 10-tile lattice leaves five cells between possible obstacles. */
+static inline bool8 AtlasVegetation_BoulderHalo(u16 proposal, const u16 halo[25])
+{
+    if (AtlasWorld_Generation() < 36 || !AtlasVegetation_IsBoulder(proposal)
+        || (proposal & 0xFC00) != PACK_ELEVATION(3)) return FALSE;
+    unsigned material = (proposal & 1023) == ATLAS_SOLID_ROCK_BOULDER ? 2 : 0;
+    unsigned center = halo[12], tier = (center >> 4) & 7;
+    if (tier > 3 || (center & 0x8F) != (material << 2)) return FALSE;
+    unsigned low = 255, high = 0;
+    for (unsigned i = 0; i < 25; i++)
+    {
+        if ((halo[i] & 255) != (center & 255)) return FALSE;
+        unsigned height = halo[i] >> 8;
+        if (height < low) low = height;
+        if (height > high) high = height;
+    }
+    return high - low <= 2;
+}
+static inline u16 AtlasVegetation_BoulderBase(u16 proposal)
+{
+    unsigned base = (proposal & 1023) == ATLAS_SOLID_ROCK_BOULDER
+        ? ATLAS_ROCK_FLOOR_FIRST : ATLAS_NATURE_GRASS_FIRST;
+    return (proposal & ~1023) | base;
+}
+
 /* A vertical run ends in one Fortree root. Already-resolved roots still
  * count as proposals in the streaming ring. An isolated proposal has no
  * eligible neighbor, so discarding it cannot affect another run. */

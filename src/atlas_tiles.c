@@ -24,6 +24,33 @@ static u8 Material(const struct AtlasCell *c)
     if (c->landform==ATLAS_DUNE || c->landform==ATLAS_DUNE_CREST || c->biome == ATLAS_DESERT || (c->landform == ATLAS_COAST && c->biome != ATLAS_WETLAND)) return 1;
     return 0;
 }
+/* One sparse proposal per ten-tile square, shifted inside a five-tile
+ * clearance margin from nearby candidates. Use only ordinary unprotected
+ * highland rock or open dry meadow, not groves, channels or special terrain. */
+static u16 BoulderProposal(s32 x,s32 y,const struct AtlasCell *c,u16 floor,u8 material,u8 relief,bool8 bareVolcano)
+{
+    unsigned id = floor & 1023;
+    bool8 rock = material == 2 && id >= ATLAS_ROCK_FLOOR_FIRST && id < ATLAS_ROCK_FLOOR_FIRST+4;
+    bool8 meadow = material == 0 && id >= ATLAS_NATURE_GRASS_FIRST && id < ATLAS_NATURE_GRASS_FIRST+4
+        && c->biome == ATLAS_GRASSLAND && c->moisture < 116 && c->elevation >= 135
+        && c->elevation < 175 && c->landform == ATLAS_PLAIN;
+    if (c->waterform || c->valley != 255
+        || (relief & 0x80) || (floor & 0xC00)
+        || (!rock && !meadow) || (rock && c->landform != ATLAS_HILL && c->landform != ATLAS_MOUNTAIN))
+        return floor;
+    // Protected volcanic footprints are never covered by a new obstacle.
+    if (rock && bareVolcano) return floor;
+    x %= ATLAS_WORLD_WIDTH;
+    if (x < 0) x += ATLAS_WORLD_WIDTH;
+    s32 row = AtlasTerrain_FloorDiv(y,10);
+    u32 h = (u32)(x/10)*0x9E3779B1u ^ (u32)row*0x85EBCA77u ^ gAtlasWorldSeed ^ 0x424F554Cu;
+    h = (h ^ (h >> 16))*0x7FEB352Du;
+    h ^= h >> 15;
+    if (x % 10 != 2 + (s32)(h % 6) || y-row*10 != 2 + (s32)((h>>8)%6)
+        || ((h>>24)&7) >= (rock ? 7 : 4)) return floor;
+    if (meadow && !AtlasTerrain_GroveClearance(x,y)) return floor;
+    return PACK_ELEVATION(3) | (rock ? ATLAS_SOLID_ROCK_BOULDER : ATLAS_SOLID_GRASS_BOULDER);
+}
 static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor)
 {
     u8 surface;
@@ -44,18 +71,47 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor)
     if (id == ATLAS_NATURE_MARSH_GRASS && relief)
         *floor = (*floor & ~1023) | ATLAS_NATURE_GRASS_FIRST;
     if(AtlasWorld_Generation()>=27 && id>=ATLAS_NATURE_SAND_FIRST && id<ATLAS_NATURE_SAND_FIRST+4)material=1;
-    if(c->biome!=ATLAS_TUNDRA && AtlasVolcano_Bare(x,y))material=2;
+    // Generation36's ecotone floors own their actual local material;
+    // preserve the biome for habitat, and match the prepared stencil and
+    // shore/corner artwork to the floor rather than the broad biome label.
+    if (AtlasWorld_Generation() >= 36 && !c->waterform)
+    {
+        if ((id >= ATLAS_NATURE_GRASS_FIRST && id < ATLAS_NATURE_GRASS_FIRST + 4)
+            || id == METATILE_General_TallGrass) material = 0;
+        else if (id >= ATLAS_NATURE_SAND_FIRST && id < ATLAS_NATURE_SAND_FIRST + 4) material = 1;
+        else if (id >= ATLAS_NATURE_SNOW_FIRST && id < ATLAS_NATURE_SNOW_FIRST + 4) material = 3;
+        else if (id >= ATLAS_ROCK_FLOOR_FIRST && id < ATLAS_ROCK_FLOOR_FIRST + 4) material = 2;
+        else if (id >= ATLAS_NATURE_PASS_FIRST && id < ATLAS_NATURE_PASS_FIRST + 4) material = (id & 1) ? 3 : 0;
+    }
+    bool8 dryShoulder = AtlasWorld_Generation() >= 36 && !c->waterform && c->valley == 255
+        && (c->landform == ATLAS_HILL || c->landform == ATLAS_MOUNTAIN);
+    // Reuse the existing volcanic material check for the shifted snowline
+    // and boulder veto (only dry shoulders are eligible for either).
+    bool8 bareVolcano = (c->biome != ATLAS_TUNDRA || dryShoulder) && AtlasVolcano_Bare(x,y);
+    if(c->biome!=ATLAS_TUNDRA && bareVolcano)material=2;
     // Exposed shoulders use native rock floors and the same material
     // masks as their cliff faces. Preserve cave candidates and entrances.
-    if (surface >= 188 || (surface && c->landform == ATLAS_MOUNTAIN && c->biome == ATLAS_TUNDRA))
+    int rockLine = 188, snowLine = 220;
+    if (dryShoulder && !bareVolcano)
     {
-        bool8 cap = c->biome == ATLAS_TUNDRA && surface >= 220;
+        // Diffuse scree and snowline around actual raised ground. This only
+        // changes the facing and floor palette; the physical profile,
+        // terrace mask, cave candidates and pass reservations stay intact.
+        int shift = ((int)AtlasTerrain_ScreeNoise(x, y) - 128) / 24;
+        rockLine += shift;
+        snowLine += shift;
+    }
+    if (surface >= rockLine || (surface && c->landform == ATLAS_MOUNTAIN && c->biome == ATLAS_TUNDRA))
+    {
+        bool8 cap = c->biome == ATLAS_TUNDRA && surface >= snowLine;
         material = cap ? 3 : 2;
         unsigned variant = id >= ATLAS_ROCK_FLOOR_FIRST && id < ATLAS_ROCK_FLOOR_FIRST + 4
             ? id - ATLAS_ROCK_FLOOR_FIRST : id & 3;
         unsigned first = cap ? ATLAS_NATURE_SNOW_FIRST : ATLAS_ROCK_FLOOR_FIRST;
         *floor = (*floor & ~1023) | (first + variant);
     }
+    if (AtlasWorld_Generation() >= 36)
+        *floor = BoulderProposal(x,y,c,*floor,material,relief,bareVolcano);
     return ((u16)(surface ? surface : c->elevation) << 8) | relief | (material << 2) | c->waterform;
 }
 u16 AtlasTiles_DescribeBiome(s32 x, s32 y, u16 *floor, u8 *biome)
@@ -73,6 +129,8 @@ u16 AtlasTiles_Describe(s32 x, s32 y, u16 *floor)
 u16 AtlasTiles_Render(u16 floor, const u16 *cells)
 {
     if (AtlasVegetation_IsTree(floor)) floor=AtlasVegetation_Result(floor,FALSE);
+    // A bare three-by-three stencil cannot establish boulder clearance.
+    if (AtlasVegetation_IsBoulder(floor)) floor=AtlasVegetation_BoulderBase(floor);
     static const u8 neighbors[8] = {1,5,7,3,2,8,6,0};
     u16 center = cells[4];
     u8 water = center & 3, tier = (center >> 4) & 7;
@@ -169,6 +227,15 @@ u16 AtlasTiles_Render(u16 floor, const u16 *cells)
     return PACK_METATILE(AtlasShore_Select(floor, water, mask, material))
         | PACK_COLLISION(1) | PACK_ELEVATION(3);
 }
+static u16 Boulder(s32 x,s32 y,u16 floor)
+{
+    u16 halo[25],cells[9],ignored;
+    for(s32 dy=-2;dy<=2;dy++)for(s32 dx=-2;dx<=2;dx++)
+        halo[(dy+2)*5+dx+2]=AtlasTiles_Describe(x+dx,y+dy,&ignored);
+    if (AtlasVegetation_BoulderHalo(floor,halo)) return floor | PACK_COLLISION(1);
+    for (unsigned i=0;i<9;i++) cells[i]=halo[(1+i/3)*5+1+i%3];
+    return AtlasTiles_Render(AtlasVegetation_BoulderBase(floor),cells);
+}
 static u16 Tree(s32 x,s32 y,u16 floor)
 {
     u16 floors[9],semantics[9];unsigned i;
@@ -191,6 +258,7 @@ u16 AtlasTiles_At(s32 x, s32 y, const struct AtlasCell *center)
     s32 dx, dy;
     cells[4]=Describe(x,y,center,&floor);
     if (AtlasVegetation_IsTree(floor)) return Tree(x,y,floor);
+    if (AtlasVegetation_IsBoulder(floor)) return Boulder(x,y,floor);
     if (AtlasVegetation_IsMarsh(floor))
     {
         u16 north, south;
@@ -216,6 +284,7 @@ void AtlasTiles_FillRow(u16 *dest, s32 x, s32 y, u16 width)
         if (AtlasVegetation_IsMarsh(floor))
             dest[col] = AtlasVegetation_Marsh(floor, floors[0][col+1], floors[2][col+1]);
         else
-            dest[col] = AtlasVegetation_IsTree(floor) ? Tree(x+col,y,floor) : AtlasTiles_Render(floor, nine);
+            dest[col] = AtlasVegetation_IsTree(floor) ? Tree(x+col,y,floor) :
+                        AtlasVegetation_IsBoulder(floor) ? Boulder(x+col,y,floor) : AtlasTiles_Render(floor, nine);
     }
 }

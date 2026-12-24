@@ -82,16 +82,11 @@ bool8 AtlasTransportTerrain_Sample(const u16 *map,bool8 cave,s32 x,s32 y,
             // model even if the tiles' art cannot participate in a ramp.
             if (!((prior^semantic)&0xFF70))
                 out->flags|=ATLAS_TRANSPORT_READ_LEVEL_MODEL;
-            unsigned material=AtlasSlope_Material(previous&1023);
-            /* Native grade deliberately returns 0 for unsupported art.
-             * Refuse to conflate that unknown with a flat step. */
-            if (material<4 && AtlasSlope_Material(entry&1023)==material
-                && ((prior>>2)&3)==material && ((semantic>>2)&3)==material)
-            {
-                out->grade=AtlasClimb_Grade(previous,entry,prior,semantic,nextY-y);
-                if (out->grade || !((prior^semantic)&0x70))
-                    out->flags|=ATLAS_TRANSPORT_READ_GRADE_KNOWN;
-            }
+            // Native grade returns zero for unsupported art as well as
+            // genuine level ground. Share its domain, including dunes.
+            out->grade=AtlasClimb_Grade(previous,entry,prior,semantic,nextY-y);
+            if (AtlasClimb_GradeKnown(previous,entry,prior,semantic,out->grade))
+                out->flags|=ATLAS_TRANSPORT_READ_GRADE_KNOWN;
         }
     }
     else if ((semantic&3)!=ATLAS_DRY && AtlasStream_Swimmable(map,nextX,nextY))

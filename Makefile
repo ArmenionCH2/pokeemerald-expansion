@@ -497,6 +497,9 @@ $(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/field_camera.o: include/atlas_cave_ar
 $(C_BUILDDIR)/atlas_world.o $(C_BUILDDIR)/atlas_plan.o $(C_BUILDDIR)/atlas_mountain.o: include/atlas_world.h
 $(C_BUILDDIR)/atlas_world.o: include/atlas_cave.h
 $(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_transport_terrain.o $(C_BUILDDIR)/field_player_avatar.o: include/atlas_slope.h
+$(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/atlas_transport_terrain.o $(C_BUILDDIR)/field_player_avatar.o $(C_BUILDDIR)/atlas_field_native.o $(C_BUILDDIR)/event_object_movement.o $(C_BUILDDIR)/atlas_behavior.o $(C_BUILDDIR)/atlas_combat.o $(C_BUILDDIR)/atlas_wildlife.o: include/atlas_climb.h include/atlas_world.h
+$(C_BUILDDIR)/atlas_tiles.o $(C_BUILDDIR)/atlas_stream.o: include/atlas_vegetation.h
+$(C_BUILDDIR)/atlas_map.o $(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/atlas_transport_terrain.o $(C_BUILDDIR)/atlas_cave.o: include/atlas_tile_rules.h
 
 $(C_BUILDDIR)/%.o: $(C_SUBDIR)/%.c
 ifneq ($(KEEP_TEMPS),1)

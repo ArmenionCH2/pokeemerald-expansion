@@ -27,16 +27,30 @@ assert all((w&1023)<512+manifest['raw_tiles'] and (w>>12)<13 for w in primary)
 def words_digest(words,fmt='H'):
     return hashlib.sha256(struct.pack('<'+fmt*len(words),*words)).hexdigest()
 assert words_digest(attrs)=='fe4e86cae5c7ebeedc6ce17c792ae4ef1e1b851cf56b60315fa1debf403f5fb5'
-assert words_digest(primary_attrs)=='7fe23e28cf0ed60946ca709ec5ee2abe88863413bfbfebd092c810f9c4d1554d'
 assert words_digest(metatiles[:(924-512)*8]+metatiles[(1018-512)*8:])=='506586091c7253710ac05a7abda852b6de7e6b9968e8af6a5dd53d1615f7d042'
-assert words_digest(primary[:384*8]+primary[431*8:])=='f0458f6b40c318a557a58650404eb0dd1bc67a70ba2301374629b57c32581026'
 native=struct.unpack('<4096H',(R/'data/tilesets/primary/general/metatiles.bin').read_bytes())
 native_attrs=struct.unpack('<512H',(R/'data/tilesets/primary/general/metatile_attributes.bin').read_bytes())
+# Preserve the exact historical digest outside the two previously unused slots.
+# Reinsert their original (never emitted) General words for comparison.
+legacy_primary=list(primary)
+legacy_attrs=list(primary_attrs)
+for role in (255,287):
+    legacy_primary[role*8:role*8+8]=native[role*8:role*8+8]
+    legacy_attrs[role]=native_attrs[role]
+assert words_digest(legacy_attrs)=='7fe23e28cf0ed60946ca709ec5ee2abe88863413bfbfebd092c810f9c4d1554d'
+assert words_digest(legacy_primary[:384*8]+legacy_primary[431*8:])=='f0458f6b40c318a557a58650404eb0dd1bc67a70ba2301374629b57c32581026'
+
 flow=manifest['animations']['flow']['first_tile']
 pair_roles=array('gAtlasPairNotch')
 assert len(pair_roles)==93
 assert set(pair_roles)==set(range(2,13))|set(range(14,64))|set(range(117,128))|set(range(186,192))
 for role in range(512):
+    if role in (255,287):
+        assert primary_attrs[role]==0x1000
+        base=primary[431*8:431*8+4] if role==255 else native[8:12]
+        assert primary[role*8:role*8+4]==list(base)
+        assert primary[role*8+4:role*8+8]==[(w&0xFFF)|0x8000 for w in native[0xE0*8+4:0xE0*8+8]]
+        continue
     if role==223:
         assert primary_attrs[role]==0x1000
         continue

@@ -22,6 +22,28 @@ with -12 each update, so simply allowing graded tiles would lose the
 native stride offset. Dismount currently also insists on level adjacent
 dry terrain (`src/atlas_wildlife.c:AtlasWildlife_EndMount`).
 
+Generation 36 extends the native readout for unmounted traversal. The
+two endpoints of a dune step must have the real dune/trough or crest
+semantic tier (4/5), dry sand ownership, passable elevation-3 flags and
+either a plain sand floor or a native sand ridge (435–481). The direction
+is determined from the full packed geographic height, not the crest
+tier or its artwork. A level verified dune step remains grade zero.
+Dune fringes outside this exact two-cell domain are not verified ramps.
+
+Ordinary tier-0–3 ground also recognizes cross-material steps on exact
+native floors or material-owned borders, including the compiler-assigned
+mixed-material notches. The existing four-height-unit quantization,
+southern-ramp and pass gates remain authoritative; visible edges do not
+authorize crossing a blocked face. Other unsupported art (including
+the separate pass-floor detail IDs) keeps its existing behavior. Saved
+world generations 35 and earlier retain their original grade contract.
+
+The mounted and wildlife movement adapters still refuse nonzero native
+grades pending their own verified animation and collision integration.
+Consequently some newly classified dune paths are now conservatively
+avoided by wildlife. Flat traversable regions are not proof of universal
+animal or mounted mobility.
+
 Proposed increment:
 
 1. Retain the existing side-effect-free native collision check;

@@ -151,6 +151,18 @@
       "role": "primary_walkable_sand_ridges"
     },
     {
+      "first": 255,
+      "count": 1,
+      "role": "solid_rock_boulder",
+      "source": "General 0xE0 full boulder foreground, rock palette 8; generation36 solid obstacle"
+    },
+    {
+      "first": 287,
+      "count": 1,
+      "role": "solid_grass_boulder",
+      "source": "General 0xE0 full boulder foreground, rock palette 8; generation36 solid obstacle"
+    },
+    {
       "first": 128,
       "count": 47,
       "role": "primary_lowland_sand_cliffs",

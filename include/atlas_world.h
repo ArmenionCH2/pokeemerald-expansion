@@ -4,7 +4,7 @@
 #define ATLAS_WORLD_WIDTH 40075000
 #define ATLAS_WORLD_HALF_HEIGHT 10001500
 #define ATLAS_WORLD_SIZE ATLAS_WORLD_WIDTH
-#define ATLAS_GENERATION_VERSION 35
+#define ATLAS_GENERATION_VERSION 36
 #define ATLAS_GENERATION_OCEAN_BALANCE 4
 #define ATLAS_GENERATION_LEGACY 3
 #define ATLAS_SAVE_MAGIC 0xA756
@@ -30,7 +30,7 @@ bool8 AtlasWorld_IsActive(void);
 bool8 AtlasWorld_SaveValid(void);
 u16 AtlasWorld_Generation(void);
 /* Select only before AtlasPlan_Begin, never during live traversal. Fresh
- * worlds use version 35; saved versions 3 through 34 retain their terrain rules. */
+ * worlds use version 36; saved versions 3 through 35 retain their terrain rules. */
 bool8 AtlasWorld_SetGeneration(u16 version);
 bool8 AtlasWorld_RestoreGeneration(void);
 const struct MapHeader *AtlasWorld_Header(const struct MapHeader *base);
@@ -62,6 +62,8 @@ bool8 AtlasMountain_PassAxis(s32 x, s32 y, s32 *cx, s32 *cy);
 u8 AtlasMountain_Relief(s32 x, s32 y, const struct AtlasCell *cell);
 u8 AtlasMountain_Profile(s32 x, s32 y, const struct AtlasCell *cell, u8 *surface);
 u8 AtlasTerrain_ScreeNoise(s32 x, s32 y);
+/* Potential complete-crown clearance, independent of actual render order. */
+bool8 AtlasTerrain_GroveClearance(s32 x,s32 y);
 void AtlasMountain_Center(s32 x, s32 y, s32 *cx, s32 *cy);
 u8 AtlasTerrain_ReliefNoise(s32 x, s32 y, bool8 broad);
 bool8 AtlasMountain_Probe(s32 x, s32 y, u8 kind);

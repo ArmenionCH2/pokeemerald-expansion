@@ -796,6 +796,24 @@ static void Render(s32 x, s32 y)
         entry=AtlasVegetation_Result(entry,valid);
         goto ready;
     }
+    if (AtlasVegetation_IsBoulder(entry))
+    {
+        u16 halo[25];
+        for(s32 hy=-2;hy<=2;hy++)for(s32 hx=-2;hx<=2;hx++)
+        {
+            s32 at=Index(x+hx,y+hy);
+            if(at<0 || !(sEntries[at]&SAMPLED))return;
+            halo[(hy+2)*5+hx+2]=sSemantics[at];
+        }
+        if(AtlasVegetation_BoulderHalo(entry,halo))
+            entry|=PACK_COLLISION(1);
+        else
+        {
+            for(unsigned i=0;i<9;i++)cells[i]=halo[(1+i/3)*5+1+i%3];
+            entry=AtlasTiles_Render(AtlasVegetation_BoulderBase(entry),cells);
+        }
+        goto ready;
+    }
     /* Material borders also read the prepared stencil. This adds no sampling;
      * ordinary flat grass still takes the neighbor-free fast path. */
     if((center&3) || ((center&0x80)?(entry&3):(center&0x70)) || AtlasTiles_GroundEdge(entry,center))

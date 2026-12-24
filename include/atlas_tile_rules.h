@@ -32,7 +32,7 @@ static inline unsigned AtlasRules_Border(unsigned center, u8 green, u8 sand, u8 
  * Metadata is read on demand. No RAM catalogue or per-frame scan. */
 enum AtlasPlacement {
     ATLAS_UNASSIGNED, ATLAS_SINGLE, ATLAS_CROWN, ATLAS_REED, ATLAS_ROOT,
-    ATLAS_CONTOUR, ATLAS_WATER_SURFACE, ATLAS_PORTAL, ATLAS_CAVE_ONLY
+    ATLAS_CONTOUR, ATLAS_WATER_SURFACE, ATLAS_PORTAL, ATLAS_CAVE_ONLY, ATLAS_BOULDER
 };
 enum AtlasAnimation {
     ATLAS_ANIM_FLOWER = 1, ATLAS_ANIM_WATER = 2, ATLAS_ANIM_SAND_BANK = 4,
@@ -52,6 +52,7 @@ static inline unsigned AtlasRules_Placement(u16 entry)
     if (id == ATLAS_NATURE_MARSH_GRASS) return ATLAS_REED;
     if (id == ATLAS_MARSH_ROOT) return ATLAS_ROOT;
     if (id == ATLAS_CAVE_MOUTH) return ATLAS_PORTAL;
+    if (AtlasVegetation_IsBoulder(entry) && AtlasWorld_Generation() >= 36) return ATLAS_BOULDER;
     if ((id >= ATLAS_CAVE_WALL_FIRST && id < ATLAS_CAVE_ROCK_VARIANT + 3)
         || (id >= ATLAS_CAVE_LADDER && id <= ATLAS_CAVE_GRAVEL)) return ATLAS_CAVE_ONLY;
     if ((id >= ATLAS_NATURE_WATER_FIRST && id < ATLAS_NATURE_WATER_FIRST + ATLAS_NATURE_WATER_COUNT)
@@ -170,7 +171,7 @@ static inline unsigned AtlasRules_CheckWindow(const u16 window[25])
     unsigned kind = AtlasRules_Placement(id);
     if (kind == ATLAS_UNASSIGNED || kind == ATLAS_CAVE_ONLY) return ATLAS_WRONG_DOMAIN;
     bool8 blocked = kind == ATLAS_CROWN || kind == ATLAS_WATER_SURFACE
-        || kind == ATLAS_PORTAL || AtlasTiles_IsCliff(id);
+        || kind == ATLAS_PORTAL || kind == ATLAS_BOULDER || AtlasTiles_IsCliff(id);
     if ((window[12] & 0xFC00) != (PACK_ELEVATION(3) | PACK_COLLISION(blocked)))
         return ATLAS_BAD_FLAGS;
     if (kind == ATLAS_PORTAL)
@@ -182,6 +183,12 @@ static inline unsigned AtlasRules_CheckWindow(const u16 window[25])
             || south == ATLAS_WATER_SURFACE || south == ATLAS_CROWN
             || south == ATLAS_PORTAL || AtlasTiles_IsCliff(window[17] & 1023))
             return ATLAS_BAD_GROUP;
+    }
+    if (kind == ATLAS_BOULDER)
+    {
+        // Physical role is one complete object, never a walkable stamp.
+        for (unsigned i = 0; i < 8; i++)
+            if (AtlasVegetation_IsBoulder(window[around[i]])) return ATLAS_BAD_GROUP;
     }
     if (kind == ATLAS_CROWN)
     {

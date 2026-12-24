@@ -305,3 +305,136 @@ capacity-necessary oldest surface detail eviction23 bytes, unchanged
 permanent histories, cold cave Continue18.769s and exact surface return.
 The fixed seed now runs in CI, alongside the explicit historical34
 witnesses and current35 mountain-cave visual tour.
+
+## Ground ecotones, solid obstacles and dune grades (generation 36)
+
+The previous fixed 60-site survey identified abrupt material boundaries,
+similar-looking cliff and vegetation roles, and decorative-looking terrain
+whose movement properties were difficult to predict. This pass keeps the
+continental plan, climate/biome identity, drainage, height model and cave
+anchor generation. Generation 36 changes local physical placement;
+existing saves retain their selected generation rather than silently
+regenerating the surface.
+
+- Dry cover at plausible desert/grass and snow/grass boundaries varies
+  coherently using the existing smooth deterministic local fields. On
+  upper moist sandy beaches, native grass extends irregularly down toward
+  sand; low beaches, water, dunes and protected terrain retain their
+  geography. The prepared neighborhood selects the native material-edge
+  and corner art. This is local cover, not a second ecological classifier.
+- Scree and snow-line thresholds follow a local deterministic field on
+  ordinary uplift, retaining actual cliff/pass geometry. Solid rock and
+  grass-ground boulders reuse existing native complete-object artwork in
+  two previously unassigned primary metatile roles. These are physical
+  obstacles, not camera overlays; a bounded local dry clearance stencil
+  protects navigable bypasses. Small stones and understory details remain
+  intentionally walkable. Existing crown, cliff and cave collision
+  contracts remain independent.
+- Dune trough and crest grades use signed local sampled height differences
+  for ordinary on-foot traversal. Terrain grade is shared with transport
+  readout; neither a visual ridge nor unsupported special artwork alone
+  establishes a legal slope. Wildlife and mounted traversal retain their
+  conservative native movement contracts; new slope animation/clearance
+  support is not implied by adding terrain-grade semantics.
+- Match current-generation art against true native hardware BG layers and
+  entry collision, distinguishing the prepared host selector from actual
+  gameplay. Historical 34/35 observers explicitly replay the verified
+  disposable ROM's readonly new-game marker; production selects 36.
+
+Known limitations: This is not a wall-height, cliff-climbing or underwater
+geometry overhaul. Rapids and waterfall bank semantics remain a separate
+hydraulic presentation/collision batch. Existing native and roaming wildlife
+reject verified nonzero grades rather than pretending to support player
+climb animation (AtlasField_Legal, AtlasField_ClearLane, PermitStep).
+In a surveyed 20x20 dune window at seed 2928217779 (8766086,-2341302),
+all 400 cells remain dry/physically walkable; 32 nonzero-grade cardinal
+contacts now limit the largest conservative NPC component to 232 cells
+instead of 400, an explicit limitation of the current NPC motion adapter.
+
+#### Generation36 host and link receipt
+
+Exact linked ROM SHA256
+`0bcd507b18434906c4aae7486817110c2b993763da17dd7e166f843f1b71b94a`,
+ELF `e0cdb79df7339d747ddb898e7291826d74602e38750d4cdd555e9fe7cd41b67c`.
+EWRAM 258,072 / 262,144 (4,072 free, unchanged), IWRAM 28,760 /
+32,768 (unchanged), ROM 27,020,112 / 33,554,432 (+4,256). No save
+layout fields or additional graphics/palette slots; 505/512 secondary
+graphics. Two unused primary roles 255/287 now have complete foreground
+and blocked packed entry. Existing tree selection was factored into the
+same pure crown-proposal function; a conservative maximum-density
+3x3 candidate test prevents meadow boulders overlapping possible groves,
+independent of ring render order. The real seed0 taiga boundary conflict
+(6679152,-7501135) is now passable meadow with the adjacent native crown
+unchanged. No additional terrain sampling or persistent cache.
+
+Final combined sanitizer wrapper passed: visual_geometry, terrain36,
+ground_ecotone, boulders, transport_terrain, grove_spacing and tile_rules,
+plus byte-exact native asset regeneration, native script lookup and
+emulator lock. 105,600 historical physical tiles across versions 3–35,
+8,800 additional exact gen35 native entries/semantics/grades from the
+immutable released source, and 8,800 gen36 direct/row/stream samples:
+206 changed materials, 327 art changes, exactly two newly blocked boulders,
+207 directional grade changes, intact macro/habitat checksums, height,
+relief, cave identity and sampled water/depth/dive/ford (2,887 water,
+zero altered swim). 65,536 synthetic margin samples each; 1,800
+invalid boulder halo perturbations rejected; three natural solid rock
+and meadow boulder locations retain dry detours and stream/rebase parity.
+Actual upper beach sample has 692 sand, 508 green including 51 tall-grass
+cells, 87 native borders and no wet cells. Dune/transport contract
+exercises 1,179,648 synthetic cases plus actual 32 rises/32 falls,
+768 level edges and 32 trough/crest contacts.
+
+Independent 5,120 running-cadence stream steps (4 natural sites; 25,600
+visible exact direct matches) passed with no frontier waits. Host-only
+cold ring CPU measurement (1,000 calls per version, concurrent build
+noise) averaged 0.796 ms old, 0.902 ms new; these are not GBA cycles.
+At two sampled mountain sites grade-rejecting NPC largest components
+shrank 146→52 and 134→103 while player-walkable counts 290/309 were
+unchanged. Wildlife mobility is therefore a required follow-up; no claim
+of full slope-aware AI. Separate generation35/36 cascade audit across
+40,960 actual samples, 10 natural sites, five seeds: all 592 actual
+hydraulic proposals (443 waterfall phase tiles, 149 rapids) had unchanged
+water mask, material vote, final ID and swim state. Unsupported-mask
+hydraulic fallback remains unresolved; this is sampled non-regression,
+not universal correctness.
+
+#### Native gameplay receipt
+
+Exact original released generation35 ROM
+`2a090f8a9f42e9a1f648b49901ab9a9fd963f096563fd14dec9aa63046efac2a`
+and final generation36 ROM above independently passed the key-driven
+terrain-transitions tour, seed 2928217779. Both saw all four materials,
+two walkable ground borders, coast, solid tree and passive small cover.
+At identical dune location (8766085,-2341302), actual native tile
+892→469, trough/crest tier4→5, height141→142. Historical stride had
+zero lift/no ascent timer. Current native ascent lift -4..1 pixels and
+27-tick timer, downhill -1..3 and 16 ticks, exact reverse. Current mixed
+material grass→rock grade heights189→192 gives the same actual lift
+and return. Matched snowline (421151,8299085) reached the old world by
+122 actual dry steps and the new by native GEO travel; physical height
+158 remained unchanged, current actual framebuffer differs. Matched
+solid rock (14610524,2340492) reached by 53 actual dry steps in both
+worlds: old role431 passable with exact reverse; current role255 has
+packed flags0x3400, all adjacent BG2 foreground words match the linked
+definition and live hardware screen, held East leaves player stationary.
+These are actual ordinary input and framebuffer receipts, not mock
+terrain or a manually injected actor.
+
+Current generation36 native aquatic movement, independent underwater
+layer/return and map-revamp tours also passed; native swim-area cold
+Continue 21.699 emulated GBA seconds, identical terrain, position,
+seed and discovery. No physical handheld qualification.
+
+The current native broad fixed-RTC smoke also completed exit0 with 276
+PASS markers, 42 native physical GEO inspection receipts and all 29
+save completion checkpoints. Exact cave entry, 24-step far-room path,
+135 reachable open cells, 45 exact discovery writes, capacity-required
+27-byte old surface-detail eviction, permanent histories, cold cave
+Continue18.802s and surface return passed. Taiga cold Continue22.385s.
+A separately verified disposable marker35 replay of the final engine
+passed the historical mountain/cave observer: all three original
+mountain views, actual blocked cliff, rocky and grassy aperture
+materials, hardware metatile/glyph receipts, exact return, save and
+Continue without held-key bounce. Linked wildlife roster verification
+retained 428 terrestrial and 72 aquatic species (500), 540 memberships
+and the five volcanic specialists.

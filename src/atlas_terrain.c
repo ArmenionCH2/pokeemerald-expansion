@@ -641,6 +641,71 @@ static bool8 TallCover(s32 x, s32 y, s32 threshold, u32 detail)
     return (margin + fringe) * 32 + local > 0;
 }
 
+/* Local soil/snow cover is not a second biome classifier. Keep climate and
+ * hydrology exactly as sampled; only feather the visual ground at the
+ * margins where either cover is plausible. The existing 96- and 20-tile
+ * smooth fields yield connected tongues of each material, not a random
+ * per-tile checkerboard. Deep desert, frozen ground and special landforms
+ * remain distinct. No new lattice or terrain queries are needed. */
+static unsigned GroundEcotone(s32 x, s32 y, const struct AtlasCell *c)
+{
+    if (AtlasWorld_Generation() < 36) return 4;
+    if (c->landform == ATLAS_COAST && c->biome != ATLAS_WETLAND
+        && c->biome != ATLAS_TUNDRA && c->biome != ATLAS_DESERT
+        && c->moisture >= 100 && c->elevation >= 124)
+    {
+        // Retain the low wet beach. Irregular grass fingers occupy the
+        // upper dry beach; the existing rounded sand-edge masks join them.
+        s32 fringe = (Noise(x, y, 6) - 128) + (Noise(x, y, 13) - 128);
+        return (s32)(c->elevation - 125) * 48 + fringe > 24 ? 0 : 1;
+    }
+    if ((c->landform != ATLAS_PLAIN && c->landform != ATLAS_HILL)
+        || c->valley != 255 || c->biome == ATLAS_WETLAND)
+        return 4;
+    if (c->temperature >= 34 && c->temperature <= 57)
+    {
+        s32 shift = (Noise(x, y, 6) - 128) / 16
+                  + (Noise(x, y, 13) - 128) / 24;
+        return c->temperature < 45 + shift ? 3 : 0;
+    }
+    if (c->temperature >= 149 && c->moisture <= 111
+        && (c->moisture >= 86 || c->temperature <= 172)
+        && (c->biome == ATLAS_DESERT || c->biome == ATLAS_SAVANNA || c->biome == ATLAS_GRASSLAND))
+    {
+        s32 shift = (Noise(x, y, 6) - 128) / 16
+                  + (Noise(x, y, 13) - 128) / 24;
+        return c->temperature + shift > 160 && c->moisture < 98 + shift ? 1 : 0;
+    }
+    return 4; // Outside a plausible ecotone, preserve the usual cover policy.
+}
+
+/* Use the same hashed complete-crown proposal for placement and solid
+ * object clearance. This is independent of sampling or render order. */
+static u16 GroveFloor(s32 x,s32 y,unsigned density)
+{
+    s32 cy = AtlasTerrain_FloorDiv(y,5);
+    s32 groveX=x;
+    if (AtlasWorld_Generation()>=31)
+    {
+        groveX+=(Hash(0,cy,0x42414E44u)>>16)%5;
+        if(groveX>=ATLAS_WORLD_WIDTH)groveX-=ATLAS_WORLD_WIDTH;
+    }
+    s32 cx=groveX/5;
+    u32 grove=Hash(cx,cy,0x54524545u);
+    s32 ox=groveX-cx*5-(s32)(grove&1),oy=y-cy*5-(s32)((grove>>1)&1);
+    if ((grove>>8)%100<density && ox>=0 && ox<3 && oy>=0 && oy<3)
+        return PACK_METATILE(((grove>>17)&1?ATLAS_ALT_TREE_FIRST:ATLAS_NATURE_TREE_FIRST)+oy*3+ox)|PACK_ELEVATION(3);
+    return 0;
+}
+bool8 AtlasTerrain_GroveClearance(s32 x,s32 y)
+{
+    // Check the greatest possible jungle density, including dry taiga at a
+    // biome boundary. Even if all candidates are rejected later, keep this
+    // conservative decision unchanged regardless of ring rendering order.
+    for(s32 dy=-1;dy<=1;dy++)for(s32 dx=-1;dx<=1;dx++)
+        if(GroveFloor(Wrap(x+dx),y+dy,75))return FALSE;
+    return TRUE;
+}
 u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCover)
 {
     u16 id;
@@ -663,32 +728,31 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
      && (c->elevation>205 || c->landform==ATLAS_MESA || (c->landform==ATLAS_CANYON && c->valley!=0)
       || (c->landform==ATLAS_ROCK_COAST && c->moisture<110) || AtlasVolcano_Bare(x,y)))
         return PACK_METATILE(ATLAS_ROCK_FLOOR_FIRST+((detail&15)<4?(detail&3):0))|PACK_ELEVATION(3);
+    unsigned ecotone = GroundEcotone(x, y, c);
+    if (ecotone == 1 || ecotone == 3 || (ecotone == 0 && c->landform == ATLAS_COAST))
+    {
+        unsigned first = ecotone == 1 ? ATLAS_NATURE_SAND_FIRST
+            : ecotone == 3 ? ATLAS_NATURE_SNOW_FIRST : ATLAS_NATURE_GRASS_FIRST;
+        // A humid upper beach carries coherent low meadow cover, never
+        // disjoint trees or solid objects in the sand. Clear-cover queries
+        // see the same underlying grass, so border inspections agree.
+        if (!ecotone && !clearCover && c->elevation >= 125 && c->moisture >= 116
+            && TallCover(x, y, 158 + (145 - (int)c->moisture) / 4, detail))
+            return PACK_METATILE(METATILE_General_TallGrass) | PACK_ELEVATION(3);
+        return PACK_METATILE(first + ((detail & 15) < 4 ? detail & 3 : 0)) | PACK_ELEVATION(3);
+    }
     if (AtlasWorld_Generation()>=7 && !clearCover && c->elevation<186
      && c->landform!=ATLAS_COAST && c->landform!=ATLAS_ROCK_COAST && c->landform!=ATLAS_SINKHOLE && c->landform!=ATLAS_CANYON && c->landform!=ATLAS_BACKSWAMP && c->landform!=ATLAS_LEVEE
      && (c->biome==ATLAS_FOREST || c->biome==ATLAS_JUNGLE || c->biome==ATLAS_TAIGA))
     {
-        s32 cy = AtlasTerrain_FloorDiv(y, 5);
-        s32 groveX = x;
-        if (AtlasWorld_Generation() >= 31)
-        {
-            // Stagger each five-row band as a unit. Shifting individual
-            // trees would allow adjacent crowns to overlap at the seam.
-            groveX += (Hash(0, cy, 0x42414E44u) >> 16) % 5;
-            if (groveX >= ATLAS_WORLD_WIDTH) groveX -= ATLAS_WORLD_WIDTH;
-        }
-        s32 cx = groveX / 5;
-        u32 grove=Hash(cx,cy,0x54524545u);
-        s32 ox=groveX-cx*5-(s32)(grove&1),oy=y-cy*5-(s32)((grove>>1)&1);
         unsigned density=c->biome==ATLAS_JUNGLE?75:c->biome==ATLAS_FOREST?55:40;
-        // Each band retains gaps between groves. These remain natural
-        // ground/cover, not artificial roads. Offsets vary between clearings.
-        if ((grove>>8)%100<density && ox>=0 && ox<3 && oy>=0 && oy<3)
-            return PACK_METATILE(((grove>>17)&1?ATLAS_ALT_TREE_FIRST:ATLAS_NATURE_TREE_FIRST)+oy*3+ox)|PACK_ELEVATION(3);
+        u16 grove=GroveFloor(x,y,density);
+        if(grove)return grove;
     }
     variant = (detail & 15) < 4 ? detail & 3 : 0;
     id = ATLAS_NATURE_GRASS_FIRST + variant;
-    if (c->biome == ATLAS_TUNDRA) id = ATLAS_NATURE_SNOW_FIRST + variant;
-    else if (c->landform==ATLAS_DUNE || c->landform==ATLAS_DUNE_CREST || c->biome == ATLAS_DESERT || (c->landform == ATLAS_COAST && c->biome != ATLAS_WETLAND)) id = ATLAS_NATURE_SAND_FIRST + variant;
+    if (c->biome == ATLAS_TUNDRA && ecotone != 0) id = ATLAS_NATURE_SNOW_FIRST + variant;
+    else if (ecotone != 0 && (c->landform==ATLAS_DUNE || c->landform==ATLAS_DUNE_CREST || c->biome == ATLAS_DESERT || (c->landform == ATLAS_COAST && c->biome != ATLAS_WETLAND))) id = ATLAS_NATURE_SAND_FIRST + variant;
     else if (!clearCover && (c->biome == ATLAS_JUNGLE || c->biome == ATLAS_FOREST || c->biome == ATLAS_TAIGA || c->biome == ATLAS_GRASSLAND))
     {
         s32 threshold = c->biome == ATLAS_JUNGLE ? 125 : c->biome == ATLAS_TAIGA ? 165 : c->biome == ATLAS_FOREST ? 145 : 160;
@@ -700,14 +764,14 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
         if (MarshCover(x, y, detail))
             id = ATLAS_NATURE_MARSH_GRASS;
     }
-    else if (!clearCover && c->biome == ATLAS_SAVANNA && Noise(x, y, 6) < 85) id = ATLAS_NATURE_SAND_FIRST + variant;
+    else if (ecotone != 0 && !clearCover && c->biome == ATLAS_SAVANNA && Noise(x, y, 6) < 85) id = ATLAS_NATURE_SAND_FIRST + variant;
 
     // Reuse native pass-floor details on sparse, walkable high ground. Preserve tall
     // grass, sand, water and every collision/elevation bit; no new sampler.
     if (c->elevation>=175 && ((detail>>16)&63)==0
      && ((id>=ATLAS_NATURE_GRASS_FIRST && id<ATLAS_NATURE_GRASS_FIRST+4)
       || (id>=ATLAS_NATURE_SNOW_FIRST && id<ATLAS_NATURE_SNOW_FIRST+4)))
-        id=ATLAS_NATURE_PASS_FIRST+(c->biome==ATLAS_TUNDRA)+(((detail>>22)&1)<<1);
+        id=ATLAS_NATURE_PASS_FIRST+(c->biome==ATLAS_TUNDRA && ecotone!=0)+(((detail>>22)&1)<<1);
 
     /* Small understory clumps share the existing cover field. Preserve grove
      * footprints, tall grass, mountain approaches and every collision bit. */

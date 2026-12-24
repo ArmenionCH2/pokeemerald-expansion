@@ -45,7 +45,9 @@ jobs:
           python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour terrain-land-visual
           python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour terrain-water-visual
           python3 dev_scripts/test_atlas_emulator.py --tour underwater
-          python3 dev_scripts/test_atlas_emulator.py --tour mountain-cave-visual
+          python3 dev_scripts/test_atlas_emulator.py --generation 35 --tour mountain-cave-visual
+          python3 dev_scripts/test_atlas_emulator.py --generation 35 --tour terrain-transitions
+          python3 dev_scripts/test_atlas_emulator.py --tour terrain-transitions
       - name: Native Atlas smoke test
         run: python3 dev_scripts/test_atlas_emulator.py --smoke-rtc=1744718435000
       - name: Package AtlasGBA ROM

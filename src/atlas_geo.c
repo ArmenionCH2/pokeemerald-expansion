@@ -55,15 +55,16 @@ static bool8 GroundBoundary(void)
 {return SandBoundary() || sType==ATLAS_GEO_ROCK_CORNER || sType==ATLAS_GEO_SNOW_CORNER || sType==ATLAS_GEO_ROCK_EDGE || sType==ATLAS_GEO_SNOW_EDGE || sType==ATLAS_GEO_ROCK_SAND || sType==ATLAS_GEO_ROCK_SNOW;}
 static bool8 BoundaryMaterial(s32 x,s32 y,const struct AtlasCell *c)
 {
-    if(SandBoundary())return Sand(c);
+    if(SandBoundary() && AtlasWorld_Generation()<36)return Sand(c);
     if(c->waterform)return FALSE;
     u16 id=AtlasTerrain_BaseTile(x,y,c,TRUE)&1023;
-    unsigned first=(sType==ATLAS_GEO_ROCK_CORNER || sType==ATLAS_GEO_ROCK_EDGE || sType==ATLAS_GEO_ROCK_SAND || sType==ATLAS_GEO_ROCK_SNOW)?ATLAS_ROCK_FLOOR_FIRST:ATLAS_NATURE_SNOW_FIRST;
+    unsigned first=SandBoundary()?ATLAS_NATURE_SAND_FIRST
+        :(sType==ATLAS_GEO_ROCK_CORNER || sType==ATLAS_GEO_ROCK_EDGE || sType==ATLAS_GEO_ROCK_SAND || sType==ATLAS_GEO_ROCK_SNOW)?ATLAS_ROCK_FLOOR_FIRST:ATLAS_NATURE_SNOW_FIRST;
     return id>=first && id<first+4;
 }
 static bool8 BoundaryGreen(s32 x,s32 y,const struct AtlasCell *c)
 {
-    if(SandBoundary())return Green(c);
+    if(SandBoundary() && AtlasWorld_Generation()<36)return Green(c);
     if(c->waterform)return FALSE;
     u16 id=AtlasTerrain_BaseTile(x,y,c,TRUE)&1023;
     if(sType==ATLAS_GEO_ROCK_SNOW)return id>=ATLAS_NATURE_SNOW_FIRST && id<ATLAS_NATURE_SNOW_FIRST+4;
