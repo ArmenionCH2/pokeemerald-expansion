@@ -223,4 +223,5 @@ int main(void)
     }
     assert(found>=6);
     printf("PASS %u natural elevated waterfalls, original native curtain, swimmable joins and walkable higher flanks\n",found);
+    return 0;
 }

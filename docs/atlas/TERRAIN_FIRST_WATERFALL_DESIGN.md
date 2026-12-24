@@ -554,3 +554,107 @@ underwater40, swim, ford, stream wrap and plan storage) passed under
 ASan/UBSan, plus the independently rerun headwater budget and legacy water
 contracts. CI has the two actual elevated-waterfall seed tours as well as
 historical generation41/42 tours.
+
+### Generation 44: connected cliff and receiving-pool polish
+
+The owner annotated the native Generation 43 screenshots: exposed gray
+rectangles interrupt the crest and ramp returns, isolated corners do
+not join the transverse wall, two long uniform walls look artificial,
+and a seeded row of stepping stones cuts across the receiving water.
+These defects have different physical and presentation owners.
+
+* Keep the independent bedrock shelf, the qualified hydraulic curtain,
+  its native animation and the actual source/receiving channel. Vary
+  the dry cross section with bounded asymmetric shoulder profiles;
+  a wall must still be supported by its real pre-water rock height.
+  Preserve a navigable lower shelf and the existing graded ramp.
+* Widen the actual receiving water and taper to the untouched natural
+  channel, qualifying all newly wet cells and connected row overlaps
+  before publication. Ordinary pool water has an explicit river-only
+  semantic, not a new hazard; stepping-stone fords must not occupy the
+  receiving basin. Ordinary fords elsewhere are unaffected.
+* Use the original Route119 connected crest, rock face and return
+  vocabulary and classify actual adjacent solid cliff cells, not
+  decorative rectangles. The broadened blue water uses real ready
+  shoreline contacts and native blue animation; material-sensitive
+  shorelines retain the correct local foreground. No artificial
+  collision, extra graphics allocation or save-schema change.
+* The new-game terrain generation changes to 44. Existing generation
+  43 and earlier saves preserve their physical geography and
+  generation-specific rendering. Validate exact historical
+  fingerprints and play through both the prior and current terrain.
+
+**Host qualification:** Six surveyed seeds retain the exact Gen43
+natural lip on the first Gen44 GEO search. Receiving width grows from
+three to nine cells, with 64–65 genuine swimmable pool cells per site,
+measured center depth three, cardinal continuity and no fords in the
+basin. The original upstream/downstream channel is unchanged beyond
+the taper joins. Dry shelf intervals overlap, and the actual uphill
+routes require 15–21 signed cardinal moves. 10,086 exact historical
+local terrain/material/collision/ford samples match Gen43. The general
+historical physical oracle now freezes 131,200 samples through Gen43;
+the macro planner checksums remain unchanged through Gen44. The
+variable-bank fit and semantic contracts exercise 2,784,000 combinations.
+768 cliff and 256 shoreline ready-mask fixtures pass; an independent
+real ready-stream survey of the two previously shown sites reports
+13 unmatched old cliff cells versus zero of 280 Gen44 cliff cells,
+and all 122 marked receiving cells use the native blue presentation.
+Host tests are not a screenshot or native hardware pass.
+
+**Native-discovered frontier defect and fix:** The first linked candidate
+passed the primary site but exposed a pale horizontal stripe halfway
+through the secondary site's blue basin and a gray fragment on the same
+prefetched camera row. Exact native BG reads at (4183144,1128346)
+showed ordinary pale water word 0x41C0 instead of blue 0x41C6 on an
+authoritative marked pool tile. All neighbors were ready by observation
+time; the earlier draw had rejected incomplete neighboring data. The
+Gen44 renderer now uses the proven ready center's blue native plane and
+its actual bank foreground if the additional stencil is unavailable.
+Likewise a known solid D8 wall center uses opaque native rock instead
+of a gray fallback; no guessed corner, transparent opening, or collision
+change. A stale or mismatched center is still rejected; all historical
+generation gates remain intact. Added regressions for each missing pool
+neighbor, unexpected neighboring water and deferred wall stencils.
+
+**Final native verification:** Exact production ROM SHA256
+`276119424feddedcc9411043e12e67fe52f6ff569f061ca5f7ae544578376679`,
+ELF `b99ab920c70a9fce59ce62b823eac14dba4dedc7199e5a539f748313980a604d`.
+Both previously marked natural sites passed the same first-press
+in-game GEO, real key movement, original animated waterfall, wall
+collision and actual native save/reload:
+
+- Seed2928217779, lip center (27546586,-124463), genuine water
+  160→157, actual basin width nine. Native connected curtain-arm art
+  20/20 instead of the Gen43 17/20. Swam from the center across to
+  the expanded western edge. Verified lower outflow at
+  (27546585,-124448), including one correctly feathered tail tile;
+  actual uphill and downhill actions 158→167→158; cold Continue
+  26.654 emulated seconds.
+- Seed1571784640, lip center (4183147,1128335), water 140→137;
+  native curtain-arm art 20/20 versus historical 17/20.
+  Actual basin was nine tiles wide and visible blue water included
+  31 cells outside the original curtain width. The previously mismatched
+  prefetched row now displays blue correctly, and the gray fragment
+  is absent. Swam from center to expanded edge and onward to the
+  outflow at (4183147,1128350); two exact blended tail cells.
+  Uphill/downhill 138→147→138; cold Continue 27.123 seconds.
+
+Both scenes retained all four animation phases. Actual comparison
+screens show the curved outer banks, uninterrupted crest, broader
+basin and ordinary downstream river with legitimate ford beyond the
+receiving pool. Terrain and discovery remained identical after native
+Continue. Actual screenshots were captured in rainy daylight; this is
+not a claim of every possible seed, visual perfection or physical GBA
+hardware verification. Linked usage: EWRAM 258,588/262,144 B (3,556
+free), IWRAM 28,760/32,768 B, ROM 27,070,288/33,554,432 B.
+Memory residency is unchanged; ROM increases 4,592 bytes from Gen43.
+
+Final exact-ROM regression: all 276 native smoke receipts, including
+29 save completions and 29 cold Continue checks, passed. Native separate
+dive, aquatic movement, underwater wildlife and map-revamp tours passed.
+Historical explicit Gen41, Gen42 and Gen43 native tours passed on
+verified disposable generation-marker replays of the final ROM.
+The ARM observer ABI and linked 500-species roster passed. Selected
+host geometry, hydraulic, bank, ford, swim, stream-wrap, underwater,
+macro-plan and art regressions passed under ASan/UBSan; CI now includes
+both historical Gen43 waterfall tours and both current Gen44 tours.

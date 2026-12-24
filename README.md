@@ -149,7 +149,13 @@ waterfall** on page ten of GEO TP (or press Up at the first entry).
 This rare feature can be absent in a world or a bounded search. Existing
 waterfall and gorge inspection entries remain available.
 
-Existing generation-3 through generation-42 worlds keep their original
+Generation 44 refines those outlets with asymmetric rock returns,
+a widened swimmable receiving basin, no stepping-stone ford in the
+plunge pool, and connected native Emerald cliff and water edges.
+The same **Elevated waterfall** inspection finds qualified terrain,
+with a safe viewing shelf and a real walkable uphill ramp.
+
+Existing generation-3 through generation-43 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

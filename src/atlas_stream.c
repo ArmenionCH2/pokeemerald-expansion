@@ -215,7 +215,8 @@ static enum FordCell FordCellAt(s32 x, s32 y, bool8 streamed)
         tile = sEntries[at] & 0x3FFF;
         water = sSemantics[at] & 3;
         hydraulic = AtlasHydraulic_Hazard(sSemantics[at])
-            || AtlasHydraulic_Code(sSemantics[at])==ATLAS_HYDRAULIC_SMALL_FOOT;
+            || AtlasHydraulic_Code(sSemantics[at])==ATLAS_HYDRAULIC_SMALL_FOOT
+            || AtlasHydraulic_Code(sSemantics[at])==ATLAS_HYDRAULIC_PLUNGE_POOL;
     }
     else
     {

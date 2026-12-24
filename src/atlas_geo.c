@@ -38,6 +38,7 @@ static s32 CrossingY(s32 offset){return sCY + (sType==ATLAS_GEO_SWIM_NS ? offset
 static bool8 CascadeTarget(void){return sType==ATLAS_GEO_WATERFALL || sType==ATLAS_GEO_RAPIDS;}
 static bool8 SmallFallTarget(void){return sType==ATLAS_GEO_WATERFALL && AtlasWorld_Generation()==41;}
 static bool8 ElevatedFallTarget(void){return sType==ATLAS_GEO_ELEVATED_WATERFALL;}
+static bool8 PolishedFallTarget(void){return ElevatedFallTarget() && AtlasWorld_Generation()>=44;}
 static bool8 GorgeTarget(void){return sType==ATLAS_GEO_GORGE;}
 
 /* A prepared gorge descriptor is canonical and cannot cross a bucket seam.
@@ -545,7 +546,8 @@ u8 AtlasGeo_Step(void)
             u16 tile=AtlasTerrain_Tile(x,y);
             if (c.waterform!=ATLAS_RIVER || !AtlasSwim_Water(tile)
                 || AtlasHydraulic_LandformRole(&c)!=ATLAS_HYDRAULIC_NONE
-                || c.landform==ATLAS_SMALL_FALL_FOOT || c.elevation>sMouthDY)
+                || c.landform==ATLAS_SMALL_FALL_FOOT || c.elevation>sMouthDY
+                || (PolishedFallTarget() && AtlasFord_At(x,y)))
                 {sPhase=63;return 0;}
         }
         else
@@ -564,6 +566,7 @@ u8 AtlasGeo_Step(void)
             {
                 if (c.waterform!=ATLAS_RIVER || !AtlasSwim_Water(tile)
                     || AtlasHydraulic_LandformRole(&c)!=ATLAS_HYDRAULIC_NONE
+                    || (PolishedFallTarget() && row>=0 && AtlasFord_At(x,y))
                     || (row<0 ? c.landform==ATLAS_SMALL_FALL_FOOT || c.elevation<sMouthDX
                               : c.landform!=ATLAS_SMALL_FALL_FOOT || c.elevation!=sMouthDY))
                     {sPhase=63;return 0;}
@@ -582,7 +585,36 @@ u8 AtlasGeo_Step(void)
         }
 nextFallCell:
         if (++sSceneAt==1+(sDY-sDX+3)*(sSceneTarget+2))
-            {sAttempt=0;sPhase=65;}
+        {
+            sAttempt=0;sPhase=65;
+            if(PolishedFallTarget()){sSceneAt=sSceneWalls=0;sPhase=72;}
+        }
+        return 0;
+    }
+    if (sPhase == 72)
+    {
+        /* A wider basin must actually be contiguous swimmable river,
+         * not just water art covering dry shore. Inspect the heart of
+         * the pool incrementally. Only accept an uninterrupted central
+         * span without a ford or encoded falling-water hazard. */
+        unsigned needed=(sDY-sDX+1)+3;
+        s32 x=sCX+(s32)(sSceneAt%13)-6;
+        s32 y=sCY+sSceneTarget+4+sSceneAt/13;
+        if (!ReadyPoint(x,y)) return 0;
+        AtlasTerrain_Sample(x,y,&c);
+        u16 tile=AtlasTerrain_Tile(x,y);
+        if (c.waterform==ATLAS_RIVER && AtlasSwim_Water(tile)
+            && !AtlasHydraulic_LandformRole(&c) && !AtlasFord_At(x,y))
+            sSceneWalls++;
+        else
+            sSceneWalls=0;
+        if(sSceneWalls>=needed)sAttempt|=1u<<(sSceneAt/13);
+        if(sSceneAt%13==12)sSceneWalls=0;
+        if(++sSceneAt==39)
+        {
+            if(sAttempt!=7){sPhase=63;return 0;}
+            sAttempt=sSceneAt=0;sPhase=65;
+        }
         return 0;
     }
     if (sPhase == 65)
@@ -600,7 +632,9 @@ nextFallCell:
             s32 offset=2+sAttempt%4;
             sLX=sDirection==1?sDX-offset:sDY+offset;
             sLY=sCY+sSceneTarget+toeRows[sAttempt/4];
-            if (sLY-sCY>5 || Abs(sLX-sCX)>6) {sAttempt++;return 0;}
+            if (sLY-sCY>5 || Abs(sLX-sCX)>6
+                || (PolishedFallTarget() && (sDX-1<sLX-7 || sDY+1>sLX+7)))
+                {sAttempt++;return 0;}
             sSceneAt=0;sPhase=66;return 0;
         }
         bool8 west=sAttempt&1;

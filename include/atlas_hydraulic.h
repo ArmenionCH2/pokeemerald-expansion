@@ -16,7 +16,8 @@ enum AtlasHydraulicRole
     ATLAS_HYDRAULIC_RAPID,
     ATLAS_HYDRAULIC_SMALL_LIP,
     ATLAS_HYDRAULIC_SMALL_FACE,
-    ATLAS_HYDRAULIC_SMALL_FOOT
+    ATLAS_HYDRAULIC_SMALL_FOOT,
+    ATLAS_HYDRAULIC_PLUNGE_POOL /* Gen44, ordinary receiving water, never a ford. */
 };
 
 static inline u8 AtlasHydraulic_Code(u16 semantic)
@@ -24,14 +25,16 @@ static inline u8 AtlasHydraulic_Code(u16 semantic)
     unsigned role = (semantic >> 4) & 15;
     return (semantic & 3) == ATLAS_RIVER
         && (role <= ATLAS_HYDRAULIC_RAPID
-            || (role <= ATLAS_HYDRAULIC_SMALL_FOOT && AtlasWorld_Generation() >= 41))
+            || (role <= ATLAS_HYDRAULIC_SMALL_FOOT && AtlasWorld_Generation() >= 41)
+            || (role == ATLAS_HYDRAULIC_PLUNGE_POOL && AtlasWorld_Generation() >= 44))
         ? role : ATLAS_HYDRAULIC_NONE;
 }
 
 static inline u8 AtlasHydraulic_Role(u16 semantic)
 {
     u8 code=AtlasHydraulic_Code(semantic);
-    return code==ATLAS_HYDRAULIC_SMALL_FOOT ? ATLAS_HYDRAULIC_NONE : code;
+    return code==ATLAS_HYDRAULIC_SMALL_FOOT || code==ATLAS_HYDRAULIC_PLUNGE_POOL
+        ? ATLAS_HYDRAULIC_NONE : code;
 }
 
 static inline u8 AtlasHydraulic_LandformCode(const struct AtlasCell *cell)
@@ -43,13 +46,16 @@ static inline u8 AtlasHydraulic_LandformCode(const struct AtlasCell *cell)
     if(cell->landform>=ATLAS_SMALL_FALL_LIP && cell->landform<=ATLAS_SMALL_FALL_FOOT
         && AtlasWorld_Generation()>=41)
         return cell->landform - ATLAS_SMALL_FALL_LIP + ATLAS_HYDRAULIC_SMALL_LIP;
+    if (cell->landform==ATLAS_PLUNGE_POOL && AtlasWorld_Generation()>=44)
+        return ATLAS_HYDRAULIC_PLUNGE_POOL;
     return ATLAS_HYDRAULIC_NONE;
 }
 
 static inline u8 AtlasHydraulic_LandformRole(const struct AtlasCell *cell)
 {
     u8 code=AtlasHydraulic_LandformCode(cell);
-    return code==ATLAS_HYDRAULIC_SMALL_FOOT ? ATLAS_HYDRAULIC_NONE : code;
+    return code==ATLAS_HYDRAULIC_SMALL_FOOT || code==ATLAS_HYDRAULIC_PLUNGE_POOL
+        ? ATLAS_HYDRAULIC_NONE : code;
 }
 
 /* The compact fall's first receiving row is ordinary water. Its code
@@ -58,7 +64,8 @@ static inline u8 AtlasHydraulic_LandformRole(const struct AtlasCell *cell)
 static inline bool8 AtlasHydraulic_Hazard(u16 semantic)
 {
     if ((semantic&3)!=ATLAS_RIVER || !(semantic&0xF0)) return FALSE;
-    return (semantic&0xF0)!=0x70 || AtlasWorld_Generation()<41;
+    u8 code=AtlasHydraulic_Code(semantic);
+    return code!=ATLAS_HYDRAULIC_SMALL_FOOT && code!=ATLAS_HYDRAULIC_PLUNGE_POOL;
 }
 
 // These native bank IDs may have ordinary-water art. An encoded hydraulic

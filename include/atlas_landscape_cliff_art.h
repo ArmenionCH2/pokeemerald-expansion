@@ -89,6 +89,74 @@ static inline bool8 AtlasLandscapeCliff_ReadNeighbor(const u16 *map,s32 x,s32 y,
     return AtlasStream_ReadLocalSemantics(map,x,y,&out->entry,&out->semantic);
 }
 
+/* Generation 44: a measured cliff may stair-step between neighboring ordinal
+ * heights. These are still cells of ONE connected rock face (D8). A height
+ * comparison alone split the crest of the released falls into native brown
+ * walls and square gray Atlas fallback caps. Follow a short, uninterrupted
+ * arm of physical wall, left or right, to discover its actual waterfall row.
+ * Never cross an unrelated hill, an open bench, a gap, or stale stream data.
+ * Immediate banks use the original lip/body/foot junctions unchanged. */
+static inline unsigned AtlasLandscapeCliff_CurtainArm(const u16 *map,s32 x,s32 y,
+    const struct AtlasLandscapeNeighbor near[8],unsigned *side)
+{
+    for (unsigned d=1;d<=3;d+=2)
+    {
+        struct AtlasLandscapeNeighbor a=near[d];
+        s32 step=d==1?1:-1;
+        for (unsigned n=1;n<=7;n++)
+        {
+            unsigned code=AtlasLandscapeCliff_FallCode(a);
+            if (code==ATLAS_HYDRAULIC_SMALL_LIP || code==ATLAS_HYDRAULIC_SMALL_FACE)
+            { *side=d; return code; }
+            if (!AtlasLandscapeCliff_Wall(a) || n==7
+                || !AtlasLandscapeCliff_ReadNeighbor(map,x+step*(s32)(n+1),y,&a))
+                break;
+        }
+    }
+    return ATLAS_HYDRAULIC_NONE;
+}
+
+/* 07C lips in a continuous row, A9 below them, 091 where the
+ * opaque face ends. At a real change of width, use Route119's handed
+ * 074/089 concave joint or a 078/07A heel, rather than individual
+ * boulders. The longitudinal returns keep their own edge beyond the
+ * junction. The GBA draws no new wall: the queried center is solid. */
+static inline u16 AtlasLandscapeCliff_Front(unsigned role,unsigned toward,
+    const struct AtlasLandscapeNeighbor near[8],u8 *base)
+{
+    bool8 west=toward==1;
+    unsigned outside=west?3:1;
+    bool8 outerWall=AtlasLandscapeCliff_Wall(near[outside]);
+    bool8 n=AtlasLandscapeCliff_Wall(near[0]),s=AtlasLandscapeCliff_Wall(near[2]);
+    if (!outerWall && s && n)
+        return west?ATLAS_GORGE_EAST_FACE:ATLAS_GORGE_WEST_FACE;
+    if (role==ATLAS_HYDRAULIC_SMALL_LIP)
+        return outerWall?ATLAS_GORGE_CREST:(west?ATLAS_GORGE_WEST_TURN:ATLAS_GORGE_EAST_TURN);
+    if (!s)
+    {
+        if (!outerWall)
+            return AtlasLandscapeCliff_Side(west,TRUE,near[outside],base);
+        return ATLAS_GORGE_FOOT;
+    }
+    /* Lower shelf opens below a portion of the arm, not the whole return. */
+    if (!AtlasLandscapeCliff_Wall(near[west?5:6]) && outerWall)
+        return west?ATLAS_GORGE_EAST_CONCAVE:ATLAS_GORGE_WEST_CONCAVE;
+    return ATLAS_GORGE_BODY;
+}
+
+/* A known, published D8 center is solid rock even if one of the
+ * extra camera neighbors is not ready yet. Its prefetch draw must not
+ * become a permanent gray template between otherwise native walls.
+ * Use only opaque native body words; incomplete neighbors cannot
+ * establish a transparent edge, new opening or a corner. */
+static inline bool8 AtlasLandscapeCliff_Deferred(u16 *nativeId,u8 *floorMaterial)
+{
+    if (AtlasWorld_Generation()<44) return FALSE;
+    *nativeId=ATLAS_GORGE_BODY;
+    *floorMaterial=ATLAS_GORGE_NATIVE_FLOOR;
+    return TRUE;
+}
+
 /* Screen-oriented native composition on actual ordinal height/solid
  * contours. Read the complete ready 3x3 before selecting a corner; for
  * one thicker return/front, follow a bounded ray across a connected
@@ -112,7 +180,7 @@ static inline bool8 AtlasLandscapeCliff_Art(const u16 *map,s32 x,s32 y,unsigned 
     for (unsigned i=0;i<8;i++)
     {
         if (!AtlasLandscapeCliff_ReadNeighbor(map,x+dx[i],y+dy[i],&near[i]))
-            return FALSE;
+            return AtlasLandscapeCliff_Deferred(nativeId,floorMaterial);
         if (AtlasLandscapeCliff_Lower(near[i],height)) lower|=1u<<i;
         if (AtlasLandscapeCliff_Connected(near[i],height)) solid|=1u<<i;
     }
@@ -140,7 +208,19 @@ static inline bool8 AtlasLandscapeCliff_Art(const u16 *map,s32 x,s32 y,unsigned 
         else
             selected=ATLAS_GORGE_BODY;
     }
-    else if (west!=east && (northSolid || southSolid || (south && (solid&(west?2:8)))))
+    else if (AtlasWorld_Generation()>=44)
+    {
+        unsigned side=0;
+        unsigned role=AtlasLandscapeCliff_CurtainArm(map,x,y,near,&side);
+        if (role)
+            selected=AtlasLandscapeCliff_Front(role,side,near,&base);
+    }
+    if (selected!=0xffff)
+    {
+        *nativeId=selected; *floorMaterial=base;
+        return TRUE;
+    }
+    if (west!=east && (northSolid || southSolid || (south && (solid&(west?2:8)))))
     {
         // A real side cliff continues along the lower valley, including
         // its lower heel. The opaque core is chosen when the lower
@@ -176,7 +256,7 @@ static inline bool8 AtlasLandscapeCliff_Art(const u16 *map,s32 x,s32 y,unsigned 
                 {
                     struct AtlasLandscapeNeighbor outer;
                     if (!AtlasLandscapeCliff_ReadNeighbor(map,x+2*dx[d],y,&outer))
-                        return FALSE;
+                        return AtlasLandscapeCliff_Deferred(nativeId,floorMaterial);
                     side[i]=AtlasLandscapeCliff_Lower(outer,height);
                 }
             }
@@ -190,7 +270,7 @@ static inline bool8 AtlasLandscapeCliff_Art(const u16 *map,s32 x,s32 y,unsigned 
                 {
                     struct AtlasLandscapeNeighbor outer;
                     if (!AtlasLandscapeCliff_ReadNeighbor(map,x,y+(s32)d,&outer))
-                        return FALSE;
+                        return AtlasLandscapeCliff_Deferred(nativeId,floorMaterial);
                     if (AtlasLandscapeCliff_Lower(outer,height))
                     {
                         selected=northSolid?ATLAS_GORGE_BODY:ATLAS_GORGE_CREST;
@@ -201,6 +281,26 @@ static inline bool8 AtlasLandscapeCliff_Art(const u16 *map,s32 x,s32 y,unsigned 
                 }
             }
         }
+    }
+    if (selected==0xffff && AtlasWorld_Generation()>=44)
+    {
+        /* An exposed ramp end can have lower ground to the NORTH (the
+         * legacy classifier only capped a south face). Use connected solid
+         * neighbors regardless of their slope tier to select its real end.
+         * A land-backed solid core without a lower edge uses opaque rock.
+         * Never substitute a floor or change the center's collision. */
+        bool8 e=AtlasLandscapeCliff_Wall(near[1]),w=AtlasLandscapeCliff_Wall(near[3]);
+        bool8 n=AtlasLandscapeCliff_Wall(near[0]),s=AtlasLandscapeCliff_Wall(near[2]);
+        if (e!=w && (!n || !s))
+            selected=AtlasLandscapeCliff_Side(e,!s,near[e?3:1],&base);
+        else if (e && w)
+            selected=!n?ATLAS_GORGE_CREST:!s?ATLAS_GORGE_FOOT:ATLAS_GORGE_BODY;
+        else if (east!=west)
+            selected=AtlasLandscapeCliff_Side(west,!s,near[west?3:1],&base);
+        else if (e!=w)
+            selected=e?ATLAS_GORGE_EAST_FACE:ATLAS_GORGE_WEST_FACE;
+        else
+            selected=s?ATLAS_GORGE_CREST:ATLAS_GORGE_SINGLE_FRONT;
     }
     if (selected==0xffff)
         return FALSE;

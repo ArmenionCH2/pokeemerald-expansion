@@ -4,7 +4,15 @@
  * input are used; the observer never creates terrain or writes game RAM. */
 struct WfScene { int left,y,width,rows; unsigned high,low; };
 
-static unsigned wfCode(unsigned s){return (s&3)==2?(s>>4)&7:0;}
+static unsigned wfCode(unsigned s)
+{
+    unsigned code=(s&3)==2?(s>>4)&15:0;
+    // The Gen44 receiving-basin role is presentation on genuinely
+    // swimmable river, just like ordinary water. Other reserved codes
+    // are not silently masked away by the observer.
+    if(code==8 && core->busRead16(core,symbol("sAtlasGenerationVersion"))>=44)return 0;
+    return code;
+}
 static bool wfRead(int x,int y,unsigned *e,unsigned *s)
 {
     int px,py,lx,ly;trPosition(&px,&py,&lx,&ly);
@@ -253,8 +261,9 @@ static void wfArt(const struct WfScene *w)
 static void wfShot(const char *suffix)
 {
     char path[128];
-    snprintf(path,sizeof path,"build/atlas-emulator/%s-%u-%s.ppm",
-        core->busRead16(core,symbol("sAtlasGenerationVersion"))==43?"g43-elevated-waterfall":"g41-waterfall",core->busRead32(core,symbol("gAtlasWorldSeed")),suffix);
+    unsigned gen=core->busRead16(core,symbol("sAtlasGenerationVersion"));
+    snprintf(path,sizeof path,"build/atlas-emulator/g%u-%s-%u-%s.ppm",gen,
+        gen>=43?"elevated-waterfall":"waterfall",core->busRead32(core,symbol("gAtlasWorldSeed")),suffix);
     shot(path);
 }
 static void wfAnimation(void)

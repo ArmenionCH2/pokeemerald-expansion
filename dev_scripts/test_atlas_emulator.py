@@ -23,7 +23,7 @@ parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC overrid
 parser.add_argument('--underwater-rtc',type=int,help='test-only fixed RTC override for underwater route')
 parser.add_argument('--wildlife-rtc',type=int,help='test-only fixed RTC override for the wildlife route')
 parser.add_argument('--land-food-rtc',type=int,help='test-only fixed RTC override for natural land food route')
-parser.add_argument('--generation',type=int,choices=[34,35,36,37,38,39,40,41,42],help='Explicit historical New Game replay in a verified disposable ROM copy')
+parser.add_argument('--generation',type=int,choices=[34,35,36,37,38,39,40,41,42,43],help='Explicit historical New Game replay in a verified disposable ROM copy')
 parser.add_argument('--legacy150',action='store_true',help='replay the prior 150-species roster in a disposable new-game ROM copy')
 parser.add_argument('--snapshot',type=Path,help='Dump the live journal after world entry instead of the full smoke test')
 args=parser.parse_args()
@@ -36,7 +36,7 @@ if args.tour=='linked-terrain-visual' and args.generation not in (38,39):parser.
 if args.tour=='seabed-visual' and args.generation not in (39,40):parser.error('The seabed witness compares generations 39 and 40')
 if args.tour=='waterfall-visual' and args.generation!=41:parser.error('The ordinary waterfall witness requires generation 41')
 if args.tour=='gorge-visual' and args.generation!=42:parser.error('The gorge witness requires historical generation 42')
-if args.tour=='elevated-waterfall-visual' and args.generation is not None:parser.error('The elevated waterfall witness requires current generation 43')
+if args.tour=='elevated-waterfall-visual' and args.generation not in (None,43):parser.error('The elevated waterfall witness requires current generation or historical generation 43')
 # Historical CLI aliases remain supported.
 if args.smoke_rtc is not None and (args.smoke_rtc<=0 or args.tour or args.save or args.snapshot or args.legacy150):parser.error('--smoke-rtc requires full new-game smoke and positive milliseconds')
 if args.tour in ('rivalry','rivalry-escape'):args.tour=args.tour.replace('rivalry','predation')
@@ -89,9 +89,9 @@ if args.generation is not None:
         if int(size,16)!=1 or kind.lower()!='r' or not 0<=offset<rom.stat().st_size:raise ValueError('Invalid read-only New Game generation marker')
         with rom.open('r+b') as stream:
             stream.seek(offset)
-            if stream.read(1)!=bytes([43]):raise ValueError('Expected production generation 43 marker')
+            if stream.read(1)!=bytes([44]):raise ValueError('Expected production generation 44 marker')
             stream.seek(offset);stream.write(bytes([args.generation]))
-        print(f'HISTORICAL GENERATION {args.generation} NEW GAME ONLY: verified disposable ROM, unchanged production terrain generation 43',flush=True)
+        print(f'HISTORICAL GENERATION {args.generation} NEW GAME ONLY: verified disposable ROM, unchanged production terrain generation 44',flush=True)
     except (ValueError,OSError,subprocess.CalledProcessError) as error:
         parser.error(str(error))
 fixed_habitat_tours=('pride-guard-fixture','rival-warning-fixture','pride-controlled','rally-fixture')
@@ -313,5 +313,5 @@ observer_env=os.environ.copy()
 # The supplied external save carries its own generation. New Game must
 # explicitly prove it used the selected current or historical generation.
 observer_env.pop('ATLAS_EXPECT_GENERATION',None)
-if args.save is None:observer_env['ATLAS_EXPECT_GENERATION']=str(args.generation or 43)
+if args.save is None:observer_env['ATLAS_EXPECT_GENERATION']=str(args.generation or 44)
 subprocess.run([str(exe),str(rom),str(symbols)]+option,cwd=R,check=True,timeout=600,pass_fds=(run_lock.fileno(),),env=observer_env)

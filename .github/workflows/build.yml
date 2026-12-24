@@ -61,6 +61,8 @@ jobs:
           ATLAS_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --generation 41 --tour waterfall-visual
           python3 dev_scripts/test_atlas_emulator.py --generation 42 --tour gorge-visual
           ATLAS_GORGE_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --generation 42 --tour gorge-visual
+          python3 dev_scripts/test_atlas_emulator.py --generation 43 --tour elevated-waterfall-visual
+          ATLAS_ELEVATED_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --generation 43 --tour elevated-waterfall-visual
           python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
           ATLAS_ELEVATED_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
       - name: Native Atlas smoke test

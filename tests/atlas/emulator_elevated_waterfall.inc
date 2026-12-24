@@ -4,8 +4,8 @@
  * save and Continue use the native controls. Never writes game RAM. */
 static void ewWaterArt(int lx,int ly,unsigned e)
 {
-    const unsigned blue[]={0x170,0x190,0x192};
-    if(wfMatchNative(lx,ly,blue,3)!=0xffff)return;
+    const unsigned blue[]={0x170,0x190,0x192,0x188,0x189,0x18a,0x198,0x19a};
+    if(wfMatchNative(lx,ly,blue,core->busRead16(core,symbol("sAtlasGenerationVersion"))>=44?8:3)!=0xffff)return;
     // At a bend the native water plane is composited UNDER the real
     // Atlas bank, not a straight stock square painted over the shore.
     unsigned b[4],m[4],t[4];hyLayers(lx,ly,3,b);hyLayers(lx,ly,2,m);hyLayers(lx,ly,1,t);
@@ -14,6 +14,16 @@ static void ewWaterArt(int lx,int ly,unsigned e)
     uint32_t src=symbol("gMetatiles_General")+16*0x170;
     uint32_t bank=symbol("gAtlasNatureMetatiles")+16*(id-512);
     for(unsigned q=0;q<4;q++){
+        if(b[q]!=core->busRead16(core,src+2*q)||t[q]){
+            fprintf(stderr,"Native water plane mismatch local=(%d,%d) world=(%d,%d) id=%u q=%u word=%04x expected=%04x top=%04x\n",lx,ly,huntX(lx),huntY(ly),id,q,b[q],core->busRead16(core,src+2*q),t[q]);
+            for(int dy=-1;dy<=1;dy++){
+                for(int dx=-1;dx<=1;dx++){
+                    unsigned e,s;bool ready=wfRead(huntX(lx+dx),huntY(ly+dy),&e,&s);
+                    if(ready)fprintf(stderr," %04x:%04x",e,s);else fprintf(stderr," unready");
+                }
+                fputc('\n',stderr);
+            }
+        }
         assert(b[q]==core->busRead16(core,src+2*q)&&!t[q]);
         if(id!=ATLAS_LILY_WATER)assert(m[q]==core->busRead16(core,bank+8+2*q));
     }
@@ -46,6 +56,42 @@ static void ewArt(const struct WfScene *w)
         wfNativeMeta(ax,ay,ids,row==w->rows-1?2:1);
     }
 }
+/* Actual native face words across each connected D8 arm. The Gen43
+ * regression counted only its immediate water edge, allowing a second
+ * gray-block fallback tier behind that pretty edge. Observe the entire
+ * visible contiguous curtain arm, including composed rock/snow floors.
+ * Never include a distant, disconnected cliff or a passable bench. */
+static void ewArmArt(const struct WfScene *w,unsigned generation)
+{
+    struct GgGrid g;ggLoad(&g);unsigned seen=0,native=0,outer=0;
+    static const unsigned ids[]={0x070,0x072,0x073,0x075,0x078,0x07a,
+        0x079,0x07b,0x07d,0x07c,0x091,0x0a9,0x074,0x089,0x088,0x08a,0x090,0x092};
+    for(int side=0;side<2;side++)
+    for(int row=0;row<w->rows;row++)
+    for(int d=1;d<=7;d++){
+        int x=w->left+(side?w->width-1+d:-d),y=w->y+row;
+        int i=ggWorldIndex(&g,x,y);
+        if(!ggGorgeWall(&g,i))break;
+        int lx=i%GG_W,ly=i/GG_W;
+        if(!ggVisibleCell(lx,ly))continue;
+        seen++;outer+=d>1;
+        bool match=wfMatchNative(lx,ly,ids,sizeof(ids)/sizeof(*ids))!=0xffff;
+        for(unsigned d=0;d<4&&!match;d++){
+            int low=ggIndex(lx+ttDx[d],ly+ttDy[d]);
+            if(!ggDry(&g,low))continue;
+            unsigned mat=(g.cells[low].s>>2)&3;
+            if(mat<2)continue;
+            for(unsigned axis=0;axis<2&&!match;axis++)
+            for(unsigned hand=0;hand<2&&!match;hand++)
+                match=ggNativeReturn(lx,ly,hand,mat,axis);
+        }
+        if(match)native++;
+        else printf("NATIVE cliff arm fallback: side=%d row=%d distance=%d\n",side,row,d);
+    }
+    printf("NATIVE full connected curtain-arm artwork: native=%u/%u outer=%u\n",native,seen,outer);
+    assert(seen==(unsigned)w->rows*2+outer);
+    if(generation>=44){assert(outer>0);assert(native==seen);}
+}
 static bool ewLandscape(const struct WfScene *w)
 {
     struct GgGrid g;ggLoad(&g);
@@ -76,6 +122,50 @@ static bool ewLandscape(const struct WfScene *w)
     }
     return true;
 }
+/* Visual topography evidence: native ready/collision cells, not generator
+ * requests. Record row-wise water width and the first physical cliff offset
+ * after the near shore; this distinguishes a curving landform from a fixed
+ * rectangular bank even if both have a valid falling curtain.
+ * The row can contain a ford or a bend; do not mistake absent/streaming cells
+ * for a dry bench. The original shape, paths and art checks remain strict. */
+static void ewSections(const struct WfScene *w)
+{
+    struct GgGrid g;ggLoad(&g);
+    for(int row=-5;row<=w->rows+7;row++){
+        int center=w->left+w->width/2,y=w->y+row;
+        int west=center,east=center,near=999;
+        for(int dx=-9;dx<=9;dx++){
+            int i=ggWorldIndex(&g,center+dx,y);
+            if(i<0||!g.cells[i].ready||!trWater(g.cells[i].e)
+                ||(g.cells[i].s&3)!=2)continue;
+            if(abs(dx)<near){near=abs(dx);west=east=center+dx;}
+        }
+        if(near==999){printf("NATIVE profile %+d: no ready contiguous river\n",row);continue;}
+        for(int side=0;side<2;side++){
+            int sign=side?1:-1,*edge=side?&east:&west;
+            for(int n=0;n<18;n++){
+                int i=ggWorldIndex(&g,*edge+sign,y);
+                if(i<0||!g.cells[i].ready||!trWater(g.cells[i].e)
+                    ||(g.cells[i].s&3)!=2)break;
+                *edge+=sign;
+            }
+        }
+        int cliffOffset[2]={-1,-1},walls[2]={0,0};
+        for(int side=0;side<2;side++){
+            int sign=side?1:-1,edge=side?east:west;
+            for(int d=1;d<=12;d++){
+                int i=ggWorldIndex(&g,edge+d*sign,y);
+                if(i<0||!g.cells[i].ready)break;
+                if(ggGorgeWall(&g,i)){
+                    if(cliffOffset[side]<0)cliffOffset[side]=d;
+                    walls[side]++;
+                }
+            }
+        }
+        printf("NATIVE profile %+d: river=[%+d,%+d] width=%d cliff-offsets=%d/%d D8=%d/%d\n",
+            row,west-center,east-center,east-west+1,cliffOffset[0],cliffOffset[1],walls[0],walls[1]);
+    }
+}
 static bool ewContact(const struct WfScene *w,int side)
 {
     int cx=w->left+(side?w->width:-1);
@@ -104,6 +194,102 @@ static bool ewSwim(const struct WfScene *w)
         assert(wfBlocked(x,y,3,true));wfShot("06-lower-pool");
         assert(hyStep(2,x,y+1)&&core->busRead8(core,symbol("sSwimming")));
         return true;
+    }
+    return false;
+}
+/* Read visible pool art from native tilemap words. Water wider than the
+ * falling curtain needs the same blue native plane, including its true
+ * bends and the blended final row. Do not accept ordinary pale water
+ * merely because movement considers it swimmable. */
+static unsigned ewBasinArt(const struct WfScene *w)
+{
+    struct GgGrid g;ggLoad(&g);
+    unsigned seen=0,outer=0,tailCount=0;
+    for(int i=0;i<GG_N;i++){
+        unsigned e=g.cells[i].e,s=g.cells[i].s;
+        if(!g.cells[i].ready||(s&3)!=2||(s&0xf0)!=0x80)continue;
+        int lx=i%GG_W,ly=i/GG_W;
+        if(!ggVisibleCell(lx,ly))continue;
+        int wx=huntX(lx),wy=huntY(ly),south=ggIndex(lx,ly+1);
+        bool tail=ggWet(&g,south)&&!(g.cells[south].s&0xf0);
+        if(tail){
+            unsigned lower[4],middle[4],top[4];hyLayers(lx,ly,3,lower);hyLayers(lx,ly,2,middle);hyLayers(lx,ly,1,top);
+            unsigned first=core->busRead16(core,symbol("gAtlasSurfaceDepthFirst"));
+            assert((lower[0]&1023)==454 && (lower[1]&1023)==455);
+            assert(lower[2]==(first|0x4800) && lower[3]==(first|0x4c00));
+            unsigned id=e&1023;
+            assert(id>=512);
+            uint32_t bank=symbol("gAtlasNatureMetatiles")+16*(id-512);
+            for(unsigned q=0;q<4;q++){
+                assert(!top[q]);
+                if(id!=ATLAS_LILY_WATER)assert(middle[q]==core->busRead16(core,bank+8+2*q));
+            }
+            tailCount++;
+        }else ewWaterArt(lx,ly,e);
+        seen++;outer+=wx<w->left||wx>=w->left+w->width;
+        assert(wy>w->y+w->rows);
+    }
+    printf("NATIVE receiving basin artwork: %u visible native-blue cells, %u outside curtain, %u blended tail cells\n",seen,outer,tailCount);
+    assert(seen>=(unsigned)w->width+2&&outer>0);
+    return tailCount;
+}
+/* The final pool-to-river contact is visited by ordinary gameplay,
+ * not approximated by a fixture or by moving the camera. Prove the
+ * real feathered water joins its physically contiguous lower river. */
+static bool ewBasinTail(const struct WfScene *w)
+{
+    int y=w->y+w->rows+10,center=w->left+w->width/2;
+    for(int k=0;k<=12;k++){
+        int x=center+(k%2?-(k+1)/2:k/2);
+        unsigned e,s,nextE,nextS;
+        if(!wfRead(x,y,&e,&s)||!wfRead(x,y+1,&nextE,&nextS)
+            ||!wfWater(e,s)||(s&0xf0)!=0x80||!wfWater(nextE,nextS)||(nextS&0xf0))continue;
+        if(!wfRoute(x,y)||!core->busRead8(core,symbol("sSwimming")))continue;
+        frames(0,16);trWait();
+        assert(ewBasinArt(w)>0);
+        wfShot("09-basin-outflow");
+        printf("NATIVE physical receiving basin taper joins ordinary river at %d,%d\n",x,y+1);
+        return true;
+    }
+    return false;
+}
+/* Generation44 receiving basin is real water, not a decorative stamp:
+ * require a broad contiguous marked row and swim with the native controller
+ * across both center and an outer lane of the expanded bed. A real pool
+ * must have at least two cells beyond the unchanged falling curtain. */
+static bool ewBasin(const struct WfScene *w)
+{
+    int center=w->left+w->width/2,base=w->y+w->rows;
+    int bx=0,by=0,left=0,right=0,best=0;
+    for(int row=1;row<=10;row++){
+        int y=base+row,start=0,len=0;
+        for(int x=center-12;x<=center+13;x++){
+            unsigned e,s;
+            if(wfRead(x,y,&e,&s)&&wfWater(e,s)
+                &&(s&0xf0)==0x80){
+                if(!len)start=x;
+                len++;
+            }else{
+                if(len>best){best=len;left=start;right=start+len-1;by=y;}
+                len=0;
+            }
+        }
+    }
+    printf("NATIVE receiving basin: widest continuously marked physical row=%d at y=%d\n",best,by);
+    if(best<w->width+2)return false;
+    // Opposite off-curtain lane: try either reachable wing, not an
+    // invented coordinate. The controller must actually enter the pool
+    // and not walk on a ford masquerading as water.
+    int mid=left+best/2;
+    if(!wfRoute(mid,by)||!core->busRead8(core,symbol("sSwimming")))return false;
+    wfShot("08-expanded-basin");ewBasinArt(w);
+    for(int side=0;side<2;side++){
+        bx=side?right:left;
+        if(bx>=w->left&&bx<w->left+w->width)continue;
+        if(wfRoute(bx,by)&&core->busRead8(core,symbol("sSwimming"))){
+            printf("NATIVE swam center and extended receiving-pool edge: %d,%d -> %d,%d\n",mid,by,bx,by);
+            return ewBasinTail(w);
+        }
     }
     return false;
 }
@@ -157,7 +343,8 @@ static bool ewClimb(const struct WfScene *w,int side)
 }
 static int elevatedWaterfallTour(void)
 {
-    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==43);
+    unsigned generation=core->busRead16(core,symbol("sAtlasGenerationVersion"));
+    assert(generation>=43 && generation<=ATLAS_GENERATION_VERSION);
     assert(!core->busRead8(core,symbol("sAtlasHabitatFixtureMode")));
     trInit();
     unsigned hour=core->busRead8(core,symbol("gLocalTime")+2);assert(hour<24);
@@ -175,8 +362,9 @@ static int elevatedWaterfallTour(void)
         // The GEO landing can sit at a streamed-map seam; walk to the
         // actual camera position before measuring connected landscape.
         if(!wfViewpoint(&w)||!ewLandscape(&w)){fprintf(stderr,"No qualifying full elevated waterfall viewpoint and landmass\n");return 3;}
-        frames(0,64);ltWaitPopup();wfShot("02-full");ewArt(&w);wfAnimation();
+        frames(0,64);ltWaitPopup();wfShot("02-full");ewArt(&w);ewArmArt(&w,generation);ewSections(&w);wfAnimation();
         if(!ewSwim(&w)){fprintf(stderr,"Lower water or upstream hazard contact not reached\n");return 3;}
+        if(generation>=44 && !ewBasin(&w)){fprintf(stderr,"Expanded receiving basin was not genuinely swimmable\n");return 3;}
         if(!ewContact(&w,0)||!ewContact(&w,1)){fprintf(stderr,"Could not walk against both actual cliff returns\n");return 3;}
         if(!wfRoute(bx,by)||!ewClimb(&w,huntDelta(bx,w.left)<0?-1:1)){
             fprintf(stderr,"Native elevated waterfall climb/return not witnessed\n");return 3;

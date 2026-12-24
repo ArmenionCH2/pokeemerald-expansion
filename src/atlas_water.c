@@ -951,11 +951,27 @@ static bool8 OutletSpan(const struct RiverPiece *p,const struct RockOutlet *f,
     if(row<=-12 || row>=f->rows+11)return FALSE;
     *left=f->x-(int)f->width/2;*right=*left+f->width-1;
     int natural=row< -3?-3-row:row>=(int)f->rows+3?row-f->rows-2:0;
-    if(!natural)return TRUE;
-    int lo,hi;NaturalSpan(p,y,&lo,&hi);
-    /* Weighted integer nearest, symmetric for either bending direction. */
-    *left=(*left*(9-natural)+lo*natural+4)/9;
-    *right=(*right*(9-natural)+hi*natural+4)/9;
+    if(natural)
+    {
+        int lo,hi;NaturalSpan(p,y,&lo,&hi);
+        /* Weighted integer nearest, symmetric for either bending direction. */
+        *left=(*left*(9-natural)+lo*natural+4)/9;
+        *right=(*right*(9-natural)+hi*natural+4)/9;
+    }
+    if(AtlasWorld_Generation()>=44 && row>f->rows)
+    {
+        /* A receiving scour basin broadens from the actual waterfall foot.
+         * Shape the physical wet capsule, not just its painted color. It
+         * rejoins the original channel before the established uphill ramp.
+         * Unequal shoulder rows spread the outflow instead of stamping a
+         * symmetric rectangle. Every wet tile is qualified before publish. */
+        static const u8 shape[2][10]={{0,1,2,3,3,3,2,2,1,0},
+                                     {1,2,3,3,3,2,2,1,1,0}};
+        unsigned after=row-f->rows-1;
+        unsigned mirror=(Mix((u32)f->x*0x9e3779b1u^(u32)f->y^gAtlasWorldSeed)>>29)&1;
+        *left-=shape[mirror][after];
+        *right+=shape[mirror^1][after];
+    }
     return TRUE;
 }
 /* Near-bank ecology, cartography and physical collision use the same width.
@@ -1306,7 +1322,12 @@ static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature, bool8 dry
         if(row<0)return level<top?top:level;
         if(row>=rows)
         {
-            if(!dryRock && feature && row==rows)*feature=ATLAS_SMALL_FALL_FOOT;
+            if(!dryRock && feature)
+            {
+                if(row==rows)*feature=ATLAS_SMALL_FALL_FOOT;
+                else if(outlet && AtlasWorld_Generation()>=44 && row<=rows+10)
+                    *feature=ATLAS_PLUNGE_POOL;
+            }
             return level>bottom?bottom:level;
         }
         if(!dryRock && feature)*feature=row?ATLAS_SMALL_FALL_FACE:ATLAS_SMALL_FALL_LIP;
@@ -1417,7 +1438,7 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
         if (terrainHeight > 155 && *valley) margin += 48;
         if(bank && margin<maximum+BankReach(maximum))margin=maximum+BankReach(maximum);
         const struct RockOutlet *outlet=Outlet(sActive,i);
-        if(outlet)margin+=3;
+        if(outlet)margin+=AtlasWorld_Generation()>=44?7:3;
         if (localX < minX - margin || localX > maxX + margin
             || localY < minY - margin || localY > maxY + margin) continue;
         dx = p->bx - p->ax; dy = p->by - p->ay;
@@ -1450,6 +1471,16 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
          * ownership and the minimum cap from preceding overlapping pieces. */
         if (metric > (s64)width*width*unit)
         {
+            unsigned gorgeBench=ATLAS_GORGE_BENCH_WIDTH,gorgeWall=ATLAS_GORGE_WALL_WIDTH;
+            if(gorgeWeight && outlet && AtlasWorld_Generation()>=44)
+            {
+                bool8 east=(s64)px*dy-(s64)py*dx>=0;
+                unsigned pattern=Mix((u32)(sBucketX*WATER_BUCKET+outlet->x)
+                    ^ (u32)(sBucketY*WATER_BUCKET+outlet->y)*0x9E3779B1u ^ gAtlasWorldSeed);
+                AtlasGorge_Section44(localY-outlet->y,outlet->rows,gorgeAlong,east,
+                    (east?GORGE_POSITIVE_RAMP:GORGE_NEGATIVE_RAMP)==gorgeSide,
+                    pattern,&gorgeBench,&gorgeWall);
+            }
             if(bank && terrainHeight>=ATLAS_PLAN_SEA)
             {
                 if((p->widthB&CREEK_FLAG) && (p->widthB&SMALL_FALL_MASK)
@@ -1586,8 +1617,8 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
                             bool8 ramp=gorgeAlong>=-2 && gorgeAlong<=2
                                 && (cross<0?GORGE_NEGATIVE_RAMP:GORGE_POSITIVE_RAMP)==gorgeSide;
                             u8 fit;
-                            gorge=AtlasGorge_Bank(terrainHeight,bed,lo,ramp,&fit);
-                            if(outlet && lo<=3 && localY>=outlet->y && localY<outlet->y+outlet->rows
+                            gorge=AtlasGorge_BankSized(terrainHeight,bed,lo,gorgeBench,gorgeWall,ramp,&fit);
+                            if(outlet && lo<=gorgeBench && localY>=outlet->y && localY<outlet->y+outlet->rows
                                 && terrainHeight>=bed+ATLAS_GORGE_WALL_RISE)
                             {
                                 /* Expose true transverse rock at the sill. End it in
@@ -1596,6 +1627,9 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
                                 if(lo==1 || (remaining==2 && lo==2) || remaining>=3)
                                 {gorge=ATLAS_GORGE_WALL;fit=terrainHeight;}
                             }
+                            if(outlet && AtlasWorld_Generation()>=44 && gorgeWeight<=4
+                                && gorge==ATLAS_GORGE_WALL)
+                                gorge=ATLAS_GORGE_FLANK;
                             if(gorge==ATLAS_GORGE_FLANK && gorgeWeight==16
                                 && (gorgeAlong== -3 || gorgeAlong==3)
                                 && (cross<0?GORGE_NEGATIVE_RAMP:GORGE_POSITIVE_RAMP)==gorgeSide)
@@ -1641,9 +1675,10 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
                     }
                 }
             }
-            if(terrainHeight>155 && gorgeWeight
-                && metric<=(s64)(width+ATLAS_GORGE_BENCH_WIDTH)*(width+ATLAS_GORGE_BENCH_WIDTH)*unit)
-                *valley=0;
+            if(terrainHeight>155 && gorgeWeight)
+            {
+                if(metric<=(s64)(width+gorgeBench)*(width+gorgeBench)*unit)*valley=0;
+            }
             else if (terrainHeight > 155 && !gorgeWeight)
                 for (cap = 0; cap < 4 && cap < *valley; cap++)
                 {
@@ -1721,7 +1756,7 @@ static u16 RiverNear(s32 x,s32 y,u8 padding,u8 creekOnly)
             u16 tip=TipWidth(p);
             s32 maximum=tip>p->width?tip:p->width;
             const struct RockOutlet *outlet=Outlet(bucket,i);
-            s32 margin=maximum+padding+(outlet?3:0);
+            s32 margin=maximum+padding+(outlet?(AtlasWorld_Generation()>=44?7:3):0);
             if(x<(p->ax<p->bx?p->ax:p->bx)-margin || x>(p->ax>p->bx?p->ax:p->bx)+margin
              || y<(p->ay<p->by?p->ay:p->by)-margin || y>(p->ay>p->by?p->ay:p->by)+margin)continue;
             s32 dx=p->bx-p->ax,dy=p->by-p->ay,px=x-p->ax,py=y-p->ay;
