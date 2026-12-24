@@ -47,9 +47,9 @@ static void CheckRoster(void)
     unsigned perSector[ATLAS_RANGE_SECTORS]={0};
     unsigned opposite[ATLAS_RANGE_SECTORS/2]={0};
     unsigned speciesCount=0,seedChanged=0;
-    assert(COUNT(sLandPools)==352 && COUNT(sWaterPools)==48);
-    assert(sLandPoolStarts[POOL_UPLAND][4]==352);
-    assert(sWaterPoolStarts[ATLAS_COLD_SEA][4]==48);
+    assert(COUNT(sLandPools)==428 && COUNT(sWaterPools)==72);
+    assert(sLandPoolStarts[POOL_UPLAND][4]==428);
+    assert(sWaterPoolStarts[ATLAS_COLD_SEA][4]==72);
     for (unsigned i=0;i<COUNT(sLandPools)+COUNT(sWaterPools);i++)
     {
         u16 id=i<COUNT(sLandPools)?sLandPools[i]:sWaterPools[i-COUNT(sLandPools)];
@@ -71,13 +71,13 @@ static void CheckRoster(void)
         for (unsigned seed=0;seed<COUNT(sSeeds);seed++)
             assert(AtlasRange_Mask(id,sSeeds[seed])==AtlasRange_Mask(family,sSeeds[seed]));
     }
-    assert(speciesCount==400 && seedChanged>300);
+    assert(speciesCount==500 && seedChanged>375);
     for (unsigned sector=0;sector<ATLAS_RANGE_SECTORS;sector++)
     {
         // Every longitude band has a meaningful but distinctly incomplete
         // potential roster. Species with valid habitat still need to be found.
-        assert(perSector[sector]>=100 && perSector[sector]<=350);
-        printf("Potential range sector %u: %u/400 species\n",sector,perSector[sector]);
+        assert(perSector[sector]>=125 && perSector[sector]<=437);
+        printf("Potential range sector %u: %u/500 species\n",sector,perSector[sector]);
         if (sector<ATLAS_RANGE_SECTORS/2)
         {
             unsigned other=perSector[sector+ATLAS_RANGE_SECTORS/2],minimum=perSector[sector]<other?perSector[sector]:other;
@@ -181,12 +181,41 @@ static u16 ExpectedLandSpecies(const struct AtlasRangeContext *range,
 
 static bool8 WaterMember(u16 id,unsigned pool,u8 rarity)
 {
-    if(id==SPECIES_MARILL && pool==ATLAS_RIVER && rarity==ATLAS_POKEMON_UNCOMMON)
-        return TRUE;
     if (!pool || pool>=COUNT(sWaterPoolStarts) || rarity>=4) return FALSE;
     for (u16 i=sWaterPoolStarts[pool][rarity];i<sWaterPoolStarts[pool][rarity+1];i++)
         if (id==sWaterPools[i]) return TRUE;
+    for (unsigned i=sWaterSupplementStarts[pool][rarity];i<sWaterSupplementStarts[pool][rarity+1];i++)
+        if (id==sWaterSupplements[i]) return TRUE;
     return FALSE;
+}
+
+static unsigned ExpectedWaterPool(const struct AtlasCell *c, u8 basin, unsigned layer)
+{
+    if(c->waterform!=ATLAS_SEA)return c->waterform;
+    if(basin<=89 && layer==ATLAS_LAYER_UNDERWATER)return ATLAS_DEEP_SEA;
+    if(c->temperature<135)return ATLAS_COLD_SEA;
+    return basin<=111?ATLAS_OFFSHORE_SEA:ATLAS_SEA;
+}
+
+static u16 ExpectedWaterSpecies(const struct AtlasRangeContext *range,
+    const struct AtlasCell *cell,u8 basin,u32 hash,u8 rarity,unsigned layer)
+{
+    unsigned pool=ExpectedWaterPool(cell,basin,layer);
+    u16 eligible[32];
+    unsigned count=0;
+    for(unsigned i=sWaterPoolStarts[pool][rarity];i<sWaterPoolStarts[pool][rarity+1];i++)
+    {
+        u16 id=sWaterPools[i];
+        if(AtlasRange_Allows(range,id))
+        {assert(count<COUNT(eligible));eligible[count++]=id;}
+    }
+    for(unsigned i=sWaterSupplementStarts[pool][rarity];i<sWaterSupplementStarts[pool][rarity+1];i++)
+    {
+        u16 id=sWaterSupplements[i];
+        if(AtlasRange_Allows(range,id))
+        {assert(count<COUNT(eligible));eligible[count++]=id;}
+    }
+    return count?eligible[Mix(hash^0x6A09E667u)%count]:SPECIES_NONE;
 }
 
 static bool8 MarineCold(u16 id)
@@ -252,6 +281,7 @@ static void CheckSelection(void)
     unsigned secondaryPenguins=0,primaryPenguins=0,secondaryMarill=0,primaryMarill=0,secondaryMarillLayers=0;
     unsigned perSector[ATLAS_RANGE_SECTORS]={0};
     unsigned waterTierHits[7][4]={{0}};
+    unsigned newMarineSecondary[3]={0};
     unsigned bankSpecies[2]={0};
     unsigned forestSectorSpecies[ATLAS_RANGE_SECTORS]={0};
     static bool8 forestSeen[ATLAS_RANGE_SECTORS][NUM_SPECIES];
@@ -304,6 +334,11 @@ static void CheckSelection(void)
                         &parity,&mixed,&removed,&extra);
                     assert(selected==!!expected && a.species==expected);
                     uniformParity+=parity;mixedDraws+=mixed;removedDraws+=removed;extraDraws+=extra;
+                }
+                else
+                {
+                    u16 expected=ExpectedWaterSpecies(&range,&cell,c->basin,hash,ExpectedRarity(hash),layer);
+                    assert(selected==!!expected && a.species==expected);
                 }
                 if (!selected)
                 {
@@ -358,11 +393,17 @@ static void CheckSelection(void)
                 }
                 else
                 {
-                    unsigned pool=AtlasWaterSuitability_Pool(&cell,c->basin,layer);
+                    unsigned pool=ExpectedWaterPool(&cell,c->basin,layer);
+                    assert(pool==AtlasWaterSuitability_Pool(&cell,c->basin,layer));
+                    if(pool==ATLAS_DEEP_SEA)assert(layer==ATLAS_LAYER_UNDERWATER);
+                    if(pool==ATLAS_COLD_SEA)assert(cell.waterform==ATLAS_SEA && cell.temperature<135);
                     assert(AtlasAquatic_Species(id) && WaterMember(id,pool,a.rarity));
                     if (MarineCold(id)) assert(cell.waterform==ATLAS_SEA && cell.temperature<135);
                     if (Deep(id)) assert(cell.waterform==ATLAS_SEA && layer==ATLAS_LAYER_UNDERWATER && c->basin<=ATLAS_PLAN_SEA-32);
                     if (id==SPECIES_FLOATZEL) assert(cell.waterform==ATLAS_RIVER);
+                    if (id==SPECIES_TENTACOOL && pool==ATLAS_COLD_SEA) newMarineSecondary[0]++;
+                    if (id==SPECIES_TENTACRUEL && pool==ATLAS_SEA) newMarineSecondary[1]++;
+                    if (id==SPECIES_STARYU && pool==ATLAS_SEA) newMarineSecondary[2]++;
                     if (id==SPECIES_MARILL)
                     {
                         assert((cell.waterform==ATLAS_RIVER || cell.waterform==ATLAS_LAKE)
@@ -393,6 +434,9 @@ static void CheckSelection(void)
     assert(secondaryPenguins==7 && primaryPenguins==7 && secondaryMarill>0
         && primaryMarill>0 && secondaryMarillLayers==3);
     assert(bankSpecies[0]==3 && bankSpecies[1]==3);
+    assert(newMarineSecondary[0]>0 && newMarineSecondary[1]>0 && newMarineSecondary[2]>0);
+    printf("PASS approved marine secondary births: %u cold Tentacool, %u shallow Tentacruel, %u shallow Staryu\n",
+        newMarineSecondary[0],newMarineSecondary[1],newMarineSecondary[2]);
     puts("PASS Bibarel/Lombre freshwater-margin approximation across floodplain and humid-valley branches");
     printf("PASS supplementary memberships: all 3 penguins selected in cool coastal pools; %u river Marill across both layers\n",secondaryMarill);
     for (unsigned h=1;h<7;h++)
@@ -415,7 +459,7 @@ static void CheckSelection(void)
         if (!seen[id]) {fprintf(stderr,"Missing synthetic selection for species %u\n",id);missing++;}
     }
     assert(missing==0);
-    printf("PASS complete synthetic roster 400/400; %u/%u candidate selections, %u aquatic\n",totalSelected,totalCandidates,waterSelected);
+    printf("PASS complete synthetic roster 500/500; %u/%u candidate selections, %u aquatic\n",totalSelected,totalCandidates,waterSelected);
 }
 
 static void CheckRejected(void)

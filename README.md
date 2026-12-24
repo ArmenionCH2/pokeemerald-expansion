@@ -95,8 +95,8 @@ again to surface. Watch the air gauge and check depth in **Start → GEO TP**.
 Try **Coast** or **Lake shore** to compare regional swimmers. Offshore
 and deep ocean basins have distinct wildlife; there are cold-sea specialists
 without treating cold freshwater as seawater.
-The active [regional roster](docs/atlas/REGIONAL_SPECIES.md) contains 400 default
-species (352 land and 48 aquatic). The [habitat accuracy audit](docs/atlas/HABITAT_ACCURACY.md)
+The active [regional roster](docs/atlas/REGIONAL_SPECIES.md) contains 500 default
+species (428 land and 72 aquatic). See [500-species expansion](docs/atlas/ROSTER_500.md). The [habitat accuracy audit](docs/atlas/HABITAT_ACCURACY.md)
 distinguishes broad habitat rules from individual ecological fidelity.
 The [ecological range calibration](docs/atlas/ECOLOGICAL_RANGES.md) constrains
 families to overlapping seed-dependent regions, separates freshwater and marine

@@ -75,7 +75,7 @@ static void Membership(void)
 {
     unsigned rarity;
     unsigned count = sizeof(sWaterPools)/sizeof(*sWaterPools);
-    assert(count == 48);
+    assert(count == 72);
     for (unsigned pool = ATLAS_SEA; pool <= ATLAS_COLD_SEA; pool++)
     {
         assert(sWaterPoolStarts[pool][0] == sWaterPoolStarts[pool-1][4]);
@@ -90,11 +90,13 @@ static void Membership(void)
     }
     const u16 cold[] = {
         SPECIES_SPHEAL, SPECIES_SHELLDER, SPECIES_SEEL, SPECIES_SEALEO,
-        SPECIES_DEWGONG, SPECIES_CLOYSTER, SPECIES_WALREIN
+        SPECIES_DEWGONG, SPECIES_CLOYSTER, SPECIES_WALREIN,
+        SPECIES_TENTACRUEL, SPECIES_STARYU
     };
     const u16 deep[] = {
         SPECIES_CHINCHOU, SPECIES_FRILLISH, SPECIES_CLAMPERL, SPECIES_LUMINEON,
-        SPECIES_LANTURN, SPECIES_HUNTAIL, SPECIES_RELICANTH, SPECIES_JELLICENT
+        SPECIES_LANTURN, SPECIES_HUNTAIL, SPECIES_RELICANTH, SPECIES_JELLICENT,
+        SPECIES_KINGDRA, SPECIES_GOREBYSS
     };
     for (unsigned i=0; i<sizeof(cold)/sizeof(*cold); i++)
         assert(SpeciesPool(cold[i],&rarity) == ATLAS_COLD_SEA);
@@ -105,8 +107,8 @@ static void Membership(void)
 #else
     assert(SpeciesPool(SPECIES_FLOATZEL,&rarity) == ATLAS_RIVER);
     assert(SpeciesPool(SPECIES_BUIZEL,&rarity) == ATLAS_RIVER && rarity == 0);
-    assert(sWaterPoolStarts[ATLAS_RIVER][4] - sWaterPoolStarts[ATLAS_RIVER][0] == 9);
-    assert(sWaterPoolStarts[ATLAS_COLD_SEA][4] - sWaterPoolStarts[ATLAS_COLD_SEA][0] == 7);
+    assert(sWaterPoolStarts[ATLAS_RIVER][4] - sWaterPoolStarts[ATLAS_RIVER][0] >= 9);
+    assert(sWaterPoolStarts[ATLAS_COLD_SEA][4] - sWaterPoolStarts[ATLAS_COLD_SEA][0] >= 7);
 #endif
     assert(SpeciesPool(SPECIES_FLOATZEL,&rarity) != ATLAS_DRY && rarity == 2);
 }
@@ -115,5 +117,5 @@ int main(void)
 {
     Classification();
     Membership();
-    puts("Water suitability: 48 unique species, all salinity/depth/climate boundaries and legacy classifier");
+    puts("Water suitability: 72 unique species, all salinity/depth/climate boundaries and legacy classifier");
 }

@@ -1,8 +1,9 @@
 /* Native ecological-range witness. Normal fixed-RTC river world, real keys,
  * no roster substitution, ROM patch, position write or save injection.
  * Reuse the layer observer's transactional native ownership assertions.
- * The expected immutable birth is forecast independently on real terrain:
- * seed 1571784640, freshwater river (22114211,-5532741), submerged layer. */
+ * The native-confirmed immutable birth is forecast independently on real
+ * ground: seed 1571784640, freshwater river (22114201,-5532764), submerged
+ * layer, native tile 558. Roster 500 changed the former Marill birth draw. */
 static unsigned riverMarillSeen, riverMarillNear;
 static void riverMarillObserve(void)
 {
@@ -14,7 +15,7 @@ static void riverMarillObserve(void)
         if(!(view.mask&(1u<<i)))continue;
         struct LayerKey key=view.native[i];
         if(key.species!=SPECIES_MARILL || key.layer!=1
-           || key.x!=22114211u || (s32)key.y!=-5532741)continue;
+           || key.x!=22114201u || (s32)key.y!=-5532764)continue;
         assert(view.generation[i] && layerFind(&view,key));
         if(!riverMarillSeen)
         {
@@ -59,13 +60,20 @@ static int riverMarillTour(void)
         riverMarillFrames(1,4);riverMarillFrames(0,20);
         riverMarillFrames(34,180);riverMarillFrames(0,60);
     }
-    // Bounded real traversal allows a resident to enter the native roster.
-    for(unsigned i=0;i<12 && !riverMarillNear;i++)
+    // The enlarged roster's independently verified Marill birth lies
+    // farther upriver than the historical route. Walk/swim West then North
+    // through the real generation-34 diveable rectangle to its vicinity.
+    // Re-dive on the stationary river surface when breath expires.
+    for(unsigned i=0;i<120 && !riverMarillNear;i++)
     {
         if(!core->busRead16(core,layerBreath) && core->busRead8(core,symbol("sSwimming")))
-            riverMarillFrames(1,4);
-        riverMarillFrames(0,20);riverMarillFrames(i%3==0?130:i%3==1?34:66,160);
-        riverMarillFrames(0,90);
+        {riverMarillFrames(1,4);riverMarillFrames(0,20);}
+        uint32_t save=core->busRead32(core,symbol("gSaveBlock1Ptr"));
+        int32_t px=(int32_t)(core->busRead16(core,save+0x139c+2*0xfb) | (uint32_t)core->busRead16(core,save+0x139c+2*0xfc)<<16)*20+core->busRead16(core,save);
+        int32_t py=(int32_t)(core->busRead16(core,save+0x139c+2*0xfd) | (uint32_t)core->busRead16(core,save+0x139c+2*0xfe)<<16)*20+core->busRead16(core,save+2);
+        px=(px%40075000+40075000)%40075000;
+        unsigned keys=px>22114201?34:px<22114200?18:py>-5532762?66:py< -5532763?130:0;
+        riverMarillFrames(keys,20);riverMarillFrames(0,8);
     }
     return riverMarillSeen && riverMarillNear?0:3;
 }

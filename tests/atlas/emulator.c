@@ -32,7 +32,9 @@ static void mapCaveArchiveCheck(void);
 static void mapSnapshot(struct AtlasSaveState *state);
 static unsigned mapExactCount(const struct AtlasSaveState *state,unsigned layer);
 static void mapCheckHistoryLayer(const struct AtlasSaveState *a,const struct AtlasSaveState *b,unsigned layer);
+static bool8 startMenuReady(void);
 static void waitForStartMenu(void);
+static void openStartMenu(void);
 struct ActorView { uint32_t generation[3]; uint16_t x[3], y[3]; unsigned mask; };
 
 /* Pinned ARM layouts: AtlasActorAdmissionSlot=28, ObjectEvent=0x24,
@@ -714,8 +716,18 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
         if (focus==20 && type!=21) continue;
         if((focus==1 && type!=24 && type!=25) || (focus==2 && type!=26) || (focus==3 && type!=27) || (focus==4 && type!=28) || (focus==5 && type!=29) || (focus==6 && type!=30) || (focus==7 && type!=31) || (focus==8 && type!=5 && type!=26 && type!=30) || (focus==9 && type!=32) || (focus==10 && type!=33 && type!=34) || (focus==11 && type!=2) || (focus==12 && type!=35) || (focus==13 && type!=3 && type!=11 && type!=20) || (focus==14 && type!=17) || (focus==15 && (type<36 || type>38)) || (focus==16 && type!=39) || (focus==17 && type!=40) || (focus==18 && (type<41 || type>42)) || (focus==19 && (type<43 || type>44)))continue;
         unsigned isShore=(type>=2 && type<=4) || type==20 || type==11 || type==22 || type==27 || type==35;
-        press(8);
-        for (unsigned i=0;core->busRead8(core,cursor)!=3 && i<8;i++) press(128);
+        openStartMenu();
+        assert(core->busRead8(core,symbol("sNumStartMenuActions"))>3);
+        assert(core->busRead8(core,symbol("sCurrentStartMenuActions")+3)==15); // MENU_ACTION_GEO
+        for (unsigned i=0;core->busRead8(core,cursor)!=3 && i<8;i++)
+        {
+            unsigned before=core->busRead8(core,cursor);press(128);
+            printf("GEO nav type=%u attempt=%u cursor %u -> %u callback=%08x ready=%u\n",
+                type,i,before,core->busRead8(core,cursor),
+                core->busRead32(core,symbol("gMenuCallback")),startMenuReady());
+        }
+        if(core->busRead8(core,cursor)!=3)
+            shot("build/atlas-emulator/geo-cursor-failure.ppm");
         assert(core->busRead8(core,cursor)==3);press(1);
         for(unsigned i=0;i<120 && core->busRead32(core,main+4)!=(geo|1);i++)frames(0,1);
         if(core->busRead32(core,main+4)!=(geo|1))shot("build/atlas-emulator/geo-entry-failure.ppm");
@@ -3175,6 +3187,33 @@ static void waitForStartMenu(void)
         core->busRead32(core,symbol("gPaletteFade")+12));
     assert(FALSE);
 }
+/* GEO transitions may return the field callback several frames before the
+ * player's held movement settles. Pulse START only on an observed stationary
+ * field, then wait for the actual input handler, never a stale cursor value.
+ * No game state writes: bounded neutral frames and native key presses only. */
+static void openStartMenu(void)
+{
+    uint32_t main=symbol("gMain"),cb1=symbol("CB1_Overworld"),cb2=symbol("CB2_Overworld");
+    uint32_t lock=symbol("sLockFieldControls"),fade=symbol("gPaletteFade"),avatar=symbol("gPlayerAvatar");
+    uint32_t callback=symbol("gMenuCallback"),handler=symbol("HandleStartMenuInput");
+    unsigned begin=elapsedFrames;
+    while(elapsedFrames-begin<600)
+    {
+        if(startMenuReady()&&core->busRead32(core,callback)==(handler|1))return;
+        if(core->busRead32(core,main)==(cb1|1) && core->busRead32(core,main+4)==(cb2|1)
+            && !core->busRead8(core,lock) && !(core->busRead32(core,fade+12)&0x80000000u)
+            && !core->busRead8(core,avatar+3))
+        {
+            frames(8,2);frames(0,30);
+        }
+        else frames(0,1);
+    }
+    shot("build/atlas-emulator/geo-start-menu-failure.ppm");
+    fprintf(stderr,"GEO START timeout CB1=%08x CB2=%08x lock=%u transition=%u callback=%08x\n",
+        core->busRead32(core,main),core->busRead32(core,main+4),core->busRead8(core,lock),
+        core->busRead8(core,avatar+3),core->busRead32(core,callback));
+    assert(FALSE);
+}
 static uint32_t fixtureCall(const char *name,const uint32_t *args,unsigned count);
 static int presentationTour(const char *manifest,int waterLayer,unsigned alternate)
 {
@@ -3198,11 +3237,15 @@ static int presentationTour(const char *manifest,int waterLayer,unsigned alterna
     uint32_t faded=symbol("gPlttBufferFaded"),unfaded=symbol("gPlttBufferUnfaded"),fade=symbol("gPaletteFade"),bitmap=symbol("sSpriteTileAllocBitmap");
     uint32_t swim=0;
     unsigned waterStarts=0, waterCycles=0;
+    // Camera streaming and actor rebind are synchronous native operations.
+    // A host display-frame sample can interrupt culling even on dry land.
+    // Use the same bounded transaction observer for every presentation.
+    layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");
+    layerFault=symbol("sLayerFault");layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");
+    layerCamera=symbol("sAtlasCameraUpdating");
     if(waterLayer>=0)
     {
-        layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");
-        layerFault=symbol("sLayerFault");layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");
-        layerCamera=symbol("sAtlasCameraUpdating");swim=symbol("sSwimming");
+        swim=symbol("sSwimming");
         // Same key-only river swim used by the existing aquatic/group tours.
         layerFrames(0,240);layerFrames(34,100);layerFrames(130,140);layerFrames(34,130);layerFrames(0,60);
         if(!core->busRead8(core,swim))goto presentationReport;
@@ -3242,14 +3285,21 @@ static int presentationTour(const char *manifest,int waterLayer,unsigned alterna
             }
         }
         frames(key?key|2:0,1);
+        struct LayerView lv=observeLayers();
+        if(incompleteSince)
+        {
+            // A partial frame is not a native presentation receipt. The
+            // observer asserts the existing maximum five-frame transaction;
+            // all settled ownership, OAM and animation checks still run.
+            memset(last,0,sizeof(last));continue;
+        }
         if(waterLayer>=0)
         {
-            struct LayerView lv=observeLayers();
-            if(core->busRead8(core,layerUpdating)||core->busRead8(core,layerCamera)
-               ||lv.layer!=(unsigned)waterLayer||!core->busRead8(core,swim))
+            if(lv.layer!=(unsigned)waterLayer||!core->busRead8(core,swim))
             {memset(last,0,sizeof(last));continue;}
             if(!waterStarts++)checkBed(waterLayer);
         }
+        else assert(!lv.layer);
         struct ActorView v=actors();unsigned live=0,distinct=0,needMap=0;
         for(unsigned i=0;i<3;i++)
         {
@@ -3385,6 +3435,11 @@ static int presentationTour(const char *manifest,int waterLayer,unsigned alterna
         if(complete && t>=1200)break;
     }
 presentationReport:;
+    // Do not let the last partial frame escape the bounded check when the
+    // tour stops at its iteration limit.
+    for(unsigned t=0;incompleteSince && t<6;t++){frames(0,1);observeLayers();}
+    assert(!incompleteSince);
+    printf("PRESENTATION transaction_frames=%u maximum_unresolved_frames=%u\n",incompleteEvents,incompleteMax);
     unsigned passed=1;
     for(unsigned i=0;i<n;i++)
     {
@@ -3404,6 +3459,7 @@ presentationReport:;
 #include "emulator_rally.inc"
 #include "emulator_map.inc"
 #include "emulator_habitat.inc"
+#include "emulator_roster500_water.inc"
 
 int main(int argc,char **argv)
 {
@@ -3429,6 +3485,7 @@ int main(int argc,char **argv)
     int habitatPenguin=argc==4 && !strcmp(argv[3],"--habitat-penguin");
     int habitatWoodland=argc==4 && !strcmp(argv[3],"--habitat-woodland");
     int riverMarill=argc==4 && !strcmp(argv[3],"--river-marill");
+    int roster500Water=argc==4 && !strcmp(argv[3],"--roster500-water");
     int mapV2Fixture=argc==4 && !strcmp(argv[3],"--map-v2-continue-fixture");
     int waterFood=argc==4 && !strcmp(argv[3],"--water-food");
     int landFood=argc==4 && (!strcmp(argv[3],"--land-food") || !strncmp(argv[3],"--land-food-rtc=",16));
@@ -3456,10 +3513,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=(rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
         if(smokeRtc)
         {
             char *end;long long value=strtoll(argv[3]+12,&end,10);
@@ -3522,6 +3579,7 @@ int main(int argc,char **argv)
     if(mapRevamp){mapRevampTour(sav1);core->deinit(core);return 0;}
     if(habitatSand || habitatPenguin || habitatWoodland){int result=habitatObservation(habitatWoodland?2:habitatPenguin?1:0);core->deinit(core);return result;}
     if(riverMarill){int result=riverMarillTour();core->deinit(core);return result;}
+    if(roster500Water){int result=roster500WaterTour();core->deinit(core);return result;}
     if(mapV2Fixture){mapV2ContinueFixture(sav1);core->deinit(core);return 0;}
     if(rally){int result=rallyTour(rallyFixture);core->deinit(core);return result;}
     if(prideControlled){int result=prideControlledTour();core->deinit(core);return result;}

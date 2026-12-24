@@ -1,5 +1,8 @@
-medium,habitat,rarity,species,reason,source
-LAND,COAST,COMMON,PIPLUP,Family continuity on cool shores under existing COOL_SHORE gate; Atlas-authored secondary terrestrial birth habitat.,src/data/pokemon/species_info/gen_4_families.h:442-670
-LAND,COAST,UNCOMMON,PRINPLUP,Dex describes icy seas; cool-shore secondary pool avoids restricting all births to tundra while keeping the existing shore and temperature gate.,src/data/pokemon/species_info/gen_4_families.h:442-670
-LAND,COAST,RARE,EMPOLEON,Cool-shore family continuity under existing COOL_SHORE gate; no aquatic movement capability added.,src/data/pokemon/species_info/gen_4_families.h:442-670
-WATER,RIVER,UNCOMMON,MARILL,Freshwater swimmer; inland route water encounters and water-repellent fur support a river extension without a marine assignment.,src/data/pokemon/species_info/gen_2_families.h:2373-2445;src/data/wild_encounters.json
+medium,habitat,rarity,species,reason,source,temperature_policy
+LAND,COAST,COMMON,PIPLUP,Family continuity on cool shores under existing COOL_SHORE gate; Atlas-authored secondary terrestrial birth habitat.,src/data/pokemon/species_info/gen_4_families.h:442-670,
+LAND,COAST,UNCOMMON,PRINPLUP,Dex describes icy seas; cool-shore secondary pool avoids restricting all births to tundra while keeping the existing shore and temperature gate.,src/data/pokemon/species_info/gen_4_families.h:442-670,
+LAND,COAST,RARE,EMPOLEON,Cool-shore family continuity under existing COOL_SHORE gate; no aquatic movement capability added.,src/data/pokemon/species_info/gen_4_families.h:442-670,
+WATER,RIVER,UNCOMMON,MARILL,Freshwater swimmer; inland route water encounters and water-repellent fur support a river extension without a marine assignment.,src/data/pokemon/species_info/gen_2_families.h:2373-2445;src/data/wild_encounters.json,
+WATER,COLD_SEA,COMMON,TENTACOOL,Four Island Icefall Cave back water encounters establish cold-water tolerance and shared marine pool with Tentacruel; retains BOTH layers.,src/data/wild_encounters.json#MAP_FOUR_ISLAND_ICEFALL_CAVE_BACK,BOTH_SEA_TEMPERATURES
+WATER,SEA,RARE,TENTACRUEL,One Island Kindle Road and Treasure Beach water encounters establish shallow marine affinity as well as the primary cold-sea placement; retains BOTH layers.,src/data/wild_encounters.json#MAP_ONE_ISLAND_KINDLE_ROAD;MAP_ONE_ISLAND_TREASURE_BEACH,BOTH_SEA_TEMPERATURES
+WATER,SEA,COMMON,STARYU,Lilycove City and Vermilion City fishing encounters establish coastal marine affinity in addition to the primary cold-sea placement; shares sea pool with Starmie.,src/data/wild_encounters.json#MAP_LILYCOVE_CITY;MAP_VERMILION_CITY,BOTH_SEA_TEMPERATURES

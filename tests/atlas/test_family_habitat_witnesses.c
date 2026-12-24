@@ -32,7 +32,7 @@ static const struct FamilyWitness sWitnesses[] =
         {SPECIES_WATCHOG, 32404410, -4844431},
     }},
     {42u, POOL_GRASSLAND, 3, {
-        {SPECIES_PICHU, 9862211, -5677961},
+        {SPECIES_PICHU, 9862218, -5678003},
         {SPECIES_PIKACHU, 9862167, -5677974},
         {SPECIES_RAICHU, 9862254, -5677979},
     }},
@@ -41,27 +41,27 @@ static const struct FamilyWitness sWitnesses[] =
         {SPECIES_FORRETRESS, 37205075, 7448996},
     }},
     {42u, POOL_GRASSLAND, 2, {
-        {SPECIES_POOCHYENA, 9340417, -6928092},
-        {SPECIES_MIGHTYENA, 9340443, -6928101},
+        {SPECIES_POOCHYENA, 9340421, -6928002},
+        {SPECIES_MIGHTYENA, 9340426, -6928099},
     }},
     {42u, POOL_FOREST, 2, {
-        {SPECIES_RATTATA, 15810816, 1198137},
-        {SPECIES_RATICATE, 15810808, 1198137},
+        {SPECIES_RATTATA, 15810783, 1198204},
+        {SPECIES_RATICATE, 15810787, 1198134},
     }},
     {42u, POOL_GRASSLAND, 2, {
         {SPECIES_SENTRET, 33552420, -5365434},
-        {SPECIES_FURRET, 33552368, -5365385},
+        {SPECIES_FURRET, 33552371, -5365451},
     }},
     {42u, POOL_GRASSLAND, 2, {
-        {SPECIES_SKWOVET, 678315, 3385891},
-        {SPECIES_GREEDENT, 678349, 3385885},
+        {SPECIES_SKWOVET, 678286, 3385931},
+        {SPECIES_GREEDENT, 678348, 3385901},
     }},
     {1704718496u, POOL_GRASSLAND, 2, {
-        {SPECIES_PATRAT, 20402777, 4011020},
+        {SPECIES_PATRAT, 20402758, 4011011},
         {SPECIES_WATCHOG, 20402802, 4011045},
     }},
     {1704718496u, POOL_GRASSLAND, 3, {
-        {SPECIES_PICHU, 15915166, -6719799},
+        {SPECIES_PICHU, 15915186, -6719817},
         {SPECIES_PIKACHU, 15915218, -6719747},
         {SPECIES_RAICHU, 15915169, -6719713},
     }},
@@ -70,8 +70,8 @@ static const struct FamilyWitness sWitnesses[] =
         {SPECIES_FORRETRESS, 28125531, -6094636},
     }},
     {1704718496u, POOL_FOREST, 2, {
-        {SPECIES_POOCHYENA, 27395053, -1719001},
-        {SPECIES_MIGHTYENA, 27395038, -1718982},
+        {SPECIES_POOCHYENA, 27395047, -1718909},
+        {SPECIES_MIGHTYENA, 27394942, -1718970},
     }},
     {1704718496u, POOL_GRASSLAND, 2, {
         {SPECIES_RATTATA, 37205091, 2552475},
@@ -79,40 +79,57 @@ static const struct FamilyWitness sWitnesses[] =
     }},
     {1704718496u, POOL_GRASSLAND, 2, {
         {SPECIES_SENTRET, 19985322, -4740269},
-        {SPECIES_FURRET, 19985312, -4740253},
+        {SPECIES_FURRET, 19985291, -4740260},
     }},
     {1704718496u, POOL_FOREST, 2, {
-        {SPECIES_SKWOVET, 38770495, 989713},
-        {SPECIES_GREEDENT, 38770446, 989698},
+        {SPECIES_SKWOVET, 38770530, 989748},
+        {SPECIES_GREEDENT, 38770436, 989594},
+    }},
+    // New rare upland family overlap in targeted passable 513x513 windows,
+    // rather than widening the primary pools or loosening rarity.
+    {1704718496u, POOL_UPLAND, 3, {
+        {SPECIES_JANGMO_O, 17167409, -52339},
+        {SPECIES_HAKAMO_O, 17167329, -52335},
+        {SPECIES_KOMMO_O, 17167378, -52171},
+    }},
+    {1704718496u, POOL_UPLAND, 3, {
+        {SPECIES_NACLI, 4331237, 4323311},
+        {SPECIES_NACLSTACK, 4331171, 4323332},
+        {SPECIES_GARGANACL, 4331132, 4323424},
+    }},
+    {3833228140u, POOL_UPLAND, 3, {
+        {SPECIES_JANGMO_O, 24472740, 676937},
+        {SPECIES_HAKAMO_O, 24472917, 676932},
+        {SPECIES_KOMMO_O, 24472697, 676977},
     }},
     {3833228140u, POOL_GRASSLAND, 2, {
-        {SPECIES_PATRAT, 19359126, 6823936},
-        {SPECIES_WATCHOG, 19359112, 6823901},
+        {SPECIES_PATRAT, 19359132, 6823884},
+        {SPECIES_WATCHOG, 19359076, 6823849},
     }},
     {3833228140u, POOL_GRASSLAND, 3, {
-        {SPECIES_PICHU, 20924670, 5261139},
+        {SPECIES_PICHU, 20924719, 5261133},
         {SPECIES_PIKACHU, 20924660, 5261141},
-        {SPECIES_RAICHU, 20924509, 5261186},
+        {SPECIES_RAICHU, 20924546, 5261220},
     }},
     {3833228140u, POOL_FOREST, 2, {
-        {SPECIES_PINECO, 23951056, -156308},
-        {SPECIES_FORRETRESS, 23951076, -156301},
+        {SPECIES_PINECO, 23951058, -156213},
+        {SPECIES_FORRETRESS, 23951091, -156359},
     }},
     {3833228140u, POOL_GRASSLAND, 2, {
-        {SPECIES_POOCHYENA, 24368564, 3698494},
+        {SPECIES_POOCHYENA, 24368502, 3698516},
         {SPECIES_MIGHTYENA, 24368539, 3698430},
     }},
     {3833228140u, POOL_GRASSLAND, 2, {
-        {SPECIES_RATTATA, 36891972, 5886303},
-        {SPECIES_RATICATE, 36891913, 5886294},
+        {SPECIES_RATTATA, 36892007, 5886314},
+        {SPECIES_RATICATE, 36891904, 5886295},
     }},
     {3833228140u, POOL_GRASSLAND, 2, {
-        {SPECIES_SENTRET, 32404379, -4844506},
-        {SPECIES_FURRET, 32404361, -4844468},
+        {SPECIES_SENTRET, 32404414, -4844518},
+        {SPECIES_FURRET, 32404415, -4844501},
     }},
     {3833228140u, POOL_GRASSLAND, 2, {
         {SPECIES_SKWOVET, 1513281, 6198847},
-        {SPECIES_GREEDENT, 1513205, 6198812},
+        {SPECIES_GREEDENT, 1513199, 6198893},
     }},
 };
 
@@ -198,7 +215,7 @@ int main(void)
         printf("PASS family overlap seed=%u family=%u pool=%u members=%u\n",seed,
                AtlasRange_Family(w->members[0].species),w->pool,w->count);
     }
-    assert(total==45);
-    puts("PASS 21 real family-habitat overlaps, 45 passable host birth candidates (not simultaneous native sightings)");
+    assert(total==54);
+    printf("PASS %zu real family-habitat overlaps, %u passable host birth candidates (not simultaneous native sightings)\n",sizeof(sWitnesses)/sizeof(sWitnesses[0]),total);
     return 0;
 }

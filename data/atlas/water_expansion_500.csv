@@ -1,0 +1,25 @@
+habitat,rarity,species,mask,favorite,layer,reason
+LAKE,UNCOMMON,GOLDUCK,7,4,BOTH,Dex adept swimmer; Safari Zone Northwest and Cerulean Cave water encounters support freshwater; algae/plankton/ambient invertebrates.
+LAKE,RARE,POLIWRATH,7,4,BOTH,Dex strong swimmer; same freshwater family pool as Poliwag; inland placement is an authored affinity not a salinity exclusion.
+COLD_SEA,RARE,TENTACRUEL,6,2,BOTH,Dex ocean-floor rock formations; Four Island Icefall Cave back water encounter supports cold-water tolerance; climate specialization authored.
+DEEP_SEA,VERY_RARE,KINGDRA,6,4,UNDERWATER,Dex explicitly sleeps deep on the seafloor; environmental benthos/plankton only. Rare evolved resident.
+COLD_SEA,COMMON,STARYU,5,4,BOTH,Four Island Icefall Cave back fishing encounter supports cold tolerance; sea floor affinity inferred from coastal fishing; nighttime grouping described in Dex.
+RIVER,VERY_RARE,GYARADOS,6,4,BOTH,Cerulean Cave and other inland fishing encounters; same freshwater pool as Magikarp; intimidating rivalry independent of diet.
+LAKE,VERY_RARE,VAPOREON,7,4,BOTH,"Dex gills and fins allow underwater life; freshwater lake affinity is an Atlas-authored role, not a canonical exclusive habitat."
+RIVER,VERY_RARE,FERALIGATR,5,4,BOTH,Dex powerful charge and intimidation; freshwater crocodilian role adjoining the wetland bank family; no land movement added.
+SEA,UNCOMMON,QWILFISH,6,4,BOTH,"Sevii coastal island fishing encounters support marine placement; Dex water-pressure quills and inefficient swimming, not a new movement capability."
+OFFSHORE_SEA,RARE,OCTILLERY,6,4,BOTH,Marine octopus analogue extends the offshore Remoraid family habitat; Dex defensive ink escape; ambient benthos only and no automatic following.
+DEEP_SEA,RARE,GOREBYSS,6,2,UNDERWATER,Deep marine Clamperl family specialization; plankton and ambient benthos replace predatory canonical diet; warm-water exclusivity not modeled.
+LAKE,COMMON,OSHAWOTT,7,4,BOTH,"Dex opens hard berries with scalchop; aquatic otter analogue in freshwater lakes, environmental resource proxies only."
+LAKE,UNCOMMON,DEWOTT,7,4,BOTH,"Dex disciplined scalchop technique; shared freshwater habitat as Oshawott, aquatic-only resident."
+LAKE,RARE,SAMUROTT,7,4,BOTH,Dex emphasizes seamitars and intimidating posture; shared freshwater family habitat is Atlas-authored; no inferred social dependency.
+SEA,COMMON,SKRELP,7,1,BOTH,"Dex camouflaged as rotten kelp; shallow marine vegetation association; algae/plankton/ambient invertebrates, not other Pokemon."
+SEA,RARE,TOXAPEX,6,4,BOTH,Coastal marine benthic analogue adjoining the Mareanie beach habitat; Dex poison defense; marine ambient resources only.
+RIVER,COMMON,DEWPIDER,7,4,BOTH,Dex uses a water bubble and sometimes emerges onto land; freshwater aquatic role is an authored simplification without land capability.
+RIVER,UNCOMMON,ARAQUANID,7,4,BOTH,Shared freshwater habitat with Dewpider and water-bubble morphology; existing swimmer policy only.
+SEA,COMMON,PYUKUMUKU,7,4,BOTH,"Dex explicitly places it in shallow seas near beaches; sea cucumber benthic proxy, no swimming specialization inferred."
+SEA,UNCOMMON,BRUXISH,6,4,BOTH,Tropical coastal fish analogue; Dex psychic defense and strong teeth; only environmental aquatic resources.
+OFFSHORE_SEA,COMMON,ARROKUDA,6,4,BOTH,Free-water fish analogue; Dex pointed jaw charge; offshore habitat authored to share with Barraskewda.
+OFFSHORE_SEA,UNCOMMON,BARRASKEWDA,6,4,BOTH,Shared offshore family range; streamlined pursuit morphology and sharp jaw; non-Pokemon resources only.
+SEA,UNCOMMON,WUGTRIO,6,4,BOTH,Dex explicitly identifies a variety of fish Pokemon; coastal marine sandy/rocky habitat adjoining Wiglett beaches; burrow anchoring remains unmodeled.
+OFFSHORE_SEA,RARE,VELUZA,6,4,BOTH,"Active open-water fish analogue; Dex regenerative agility; offshore assignment authored, not exclusive canonical habitat."

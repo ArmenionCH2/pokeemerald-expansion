@@ -48,6 +48,7 @@ parser.add_argument('--case',action='append',choices=sorted(case for cases in gr
                     help='Run a named contract; repeat for multiple cases. Default: complete suite.')
 selected=parser.parse_args().case
 if not selected or 'land_food' in selected:
+    subprocess.run(['python3', 'dev_scripts/atlas_land_diets.py', '--check'], cwd=R, check=True)
     subprocess.run(['python3', 'tests/atlas/test_land_diet_catalog.py'], cwd=R, check=True)
 if not selected or any(case in selected for case in ('range', 'habitat_ranges', 'habitat_witnesses', 'family_habitat_witnesses', 'habitat_weight')):
     subprocess.run(['python3', 'dev_scripts/atlas_range_families.py', '--check'], cwd=R, check=True)

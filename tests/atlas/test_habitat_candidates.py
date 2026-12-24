@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Compile isolated historical and staged land pools, and qualify selector coverage."""
 from collections import Counter
+import csv
+import hashlib
+import re
 import os
 from pathlib import Path
 import shutil
@@ -36,6 +39,35 @@ records400 = audit_catalog(atlas_habitats.EXPANSION_400_SOURCE)
 assert len(records400) == 76
 assert all(int(r["milestone"]) == 400 for r in records400)
 assert {r["habitat"] for r in records400} == set(atlas_habitats.HABITATS)
+warm500 = audit_catalog(atlas_habitats.EXPANSION_500_WARM_SOURCE)
+cool500 = audit_catalog(atlas_habitats.EXPANSION_500_COOL_SOURCE)
+assert len(warm500) == 40 and len(cool500) == 36
+assert {r["habitat"] for r in warm500} <= {"GRASSLAND", "JUNGLE", "SAVANNA", "DESERT", "COAST"}
+assert {r["habitat"] for r in cool500} <= {"FOREST", "TAIGA", "TUNDRA", "WETLAND", "UPLAND"}
+assert all(int(r["milestone"]) == 500 and r["reason"].strip() for r in warm500+cool500)
+assert len({r["species_id"] for r in warm500+cool500}) == 76
+print("PASS 76 additional dry-land native graphics chains; controlled presentation is a separate gate")
+
+# Stable geographic family identities of all 400 previously published
+# species, independent of the larger source generator. New source-family
+# rows may interleave numerically, but old IDs and roots may not change.
+old_names = {r["species"] for r in aquatic}
+for path in atlas_habitats.BASELINE400_SOURCES:
+    with path.open() as f:
+        old_names.update(r["species"] for r in csv.DictReader(f))
+family_rows = []
+all_family_names = set()
+for line in (ROOT/"include/atlas_range_families.def").read_text().splitlines():
+    m = re.fullmatch(r"ATLAS_RANGE_FAMILY\((\w+), (\w+)\)", line)
+    if m:
+        all_family_names.add(m[1])
+        if m[1] in old_names:
+            family_rows.append(line+"\n")
+assert len(old_names)==len(family_rows)==400
+assert len(all_family_names)==500
+assert hashlib.sha256("".join(family_rows).encode()).hexdigest() == "7d9146e2fef08177eaba0c1d3b3e555a2d6c114feff3ae3cfc0a877d3aa5735f"
+print("PASS all 400 previous geographic family keys unchanged")
+
 source = r'''
 #include "global.h"
 #include "atlas_pokemon.h"
@@ -91,7 +123,7 @@ with tempfile.TemporaryDirectory() as td:
         (atlas_habitats.BASELINE324_SOURCES,10,226,True,"0x8272ec66u","0xce38b7a0u"),
         (atlas_habitats.BASELINE324_SOURCES,15,276,True,"0x68c2faadu","0x35909efbu"),
         (atlas_habitats.BASELINE324_SOURCES,None,276,False,"0x68c2faadu","0xd1369cc3u"),
-        (atlas_habitats.ACTIVE_SOURCES,None,352,False,"0x5421074eu","0xedb79960u"),
+        (atlas_habitats.BASELINE400_SOURCES,None,352,False,"0x5421074eu","0xedb79960u"),
     ):
         print(f"Checking {count+(24 if baseline_water else 48)} species",flush=True)
         (work / "data/atlas_water_habitats.h").write_text(atlas_water_habitats.render(baseline=baseline_water, legacy=True))

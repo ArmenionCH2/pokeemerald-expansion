@@ -33,17 +33,17 @@ static inline const u16 *AtlasHabitatSupplement_LandSpan(unsigned pool, u8 rarit
 
 static const u16 sWaterSupplements[] =
 {
-    SPECIES_MARILL,
+    SPECIES_STARYU, SPECIES_TENTACRUEL, SPECIES_MARILL, SPECIES_TENTACOOL,
 };
 static const u8 sWaterSupplementStarts[][5] =
 {
     [ATLAS_DRY] = { 0, 0, 0, 0, 0 },
-    [ATLAS_SEA] = { 0, 0, 0, 0, 0 },
-    [ATLAS_RIVER] = { 0, 0, 1, 1, 1 },
-    [ATLAS_LAKE] = { 1, 1, 1, 1, 1 },
-    [ATLAS_OFFSHORE_SEA] = { 1, 1, 1, 1, 1 },
-    [ATLAS_DEEP_SEA] = { 1, 1, 1, 1, 1 },
-    [ATLAS_COLD_SEA] = { 1, 1, 1, 1, 1 },
+    [ATLAS_SEA] = { 0, 1, 1, 2, 2 },
+    [ATLAS_RIVER] = { 2, 2, 3, 3, 3 },
+    [ATLAS_LAKE] = { 3, 3, 3, 3, 3 },
+    [ATLAS_OFFSHORE_SEA] = { 3, 3, 3, 3, 3 },
+    [ATLAS_DEEP_SEA] = { 3, 3, 3, 3, 3 },
+    [ATLAS_COLD_SEA] = { 3, 4, 4, 4, 4 },
 };
 
 static inline const u16 *AtlasHabitatSupplement_WaterSpan(unsigned pool, u8 rarity, unsigned *count)

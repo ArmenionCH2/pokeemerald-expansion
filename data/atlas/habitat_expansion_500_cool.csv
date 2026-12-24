@@ -1,0 +1,37 @@
+habitat,rarity,species,mask,favorite,milestone,reason
+FOREST,UNCOMMON,NUZLEAF,3,2,500,Expansion Dex explicitly names forests and tree climbing; existing Seedot and Shiftry forest family; environmental leaves and berries inferred.
+FOREST,UNCOMMON,LEDIAN,5,4,500,Expansion Dex links Ledian with clear night skies; existing Ledyba woodland family; ambient non-Pokemon invertebrates and berry fallback; starlight nutrition unmodeled.
+FOREST,COMMON,CHIKORITA,3,2,500,Leaf-bearing species whose Expansion Dex emphasizes fragrant foliage; temperate woodland is an authored botanical habitat inference; berries and vegetation.
+FOREST,UNCOMMON,BAYLEEF,3,2,500,Expansion Dex describes tree shoots within neck leaves; Chikorita woodland family continuity; vegetation and berries.
+FOREST,RARE,MEGANIUM,3,2,500,Flower fragrance and soothing behavior in Expansion Dex; mature Chikorita woodland family continuity; vegetation and berries.
+FOREST,COMMON,BELLSPROUT,5,4,500,Weepinbell family tree-associated woodland is inferred from Expansion Dex; ambient non-Pokemon invertebrates and berry fallback.
+FOREST,UNCOMMON,WEEPINBELL,5,4,500,Expansion Dex explicitly describes hanging from tree branches at night; Bellsprout woodland family continuity; ambient non-Pokemon invertebrates and berry fallback.
+FOREST,RARE,VICTREEBEL,5,4,500,Mature Bellsprout woodland family; the vine-based lure does not make other Pokemon food in Atlas; ambient non-Pokemon invertebrates and berry fallback.
+FOREST,COMMON,KRICKETOT,5,4,500,Expansion Dex calls its calls a hallmark of fall; temperate woodland is an authored seasonal habitat inference; ambient non-Pokemon invertebrates and berry fallback.
+FOREST,UNCOMMON,KRICKETUNE,5,4,500,Kricketot woodland family continuity; Expansion Dex melodic calls; environmental insects and berries only.
+FOREST,COMMON,TOEDSCOOL,3,2,500,Toedscruel is explicitly forest-colonial in Expansion Dex; Toedscool runs on land rather than being aquatic; foliage and berries are authored fungal resource proxies.
+FOREST,RARE,TOEDSCRUEL,3,2,500,Expansion Dex explicitly describes colonies deep in forests that dislike strangers; foliage and berries as authored fungal resource proxies.
+TAIGA,VERY_RARE,HONCHKROW,5,4,500,Expansion Dex describes nocturnal groups with Murkrow; existing Murkrow taiga range is retained as family continuity; ambient non-Pokemon invertebrates and berry fallback.
+WETLAND,COMMON,SURSKIT,5,4,500,Expansion Dex describes evening puddles after rain; dry wetland banks approximate its terrestrial habitat without changing swimming mechanics; ambient non-Pokemon invertebrates and berry fallback.
+WETLAND,UNCOMMON,MASQUERAIN,5,4,500,Surskit wetland family continuity; Expansion Dex describes shelter under trees from rain; wetland margins are an authored terrestrial proxy; ambient non-Pokemon invertebrates and berries.
+WETLAND,RARE,CARNIVINE,5,4,500,Expansion Dex describes hanging from branches and attraction by sweet saliva; authored wetland plant habitat; environmental non-Pokemon invertebrates and berries only.
+WETLAND,COMMON,BUDEW,3,2,500,Expansion Dex describes winter dormancy and warming buds; Roselia springwater-associated family supports damp meadow habitat; foliage and berries.
+WETLAND,UNCOMMON,ROSELIA,3,2,500,Expansion Dex explicitly links healthy blooms to nutrient-rich springwater; damp ground near wetland habitat; foliage and berries.
+WETLAND,RARE,ROSERADE,5,4,500,Roselia springwater-associated family continuity; Expansion Dex describes scented lures; environmental non-Pokemon invertebrates and berries only.
+WETLAND,COMMON,SKORUPI,5,4,500,Sinnoh Great Marsh is the established encounter habitat; dry marsh margins are an authored Atlas proxy; ambient non-Pokemon invertebrates and berry fallback.
+WETLAND,RARE,DRAPION,5,4,500,Sinnoh Great Marsh association and Skorupi wetland family continuity; ambient non-Pokemon invertebrates and berry fallback.
+UPLAND,COMMON,GLIGAR,5,4,500,Expansion Dex describes gliding and clutching; rocky upland cliffs are an authored glider habitat proxy; ambient non-Pokemon invertebrates and berry fallback.
+UPLAND,RARE,GLISCOR,5,4,500,Gligar upland family continuity; Expansion Dex describes hanging from branches and silent swoops; ambient non-Pokemon invertebrates and berries only.
+UPLAND,UNCOMMON,ONIX,1,1,500,Expansion Dex describes tunneling and body erosion; montane exposed rock is an authored surface proxy for underground habitat; mineral nutrition unmodeled and berry fallback only.
+UPLAND,UNCOMMON,PUPITAR,1,1,500,Existing Larvitar mountain family and Expansion Dex describes compressed gas propulsion; native terrestrial movement is a simplification; mineral nutrition unmodeled and berry fallback only.
+UPLAND,VERY_RARE,TYRANITAR,1,1,500,Expansion Dex explicitly describes mountain nesting and roaming for opponents; Larvitar family continuity; mineral nutrition unmodeled and berry fallback only.
+UPLAND,COMMON,JANGMO_O,3,2,500,Expansion Dex explicitly places scale percussion in tall mountains; vegetation and berries are conservative authored diet.
+UPLAND,UNCOMMON,HAKAMO_O,3,2,500,Jangmo-o tall mountain family continuity; Expansion Dex describes continual scale shedding; plants and berries are authored diet.
+UPLAND,VERY_RARE,KOMMO_O,3,2,500,Jangmo-o tall mountain family continuity; mature evolved stage kept rare; vegetation and berries as authored diet.
+UPLAND,RARE,HARIYAMA,7,1,500,Existing Makuhita upland family preserves range continuity; Expansion Dex emphasizes strength challenges; environmental berries plants and non-Pokemon invertebrates.
+UPLAND,RARE,PROBOPASS,1,1,500,Existing Nosepass exposed-rock upland family; Expansion Dex describes magnetically controlled Mini-Noses; mineral nutrition unmodeled and berry fallback only.
+UPLAND,VERY_RARE,GARGANACL,1,1,500,Existing Nacli and Naclstack salt-rock upland family; Expansion Dex describes salt-based healing; mineral nutrition unmodeled and berry fallback only.
+UPLAND,COMMON,MEDITITE,3,1,500,Expansion Dex describes rigorous meditation and spiritual training; upland retreats are an authored terrain preference; conservative berries and vegetation resource proxy.
+UPLAND,RARE,MEDICHAM,3,1,500,Meditite upland family continuity; Expansion Dex describes rigorous yoga training; berries and vegetation as conservative authored resource proxy.
+UPLAND,RARE,SHUCKLE,1,1,500,Expansion Dex explicitly describes hiding under rocks and eating stored berries; exposed-rock upland is an authored habitat proxy.
+UPLAND,VERY_RARE,DRAMPA,3,1,500,Expansion Dex explicitly describes coming from deep in the mountains; mountain habitat and conservative authored berries and vegetation diet.

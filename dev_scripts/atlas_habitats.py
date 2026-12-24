@@ -12,14 +12,26 @@ EXPANSION_400_SOURCE = ROOT / "data/atlas/habitat_expansion_400.csv"
 BASELINE88_SOURCES = (SOURCE,)
 BASELINE150_SOURCES = (SOURCE, EXPANSION_SOURCE)
 BASELINE324_SOURCES = (*BASELINE150_SOURCES, EXPANSION_300_SOURCE)
-ACTIVE_SOURCES = (*BASELINE324_SOURCES, EXPANSION_400_SOURCE)
+BASELINE400_SOURCES = (*BASELINE324_SOURCES, EXPANSION_400_SOURCE)
+EXPANSION_500_WARM_SOURCE = ROOT / "data/atlas/habitat_expansion_500_warm.csv"
+EXPANSION_500_COOL_SOURCE = ROOT / "data/atlas/habitat_expansion_500_cool.csv"
+ACTIVE_SOURCES = (*BASELINE400_SOURCES, EXPANSION_500_WARM_SOURCE, EXPANSION_500_COOL_SOURCE)
 TARGET = ROOT / "src/data/atlas_habitats.h"
 TIERS = ("COMMON", "UNCOMMON", "RARE", "VERY_RARE")
 HABITATS = ("GRASSLAND", "JUNGLE", "FOREST", "SAVANNA", "DESERT", "TAIGA", "TUNDRA", "WETLAND", "COAST", "UPLAND")
 
 
-def render(sources=ACTIVE_SOURCES, *, expansion_300_per_habitat=None):
-    """Render ordered rarity spans; optional prefix is for isolated milestone tests."""
+def render(sources=None, *, expansion_300_per_habitat=None):
+    """Production header retains exact 400 broad pools for compile-only legacy tests.
+
+    An explicit source list renders only that historical or prospective layout.
+    The production active table remains a single ROM-only layout.
+    """
+    if sources is None:
+        if expansion_300_per_habitat is not None:
+            raise ValueError("historical milestone requires explicit source list")
+        return ("#ifdef ATLAS_HABITAT_LEGACY\n" + render(BASELINE400_SOURCES)
+                + "#else\n" + render(ACTIVE_SOURCES) + "#endif\n")
     if expansion_300_per_habitat not in (None, 5, 10, 15):
         raise ValueError("unsupported expansion milestone")
     if expansion_300_per_habitat is not None and sources != BASELINE324_SOURCES:

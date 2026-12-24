@@ -1,0 +1,41 @@
+habitat,rarity,species,mask,favorite,milestone,reason
+GRASSLAND,UNCOMMON,PIDGEOTTO,7,4,500,"Pidgey family open meadow continuity; Expansion encounters in Five Island Meadow and Routes 13–15 support broad dry grassy territory. Ambient seeds, berries and invertebrates only; no Pokemon prey."
+GRASSLAND,RARE,PIDGEOT,7,4,500,Pidgey family continuity and mature-stage scarcity; Pidgeotto local territory and meadow records support open country. Environmental seed and invertebrate foods are authored.
+GRASSLAND,RARE,STARAPTOR,7,4,500,"Gen 4 Dex says evolved Staravia leave their flock and live alone; retain established Starly field habitat, without granting social or flight capability; ambient invertebrates, seeds and berries."
+GRASSLAND,UNCOMMON,PLUSLE,3,1,500,Expansion wild encounter Route 110 supports shared open grassy habitat with Minun; berries and seeds are environmental compatibility inference.
+GRASSLAND,UNCOMMON,MINUN,3,1,500,Expansion wild encounter Route 110 supports shared open grassy habitat with Plusle; berries and seeds are environmental compatibility inference.
+GRASSLAND,COMMON,PAWMI,3,2,500,"Small terrestrial electric rodent; gen 9 Dex describes its paw electrical organs. Open grassy ground and seeds/berries are authored ecology, not an exclusive canonical biome."
+GRASSLAND,UNCOMMON,PAWMO,3,2,500,"Pawmi family range; gen 9 Dex describes group defense, not mandatory group relationships. Terrestrial meadow and environmental seeds/berries inferred."
+GRASSLAND,RARE,PAWMOT,3,2,500,"Mature Pawmi family retains its open foothold; gen 9 Dex describes quick combat movement, not habitat. Seeds and berries are authored compatibility."
+GRASSLAND,COMMON,CUTIEFLY,3,1,500,Gen 7 Dex describes flower detection; Fomantis entry identifies Cutiefly near tall grass. Flower-bearing meadow proxy; berry/leaf fallback for nectar not literal diet.
+GRASSLAND,UNCOMMON,RIBOMBEE,3,1,500,"Cutiefly family flower-rich meadow continuity and mature-stage scarcity; berry/leaf fallback represents unavailable nectar/pollen resources, not direct canonical food."
+GRASSLAND,COMMON,SMOLIV,3,2,500,Gen 9 Dex describes nutrient conversion to fruit oil. Sunny grassy groves approximate olive habitat; leaf and berry resources are authored proxy.
+GRASSLAND,UNCOMMON,DOLLIV,3,2,500,Smoliv family sunny grove continuity; gen 9 Dex describes fragrant oil sharing. Environmental leaves and berries inferred.
+GRASSLAND,RARE,ARBOLIVA,3,2,500,Mature Smoliv family sunny grove continuity; oil-producing plant morphology grounds the authored leaves/berries fallback.
+JUNGLE,VERY_RARE,VENUSAUR,3,2,500,Bulbasaur family retained in existing jungle pool; gen 1 Dex notes sunlight and nutrition supporting its flower. Leaf and berry fallback represents unavailable photosynthesis.
+JUNGLE,RARE,TANGROWTH,3,2,500,Tangela family retained in existing dense vegetation pool; gen 4 Dex describes regenerative vines. Plant/berry compatibility is non-consumptive design inference.
+JUNGLE,COMMON,FOMANTIS,3,2,500,"Gen 7 Dex describes daylight basking and tall grass shelter; tropical vegetated clearings authored proxy, berry/leaves fallback for light."
+JUNGLE,UNCOMMON,LURANTIS,3,2,500,Fomantis family tropical tall grass continuity; environmental berry/leaves fallback for light and plant nutrition.
+JUNGLE,COMMON,GRUBBIN,7,2,500,"Gen 7 Dex describes underground residence near electric Pokemon; warm vegetated soil proxy, not dependence on another species; roots, berries and ambient invertebrates authored."
+JUNGLE,UNCOMMON,CHARJABUG,7,2,500,"Grubbin family soil/vegetation continuity; gen 7 Dex describes generation of electricity from food. Environmental leaves, berries and ambient invertebrates inferred."
+JUNGLE,RARE,VIKAVOLT,7,4,500,Grubbin family tropical vegetation continuity; adult-stage rarity and environmental seeds/berries/invertebrates authored; no native flight added.
+JUNGLE,UNCOMMON,COMFEY,3,1,500,Gen 7 Dex describes flower collection onto a vine; flower-rich tropical vegetation inferred; berry/leaf compatibility is nectar-resource fallback.
+JUNGLE,COMMON,SHROODLE,7,4,500,"Gen 9 Dex describes marking a nest; Grafaiai family woody tropical vegetation proxy; environmental berries, seeds and invertebrates inferred."
+JUNGLE,UNCOMMON,GRAFAIAI,7,4,500,"Shroodle family woody tropical vegetation continuity; gen 9 Dex describes individual repeated markings. Environmental berry, seed and invertebrate food only."
+SAVANNA,UNCOMMON,FEAROW,7,4,500,Spearow established open savanna family; Expansion encounters include Mt Ember Exterior and Route 17. Soil and water probing from gen 1 Dex represented by ambient invertebrates only.
+SAVANNA,RARE,FARIGIRAF,3,2,500,Girafarig family continuity; gen 2 Dex explicitly identifies grasses and shoots. Farigiraf diet inherits environmental plant/berry compatibility.
+SAVANNA,COMMON,NATU,3,2,500,"Gen 2 Dex explicitly describes pecking fresh shoots from short savanna trees; Expansion Safari Zone records also support habitat. Environmental leaves, seeds and berries."
+SAVANNA,UNCOMMON,XATU,3,2,500,Natu family continuity; Expansion Safari Zone North contains both stages. Leaves/berries inherited as authorized environmental compatibility.
+SAVANNA,UNCOMMON,GROWLITHE,5,4,500,Expansion Routes 7 and 8 dry grassy encounter records; warm open ground authored geographic preference. Environmental invertebrates and berries only.
+SAVANNA,RARE,ARCANINE,5,4,500,Growlithe family open terrain continuity; gen 1 Dex describes long-distance running. Environmental invertebrates and berries only; no extra movement capability.
+SAVANNA,UNCOMMON,CYCLIZAR,3,2,500,Gen 9 Dex describes sustained rapid sprinting; open warm plains authored terrain proxy. Plant and berry nutrition is an assumption; no riding or speed bonus introduced.
+SAVANNA,RARE,KANGASKHAN,3,2,500,"Expansion Safari Zone East and West dry encounters ground the warm open grassland choice; gen 1 Dex describes parent protection, not automatic social bonds. Leaves and berries inferred."
+DESERT,RARE,CAMERUPT,3,2,500,Numel family warm arid pool continuity; gen 3 Dex explicitly describes volcanic craters. Dry habitat is a coarse proxy pending exact volcanic suitability; berry/leaves inferred.
+DESERT,COMMON,FLITTLE,3,2,500,"Gen 9 Dex describes toes levitating above ground; warm dry open-country habitat authored, not a canonical levitation or flight guarantee. Environmental leaves/berries inferred."
+DESERT,UNCOMMON,ESPATHRA,3,2,500,Flittle family warm dry open-country continuity; mature-stage scarcity. Plant and berry compatibility inferred; no additional movement ability.
+DESERT,VERY_RARE,CLAYDOL,1,1,500,Baltoy family existing desert assignment; ancient-clay family and Expansion Sky Pillar encounter imply rocky dry ground proxy. Berry compatibility only; no literal biological diet claim.
+DESERT,COMMON,SCRAGGY,7,4,500,"Gen 5 Dex describes protective loose skin; warm dry open ground with sparse shelter authored ecology. Environmental berries, seeds and invertebrates only."
+DESERT,UNCOMMON,SCRAFTY,7,4,500,Scraggy family warm dry ground continuity; gen 5 Dex describes territorial groups. Environmental berries/seeds/invertebrates only; no automatic pack policy.
+DESERT,VERY_RARE,TURTONATOR,1,1,500,"Gen 7 Dex describes volatile shell and fire; arid rock habitat authored volcanic proxy. Berry fallback is mechanical compatibility, not literal mineral diet."
+COAST,RARE,BOMBIRDIER,7,4,500,Gen 9 Dex describes gathering resources and transport to its nest; rocky coastal bird grounds authored dry shore choice. Environmental seeds/berries/invertebrates only; no flight added.
+COAST,UNCOMMON,CRAMORANT,5,4,500,Gen 8 source design is a water-associated bird; dry bank/shore ecology follows existing Wingull coastal proxy. Environmental invertebrates and berry fallback only; no Pokemon consumption or swimming granted.

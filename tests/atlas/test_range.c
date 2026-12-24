@@ -90,7 +90,7 @@ static void Families(void)
             changed+=a!=AtlasRange_Mask(id,seed+1);
             seen++;
         }
-        assert(seen==400);
+        assert(seen==500);
         total+=seen;
         for(unsigned i=0;i<ATLAS_RANGE_SECTORS;i++)
         {
@@ -100,7 +100,7 @@ static void Families(void)
         }
     }
     assert(changed>total*9/10);
-    printf("PASS %u family-member masks over 64 seeds, 12 wrapped sectors, contiguous 5..8-band ranges, identical evolutionary ranges, %u..%u of 400 potential species/sector (before habitat filtering)\n",total,min,max);
+    printf("PASS %u family-member masks over 64 seeds, 12 wrapped sectors, contiguous 5..8-band ranges, identical evolutionary ranges, %u..%u of 500 potential species/sector (before habitat filtering)\n",total,min,max);
 }
 int main(void)
 {

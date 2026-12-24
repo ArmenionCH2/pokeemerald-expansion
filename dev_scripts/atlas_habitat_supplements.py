@@ -49,14 +49,20 @@ def rows(path=SOURCE):
                     or habitat == original["habitat"] or (number, habitat) in seen
                     or name != original["species"]):
                 raise ValueError(f"supplement changes medium/tier or duplicates membership: {row}")
+            temperature_policy = row.get("temperature_policy", "")
             if medium == "WATER":
-                # Do not accidentally turn a freshwater species into a marine
-                # one or bypass the primary layer restriction by a new span.
+                # Never cross salinity or depth/layer gates. Cold marine
+                # primary members remain cold-only unless explicit sourced
+                # warm/cold tolerance has been reviewed for this membership.
                 freshwater = {"RIVER", "LAKE"}
+                cross_cold = (habitat == "COLD_SEA") != (original["habitat"] == "COLD_SEA")
+                expected_policy = "BOTH_SEA_TEMPERATURES" if cross_cold else ""
                 if ((habitat in freshwater) != (original["habitat"] in freshwater)
                         or (habitat == "DEEP_SEA") != (original["habitat"] == "DEEP_SEA")
-                        or (habitat == "COLD_SEA") != (original["habitat"] == "COLD_SEA")):
+                        or temperature_policy != expected_policy):
                     raise ValueError(f"supplement crosses salinity/layer/cold policy: {row}")
+            elif temperature_policy:
+                raise ValueError(f"unexpected aquatic temperature policy for land row: {row}")
             seen.add((number, habitat))
             result.append(row)
     return result

@@ -2,8 +2,8 @@
 
 ## Source of family identity
 
-The active Atlas catalogue has **352 land species / 184 families** and
-**400 total species / 211 families** (145 families represented by more than
+The active Atlas catalogue has **428 land species / 216 families** and
+**500 total species / 251 families** (186 families represented by more than
 one active species). These numbers are derived from the actual catalogue and
 [Expansion's species-info family guards](../../src/data/pokemon/species_info/),
 not an invented genus list.
@@ -22,7 +22,7 @@ unless the underlying family guard/source order changes. Examples:
 - DEERLING resolves to the identical numeric ID of DEERLING_SPRING.
 - A key can be an inactive roster member; Leafeon and Glaceon use EEVEE.
 
-The generated [400-row family table](../../include/atlas_range_families.def)
+The generated [500-row family table](../../include/atlas_range_families.def)
 rejects missing family assignments, ambiguous guards and duplicate active
 numeric IDs. It does not perform a whole-Dex scan at runtime or introduce
 resident RAM. Reproduce it with:
@@ -147,7 +147,7 @@ the original ordered primary symbols intact. Run
 freshness; the validator rejects non-active IDs, duplicate memberships,
 medium/tier changes and water salinity/layer/cold-policy bypasses.
 The pilot membership count was 355 land + 49 water = 404, but the
-distinct roster remains **352 land + 48 water = 400**. Historical
+distinct roster remained **352 land + 48 water = 400** at that milestone. Historical
 fixtures keep their exact ordered primary tables and ignore all extras.
 
 ## Weighted land membership calibration
@@ -171,7 +171,7 @@ an authored approximation rather than canonical ecology.
 
 The [calibration generator](../../dev_scripts/atlas_land_calibration.py)
 validates numeric IDs, aliases, land-only membership, unique pairs across all
-files, weight vocabulary, non-empty active tiers, the full 352-species land
+files, weight vocabulary, non-empty active tiers, the full then-352-species land
 union, and combined physical span length at most 32. It emits separate ROM
 arrays for sparse species/weight overrides, per-pool offsets and appended
 members grouped by inherited rarity. The original primary and previous
@@ -191,7 +191,7 @@ violating ecological constraints. Weights alter the chance given a selected
 pool/tier, not the overall spawn rate, global abundance or guaranteed presence.
 
 The linked ROM verifier independently checks the five new array contents
-against authored records, retains the primary 352/48 roster and historical
+against authored records, retained the then-primary 352/48 roster and historical
 fixture-mode checks, and reports active membership counts separately from
 distinct species counts.
 

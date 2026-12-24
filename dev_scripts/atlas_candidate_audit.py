@@ -12,7 +12,11 @@ LEGACY_CATALOG = ROOT/"data/atlas/habitat_expansion_150.csv"
 LAND_300_CATALOG = ROOT/"data/atlas/habitat_expansion_300.csv"
 LAND_400_CATALOG = ROOT/"data/atlas/habitat_expansion_400.csv"
 AQUATIC_CATALOG = ROOT/"data/atlas/water_expansion.csv"
-AQUATIC_HABITATS = {"SEA", "OFFSHORE_SEA", "DEEP_SEA", "RIVER", "LAKE", "COLD_LAKE"}
+LAND_500_WARM_CATALOG = ROOT/"data/atlas/habitat_expansion_500_warm.csv"
+LAND_500_COOL_CATALOG = ROOT/"data/atlas/habitat_expansion_500_cool.csv"
+AQUATIC_500_CATALOG = ROOT/"data/atlas/water_expansion_500.csv"
+ADDITIONS_500 = (LAND_500_WARM_CATALOG, LAND_500_COOL_CATALOG, AQUATIC_500_CATALOG)
+AQUATIC_HABITATS = {"SEA", "OFFSHORE_SEA", "DEEP_SEA", "RIVER", "LAKE", "COLD_LAKE", "COLD_SEA"}
 
 def require(ok, msg):
     if not ok:
@@ -87,6 +91,13 @@ def audit(rows, prior_species=(), *, aquatic=False):
                             image_path=str(image_path.relative_to(ROOT)), normal_palette=normal))
     return results
 
+def later_catalogs(path):
+    # A prospective catalog may be checked while the other authored parts are
+    # still being reviewed. Published combined production generators require
+    # all three files, and validate all numeric species IDs independently.
+    return tuple(p for p in ADDITIONS_500 if p.resolve() != path and p.exists())
+
+
 def audit_catalog(path):
     """Validate additions against the complete preceding milestone.
 
@@ -101,7 +112,7 @@ def audit_catalog(path):
     if path not in (LEGACY_CATALOG.resolve(), LAND_300_CATALOG.resolve()):
         prior_catalogs += (LAND_300_CATALOG, AQUATIC_CATALOG)
         if path != LAND_400_CATALOG.resolve():
-            prior_catalogs += (LAND_400_CATALOG,)
+            prior_catalogs += (LAND_400_CATALOG,) + later_catalogs(path)
     prior = []
     for catalog in prior_catalogs:
         with catalog.open() as f:
@@ -118,12 +129,12 @@ def audit_catalog(path):
 
 
 def audit_aquatic_catalog(path=None):
-    """Qualify new swimmers against all 300 previously active default forms."""
+    """Qualify new swimmers against the preceding roster, preserving old audits."""
     path = Path(path or AQUATIC_CATALOG).resolve()
     prior = []
     catalogs = (LEGACY_CATALOG, LAND_300_CATALOG)
     if path != AQUATIC_CATALOG.resolve():
-        catalogs += (LAND_400_CATALOG, AQUATIC_CATALOG)
+        catalogs += (LAND_400_CATALOG, AQUATIC_CATALOG) + later_catalogs(path)
     for catalog in catalogs:
         with catalog.open() as f:
             prior.extend(r["species"] for r in csv.DictReader(f))
@@ -133,6 +144,10 @@ def audit_aquatic_catalog(path=None):
         mask, favorite = int(row["mask"]), int(row["favorite"])
         require(0 < mask <= 7 and favorite in (1, 2, 4) and (favorite & mask), row["species"]+" invalid environmental diet")
         require(row["habitat"] != "DEEP_SEA" or (mask & 6), row["species"]+" no deep-water resource")
+        if path == AQUATIC_500_CATALOG.resolve():
+            expected = "UNDERWATER" if row["habitat"] == "DEEP_SEA" else "BOTH"
+            require(row["habitat"] != "COLD_LAKE" and row.get("layer", expected) == expected,
+                    row["species"]+" invalid active aquatic habitat/layer")
     results = audit(rows, prior, aquatic=True)
     require(results, "empty aquatic candidate catalog")
     return results

@@ -357,6 +357,7 @@ def main():
     sources = (atlas_habitats.BASELINE88_SOURCES if args.baseline88 else
                atlas_habitats.BASELINE150_SOURCES if args.baseline150 else
                atlas_habitats.BASELINE324_SOURCES if args.baseline300 or args.baseline324 or args.milestone else
+               atlas_habitats.BASELINE400_SOURCES if args.baseline400 else
                atlas_habitats.ACTIVE_SOURCES)
     roster = {}
     for source in sources:

@@ -1,6 +1,6 @@
 # Regional wildlife rollout
 
-**Current 400-species ecology:** See [ecological range calibration](ECOLOGICAL_RANGES.md).
+**Current 500-species ecology:** See [500-species expansion](ROSTER_500.md) and [ecological range calibration](ECOLOGICAL_RANGES.md).
 The earlier broad-pool selection and cold-lake marine assignments below document
 historical milestones, not the current geographic or vertical birth policy.
 

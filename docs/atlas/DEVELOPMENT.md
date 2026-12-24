@@ -36,6 +36,11 @@ with `python3 dev_scripts/atlas_land_calibration.py`, then validate with the exa
 weighted survey oracle. Historical roster
 fingerprints are isolated with the compile-only legacy habitat policy.
 
+The [500-species rollout](ROSTER_500.md) adds reviewed terrestrial and aquatic
+profiles. Preserve the exact historical 400-pool contract; use the combined
+roster presentation runner for new species and the actual-terrain survey for
+production birth geography.
+
 ## Checking premade tile groups
 
 Before assigning an Atlas terrain role, inspect a premade map at gameplay

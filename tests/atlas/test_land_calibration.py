@@ -21,7 +21,7 @@ for row in records:
     assert row["extra"] == (key not in existing)
     assert row["rarity"] == primary[ids[row["species"]]]["rarity"]
     active[key] = row["weight"]
-assert len(primary)==352
+assert len(primary)==428
 assert {name for (name,habitat),weight in active.items() if weight} == {r["species"] for r in primary.values()}
 assert len(active) <= 32*len(land.TIERS)*len(land.HABITATS)
 assert calibration.TARGET.read_text() == calibration.render()
