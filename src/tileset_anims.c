@@ -8,6 +8,7 @@
 #include "fieldmap.h"
 #include "atlas_tiles.h"
 #include "atlas_surface_depth.h"
+#include "atlas_cascade_art.h"
 
 static EWRAM_DATA struct {
     const u16 *src;
@@ -663,16 +664,17 @@ static void QueueAnimTiles_General_Flower(u16 timer)
 static void TilesetAnim_AtlasGeneral(u16 timer)
 {
     static const u8 sequence[]={0,1,0,2};
-    extern const u16 gAtlasFlowFirst;
-    extern const u32 gAtlasFlowFrames[512];
     TilesetAnim_General(timer);
     // The depth contour strip shares the exact native water frame/phase.
     if (timer % 16 == 1)
         AppendTilesetAnimToBuffer((const u16 *)(gAtlasSurfaceDepthFrames + (timer / 16 % 8) * 64),
             (u16 *)(BG_VRAM + TILE_OFFSET_4BPP(gAtlasSurfaceDepthFirst)), ATLAS_SURFACE_DEPTH_TILE_COUNT * TILE_SIZE_4BPP);
     if (timer % 8 == 5)
-        AppendTilesetAnimToBuffer((const u16 *)(gAtlasFlowFrames + (timer / 8 % 4) * 128),
-            (u16 *)(BG_VRAM + TILE_OFFSET_4BPP(gAtlasFlowFirst)), 16 * TILE_SIZE_4BPP);
+    {
+        const u32 *frames = AtlasWorld_Generation()>=37 ? gAtlasFlowFrames37 : gAtlasFlowFrames;
+        AppendTilesetAnimToBuffer((const u16 *)(frames + (timer / 8 % ATLAS_FLOW_FRAME_COUNT) * 128),
+            (u16 *)(BG_VRAM + TILE_OFFSET_4BPP(gAtlasFlowFirst)), ATLAS_FLOW_SLOT_COUNT * TILE_SIZE_4BPP);
+    }
     if(timer%16==0)
     {
         for(unsigned strip=0;strip<2;strip++)

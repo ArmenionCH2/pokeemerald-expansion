@@ -2,6 +2,7 @@
 #include "atlas_ford.h"
 #include "atlas_lily.h"
 #include "atlas_swim.h"
+#include "atlas_hydraulic.h"
 #include "atlas_surface_depth.h"
 #include "atlas_climb.h"
 #include "atlas_cave.h"
@@ -29,16 +30,44 @@ EWRAM_DATA static s32 sX = 0, sY = 0, sCenterX = 0, sCenterY = 0, sMapX = 0, sMa
 EWRAM_DATA static u16 *sMap = NULL;
 EWRAM_DATA static u8 sPX = 0, sPY = 0, sEdge = 0;
 EWRAM_DATA static u16 sAt = 0;
+// Number of sampled hydraulic slots, including pending frontier samples.
+// The common ordinary-water ring keeps the historical fast wet perimeter.
+// The count follows exactly the same sampled-entry publication/invalidation
+// lifecycle; it is transient and never saved.
+EWRAM_DATA static u16 sHydraulicCount = 0;
 EWRAM_DATA static s32 sLeft = 0, sRight = 0, sTop = 0, sBottom = 0;
 EWRAM_DATA static bool8 sActive = 0;
 // Two bits per ring slot. A slot is read only after its sampled bit is
 // published, so invalidation and wrap follow the existing entry lifecycle.
 EWRAM_DATA static u8 sAccent[(SIDE*SIDE+3)/4] = {0};
 
+static inline bool8 HydraulicSemantic(u16 semantic)
+{
+    return (semantic&3)==ATLAS_RIVER && (semantic&0xF0);
+}
+
+static void PublishSemantic(s32 index,u16 semantic)
+{
+    sSemantics[index]=semantic;
+    if (HydraulicSemantic(semantic)) sHydraulicCount++;
+}
+
+static void InvalidateSlot(s32 index)
+{
+    if ((sEntries[index]&SAMPLED) && HydraulicSemantic(sSemantics[index]))
+        sHydraulicCount--;
+    sEntries[index]=0;
+}
+
+bool8 AtlasStream_HasHydraulics(void)
+{
+    return sActive && sHydraulicCount!=0;
+}
+
 static void SampleSlot(s32 index, s32 x, s32 y, u16 *floor)
 {
     u8 biome;
-    sSemantics[index] = AtlasTiles_DescribeBiome(x,y,floor,&biome);
+    PublishSemantic(index,AtlasTiles_DescribeBiome(x,y,floor,&biome));
     unsigned tag = biome == ATLAS_JUNGLE ? 1 : biome == ATLAS_SAVANNA ? 2 : biome == ATLAS_WETLAND ? 3 : 0;
     unsigned shift = (index & 3)*2;
     u8 *byte = &sAccent[index >> 2];
@@ -113,8 +142,32 @@ bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y)
 {
     if (!sActive || !map || map != sMap || (u32)x >= 35 || (u32)y >= 34)
         return FALSE;
-    u16 entry = ReadyEntry(x, y);
-    return AtlasSwim_Water(entry) && map[y * 35 + x] == entry;
+    if ((sMapY+y < -ATLAS_WORLD_HALF_HEIGHT || sMapY+y >= ATLAS_WORLD_HALF_HEIGHT)
+        && AtlasWorld_Generation() >= 37) return FALSE;
+    s32 at = Index(sMapX+x,sMapY+y);
+    if (at < 0 || !(sEntries[at] & READY)) return FALSE;
+    u16 entry = sEntries[at] & 0x3FFF;
+    return map[y*35+x] == entry && AtlasSwim_Water(entry)
+        && (!sHydraulicCount || !HydraulicSemantic(sSemantics[at]));
+}
+
+u8 AtlasStream_HydraulicRole(const u16 *map,s32 x,s32 y)
+{
+    u16 entry,semantic;
+    if (!AtlasStream_ReadLocalSemantics(map,x,y,&entry,&semantic))
+        return ATLAS_HYDRAULIC_NONE;
+    return AtlasHydraulic_Role(semantic);
+}
+
+// Depth and camera overlays can inspect the ready apron without a map
+// lookup. No terrain sampling or dependence on a fallback bank's tile ID.
+static bool8 ReadyWet(s32 x,s32 y)
+{
+    if ((sMapY+y < -ATLAS_WORLD_HALF_HEIGHT || sMapY+y >= ATLAS_WORLD_HALF_HEIGHT)
+        && AtlasWorld_Generation() >= 37) return FALSE;
+    s32 at=Index(sMapX+x,sMapY+y);
+    return at>=0 && (sEntries[at]&READY) && AtlasSwim_Water(sEntries[at])
+        && (!sHydraulicCount || !HydraulicSemantic(sSemantics[at]));
 }
 
 // Resource sites must be real ready vegetation, not camera-only overlay art,
@@ -151,13 +204,14 @@ enum FordCell { FORD_STOP, FORD_BANK, FORD_WATER };
 static enum FordCell FordCellAt(s32 x, s32 y, bool8 streamed)
 {
     u16 tile;
-    unsigned water;
+    unsigned water, hydraulic=0;
     if (streamed)
     {
         s32 at = Index(x, y);
         if (at < 0 || !(sEntries[at] & READY)) return FORD_STOP;
         tile = sEntries[at] & 0x3FFF;
         water = sSemantics[at] & 3;
+        hydraulic = water==ATLAS_RIVER && (sSemantics[at]&0xF0);
     }
     else
     {
@@ -166,10 +220,11 @@ static enum FordCell FordCellAt(s32 x, s32 y, bool8 streamed)
         if (x >= ATLAS_WORLD_WIDTH) x -= ATLAS_WORLD_WIDTH;
         AtlasTerrain_Sample(x, y, &cell);
         water = cell.waterform;
+        hydraulic = AtlasHydraulic_LandformRole(&cell);
         tile = AtlasTiles_At(x, y, &cell);
     }
     if (water == ATLAS_DRY && !(tile & 0xC00)) return FORD_BANK;
-    if (water == ATLAS_RIVER && AtlasSwim_Water(tile)) return FORD_WATER;
+    if (water == ATLAS_RIVER && !hydraulic && AtlasSwim_Water(tile)) return FORD_WATER;
     return FORD_STOP;
 }
 
@@ -223,14 +278,69 @@ bool8 AtlasStream_Ford(const u16 *map, s32 x, s32 y, u16 out[4])
  * a world index for each cell during water-heavy camera draws. An apron
  * outside the retained ring is still a conservative bank, exactly as
  * ReadyEntry; READY is checked on every sample. */
-static inline bool8 DepthEntryWet(u16 entry)
+// A ready ordinary-water entry must have READY and an ID in the native
+// water interval. Ignore collision/elevation flags here, as the legacy
+// perimeter did; the real water semantic has no dry relief/pass bits.
+// Combining the ID/READY range into one unsigned compare avoids repeated
+// halfword loads and branches on the ARM7 Thumb hot path.
+static inline bool8 DepthPackedWet(u16 entry,u16 semantic)
 {
-    return (entry&READY) && AtlasSwim_Water(entry);
+    return (u16)((entry & (READY|1023))-(READY|ATLAS_NATURE_WATER_FIRST))
+        < ATLAS_NATURE_WATER_COUNT && !HydraulicSemantic(semantic);
+}
+
+// Split wrapped lines into at most two contiguous runs. The inner loop
+// then advances two pointers, without reconstructing world keys, multiplying
+// row indices or testing ring wrap for every sampled cell.
+static bool8 DepthRunWet(unsigned at,unsigned count,unsigned stride)
+{
+    for (unsigned i=0;i<count;i++,at+=stride)
+        if (!DepthPackedWet(sEntries[at],sSemantics[at])) return FALSE;
+    return TRUE;
+}
+
+static bool8 DepthLineWet(unsigned fixed,unsigned first,unsigned count,bool8 vertical)
+{
+    unsigned length=SIDE-first;
+    if(length>count)length=count;
+    unsigned base=vertical?fixed:fixed*SIDE;
+    unsigned stride=vertical?SIDE:1;
+    if(!DepthRunWet(base+first*stride,length,stride))return FALSE;
+    return length==count || DepthRunWet(base,count-length,stride);
+}
+
+static __attribute__((noinline)) bool8 DepthRingWetHydraulic(s32 x,s32 y,unsigned radius)
+{
+    int r=radius;
+    int lx=sMapX+x-sX-r,ly=sMapY+y-sY-r;
+    int rx=lx+2*r,ry=ly+2*r;
+    if (lx<0 || ly<0 || rx>=SIDE || ry>=SIDE)return FALSE;
+    unsigned left=lx+sPX,right=rx+sPX,top=ly+sPY,bottom=ry+sPY;
+    if (left>=SIDE)left-=SIDE;
+    if (right>=SIDE)right-=SIDE;
+    if (top>=SIDE)top-=SIDE;
+    if (bottom>=SIDE)bottom-=SIDE;
+    unsigned span=radius*2+1;
+    if (!DepthLineWet(top,left,span,FALSE) || !DepthLineWet(bottom,left,span,FALSE))
+        return FALSE;
+    if (++top==SIDE) top=0;
+    return DepthLineWet(left,top,span-2,TRUE) && DepthLineWet(right,top,span-2,TRUE);
+}
+
+static inline bool8 LegacyDepthEntryWet(u16 entry)
+{
+    // Unsigned subtraction combines readiness and complete ID range in one
+    // compare, without narrowing/wrapping a pending entry back into range.
+    return (u32)(entry & (READY|1023)) - (READY|ATLAS_NATURE_WATER_FIRST)
+        < ATLAS_NATURE_WATER_COUNT;
 }
 
 static bool8 DepthRingWet(s32 x,s32 y,unsigned radius)
 {
     int r=radius;
+    if ((sMapY+y-r < -ATLAS_WORLD_HALF_HEIGHT || sMapY+y+r >= ATLAS_WORLD_HALF_HEIGHT)
+        && AtlasWorld_Generation() >= 37) return FALSE;
+    if (sHydraulicCount) return DepthRingWetHydraulic(x,y,radius);
     int lx=sMapX+x-sX-r,ly=sMapY+y-sY-r;
     int rx=lx+2*r,ry=ly+2*r;
     if (lx<0 || ly<0 || rx>=SIDE || ry>=SIDE)return FALSE;
@@ -243,7 +353,7 @@ static bool8 DepthRingWet(s32 x,s32 y,unsigned radius)
     unsigned col=left;
     for (unsigned n=0;n<=radius*2;n++)
     {
-        if (!DepthEntryWet(north[col]) || !DepthEntryWet(south[col]))return FALSE;
+        if (!LegacyDepthEntryWet(north[col]) || !LegacyDepthEntryWet(south[col]))return FALSE;
         if (++col==SIDE)col=0;
     }
     unsigned row=top;
@@ -251,7 +361,7 @@ static bool8 DepthRingWet(s32 x,s32 y,unsigned radius)
     {
         if (++row==SIDE)row=0;
         const u16 *edge=sEntries+row*SIDE;
-        if (!DepthEntryWet(edge[left]) || !DepthEntryWet(edge[right]))return FALSE;
+        if (!LegacyDepthEntryWet(edge[left]) || !LegacyDepthEntryWet(edge[right]))return FALSE;
     }
     return TRUE;
 }
@@ -260,12 +370,12 @@ static bool8 DepthRingWet(s32 x,s32 y,unsigned radius)
 // A missing sample is a conservative bank. Never sample terrain in a draw.
 static u16 BankDistance(const u16 *map, s32 x, s32 y, unsigned limit)
 {
-    if (!AtlasStream_Swimmable(map,x,y) || AtlasStream_Ford(map,x,y,NULL))
-        return 0;
-
+    if (!AtlasStream_Swimmable(map,x,y)) return 0;
     s32 wx=sMapX+x, wy=sMapY+y;
     unsigned form=sSemantics[Index(wx,wy)] & 3;
-    if (form==ATLAS_DRY) return 0;
+    // Already validated the center. A ford cannot occur in sea or lake
+    // water, or on a hazardous river. Avoid another public swim check.
+    if (form==ATLAS_DRY || (form==ATLAS_RIVER && FordSpan(wx,wy,TRUE))) return 0;
     unsigned radius;
     for (radius=1; radius<limit; radius++)
         if (!DepthRingWet(x,y,radius))return radius;
@@ -313,15 +423,15 @@ bool8 AtlasStream_SurfaceWater(const u16 *map,s32 x,s32 y,u16 out[4])
         unsigned radius=tier==ATLAS_SURFACE_DEPTH_OPEN?ATLAS_SURFACE_DIVE_RADIUS:ATLAS_SURFACE_BROAD_RADIUS;
         // A center farther than the threshold has a proven wet outer ring.
         // At the threshold inspect the extra ring once, even in the apron.
-        if (distance==radius && !DepthRingWet(x,y,radius))
+        if (distance==radius && (radius==ATLAS_SURFACE_DIVE_RADIUS || !DepthRingWet(x,y,radius)))
         {
             int r=radius;
             for (int d=-r;d<r;d++)
             {
-                if (!AtlasSwim_Water(ReadyEntry(x+d,y-r)))lower|=AtlasSurfaceDepth_LowerMask(radius,d,-r);
-                if (!AtlasSwim_Water(ReadyEntry(x+r,y+d)))lower|=AtlasSurfaceDepth_LowerMask(radius,r,d);
-                if (!AtlasSwim_Water(ReadyEntry(x-d,y+r)))lower|=AtlasSurfaceDepth_LowerMask(radius,-d,r);
-                if (!AtlasSwim_Water(ReadyEntry(x-r,y-d)))lower|=AtlasSurfaceDepth_LowerMask(radius,-r,-d);
+                if (!ReadyWet(x+d,y-r))lower|=AtlasSurfaceDepth_LowerMask(radius,d,-r);
+                if (!ReadyWet(x+r,y+d))lower|=AtlasSurfaceDepth_LowerMask(radius,r,d);
+                if (!ReadyWet(x-d,y+r))lower|=AtlasSurfaceDepth_LowerMask(radius,-d,r);
+                if (!ReadyWet(x-r,y-d))lower|=AtlasSurfaceDepth_LowerMask(radius,-r,-d);
             }
         }
         // A passable ford is shallow even inside wet river banks. Only the
@@ -333,7 +443,11 @@ bool8 AtlasStream_SurfaceWater(const u16 *map,s32 x,s32 y,u16 out[4])
             static const s8 ox[]={0,1,0,-1,1,1,-1,-1};
             static const s8 oy[]={-1,0,1,0,-1,1,1,-1};
             bool8 row[3];
-            for (int d=-1;d<=1;d++)row[d+1]=AtlasFord_Row(wy+d)==wy+d;
+            // Selected rows are always 2..9 inside a twelve-row band.
+            // Across a band seam neither adjacent 0/11 edge can be a ford,
+            // so all three probes can use one bounded row calculation.
+            s32 fordRow=AtlasFord_Row(wy);
+            for (int d=-1;d<=1;d++)row[d+1]=fordRow==wy+d;
             for (unsigned i=0;i<8;i++)
             {
                 if ((lower&(1u<<i)) || !row[oy[i]+1])continue;
@@ -357,14 +471,22 @@ static u32 BedHash(u32 x, u32 y)
     return h^(h>>15);
 }
 
-// Visual shelves only. Read the rendered window directly during a full redraw.
-// The gameplay depth check still validates stream bindings and fords.
+// Visual shelves retain the rendered window bound. In generation37 reuse
+// the indexed ready perimeter so an ordinary bank with hydraulic semantics
+// is a real shelf boundary; avoid per-cell public stream/map checks. Older
+// worlds keep the original direct-window presentation exactly.
 static unsigned BedDistance(const u16 *map, int x, int y)
 {
     const u16 *center = map + y*35 + x;
+    bool8 hydraulicGeneration=sHydraulicCount!=0;
     for (int r=1; r<=4; r++)
     {
         if (x<r || x+r>=35 || y<r || y+r>=34) return r;
+        if (hydraulicGeneration)
+        {
+            if (!DepthRingWet(x,y,r)) return r;
+            continue;
+        }
         for (int d=-r; d<r; d++)
             if (!AtlasSwim_Water(center[d-35*r]) || !AtlasSwim_Water(center[r+35*d])
              || !AtlasSwim_Water(center[35*r-d]) || !AtlasSwim_Water(center[-r-35*d]))
@@ -388,7 +510,7 @@ bool8 AtlasStream_Bed(const u16 *map, s32 x, s32 y, u16 out[8])
     }
     u32 hash=BedHash(wx,wy);
     unsigned form=sSemantics[at]&3;
-    bool8 wet=AtlasSwim_Water(map[y*35+x]);
+    bool8 wet=AtlasHydraulic_Swimmable(map[y*35+x],sSemantics[at]);
     unsigned tone=0, decoration=0;
     if (wet)
     {
@@ -414,9 +536,9 @@ bool8 AtlasStream_Bed(const u16 *map, s32 x, s32 y, u16 out[8])
         if (wet && tone==3)
         {
             int dx=(q&1) ? 1 : -1, dy=(q&2) ? 1 : -1;
-            unsigned edge=(!AtlasSwim_Water(ReadyEntry(x,y+dy)))
-                        | (!AtlasSwim_Water(ReadyEntry(x+dx,y))<<1);
-            if (!edge && !AtlasSwim_Water(ReadyEntry(x+dx,y+dy))) edge=4;
+            unsigned edge=(!ReadyWet(x,y+dy))
+                        | (!ReadyWet(x+dx,y)<<1);
+            if (!edge && !ReadyWet(x+dx,y+dy)) edge=4;
             if (edge) word=gAtlasBedWords[15+edge] ^ (q<<10);
         }
         out[q]=word;
@@ -443,6 +565,7 @@ static bool8 WaterPlant(s32 x, s32 y, bool8 streamed, bool8 sea, u16 out[4])
     u16 ignored;
     u16 center = streamed ? sSemantics[Index(x,y)] : AtlasTiles_Describe(wx, y, &ignored);
     if (sea ? (center & 3) != ATLAS_SEA : ((center & 3) != ATLAS_RIVER && (center & 3) != ATLAS_LAKE)) return FALSE;
+    if ((center&3)==ATLAS_RIVER && (center&0xF0)) return FALSE;
     AtlasHabitat_Sample(y, center >> 8, 0, 0, ATLAS_DRY, &habitat);
     if (habitat.temperature < (sea ? 110 : 85)) return FALSE;
     bool8 nearBank = FALSE;
@@ -841,6 +964,7 @@ ready:
 void AtlasStream_Reset(void)
 {
     memset(sEntries, 0, sizeof(sEntries));
+    sHydraulicCount=0;
     sActive = FALSE; sMap = NULL; sPX = sPY = 0; sEdge = 4; sAt = 0;
     gAtlasCacheHits = gAtlasCacheMisses = gAtlasStreamWaits = 0;
 }
@@ -848,7 +972,7 @@ static void Cold(s32 x,s32 y)
 {
     s32 dx,dy,index=0;
     u16 floor;
-    memset(sEntries, 0, sizeof(sEntries)); sPX = sPY = 0;
+    memset(sEntries, 0, sizeof(sEntries)); sHydraulicCount=0; sPX = sPY = 0;
     sCenterX = x; sCenterY = y; sX = x-HALF; sY = y-HALF;
     for (dy=0;dy<SIDE;dy++) for(dx=0;dx<SIDE;dx++,index++)
     {
@@ -897,7 +1021,7 @@ static void Shift(s32 x,s32 y)
     s32 i, col, row;
     while(sX < x-HALF)
     {
-        for(i=0;i<SIDE;i++)sEntries[i*SIDE+sPX]=0;
+        for(i=0;i<SIDE;i++)InvalidateSlot(i*SIDE+sPX);
         if(++sPX==SIDE)sPX=0;
         sX++;
     }
@@ -905,11 +1029,11 @@ static void Shift(s32 x,s32 y)
     {
         if(!sPX)sPX=SIDE;
         sPX--; sX--;
-        for(i=0;i<SIDE;i++)sEntries[i*SIDE+sPX]=0;
+        for(i=0;i<SIDE;i++)InvalidateSlot(i*SIDE+sPX);
     }
     while(sY < y-HALF)
     {
-        row=sPY*SIDE;for(i=0;i<SIDE;i++)sEntries[row+i]=0;
+        row=sPY*SIDE;for(i=0;i<SIDE;i++)InvalidateSlot(row+i);
         if(++sPY==SIDE)sPY=0;
         sY++;
     }
@@ -917,7 +1041,7 @@ static void Shift(s32 x,s32 y)
     {
         if(!sPY)sPY=SIDE;
         sPY--;sY--;
-        row=sPY*SIDE;for(col=0;col<SIDE;col++)sEntries[row+col]=0;
+        row=sPY*SIDE;for(col=0;col<SIDE;col++)InvalidateSlot(row+col);
     }
     sCenterX=x;sCenterY=y;sEdge=4;sAt=0;
     if(sLeft<sX)sLeft=sX;

@@ -9,7 +9,7 @@ manifest=json.loads((R/'assets/atlas-native/manifest.json').read_text())
 assert not (R/'assets/punyworld').exists()
 assert not (R/'dev_scripts/compile_atlas_nature.py').exists()
 for path,digest in manifest['inputs'].items():
-    assert path.startswith(('data/tilesets/primary/general/','data/tilesets/secondary/cave/','data/tilesets/secondary/fortree/'))
+    assert path.startswith(('data/tilesets/primary/general/','data/tilesets/secondary/cave/','data/tilesets/secondary/fortree/','data/tilesets/secondary/pacifidlog/anim/water_currents/'))
     assert hashlib.sha256((R/path).read_bytes()).hexdigest()==digest
 source=(R/'src/atlas_tiles_data.c').read_text()
 def array(name):
@@ -166,6 +166,61 @@ for i in range(0,2048,512):
         for col in range(2):
             off=i+(row//8*2+col)*32+row%8*4
             assert motion[off:off+4]==bytes([0x99])*4
+# The modern same-slot flow table is independent of historical bytes. Native
+# Route119 and Route132 establish authored glyph selection, not that Atlas
+# reproduces their maps or forces a native current. Verify source reindex,
+# direction and seams, all animated roles and a matched old graphics budget.
+new_motion=b''.join(struct.pack('<I',n) for n in array('gAtlasFlowFrames37'))
+hydraulic=manifest['animations']['hydraulic37']
+assert len(new_motion)==len(motion)==2048 and new_motion!=motion
+assert hydraulic['first_tile']==flow and hydraulic['tiles']==16 and hydraulic['frames']==4
+assert hydraulic['minimum_generation']==37 and hydraulic['period_frames']==8 and manifest['raw_tiles']==505
+assert native[0xB3*8:0xB3*8+4]==(0x41F0,0x45F0,0x41F1,0x45F1)
+assert native[0xB9*8:0xB9*8+4]==(0x41F2,0x45F2,0x41F3,0x45F3)
+assert native[0xC1*8:0xC1*8+4]==(0x41F4,0x45F4,0x41F5,0x45F5)
+current_native=(R/'data/tilesets/secondary/pacifidlog/metatiles.bin').read_bytes()
+assert struct.unpack_from('<4H',current_native,(0x263-512)*16)==(0x43F4,0x43F5,0x43F5,0x43F4)
+for route,w,h,roles_at_site in [('Route119',40,140,{0xB3,0xB9}),('Route132',80,40,{0x263})]:
+    layout=struct.unpack('<'+str(w*h)+'H',(R/f'data/layouts/{route}/map.bin').read_bytes())
+    assert roles_at_site<={entry&1023 for entry in layout}
+def modern_pixel(frame,x,y):
+    offset=frame*512+(y//8*2+x//8)*32+(y%8)*4+(x%8)//2
+    return (new_motion[offset]>>(4*(x%2)))&15
+for role in range(4):
+    assert len({new_motion[t*512+role*128:t*512+(role+1)*128] for t in range(4)})==4
+for t in range(4):
+    waterfall_source=Image.open(R/f'data/tilesets/primary/general/anim/waterfall/{t}.png')
+    current=Image.open(R/f'data/tilesets/secondary/pacifidlog/anim/water_currents/{2*t}.png')
+    palette={8:10,14:9,13:4,12:3,11:2,2:1}
+    current_palette={9:10,8:9,14:4,13:3,12:2,11:1}
+    for x in range(16):
+        assert modern_pixel(t,x,0)==modern_pixel(t,x,47)==9
+        assert len({modern_pixel(t,x,y) for y in (15,16,31,32)})==1
+        assert modern_pixel(t,x,48)==modern_pixel(t,x,63)
+        sx=min(x,15-x)
+        for y in range(2,8):
+            assert modern_pixel(t,x,y)==palette[waterfall_source.getpixel((sx,y))]
+        # The connected face no longer repeats a horizontal lip every 16
+        # pixels. Each bright ribbon persists down the full repeated face;
+        # dark streams stay distinct, even as the glints descend.
+        shades={modern_pixel(t,x,y) for y in range(16,32)}
+        base=(10,4,3,2,3,4,10,9,4,3,2,3,4,10,10,10)[x]
+        bright={2:{1,2},3:{2,3},4:{3,4},9:{9,10},10:{4,10}}[base]
+        assert shades<=bright
+        if base in (2,3,4,9):assert shades==bright
+        for y in range(16):
+            # Independent native [4,5;5,4] arrangement, then anticlockwise
+            # rotation into actual Atlas south-flowing channels.
+            ix=15-(y%15);iy=x
+            qx,qy=ix//8,iy//8
+            native_glyph=(4,5,5,4)[2*qy+qx]
+            px=(native_glyph%2)*8+ix%8;py=(native_glyph//2)*8+iy%8
+            assert modern_pixel(t,x,y+48)==current_palette[current.getpixel((px,py))]
+    assert set(modern_pixel(t,x,y) for x in range(16) for y in range(64))<={1,2,3,4,9,10}
+    # No broad feature ends in transparent pixels or native sea blue.
+    # A visible plunge basin has falling highlights and blue receding area.
+    foam={modern_pixel(t,x,y) for x in range(16) for y in range(34,47)}
+    assert 9 in foam and (1 in foam or 2 in foam) and 3 in foam
 assert raw[:32]==bytes(32) # transparent quadrant shared by sparse overlays
 frames=b''.join(struct.pack('<I',n) for n in array('gAtlasBloomAnimFrames'))
 assert len(frames)==384 and frames[:128]==raw[104*32:108*32]==raw[108*32:112*32]

@@ -9796,7 +9796,9 @@ static void UpdateObjectEventSpriteVisibility(struct ObjectEvent *objectEvent, s
     sprite->invisible = FALSE;
     if (objectEvent->invisible || objectEvent->offScreen || AtlasBehavior_IsOtherLayer(objectEvent)
      || (!objectEvent->isPlayer && AtlasSwim_Submerged()
-         && !AtlasSwim_Water(MapGridGetMetatileIdAt(objectEvent->currentCoords.x, objectEvent->currentCoords.y))))
+         && !(AtlasWorld_Generation() >= 37
+            ? AtlasStream_Swimmable(gBackupMapLayout.map,objectEvent->currentCoords.x,objectEvent->currentCoords.y)
+            : AtlasSwim_Water(MapGridGetMetatileIdAt(objectEvent->currentCoords.x, objectEvent->currentCoords.y)))))
         sprite->invisible = TRUE;
 }
 

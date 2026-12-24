@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_swim.h"
+#include "atlas_hydraulic.h"
 #include "field_camera.h"
 #include "atlas_world.h"
 #include "atlas_cave.h"
@@ -227,6 +228,7 @@ static enum AtlasDiscoveryTile DiscoveryTile(s32 dx,s32 dy,void *context)
 {
     const struct AtlasDiscoverySite *site=context;
     s32 x=site->x+dx,y=site->y+dy,cx,cy;
+    u16 semantic=0;
     if(site->layer==ATLAS_DISCOVERY_CAVE)
     {
         if((u32)x>=20 || (u32)y>=20) return ATLAS_DISCOVERY_TILE_VOID;
@@ -234,11 +236,10 @@ static enum AtlasDiscoveryTile DiscoveryTile(s32 dx,s32 dy,void *context)
     }
     else
     {
-        u16 ignored;
         if(y< -ATLAS_WORLD_HALF_HEIGHT || y>=ATLAS_WORLD_HALF_HEIGHT) return ATLAS_DISCOVERY_TILE_VOID;
         // Use the live loaded camera neighborhood, not global terrain
         // queries or remote hydrology preparation.
-        if(!AtlasStream_ReadSemantics(x,y,&ignored)) return ATLAS_DISCOVERY_TILE_PENDING;
+        if(!AtlasStream_ReadSemantics(x,y,&semantic)) return ATLAS_DISCOVERY_TILE_PENDING;
         cx=DiscoveryDeltaX(x,ReadCoord(VAR_ATLAS_CHUNK_X_LOW)*20)+MAP_OFFSET;
         cy=y-ReadCoord(VAR_ATLAS_CHUNK_Y_LOW)*20+MAP_OFFSET;
     }
@@ -247,7 +248,8 @@ static enum AtlasDiscoveryTile DiscoveryTile(s32 dx,s32 dy,void *context)
     u16 tile=gBackupMapLayout.map[(u32)cy*gBackupMapLayout.width+cx];
     if(site->layer!=ATLAS_DISCOVERY_CAVE && tile==0x3401)
         return ATLAS_DISCOVERY_TILE_PENDING;
-    bool8 water=site->layer!=ATLAS_DISCOVERY_CAVE && AtlasSwim_Water(tile);
+    bool8 water=site->layer!=ATLAS_DISCOVERY_CAVE &&
+        (AtlasWorld_Generation() >= 37 ? AtlasHydraulic_Swimmable(tile,semantic) : AtlasSwim_Water(tile));
     if(site->layer==ATLAS_DISCOVERY_UNDERWATER)
         return water?ATLAS_DISCOVERY_TILE_OPEN:ATLAS_DISCOVERY_TILE_VOID;
     if((tile&0xC00) && !water)
@@ -605,6 +607,18 @@ void AtlasWorld_Teleport(s32 x, s32 y)
     WriteCoord(VAR_ATLAS_CHUNK_X_LOW,cx);WriteCoord(VAR_ATLAS_CHUNK_Y_LOW,cy);
     ReloadAt(x - cx * 20, y - cy * 20);
 }
+static bool8 SurfaceLandingWater(s32 x,s32 y)
+{
+    // Do not accept a bank with ordinary-water artwork at a real cascade.
+    // Old saves keep their old physical rules.
+    if (AtlasWorld_Generation() >= 37)
+    {
+        struct AtlasCell cell;
+        AtlasTerrain_Sample(x,y,&cell);
+        return !AtlasHydraulic_LandformRole(&cell) && AtlasSwim_Water(AtlasTiles_At(x,y,&cell));
+    }
+    return AtlasSwim_Water(AtlasTerrain_Tile(x,y));
+}
 void AtlasWorld_RepairLanding(void)
 {
     s32 x,y,cx,cy;
@@ -630,7 +644,7 @@ void AtlasWorld_RepairLanding(void)
     // hazardous tiles and broken cave anchors to the ordinary dry search.
     else if ((u16)gSaveBlock1Ptr->pos.x < ATLAS_CHUNK_SIZE && (u16)gSaveBlock1Ptr->pos.y < ATLAS_CHUNK_SIZE
              && x >= 0 && x < ATLAS_WORLD_WIDTH && y >= -ATLAS_WORLD_HALF_HEIGHT
-             && y < ATLAS_WORLD_HALF_HEIGHT && AtlasSwim_Water(AtlasTerrain_Tile(x, y)))
+             && y < ATLAS_WORLD_HALF_HEIGHT && SurfaceLandingWater(x,y))
         return;
     if(!AtlasTerrain_RepairLanding(&x,&y))return;
     /* A passable saved position may return unchanged with a negative or

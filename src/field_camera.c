@@ -2,6 +2,7 @@
 #include "atlas_ford.h"
 #include "atlas_cave.h"
 #include "atlas_cave_art.h"
+#include "atlas_cascade_art.h"
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
 #include "atlas_lily.h"
@@ -262,6 +263,19 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
             gOverworldTilemapBuffer_Bg1[offset + (q & 1) + (q >> 1)*32] = gAtlasCaveMouthWords[q];
         return;
     }
+    // Compose every actual fall/rapid with its own animated water and the
+    // selected native bank foreground, including unsupported old masks.
+    // This must precede ordinary-water overlays: an ordinary bank ID
+    // does not make this hydraulic cell swimmable or diveable.
+    if (surface && AtlasCascade_Candidate(metatileId))
+    {
+        u16 flow[NUM_TILES_PER_METATILE];
+        if (AtlasCascade_Read(gBackupMapLayout.map,x,y,metatileId,flow))
+        {
+            DrawMetatile(MapGridGetMetatileLayerTypeAt(x,y),flow,offset);
+            return;
+        }
+    }
     // Camera-only depth bands, using the same ready surface as swimming
     // and diving. The original bank and foreground words remain intact.
     u16 depthWords[4];
@@ -303,7 +317,9 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
     if (waterPlant)
         for (unsigned q = 0; q < 4; q++)
             gOverworldTilemapBuffer_Bg2[offset + (q & 1) + (q >> 1) * 32] = overlay[q];
-    else if (surface && AtlasStream_Ford(gBackupMapLayout.map, x, y, overlay))
+    // A successful depth overlay already excluded fords on this same
+    // coherent ready cell; do not run the expensive ford search twice.
+    else if (surface && !depth && AtlasStream_Ford(gBackupMapLayout.map, x, y, overlay))
         for (unsigned q = 0; q < 4; q++)
             gOverworldTilemapBuffer_Bg1[offset + (q & 1) + (q >> 1) * 32] = overlay[q];
 }

@@ -431,6 +431,90 @@ for t in range(4):
   for col in range(2):
    flow_frames.append(packed_tile(lambda x,y:flow(x+8*col,y+8*row,t)))
 raw.extend(flow_frames[:16])
+# Generation37 uses the same live 16-slot strip, not a second VRAM bank.
+# The original bitmap bytes remain the historical initial frame. The modern
+# callback uploads the reindexed native composition onto those same slots.
+# Route119 maps 0xB3/0xB9 to the native six-glyph waterfall animation;
+# its otherwise-unused 0xC1 basin art supplies the matching white foam.
+# Pacifidlog route132 uses 0x263 for a westward sea current; rotate its
+# paired glyph arrangement into Atlas's real southward river flow.
+flow37_frames=[]
+flow37_canvases=[]
+waterfall_ramp={8:10,14:9,13:4,12:3,11:2,2:1}
+current_ramp={9:10,8:9,14:4,13:3,12:2,11:1}
+for t in range(4):
+ waterfall_path=P/f'anim/waterfall/{t}.png'
+ current_path=R/f'data/tilesets/secondary/pacifidlog/anim/water_currents/{t*2}.png'
+ inputs.extend((waterfall_path,current_path))
+ waterfall=Image.open(waterfall_path)
+ current=Image.open(current_path)
+ assert waterfall.size==(8,48) and set(pixels(waterfall))==set(waterfall_ramp)
+ assert current.size==(16,32) and set(pixels(current))<=set(current_ramp)
+ def curtain(x,y):
+  # A repeated waterfall face must read as a single vertical sheet, not
+  # a repeated horizontal crest. Keep unequal-width streams and stagger
+  # light streaks as the native shades travel downward. The period is
+  # 15 pixels so first and last rows of every repeated face are identical.
+  # Sample the source's rotating native wave texture across the stream
+  # instead of repeating its horizontal lip silhouette in every face.
+  columns=(10,4,3,2,3,4,10,9,4,3,2,3,4,10,10,10)
+  offset=(1,1,0,4,5,6,9,9,8,2,3,3,7,6,1,0)
+  band=(y-3*t+offset[x])%15
+  base=columns[x]
+  if base==2:return 1 if band<5 else 2
+  if base==3:return 2 if band<4 else 3
+  if base==4:return 3 if band<3 else 4
+  if base==9:return 10 if band<3 else 9
+  # Narrow dark gaps between falling ribbons carry sparse moving glints.
+  native=waterfall_ramp[waterfall.getpixel((band%8,16+(x&15)))]
+  return 4 if band<3 and native in (1,2,3) else base
+ def water_pixel(x,y):
+  u=x if x<8 else 15-x
+  seam=curtain(x,0)
+  if y==0 or y==47:return 9
+  if y in (15,16,31,32):return seam
+  if y<16:
+   # Native horizontal lip transitions into the same downward streaks
+   # before reaching its bottom: it appears once, not in every face row.
+   if y<2:return 9
+   if y<8:return waterfall_ramp[waterfall.getpixel((u,y))]
+   if y>=11+((x+t)%3):return curtain(x,y-15)
+   return 3 if y<10 else 4
+  if y<32:return curtain(x,y-16)
+  # Foam broadens at the foot then recedes toward the lower ordinary pool:
+  # keep native white edges, shade the last few rows with a mirrored,
+  # moving splash outline rather than a white bar across every channel.
+  v=y-32
+  end=11+(0,0,1,2,3,2,1,0)[(u+t)%8]
+  if v>end+1:return 9
+  if v==end+1:return 10
+  if v==end:return 3
+  c=waterfall_ramp[waterfall.getpixel((u,y))]
+  if c==1 and v>2:
+   # The source has a broad solid white base. Break it into coherent
+   # native current-shaped foam strands, fading into the plunge pool.
+   current_color=current_pixel(x,48+v)
+   if v<end-3:return 1 if current_color in (2,3) else 2
+   return 3 if current_color in (2,3,4) else 9
+  return c
+ def current_pixel(x,y):
+  # 0x263 native 16x16 arrangement is [4,5;5,4] in a 16x32 strip.
+  # Inverse anticlockwise rotation turns westward flow to south; no
+  # separate palette or native forced-current behavior is introduced.
+  v=(y-48)%15
+  oldx=15-v;oldy=x
+  tile=(oldx//8)^(oldy//8)
+  c=current.getpixel((tile*8+(oldx&7),16+(oldy&7)))
+  return current_ramp[c]
+ def flow37(x,y):return water_pixel(x,y) if y<48 else current_pixel(x,y)
+ for row in range(8):
+  for col in range(2):
+   flow37_frames.append(packed_tile(lambda x,y:flow37(x+8*col,y+8*row)))
+ canvas=Image.new('RGB',(16,64));canvas.putdata([rgb(original[1][flow37(x,y)]) for y in range(64) for x in range(16)])
+ flow37_canvases.append(canvas)
+flow37_preview=Image.new('RGB',(4*16,64))
+for t,canvas in enumerate(flow37_canvases):flow37_preview.paste(canvas,(t*16,0))
+flow37_preview.resize((64*4,64*4),Image.Resampling.NEAREST).save(OUT/'flow-generation37.png')
 # Give the shoreline a shallow shelf and broken reflections. Only spare
 # entries of the derived cliff palettes are used. Grass shares bank 7 with
 # sand, using its own turf and soil ramp. Leave animated water underneath.
@@ -1042,6 +1126,7 @@ def array(t,n,size,values):
  lines.append('};')
 lines.append(f'const u16 gAtlasFlowFirst = {flow_first};')
 array('u32','gAtlasFlowFrames',512,struct.unpack('<512I',b''.join(flow_frames)))
+array('u32','gAtlasFlowFrames37',512,struct.unpack('<512I',b''.join(flow37_frames)))
 lines.append(f'const u16 gAtlasSurfaceDepthFirst = {surface_depth_first};')
 array('u32','gAtlasSurfaceDepthFrames',512,struct.unpack('<512I',b''.join(b''.join(frame) for frame in surface_depth_frames)))
 packed=b''.join(raw);array('u32','gAtlasNatureTiles',4096,struct.unpack('<'+'I'*(len(packed)//4),packed))
@@ -1099,6 +1184,8 @@ families.append(dict(first=mountain_face_first,count=26,role='mountain_face_grap
 families.append(dict(first=223,count=1,role='primary_marsh_root',source='Fortree 0x208 below General 0x015, walkable'))
 families.append(dict(first=cave_mouth_first,count=4,role='cave_mouth_shadow_graphics',source='General 0x1B1 dark arch silhouette, neutral rock palette; camera-only over actual mountain cliff'))
 manifest=dict(source='Original Emerald assets in this Expansion checkout; not open-source artwork',inputs={str(p.relative_to(R)):hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs},raw_tiles=len(raw),metatiles=len(attrs),families=families,animations=dict(flow=dict(first_tile=flow_first,tiles=16,frames=4,period_frames=8),blooms=dict(first_tile=616,tiles=8,frames=3,sequence=[0,1,0,2],phase_offsets=[0,2],period_frames=16)))
+manifest['animations']['hydraulic37']=dict(first_tile=flow_first,tiles=16,frames=4,period_frames=8,minimum_generation=37,
+ source='General waterfall 496–501 / Route119 0xB3 and 0xB9, Pacifidlog current 1012–1013 / Route132 0x263 rotated south; same historical VRAM slots, downward curtain with native pond-compatible shades')
 manifest['animations']['surface_depth']=dict(first_tile=surface_depth_first,tiles=8,frames=8,period_frames=16,
  source='General animated water tiles 448,454,456; four feather masks between adjacent depth bands')
 (ASSETS/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

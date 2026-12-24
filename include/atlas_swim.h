@@ -2,8 +2,9 @@
 #define GUARD_ATLAS_SWIM_H
 #include "atlas_tiles.h"
 
-// Only ordinary water and its bank masks. Ice and cascade roles are
-// separate IDs, even when the underlying hydrology is a lake or river.
+// Legacy tile/art classifier only: ordinary water and bank masks. Some
+// hydraulic river cells use ordinary bank graphics. Actual movement, depth
+// and admission must use the authoritative ready-stream or semantic check.
 static inline bool8 AtlasSwim_Water(u16 entry)
 {
     unsigned id = entry & 1023;

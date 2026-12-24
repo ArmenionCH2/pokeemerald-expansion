@@ -93,7 +93,14 @@ ground-edge masks connect neighboring soil materials, and ordinary terrain
 can contain complete, collision-bearing boulders. Dune grades use the
 local ground-height difference rather than a decorative ridge tile.
 
-Existing generation-3 through generation-35 worlds keep their original
+Generation 37 gives south-flowing waterfall reaches a connected lip,
+three descending face rows and foam below. Rapids use three smaller
+descending rows. Native animated flow occupies the water underneath
+its exact shoreline; hydraulic roles, not the bank texture, determine
+whether water can be entered. Falls and rapids remain unsafe to swim
+through.
+
+Existing generation-3 through generation-36 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

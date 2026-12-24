@@ -5,6 +5,7 @@
 #include "atlas_ground.h"
 #include "atlas_shore.h"
 #include "atlas_volcano.h"
+#include "atlas_hydraulic.h"
 
 /* Compact semantics: geographic height, relief/pass, material and water type.
  * The streaming cache owns persistence; direct queries use the same selector. */
@@ -112,6 +113,10 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor)
     }
     if (AtlasWorld_Generation() >= 36)
         *floor = BoulderProposal(x,y,c,*floor,material,relief,bareVolcano);
+    // Water has no dry relief; the real river drop phase is independent of
+    // whether the shoreline renderer can represent its animated bank mask.
+    if (c->waterform == ATLAS_RIVER)
+        relief = AtlasHydraulic_LandformRole(c) << 4;
     return ((u16)(surface ? surface : c->elevation) << 8) | relief | (material << 2) | c->waterform;
 }
 u16 AtlasTiles_DescribeBiome(s32 x, s32 y, u16 *floor, u8 *biome)

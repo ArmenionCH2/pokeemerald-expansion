@@ -26,6 +26,14 @@
     "data/tilesets/primary/general/anim/flower/0.png": "c033e523bb99488b27561957185cf0413a744ce4c994df9cec20f43367639143",
     "data/tilesets/primary/general/anim/flower/1.png": "3423723ca6d73e793c8c62bb6d500b21a22533dc5cadb769571f3aad8033c300",
     "data/tilesets/primary/general/anim/flower/2.png": "0bacd2807bd601c49a817090e40cef95ee0865b8be8c75712cc4422a8e194525",
+    "data/tilesets/primary/general/anim/waterfall/0.png": "a16b6d7b104a15552d43b002486f53a14488a058577d58179411c6d55db7e5ab",
+    "data/tilesets/secondary/pacifidlog/anim/water_currents/0.png": "3e205cf2ad9df0de0f8ce30b93dad176ea3e732d5379dc67b41ebf9b1fb2776b",
+    "data/tilesets/primary/general/anim/waterfall/1.png": "dd492aed02b437f39eba0458045595b69d1fd1aa66f45224b5228e8a2557b05b",
+    "data/tilesets/secondary/pacifidlog/anim/water_currents/2.png": "d306ee7842f5a296766c24a1a589ae4baff9b6bd5bca574366d3f8da3074337b",
+    "data/tilesets/primary/general/anim/waterfall/2.png": "1feb817ca15b57fbac9cc1b8ed2ce86a2d82ce5f54a2ee7bf694d68482588172",
+    "data/tilesets/secondary/pacifidlog/anim/water_currents/4.png": "50be26adbbc1196823e35dca8190c423e1a16e229a068cd53d4b20027364395f",
+    "data/tilesets/primary/general/anim/waterfall/3.png": "7aa7255d79f5f2c9e4a1d6abb8d4830ef2df64bca738531110c1dcc294177379",
+    "data/tilesets/secondary/pacifidlog/anim/water_currents/6.png": "bf3f29970b1e683891d728870282f7b6a735b3093b81fe82ae6b1165d7a8c39b",
     "data/tilesets/secondary/fortree/metatiles.bin": "6b2cca5405514a7c69ad65575ead55ea69d2936bf6a9925ffad8db32c80e06b0",
     "data/tilesets/secondary/fortree/tiles.png": "d366e2c756a226d916b010e2027f851ac912ed43d418e4e5efb419b7cf03fe15",
     "data/tilesets/primary/general/anim/water/0.png": "7d23d5c4d44119df9a8d248fcff6b9e49f86328329cb98eee7bd1cf3efb4574a",
@@ -332,6 +340,14 @@
         2
       ],
       "period_frames": 16
+    },
+    "hydraulic37": {
+      "first_tile": 722,
+      "tiles": 16,
+      "frames": 4,
+      "period_frames": 8,
+      "minimum_generation": 37,
+      "source": "General waterfall 496\u2013501 / Route119 0xB3 and 0xB9, Pacifidlog current 1012\u20131013 / Route132 0x263 rotated south; same historical VRAM slots, downward curtain with native pond-compatible shades"
     },
     "surface_depth": {
       "first_tile": 976,

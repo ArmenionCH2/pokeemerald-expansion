@@ -202,5 +202,13 @@ void AtlasField_Offset(struct ObjectEvent *a, int dx, int dy)
 
 bool AtlasField_Dry(int x, int y)
 {
+    if (AtlasWorld_IsActive() && !AtlasWorld_InCave() && AtlasWorld_Generation() >= 37)
+    {
+        u16 entry,semantic;
+        // A blocked river/ice surface is water, not dry land, and pending
+        // placeholders cannot admit or inform a native resident.
+        return AtlasStream_ReadLocalSemantics(gBackupMapLayout.map,x,y,&entry,&semantic)
+            && (semantic&3)==ATLAS_DRY;
+    }
     return !AtlasSwim_Water(MapGridGetMetatileIdAt(x,y));
 }

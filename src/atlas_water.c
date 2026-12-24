@@ -649,7 +649,8 @@ static s32 BankReach(s32 width)
     s32 reach=width*16;
     return reach<80?80:reach>1600?1600:reach;
 }
-// Reserve one or two existing contour intervals for a transverse ledge.
+// Reserve one or two contour intervals for a historical transverse ledge;
+// generation37 uses two or four for its connected extended profile.
 // Use world Y and the original reach owner, never clipped bucket endpoints.
 // Dry bank fitting and channel queries must see the same bed level.
 static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature)
@@ -672,8 +673,29 @@ static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature)
 
     const s32 pitch = 2 * ATLAS_WORLD_HALF_HEIGHT / (ATLAS_PLAN_HEIGHT - 1);
     s32 offset = y + ATLAS_WORLD_HALF_HEIGHT - row * pitch - pitch / 2;
-    int top = (ChannelLevel(node) + ChannelLevel(gAtlasPlan[node].parent) + drop) / 2;
-    int bottom = top - drop;
+    bool8 extended = AtlasWorld_Generation() >= 37;
+    unsigned span = extended ? drop * 2 : drop;
+    int top = (ChannelLevel(node) + ChannelLevel(gAtlasPlan[node].parent) + span) / 2;
+    int bottom = top - span;
+    if (extended)
+    {
+        // A real profile follows the native waterfall grammar: upper
+        // river, lip, three connected face rows, foam, lower river.
+        // Rapids have a smaller three-row descending bed. Classification
+        // guarantees at least six/two ordinal units between the owner
+        // and receiver, so both profiles fit within those endpoints.
+        // Dry-bank fitting uses this same cap, not a decorative overlay.
+        int half = drop;
+        if (offset < -half)
+            return level < top ? top : level;
+        if (offset > half)
+            return level > bottom ? bottom : level;
+        if (feature)
+            *feature = drop == 1 ? ATLAS_RAPID
+                : offset == -half ? ATLAS_FALL_LIP
+                : offset == half ? ATLAS_FALL_FOAM : ATLAS_FALL_FACE;
+        return top - (offset + half);
+    }
     if (feature)
     {
         if (drop == 2 && offset >= -1 && offset <= 1)

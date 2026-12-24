@@ -12,6 +12,8 @@ def function(name):
 harness=r'''
 #include "global.h"
 #include "atlas_tiles.h"
+#include "atlas_surface_depth.h"
+#include "atlas_cascade_art.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,7 +24,8 @@ harness=r'''
 static u16 sPrimaryTilesetAnimCounter,sPrimaryTilesetAnimCounterMax;
 static void (*sPrimaryTilesetAnimCallback)(u16);
 struct Event {unsigned tag,timer,size;const void *src,*dest;};
-static struct Event events[20];static unsigned count;
+static struct Event events[20];static unsigned count;static u16 generation=36;
+u16 AtlasWorld_Generation(void){return generation;}
 static void Native(unsigned tag,u16 timer){assert(count<20);events[count++]=(struct Event){.tag=tag,.timer=timer};}
 static void QueueAnimTiles_General_Flower(u16 t){Native(0,t);}
 static void QueueAnimTiles_General_Water(u16 t){Native(1,t);}
@@ -39,12 +42,17 @@ extern const u32 gAtlasFlowFrames[512];
 int main(void){
 assert(gAtlasFlowFirst>=ATLAS_BLOOM_TILE_FIRST+8 && gAtlasFlowFirst+16<=1024);
 static const unsigned sequence[]={0,1,0,2};
-for(unsigned timer=0;timer<256;timer++){
+for(generation=36;generation<=37;generation++)for(unsigned timer=0;timer<256;timer++){
  struct Event baseline[20];count=0;TilesetAnim_General(timer);unsigned old=count;memcpy(baseline,events,sizeof(events));
- count=0;TilesetAnim_AtlasGeneral(timer);assert(count==old+(timer%16==0?2:0)+(timer%8==5));
+ count=0;TilesetAnim_AtlasGeneral(timer);assert(count==old+(timer%16==0?2:0)+(timer%8==5)+(timer%16==1));
+ if(timer%16==1){
+  struct Event *e=&events[old];
+  assert(e->tag==9 && e->src==gAtlasSurfaceDepthFrames+(timer/16%8)*64 && e->size==256);
+  assert((uintptr_t)e->dest==BG_VRAM+gAtlasSurfaceDepthFirst*32u);
+ }
  if(timer%8==5){
   struct Event *e=&events[old];
-  assert(e->tag==9 && e->src==gAtlasFlowFrames+(timer/8%4)*128 && e->size==512);
+  assert(e->tag==9 && e->src==(generation>=37?gAtlasFlowFrames37:gAtlasFlowFrames)+(timer/8%4)*128 && e->size==512);
   assert((uintptr_t)e->dest==BG_VRAM+gAtlasFlowFirst*32u);
  }
  for(unsigned i=0;i<old;i++)assert(events[i].tag==baseline[i].tag && events[i].timer==baseline[i].timer);
@@ -57,7 +65,7 @@ for(unsigned timer=0;timer<256;timer++){
 sPrimaryTilesetAnimCounter=123;InitTilesetAnim_AtlasGeneral();assert(!sPrimaryTilesetAnimCounter && sPrimaryTilesetAnimCounterMax==256 && sPrimaryTilesetAnimCallback==TilesetAnim_AtlasGeneral);
 InitTilesetAnim_General();assert(!sPrimaryTilesetAnimCounter && sPrimaryTilesetAnimCounterMax==256 && sPrimaryTilesetAnimCallback==TilesetAnim_General);
 count=0;sPrimaryTilesetAnimCallback(0);assert(count==1 && events[0].tag==0);
-puts("PASS live bloom scheduler: full 256-frame native schedule preserved, separate 512-byte flow and paired 128-byte flower transfers, opposite phases and native callback restoration");
+puts("PASS live animation scheduler: two 256-frame generation schedules, native schedule preserved, generation-specific 512-byte flow, 256-byte depth and paired 128-byte flower transfers, opposite phases and native callback restoration");
 }
 '''
 with tempfile.TemporaryDirectory(prefix='bloom-schedule-',dir=R/'build') as tmp:

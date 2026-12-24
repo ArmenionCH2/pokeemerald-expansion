@@ -6,6 +6,7 @@
 #include "atlas_place.h"
 #include "atlas_tiles.h"
 #include "atlas_swim.h"
+#include "atlas_hydraulic.h"
 #include "atlas_ford.h"
 #include "atlas_region.h"
 #include "atlas_vegetation.h"
@@ -298,7 +299,7 @@ u8 AtlasGeo_Step(void)
         y = CrossingY(sDX);
         if (!ReadyPoint(x, y)) return 0;
         AtlasTerrain_Sample(x, y, &c);
-        if (c.waterform == ATLAS_RIVER && AtlasSwim_Water(AtlasTerrain_Tile(x, y))
+        if (c.waterform == ATLAS_RIVER && !AtlasHydraulic_LandformRole(&c) && AtlasSwim_Water(AtlasTerrain_Tile(x, y))
             && (sType != ATLAS_GEO_SWIM_NS || !AtlasFord_At(x, y)))
         {
             sDX += sDirection ? 1 : -1;
@@ -441,6 +442,36 @@ u8 AtlasGeo_Step(void)
     }
     if (sPhase == 52)
     {
+        if (AtlasWorld_Generation() >= 37)
+        {
+            // Inspect the coherent physical drop, including its ordinary
+            // upper and lower pools, not a particular bank graphic ID.
+            // Each call yields before the next prepared world point.
+            int half = sType == ATLAS_GEO_RAPIDS ? 1 : 2;
+            int offset = (int)sSceneAt - half - 1;
+            x = sLX + (sDirection ? 6 : -6);
+            y = sLY + offset;
+            if (!ReadyPoint(x,y)) return 0;
+            u8 expected = ATLAS_HYDRAULIC_NONE;
+            if (Abs(offset) <= half)
+                expected = half == 1 ? ATLAS_HYDRAULIC_RAPID
+                    : offset == -half ? ATLAS_HYDRAULIC_LIP
+                    : offset == half ? ATLAS_HYDRAULIC_FOAM : ATLAS_HYDRAULIC_FACE;
+            AtlasTerrain_Sample(x,y,&c);
+            u16 tile = AtlasTerrain_Tile(x,y);
+            if (c.waterform != ATLAS_RIVER || !(tile & 0xC00)
+                || AtlasHydraulic_LandformRole(&c) != expected
+                || (!expected && !AtlasSwim_Water(tile))
+                || (sSceneAt && c.elevation > sSceneTarget)
+                || (expected && offset > -half && c.elevation + 1 != sSceneTarget))
+            {
+                sPhase = ++sDirection < 2 ? 51 : 0;
+                return 0;
+            }
+            sSceneTarget = c.elevation;
+            if (++sSceneAt == 2 * half + 3) sPhase = 9;
+            return 0;
+        }
         s32 offset = sType == ATLAS_GEO_RAPIDS ? 0 : (s32)sSceneAt - 1;
         u16 expected = sType == ATLAS_GEO_RAPIDS ? ATLAS_RAPID_TILE : ATLAS_FALL_FIRST + sSceneAt;
         x = sLX + (sDirection ? 6 : -6);

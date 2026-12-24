@@ -438,3 +438,149 @@ materials, hardware metatile/glyph receipts, exact return, save and
 Continue without held-key bounce. Linked wildlife roster verification
 retained 428 terrestrial and 72 aquatic species (500), 540 memberships
 and the five volcanic specialists.
+
+## Hydraulic terrain and waterfall/rapid presentation (generation 37)
+
+The generation-36 survey showed a narrow waterfall stripe and a flat
+rapid row. More importantly, some actual cascade bank masks used ordinary
+water IDs as a rendering fallback; the ID-only movement check incorrectly
+allowed entry at these banks. The new generation changes local hydraulic
+geometry and the movement contract together:
+
+- On a fitted south-flowing reach with adequate drop, preserve the owner,
+  receiver and macro drainage. Reserve five water rows (lip, three face,
+  foam) for a four-unit local descent, or three rows for a two-unit rapid.
+  Upstream and downstream ordinary river rows meet the real profile.
+  The dry bank fitter reads that same bed level. Local bank heights,
+  slopes, and consequent biome labels may change; do not describe the
+  entire local valley as unchanged. No new channel path is introduced.
+  GEO inspection checks the actual connected phase sequence and
+  monotonic elevations before accepting a safe dry landing.
+- The river's otherwise-unused packed relief bits now encode lip/face/
+  foam/rapid, with dry columns retaining their original grade and pass
+  bits. Ready-ring tile identity and semantic role determine entry,
+  dive/depth, ford, aquatic admission/roaming and plants. Unknown river
+  relief is rejected conservatively. Water that cannot be swum through
+  is not falsely classified as land. Continue rejects actual unsafe
+  surfaces even where the bank artwork happens to be a normal-water ID.
+- Camera flow owns only the lower water plane; the original native bank
+  foreground, metatile behavior and collision word remain matched.
+  Every unsupported old bank mask uses its exact shoreline silhouette
+  with the correct animated phase underneath. The native waterfall and
+  rapid animation slots are reused; historical frames remain byte-exact,
+  with no extra palette, graphics slot, or persistent RAM. This is
+  southward flow only, not a simulated current pushing the player.
+- Existing generations 3–36 retain their physical terrain and old
+  hydraulic movement policy. The historical native replay uses a
+  verified disposable readonly marker, not changes to production
+  generation. Future current traversal or climbing needs an explicit
+  movement adapter, not merely a changed animation or native forced
+  current behavior.
+
+Host geometry probe: 10 real sites across five seeds, 93 valid adjacent
+columns; nine identical GEO landings, one opposite bank for the same
+reach. Matching 10,240 cells had zero waterform-footprint change, 4,289
+local height changes (1,303 fitted dry banks), 401 landform and 258
+derived biome changes. Independent 36,000-gen36 and gen37 sample
+contract checks exact historical native entries, role/depth/grade, row,
+cold-stream and 72,000 wrapped comparisons. All five falls and five
+rapids are connected descending sequences; 17 historical bank-fallback
+hazards and 28 current bank-fallback hazards observed, the latter
+correctly blocked. Current physical phases: 146 lip, 446 face, 148 foam,
+445 rapid. 16,577 ordinary wet tiles, no macro, habitat checksum, waterform
+or valley footprint changes in the sample; 12,440 bed and 4,910 bank
+height entries changed. 4,096 mask/material/phase combinations tested
+(3,978 ordinary-art fallback cases), exact native bank foreground/lower
+flow words and collision. 24 stale/pending/grafted map refusal tests,
+malformed semantic and polar apron checks. 400 warm stream steps across
+20 chunk seams, 10,250 exact direct/semantic observations and 7,270 live
+hydraulic overlay reads with no frontier wait. Frozen 108,800 historical
+physical observations over 34 versions, including generation36
+fingerprint 0x247fcfde, passed.
+
+Native-art iteration: original stock waterfall face extraction produced
+repeated horizontal scallops in the actual framebuffer. The revised
+generation37 flow frames use continuous vertical lanes and animated
+descending highlights between a single lip and foam basin, with exact
+per-column joins between face rows. Native pond-compatible palette and
+existing 16 animated slots are retained. Four animation frames differ;
+both 256-frame native animation scheduler schedules preserve old DMA
+cadence and other native animations. Byte-exact compiler regeneration
+and historical asset hashes pass.
+
+The first integration caught an underwater surface-redraw timing
+regression despite correct depth/role logic. The original no-count
+implementation exceeded the existing four-frame completion observation
+window; diagnostic runs measured eight/seven additional redraw-wait
+frames. A counted sampled-hydraulic invariant now allows the original
+fast ordinary-water perimeter whenever the current ring has no hydraulic
+samples, including pending frontier cells in the count. Sample publication
+increments, every ring invalidation decrements, reset/cold load clears.
+Independent tests recompute that count across synthetic and warm actual
+ring paths. The rare hydraulic ring uses the exact semantic-aware
+perimeter; ordinary rings avoid redundant role/ford sampling and retain
+the historic direct-window visual bed. Camera scheduling avoids
+performing the same ford query again after successful depth shading.
+This adds one transient u16 ring counter (alignment increases linked
+EWRAM by four bytes), not a new array or saved field.
+
+#### Generation37 final link and native receipts
+
+Final ROM SHA256
+`0cb67a737788ccfe8aa4665fdcd4f2e364374ba2bb3e3ddb65be9bfc1cdc4d4c`,
+ELF `85ee3cb80511c98fc86ee57487872e54351342a4e8e7e72311ae03f1f027792f`.
+Linked EWRAM 258,076 / 262,144 (4,068 bytes free, +4),
+IWRAM 28,760 / 32,768 (unchanged), ROM 27,024,128 / 33,554,432
+(+4,016). The final fast ordinary-water path passed the original
+unchanged four-frame underwater completion assertion. At the same
+seed1571784640 and player coordinate (22114232,-5532745), same-life
+species129 underwater movement, independent retained resident and
+surface return/redive all pass, with safe manual and automatic ascent.
+Compared with exact gen36's 2/2 additional observed redraw waits and
+one DMA wait, final gen37 had zero additional waits at those
+checkpoints, and zero DMA waits. These waits are after the observer's
+existing fixed input/settling interval, not total transition latency.
+58 transient ownership observations, maximum unresolved two frames.
+World readiness22.770 emulated GBA seconds, equal to gen36. No
+handheld timing or result claimed.
+
+Native hydraulic comparisons use released gen36 ROM
+`0bcd507b18434906c4aae7486817110c2b993763da17dd7e166f843f1b71b94a`
+and the actual generated gen37 ROM, seed2928217779. The same waterfall
+landing (33412339,-4255968) has three rows with height127→125 in gen36
+and five rows 128→124 in gen37. Current 13 connected fall columns
+across four actual visits, three rapid columns with rows132→130 and
+ordinary upper/lower river pools. Verified actual hardware 512-byte
+animation slots match all four linked frames, 68 bank foreground
+words, seven ordinary-art hydraulic cells; ordinary water entry and
+return remain functional. Held movement against wet waterfall foam
+and ordinary-art rapid bank leaves player stationary. Old rapid bank
+tile536 at (15042096,3404742) was actually swimmable; current same
+world coordinate and exact tile536 now has semantic0x8342 (rapid),
+and correctly blocks held input after 50 ordinary native travel
+steps (43 swimming) from the current GEO landing. No forced-position
+writes or injected gameplay state.
+
+Exact final current37 broad fixed-RTC smoke exit0: 276 PASS markers,
+42 physical GEO inspection receipts and 29 successful save completion
+checkpoints. Original mountain/cave, river, lake, coastline, bloom,
+ice, slopes, discovery and native cold Continue contracts pass; cave
+24-step farthest-room movement, all 135 open tiles reachable, 45 exact
+discovery writes, 27-byte capacity-required old surface detail eviction,
+permanent histories and exact surface return. Current aquatic and
+map-revamp native tours exit0, swim-area cold Continue21.648s with
+identical terrain, position, seed and discovery. Verified one-byte
+historical36 replay from exact final ROM also passed hydraulic visual
+tour. Final focused host wrapper (historical geometry, hydraulic37,
+surface depth, plan storage, caves, transport terrain, ford, lilies,
+polar, frontier, poison recovery and cascades) exit0, plus asset
+regeneration and emulator lock. Linked wildlife verification retained
+500 species (428 land, 72 aquatic), 540 memberships and five volcanic
+specialists. No physical handheld qualification.
+
+Remaining terrain work: independent, readable underwater relief/reef/
+kelp/rocks and native layer collision plus safe ascent; then graded
+wildlife traversal, actual physical cliff side geometry and travel
+capabilities. Fast-water traversal and downstream drift deliberately
+remain unimplemented rather than enabling unsafe native current
+handlers.
