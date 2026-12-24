@@ -45,7 +45,7 @@
     "data/tilesets/primary/general/anim/water/6.png": "e5b6fe8a0dad6e6f384dcde8ddb1b5f8333205bac27dc0e97340741b917aa22d",
     "data/tilesets/primary/general/anim/water/7.png": "b0fee407e725786bc62c24b3d6ec97db2ead2b00451bcb2d91c59c2eec3f8d38"
   },
-  "raw_tiles": 505,
+  "raw_tiles": 511,
   "metatiles": 512,
   "families": [
     {
@@ -316,6 +316,20 @@
       "count": 4,
       "role": "cave_mouth_shadow_graphics",
       "source": "General 0x1B1 dark arch silhouette, neutral rock palette; camera-only over actual mountain cliff"
+    },
+    {
+      "first": 1017,
+      "count": 4,
+      "role": "cave_mouth_stone_frame_graphics",
+      "minimum_generation": 38,
+      "source": "General 0x1B1 arch aperture narrowed and framed with existing neutral rock palette; outdoor stone cap and jambs inspired by authored Route114 and JaggedPass mouths; camera only"
+    },
+    {
+      "first": 1021,
+      "count": 2,
+      "role": "cave_mouth_stone_cap_graphics",
+      "minimum_generation": 38,
+      "source": "General E0 native rounded boulder crown, 0x7C vertical face texture; reflected halves; camera-only over verified blocked cap north of cave"
     }
   ],
   "animations": {

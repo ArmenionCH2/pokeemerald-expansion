@@ -2,6 +2,7 @@
 #include "atlas_ford.h"
 #include "atlas_cave.h"
 #include "atlas_cave_art.h"
+#include "atlas_vegetation.h"
 #include "atlas_cascade_art.h"
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
@@ -259,8 +260,20 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         const u16 *cliff = caveCliff < 512 ? gAtlasPrimaryMetatiles + caveCliff*8
             : gAtlasNatureMetatiles + (caveCliff-512)*8;
         DrawMetatile(METATILE_LAYER_TYPE_COVERED,cliff,offset);
+        const u16 *frame=AtlasWorld_Generation()>=38 ? gAtlasCaveFrameWords : gAtlasCaveMouthWords;
         for (unsigned q = 0; q < 4; q++)
-            gOverworldTilemapBuffer_Bg1[offset + (q & 1) + (q >> 1)*32] = gAtlasCaveMouthWords[q];
+            gOverworldTilemapBuffer_Bg1[offset + (q & 1) + (q >> 1)*32] = frame[q];
+        return;
+    }
+    // A genuinely solid north cap directly adjoining a verified cave mouth
+    // receives a complete rounded stone crown instead of an isolated pebble.
+    // The physical boulder entry and native collision remain authoritative.
+    if (surface && AtlasWorld_Generation()>=38 && metatileId==ATLAS_SOLID_ROCK_BOULDER
+        && AtlasStream_CaveCapArt(gBackupMapLayout.map,x,y))
+    {
+        DrawMetatile(METATILE_LAYER_TYPE_COVERED,gAtlasPrimaryMetatiles+ATLAS_ROCK_FLOOR_FIRST*8,offset);
+        for (unsigned q=0;q<4;q++)
+            gOverworldTilemapBuffer_Bg1[offset+(q&1)+(q>>1)*32]=gAtlasCaveCapWords[q];
         return;
     }
     // Compose every actual fall/rapid with its own animated water and the

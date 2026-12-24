@@ -149,6 +149,16 @@ int main(void)
     assert(AtlasLandSuitability_Allows(SPECIES_PIKACHU,&wet));
     assert(!AtlasLandSuitability_Allows(SPECIES_PIKACHU,&sea));
     assert(!AtlasLandSuitability_Allows(SPECIES_PIKACHU,&landInvalid));
+    // A solid hydraulic wall is not a birth surface. A walkable exposed
+    // shoulder is genuine crag, not woodland or a sandy coast.
+    struct AtlasCell shoulder=forest;
+    shoulder.landform=ATLAS_HYDRAULIC_SHOULDER;
+    assert(AtlasLandSuitability_Allows(SPECIES_PIKACHU,&shoulder));
+    assert(AtlasLandSuitability_Allows(SPECIES_KLAWF,&shoulder));
+    assert(!AtlasLandSuitability_Allows(SPECIES_PACHIRISU,&shoulder));
+    assert(!AtlasLandSuitability_Allows(SPECIES_WIGLETT,&shoulder));
+    shoulder.landform=ATLAS_HYDRAULIC_WALL;
+    assert(!AtlasLandSuitability_Allows(SPECIES_PIKACHU,&shoulder));
     assert(!AtlasLandSuitability_Allows(SPECIES_NONE,&beach));
     assert(!AtlasLandSuitability_Allows(SPECIES_WIGLETT,NULL));
     puts("PASS 16 reviewed land species suitability rules, woodland/wetland/river/climate/medium boundaries and optional native sand check");

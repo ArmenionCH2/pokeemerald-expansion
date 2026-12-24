@@ -542,6 +542,9 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
     if(knollRise>=3 && water==ATLAS_DRY && cell->valley==255 && !bank.wetness
      && cell->biome!=ATLAS_DESERT && (cell->landform==ATLAS_PLAIN || cell->landform==ATLAS_HILL))
         cell->landform=ATLAS_KNOLL;
+    if (water == ATLAS_DRY && AtlasWorld_Generation() >= 38
+     && (bank.cascade == ATLAS_HYDRAULIC_WALL || bank.cascade == ATLAS_HYDRAULIC_SHOULDER))
+        cell->landform = bank.cascade;
 }
 
 /* Blend the four nearest cover samples on already wrapped longitude.
@@ -724,6 +727,12 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
     x = Wrap(x);
     /* Stateless native floor detail; no new lattice, cache or geographic query. */
     detail = Hash(x, y, 0x47524E44);
+    // Solid ledges carry native collision from the raw floor onwards.
+    // The renderer uses that marker to draw a face against actual water.
+    if (AtlasWorld_Generation() >= 38 && c->landform == ATLAS_HYDRAULIC_WALL)
+        return PACK_METATILE(ATLAS_ROCK_FLOOR_FIRST) | PACK_COLLISION(1) | PACK_ELEVATION(3);
+    if (AtlasWorld_Generation() >= 38 && c->landform == ATLAS_HYDRAULIC_SHOULDER)
+        return PACK_METATILE(ATLAS_ROCK_FLOOR_FIRST+((detail&15)<4?(detail&3):0)) | PACK_ELEVATION(3);
     if(AtlasWorld_Generation()>=14 && c->biome!=ATLAS_TUNDRA
      && (c->elevation>205 || c->landform==ATLAS_MESA || (c->landform==ATLAS_CANYON && c->valley!=0)
       || (c->landform==ATLAS_ROCK_COAST && c->moisture<110) || AtlasVolcano_Bare(x,y)))

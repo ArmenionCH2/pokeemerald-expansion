@@ -788,7 +788,16 @@ bool8 AtlasStream_CaveArt(const u16 *map, s32 x, s32 y, u16 *base)
             if (at < 0 || !(sEntries[at] & SAMPLED)) return FALSE;
             cells[3*j+i] = sSemantics[at];
         }
-    return AtlasCaveArt_Cliff(cells, base);
+    if (!AtlasCaveArt_Cliff(cells, base)) return FALSE;
+    if (AtlasWorld_Generation() >= 38) *base = AtlasCaveArt_RockBase(*base);
+    return TRUE;
+}
+
+bool8 AtlasStream_CaveCapArt(const u16 *map,s32 x,s32 y)
+{
+    if (AtlasWorld_Generation()<38 || !sActive || !map || map!=sMap || (u32)x>=35 || (u32)y>=33) return FALSE;
+    u16 cap=PACK_METATILE(ATLAS_SOLID_ROCK_BOULDER)|PACK_COLLISION(1)|PACK_ELEVATION(3),base;
+    return map[y*35+x]==cap && ReadyEntry(x,y)==cap && AtlasStream_CaveArt(map,x,y+1,&base);
 }
 
 bool8 AtlasStream_Slope(const u16 *map, s32 x, s32 y, u16 id, u16 out[4])
@@ -955,6 +964,58 @@ static void Render(s32 x, s32 y)
             }
         }
         entry=AtlasTiles_Render(entry,cells);
+        if (AtlasWorld_Generation() >= 38 && AtlasCaveArt_CapCandidate(entry,center))
+        {
+            s32 south=Index(x,y+1);
+            if (south<0 || !(sEntries[south]&SAMPLED)) return;
+            if (AtlasCaveArt_Proposal(sEntries[south]))
+            {
+                u16 mouthCells[9];
+                for (unsigned z=0;z<6;z++) mouthCells[z]=cells[z+3];
+                for (unsigned z=6;z<9;z++)
+                {
+                    s32 n=Index(x+(s32)z-7,y+2);
+                    if (n<0 || !(sEntries[n]&SAMPLED)) return;
+                    mouthCells[z]=sSemantics[n];
+                }
+                if (AtlasCaveArt_Mouth(sEntries[south],mouthCells))
+                {
+                    u16 halo[25];
+                    for (unsigned z=0;z<25;z++)
+                    {
+                        s32 n=Index(x+(s32)(z%5)-2,y+(s32)(z/5)-2);
+                        if (n<0 || !(sEntries[n]&SAMPLED)) return;
+                        halo[z]=sSemantics[n];
+                    }
+                    if (AtlasCaveArt_Cap(x,y,halo))
+                        entry=PACK_METATILE(ATLAS_SOLID_ROCK_BOULDER)|PACK_COLLISION(1)|PACK_ELEVATION(3);
+                }
+            }
+        }
+        if (AtlasWorld_Generation() >= 38 && AtlasCaveArt_Shoulder(entry,center))
+        {
+            static const u8 candidates[]={3,5,6,7,8};
+            for (unsigned j=0;j<sizeof(candidates);j++)
+            {
+                unsigned k=candidates[j];
+                s32 nx=x+(s32)(k%3)-1,ny=y+(s32)(k/3)-1;
+                s32 at=Index(nx,ny);
+                if (at<0 || !(sEntries[at]&SAMPLED)) return;
+                if (!AtlasCaveArt_Proposal(sEntries[at])) continue;
+                u16 mouthCells[9];
+                for (unsigned z=0;z<9;z++)
+                {
+                    s32 n=Index(nx+(s32)(z%3)-1,ny+(s32)(z/3)-1);
+                    if (n<0 || !(sEntries[n]&SAMPLED)) return;
+                    mouthCells[z]=sSemantics[n];
+                }
+                if (AtlasCaveArt_Mouth(sEntries[at],mouthCells))
+                {
+                    entry=AtlasCaveArt_RockShoulder(entry);
+                    break;
+                }
+            }
+        }
     }
 ready:
     sEntries[index]=entry|SAMPLED|READY;

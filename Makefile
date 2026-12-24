@@ -495,7 +495,8 @@ $(C_BUILDDIR)/atlas_roam.o $(C_BUILDDIR)/atlas_wildlife.o $(C_BUILDDIR)/atlas_mo
 $(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/field_camera.o $(C_BUILDDIR)/tileset_anims.o: include/atlas_surface_depth.h
 $(C_BUILDDIR)/atlas_tiles.o $(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/atlas_world.o $(C_BUILDDIR)/atlas_geo.o: include/atlas_hydraulic.h include/atlas_world.h
 $(C_BUILDDIR)/field_camera.o $(C_BUILDDIR)/tileset_anims.o: include/atlas_cascade_art.h include/atlas_hydraulic.h
-$(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/field_camera.o: include/atlas_cave_art.h
+$(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/atlas_tiles.o $(C_BUILDDIR)/field_camera.o: include/atlas_cave_art.h
+$(C_BUILDDIR)/atlas_tiles.o $(C_BUILDDIR)/atlas_stream.o: include/atlas_hydraulic_banks.h
 $(C_BUILDDIR)/atlas_world.o $(C_BUILDDIR)/atlas_plan.o $(C_BUILDDIR)/atlas_mountain.o: include/atlas_world.h
 $(C_BUILDDIR)/atlas_world.o: include/atlas_cave.h
 $(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_transport_terrain.o $(C_BUILDDIR)/field_player_avatar.o: include/atlas_slope.h

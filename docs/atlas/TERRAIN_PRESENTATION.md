@@ -584,3 +584,112 @@ wildlife traversal, actual physical cliff side geometry and travel
 capabilities. Fast-water traversal and downstream drift deliberately
 remain unimplemented rather than enabling unsafe native current
 handlers.
+
+## Rock formations around hydraulic terrain and cave mouths (generation 38)
+
+The owner's correction after seeing the actual generation37 views: the
+waterfall and rapid still looked like flat stripes ending at grass, and
+the cave appeared like a dark hole rather than part of a rock formation.
+Inspect the actual original map data and pixels as the design authority.
+Emerald Route119 General/Fortree has a three-cell-wide curtain, with
+solid 0x07C/0x0A9/0x1B0/0x091 wall tiles on both flanks through the lip
+and face (y25–28), and walkable ground beside the lower foam at y29.
+Route132 General/Pacifidlog uses actual rocky shoals and shaped current
+strips rather than a second waterfall curtain. Outdoor Route114 mouth
+0x261 (8,63) has blocked cliff0x265 at each side and0x259 above, open
+approach0x241 below. JaggedPass mouth0x25e (16,18) sits inside rock
+mass0x274 with north diagonals0x278/0x27a; its approach0x271 stays open.
+These are source-layout observations, not claims of a recreated route.
+
+- Actual hydraulic reach owner and distance from its dry capsule edge
+  determine local rock formation, on both banks. The generation38
+  waterfall mass tapers from a four-tile-wide central face to two at
+  the lip and two short upstream cap rows, with two outer rocky
+  shoulders; lower foam and downstream skirt remain walkable. The
+  rapid has two-wide central wall, one-wide flanking rows, and tapering
+  dry shoulders. Actual fitted dry heights rise by up to six ordinal
+  units near the fall and three near the rapid relative to the bed;
+  the shoulder is low exposed rock. The bank fitter defers dry rock
+  decisions until all water capsules/receiving planes have won, so
+  existing wet footprints and hydraulic roles do not become dry rock.
+  Local rock checks are bounded to the actual capsule and maximum
+  six-tile rock footprint; no additional water/terrain sampling or cache.
+- New explicit dry WALL and SHOULDER landforms. Wall uses a raw blocked
+  native rock floor marker plus the existing relief tier-six domain;
+  render resolves the actual bounded shoreline/height stencil to
+  solid native cliff artwork. Even closed interiors render a solid
+  native rock cap, not a falsely walkable flat floor. No extra
+  serialized semantic bits; shoreline vote sees rock material, not
+  grass. The existing native collision flags block both player and
+  wildlife. Walkable shoulders use native rock floor, permit ordinary
+  suitable resident births (not automatically woodland or sandy coast)
+  and classify geographic foothills. The wall itself cannot host births.
+- GEO selects a clear dry lower-pool landing (three rows below waterfall
+  midpoint) rather than inside new cliff walls; rapid landing shifts
+  one tile outward. Validation still checks the same original connected
+  water column, actual phases and elevation descent. Existing <=37
+  selectors and physical terrain are not altered.
+- Cave arch is a thick irregular shaded rock rim with a connected dark
+  opening, using native General 0x1B1 rock and aperture pixel motifs
+  rather than a bright manufactured border. Four new foreground glyphs
+  (1017–1020), existing palette8; older 505
+  byte-exact. The current real entrance's rock base is reconstructed
+  from the actual ready stencil, native mask and collision unchanged.
+  Actual neighboring blocked mountain faces around W/E/N, including
+  diagonals, use matching native exposed rock only around verified
+  mouths. Do not recolor arbitrary grass, create a fake cliff, or paint
+  the open south approach. Existing cave position, interior and
+  walk-in/return anchor remain authoritative.
+
+- Where the dry plateau immediately north of a verified mouth has
+  sufficient room, add a real solid rock crown. A prepared five-by-five
+  native stencil must prove every previously open cardinal route has
+  a connected dry same-grade bypass; reject water, passes, vegetation,
+  unsuitable relief, existing obstacle candidates and narrow terraces.
+  No crown on the south approach. The two additional foreground glyphs
+  (1021–1022) reuse palette8; 511/512 secondary glyphs total, all 505
+  historical glyphs unchanged. Camera decoration checks for the actual
+  blocked boulder and verified mouth immediately south. No new metatile,
+  serialized state, or collision-only visual proxy. Narrow cave sites
+  retain the existing rock-side treatment instead.
+- Controlled comparisons use actual natural-world generation37 and 38
+  sites, not handcrafted emulator fixtures. Across five seeds and
+  fifteen natural water/cave sites: 54,000 physical samples, 17,013
+  unchanged water cells, 122 new blocked rock walls, 147 walkable
+  shoulders, four converted cave shoulders and 17 safe solid cap
+  placements; all observed old open cardinal routes remain connected.
+  112,000 historical physical samples across generations3–37 retain
+  their digests. Direct, row, streamed and wrapped outputs agree.
+- Native mGBA on both exact released generation37 and generation38
+  builds and on the final engine's historical generation37 replay:
+  same waterfall/rapid and three cave anchors. Four live hydraulic
+  animation frames match linked bytes; held movement cannot enter
+  new solid rock banks. Three caves enter/exit by movement without A
+  and restore the original 400-cell surface windows. Actual solid
+  crown at (2087191,3191945) has verified collision and matching live
+  BG1 art; material-zero mouth at (38405163,4043116) has two stone
+  shoulders instead of two grass shoulders. Natural caves whose
+  narrow approach fails the cap guard retain open routes. Comparison
+  images reveal remaining presentation limitation: some rock crowns
+  still read as a separate faceted boulder above the rim, rather than
+  a completely connected hand-authored arch. Future visual polish
+  should improve that continuity without weakening collision checks.
+- Linked release candidate SHA256 ROM
+  15123fe92466b4e783a032bae0201bed807a5d33c68ed4fc51000ce85eadff83,
+  ELF 17bcf750d030b847a8b0e0d8f7031b37a91b4b469bf0bade724ae668028b2936.
+  EWRAM 258,076/262,144 (4,068 bytes free); IWRAM 28,760/32,768,
+  both unchanged from generation37. ROM 27,029,424/33,554,432
+  (+5,296). No new save fields. Linked 500 species verified (428 land,
+  72 aquatic), 540 memberships. Focused ASan/UBSan host suites and
+  isolated native aquatic, underwater, and map-revamp tours passed
+  including layer retention, redive, safe ascent and save/Continue.
+  Physical handheld hardware not tested.
+- Broad fixed-RTC native smoke: 276 PASS receipts, 42 physical GEO
+  location receipts and all 29 save/Continue checkpoints passed. The
+  first observer run failed because its original camera window cropped
+  the upstream lip from the new lower-pool landing. The revised observer
+  inspects the same ready native map up to eight rows upstream, still
+  requiring all three fall roles and blocked collision, animation and
+  the dry landing; focused cascade and full smoke then passed. Exact
+  ROM/ELF unchanged. Dedicated rock-frame tour also verifies connected
+  upstream/downstream water columns, not merely the visible pixels.

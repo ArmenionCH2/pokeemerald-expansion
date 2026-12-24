@@ -653,7 +653,8 @@ static s32 BankReach(s32 width)
 // generation37 uses two or four for its connected extended profile.
 // Use world Y and the original reach owner, never clipped bucket endpoints.
 // Dry bank fitting and channel queries must see the same bed level.
-static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature)
+enum { BANK_UPPER_EDGE=0x80, BANK_UPPER_CAP, BANK_LOWER_SKIRT, BANK_RAPID_MID, BANK_RAPID_APRON };
+static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature, bool8 dryRock)
 {
     const struct RiverPiece *piece = &sPieces[index];
     u8 level = PieceHeight(piece, dot, length);
@@ -687,11 +688,23 @@ static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature)
         // Dry-bank fitting uses this same cap, not a decorative overlay.
         int half = drop;
         if (offset < -half)
+        {
+            if (dryRock && feature)
+            {
+                if (drop == 2 && offset == -half-1) *feature = BANK_UPPER_EDGE;
+                else if (drop == 2 && offset == -half-2) *feature = BANK_UPPER_CAP;
+                else if (drop == 1 && offset == -half-1) *feature = BANK_RAPID_APRON;
+            }
             return level < top ? top : level;
+        }
         if (offset > half)
+        {
+            if (dryRock && feature && offset == half+1)
+                *feature = drop == 2 ? BANK_LOWER_SKIRT : BANK_RAPID_APRON;
             return level > bottom ? bottom : level;
+        }
         if (feature)
-            *feature = drop == 1 ? ATLAS_RAPID
+            *feature = drop == 1 ? (dryRock && !offset ? BANK_RAPID_MID : ATLAS_RAPID)
                 : offset == -half ? ATLAS_FALL_LIP
                 : offset == half ? ATLAS_FALL_FOAM : ATLAS_FALL_FACE;
         return top - (offset + half);
@@ -713,6 +726,10 @@ static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature)
 static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *plan, u8 *surface, u8 *valley,struct AtlasBankProfile *bank)
 {
     s32 localX, localY; u8 i;
+    /* Do not publish dry rock candidates until every capsule and receiving
+     * water plane has been considered. A later overlapping wet owner wins. */
+    u8 rockRole = 0, rockHeight = 0;
+    bool8 rockyBanks = bank && AtlasWorld_Generation() >= 38;
     *valley=255;
     if(bank){bank->height=terrainHeight;bank->wetness=bank->canyon=bank->flood=bank->cascade=0;}
     UseBucket(x, y);
@@ -770,7 +787,53 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
                     s32 radius=width+reach*band/8;
                     if(metric<=(s64)radius*radius*unit)
                     {
-                        unsigned bed=BedHeight(i,y,dot,length,NULL),target=terrainHeight;
+                        u8 feature=0;
+                        // The broadest ledge and shoulder occupy just six
+                        // extra tiles. Remote banks need no phase label.
+                        s32 rockRadius = width + 6;
+                        bool8 localRock = rockyBanks && metric <= (s64)rockRadius*rockRadius*unit;
+                        unsigned bed=BedHeight(i,y,dot,length,localRock ? &feature : NULL,localRock),target=terrainHeight;
+                        /* A transverse rock ledge is part of the dry bank,
+                         * not an overlay on water. The source capsule and
+                         * its phase define both banks without a second
+                         * geographic query. The fall's central curtain has
+                         * a deeper rock wall; its pools and the narrower
+                         * rapid retain a shallow outer apron. */
+                        if (feature)
+                        {
+                            unsigned ledge, apron, rise;
+                            switch (feature)
+                            {
+                            case ATLAS_FALL_FACE:  ledge=4; apron=2; rise=6; break;
+                            case ATLAS_FALL_LIP:   ledge=2; apron=2; rise=4; break;
+                            case BANK_UPPER_EDGE:  ledge=2; apron=2; rise=4; break;
+                            case BANK_UPPER_CAP:   ledge=1; apron=2; rise=3; break;
+                            case ATLAS_FALL_FOAM:  ledge=0; apron=4; rise=0; break;
+                            case BANK_LOWER_SKIRT: ledge=0; apron=2; rise=0; break;
+                            case BANK_RAPID_MID:   ledge=2; apron=2; rise=4; break;
+                            case BANK_RAPID_APRON: ledge=0; apron=2; rise=0; break;
+                            default:               ledge=1; apron=2; rise=3; break;
+                            }
+                            s32 inner = width + ledge;
+                            s32 outer = inner + apron;
+                            if (metric <= (s64)outer*outer*unit)
+                            {
+                                /* Route119's foam meets the lower pool
+                                 * beside walkable ground, not another
+                                 * row of cliff. End the ledge here. */
+                                u8 role = ledge && metric <= (s64)inner*inner*unit
+                                    ? ATLAS_HYDRAULIC_WALL : ATLAS_HYDRAULIC_SHOULDER;
+                                unsigned height = bed + (role == ATLAS_HYDRAULIC_SHOULDER ? 1 : rise);
+                                if (height > 255) height = 255;
+                                // Prefer a real wall over an overlapping
+                                // walkable shoulder. Ties take the higher
+                                // intended ledge, independent of order.
+                                if (!rockRole || (role == ATLAS_HYDRAULIC_WALL && rockRole != role))
+                                { rockRole = role; rockHeight = height; }
+                                else if (role == rockRole && rockHeight < height)
+                                    rockHeight = height;
+                            }
+                        }
                         bool8 canyon=AtlasWorld_Generation()>=24 && !(p->widthB&CREEK_FLAG)
                             && width>=16 && width<=96 && terrainHeight>=145
                             && bed>=ATLAS_PLAN_SEA+8 && terrainHeight>=bed+16;
@@ -816,7 +879,7 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
         /* Every interpolated value remains between these endpoints. If
          * both occupy one output-height bin, the byte result is constant:
          * avoid the software 64-bit divide without changing its rounding. */
-        *surface=BedHeight(i,y,dot,length,bank ? &bank->cascade : NULL);
+        *surface=BedHeight(i,y,dot,length,bank ? &bank->cascade : NULL,FALSE);
         /* A receiving plane owns the junction once the river has reached
          * that level. Never force an upstream channel down to a noisy sea
          * pocket: that can make the following river tile flow uphill. */
@@ -830,6 +893,11 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
         *surface = plan->water; return ATLAS_LAKE;
     }
     if (terrainHeight < ATLAS_PLAN_SEA) { *surface = ATLAS_PLAN_SEA; return ATLAS_SEA; }
+    if (rockRole)
+    {
+        bank->cascade = rockRole;
+        if (bank->height < rockHeight) bank->height = rockHeight;
+    }
     return ATLAS_DRY;
 }
 u8 AtlasWater_Sample(s32 x,s32 y,u8 terrainHeight,const struct AtlasPlanSample *plan,u8 *surface,u8 *valley)

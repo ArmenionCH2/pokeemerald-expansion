@@ -947,8 +947,13 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
                 int px=core->busRead16(core,player)+7, py=core->busRead16(core,player+2)+7;
                 unsigned roles=0;
                 unsigned generation=core->busRead16(core,symbol("sAtlasGenerationVersion"));
-                for(int dy=-4;dy<=4;dy++)for(int dx=-6;dx<=6;dx++)
+                // Generation38 lands below the waterfall to avoid the solid
+                // rock banks. Inspect the upstream lip in the same ready
+                // native map, not just the cropped visible camera window.
+                int upstream=(generation>=38 && type==45)?-8:-4;
+                for(int dy=upstream;dy<=4;dy++)for(int dx=-6;dx<=6;dx++)
                 {
+                    assert(py+dy>=0 && py+dy<34 && px+dx>=0 && px+dx<35);
                     unsigned tile=core->busRead16(core,map+((py+dy)*35+px+dx)*2);
                     unsigned id=tile&1023;
                     if(abs(dx)<=1 && abs(dy)<=1)assert(!(tile&0xc00));
@@ -3595,6 +3600,7 @@ presentationReport:;
 #include "emulator_mountain_caves.inc"
 #include "emulator_transitions.inc"
 #include "emulator_hydraulic.inc"
+#include "emulator_rock_frames.inc"
 
 int main(int argc,char **argv)
 {
@@ -3624,6 +3630,7 @@ int main(int argc,char **argv)
     int mountainCaveVisual=argc==4 && !strcmp(argv[3],"--mountain-cave-visual");
     int terrainTransitions=argc==4 && !strcmp(argv[3],"--terrain-transitions");
     int hydraulicVisual=argc==4 && !strcmp(argv[3],"--hydraulic-visual");
+    int rockFramesVisual=argc==4 && !strcmp(argv[3],"--rock-frames-visual");
     int caveTourMode=argc==4 && !strcmp(argv[3],"--caves");
     int terrainLandVisual=argc==4 && !strcmp(argv[3],"--terrain-land-visual");
     int terrainWaterVisual=argc==4 && !strcmp(argv[3],"--terrain-water-visual");
@@ -3656,10 +3663,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
         if(smokeRtc)
         {
             char *end;long long value=strtoll(argv[3]+12,&end,10);
@@ -3722,7 +3729,7 @@ int main(int argc,char **argv)
     const char *expectedGeneration=getenv("ATLAS_EXPECT_GENERATION");
     if(expectedGeneration){
         char *end;long expected=strtol(expectedGeneration,&end,10);
-        assert(end!=expectedGeneration&&!*end&&(expected==34||expected==35||expected==36||expected==37));
+        assert(end!=expectedGeneration&&!*end&&(expected==34||expected==35||expected==36||expected==37||expected==38));
         assert(worldGeneration==(unsigned)expected);
         printf("PASS selected New Game generation %u\n",worldGeneration);
     }
@@ -3732,6 +3739,7 @@ int main(int argc,char **argv)
     if(habitatSand || habitatPenguin || habitatWoodland){int result=habitatObservation(habitatWoodland?2:habitatPenguin?1:0);core->deinit(core);return result;}
     if(riverMarill){int result=riverMarillTour();core->deinit(core);return result;}
     if(roster500Water){int result=roster500WaterTour();core->deinit(core);return result;}
+    if(rockFramesVisual){int result=rockFramesVisualTour();core->deinit(core);return result;}
     if(hydraulicVisual){int result=hydraulicVisualTour();core->deinit(core);return result;}
     if(terrainTransitions){int result=terrainTransitionsTour();core->deinit(core);return result;}
     if(mountainCaveVisual){int result=mountainCaveVisualTour();core->deinit(core);return result;}
@@ -3781,7 +3789,7 @@ int main(int argc,char **argv)
     }
     if (argc==4 && !strcmp(argv[3],"--planet"))
     {
-        assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==worldGeneration && worldGeneration>=34 && worldGeneration<=37);
+        assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==worldGeneration && worldGeneration>=34 && worldGeneration<=38);
         assert(core->busRead16(core,symbol("gAtlasPlanStats")+8)==1345);
         shoreTour(sav1,29);
         core->deinit(core);
@@ -3880,7 +3888,7 @@ int main(int argc,char **argv)
         printf("TERRAIN %08x\n",terrainHash);
         core->deinit(core);return 0;
     }
-    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==worldGeneration && worldGeneration>=34 && worldGeneration<=37);
+    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==worldGeneration && worldGeneration>=34 && worldGeneration<=38);
     assert(core->busRead16(core,symbol("gAtlasPlanStats")+8)==1345);
     printf("PASS native generation %u macro atlas: 1345/4608 land cells (29.19 percent)\n",core->busRead16(core,symbol("sAtlasGenerationVersion")));
     fieldWeather();

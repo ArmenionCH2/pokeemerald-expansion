@@ -6,6 +6,8 @@
 #include "atlas_shore.h"
 #include "atlas_volcano.h"
 #include "atlas_hydraulic.h"
+#include "atlas_hydraulic_banks.h"
+#include "atlas_cave_art.h"
 
 /* Compact semantics: geographic height, relief/pass, material and water type.
  * The streaming cache owns persistence; direct queries use the same selector. */
@@ -142,6 +144,7 @@ u16 AtlasTiles_Render(u16 floor, const u16 *cells)
     u8 i, mask = 0;
     if (!water)
     {
+        if (AtlasHydraulicBank_IsWall(floor,center)) return AtlasHydraulicBank_Render(floor,cells);
         if (floor & PACK_COLLISION(2))
         {
             floor &= ~PACK_COLLISION(2);
@@ -257,9 +260,49 @@ static u16 Tree(s32 x,s32 y,u16 floor)
     }
     return AtlasVegetation_Result(floor,valid);
 }
+/* A mouth's real cliff neighbors to W/E/N can show exposed rock. The
+ * prepared 3x3 first finds a nearby proposal; only then read its stencil.
+ * Never recurse through tile rendering or reserve new blocking cells. */
+static u16 CaveShoulder(s32 x,s32 y,u16 entry,const u16 semantics[9],const u16 floors[9])
+{
+    if (AtlasWorld_Generation() < 38) return entry;
+    u16 center=semantics[4];
+    if (AtlasCaveArt_CapCandidate(entry,center) && AtlasCaveArt_Proposal(floors[7]))
+    {
+        u16 mouthCells[9],ignored;
+        for (unsigned i=0;i<6;i++) mouthCells[i]=semantics[i+3];
+        for (unsigned i=6;i<9;i++) mouthCells[i]=AtlasTiles_Describe(x+(s32)i-7,y+2,&ignored);
+        if (AtlasCaveArt_Mouth(floors[7],mouthCells))
+        {
+            u16 halo[25];
+            for (unsigned i=0;i<25;i++)
+            {
+                unsigned hx=i%5,hy=i/5;
+                halo[i]=(hx>=1 && hx<=3 && hy>=1 && hy<=3) ? semantics[(hy-1)*3+hx-1]
+                    : (hy==4 && hx>=1 && hx<=3) ? mouthCells[hx+5]
+                    : AtlasTiles_Describe(x+(s32)hx-2,y+(s32)hy-2,&ignored);
+            }
+            if (AtlasCaveArt_Cap(x,y,halo))
+                return PACK_METATILE(ATLAS_SOLID_ROCK_BOULDER)|PACK_COLLISION(1)|PACK_ELEVATION(3);
+        }
+    }
+    if (!AtlasCaveArt_Shoulder(entry,center)) return entry;
+    static const u8 candidates[] = {3,5,6,7,8};
+    for (unsigned j=0;j<sizeof(candidates);j++)
+    {
+        unsigned at=candidates[j];
+        if (!AtlasCaveArt_Proposal(floors[at])) continue;
+        s32 nx=x+(s32)(at%3)-1, ny=y+(s32)(at/3)-1;
+        u16 cells[9], ignored;
+        for (unsigned i=0;i<9;i++)
+            cells[i]=AtlasTiles_Describe(nx+(s32)(i%3)-1,ny+(s32)(i/3)-1,&ignored);
+        if (AtlasCaveArt_Mouth(floors[at],cells)) return AtlasCaveArt_RockShoulder(entry);
+    }
+    return entry;
+}
 u16 AtlasTiles_At(s32 x, s32 y, const struct AtlasCell *center)
 {
-    u16 cells[9], floor, ignored;
+    u16 cells[9], floors[9], floor;
     s32 dx, dy;
     cells[4]=Describe(x,y,center,&floor);
     if (AtlasVegetation_IsTree(floor)) return Tree(x,y,floor);
@@ -271,9 +314,14 @@ u16 AtlasTiles_At(s32 x, s32 y, const struct AtlasCell *center)
         AtlasTiles_Describe(x, y + 1, &south);
         return AtlasVegetation_Marsh(floor, north, south);
     }
+    floors[4]=floor;
     for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++)
-        if (dx || dy) cells[(dy + 1) * 3 + dx + 1] = AtlasTiles_Describe(x + dx, y + dy, &ignored);
-    return AtlasTiles_Render(floor, cells);
+        if (dx || dy)
+        {
+            unsigned at=(dy+1)*3+dx+1;
+            cells[at] = AtlasTiles_Describe(x + dx, y + dy, &floors[at]);
+        }
+    return CaveShoulder(x,y,AtlasTiles_Render(floor,cells),cells,floors);
 }
 void AtlasTiles_FillRow(u16 *dest, s32 x, s32 y, u16 width)
 {
@@ -291,5 +339,13 @@ void AtlasTiles_FillRow(u16 *dest, s32 x, s32 y, u16 width)
         else
             dest[col] = AtlasVegetation_IsTree(floor) ? Tree(x+col,y,floor) :
                         AtlasVegetation_IsBoulder(floor) ? Boulder(x+col,y,floor) : AtlasTiles_Render(floor, nine);
+        if (AtlasWorld_Generation() >= 38 && !AtlasVegetation_IsTree(floor) && !AtlasVegetation_IsMarsh(floor)
+            && !AtlasVegetation_IsBoulder(floor)
+            && (AtlasCaveArt_Shoulder(dest[col],nine[4]) || AtlasCaveArt_CapCandidate(dest[col],nine[4])))
+        {
+            u16 proposals[9];
+            for (dy=0;dy<3;dy++)for (dx=0;dx<3;dx++) proposals[dy*3+dx]=floors[dy][col+dx];
+            dest[col]=CaveShoulder(x+col,y,dest[col],nine,proposals);
+        }
     }
 }

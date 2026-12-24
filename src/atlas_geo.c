@@ -434,8 +434,13 @@ u8 AtlasGeo_Step(void)
         u16 runoff = gAtlasPlan[sNode].runoff;
         s32 width = runoff < 600 ? 8 + runoff / 32 : 24 + runoff / 128;
         if (width > 400) width = 400;
-        sLX = sCX + (sDirection ? -1 : 1) * (width + 3);
-        sLY = sCY;
+        // Broad solid waterfall rock walls flank the curtain. Land at
+        // the open lower pool, with a real dry 3x3 approach; the rapid
+        // has narrower rocky margins. Inspect the original drop below.
+        bool8 framed=AtlasWorld_Generation()>=38;
+        int margin=framed && sType==ATLAS_GEO_RAPIDS ? 4 : 3;
+        sLX = sCX + (sDirection ? -1 : 1) * (width + margin);
+        sLY = sCY + (framed && sType==ATLAS_GEO_WATERFALL ? 3 : 0);
         sCheck = 0;
         sPhase = 4;
         return 0;
@@ -449,8 +454,9 @@ u8 AtlasGeo_Step(void)
             // Each call yields before the next prepared world point.
             int half = sType == ATLAS_GEO_RAPIDS ? 1 : 2;
             int offset = (int)sSceneAt - half - 1;
-            x = sLX + (sDirection ? 6 : -6);
-            y = sLY + offset;
+            int reach=AtlasWorld_Generation()>=38 && sType==ATLAS_GEO_RAPIDS ? 7 : 6;
+            x = sLX + (sDirection ? reach : -reach);
+            y = sCY + offset;
             if (!ReadyPoint(x,y)) return 0;
             u8 expected = ATLAS_HYDRAULIC_NONE;
             if (Abs(offset) <= half)

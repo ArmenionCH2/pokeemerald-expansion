@@ -4,6 +4,7 @@
 #include "atlas_world.h"
 #include "atlas_vegetation.h"
 #include "atlas_cave.h"
+#include "atlas_hydraulic_banks.h"
 #include "constants/metatile_labels.h"
 #include "constants/metatile_behaviors.h"
 
@@ -287,6 +288,19 @@ static inline unsigned AtlasRules_Dry(u16 entry, u16 floor, const u16 cells[9], 
 {
     u16 id = entry & 1023, base = floor & 1023;
     *replacement = entry;
+    if (AtlasHydraulicBank_IsWall(floor,cells[4]))
+    {
+        // Hydraulic walls deliberately carry native collision in the raw
+        // proposal. Never repair them into floor, boulder or water.
+        if (id<ATLAS_ROCK_CLIFF_FIRST || id>=ATLAS_ROCK_CLIFF_FIRST+47)
+            return ATLAS_WRONG_DOMAIN;
+        if ((entry & 0xFC00)!=(floor & 0xFC00))
+            return ATLAS_BAD_FLAGS;
+        u16 expected=AtlasHydraulicBank_Render(floor,cells);
+        if (entry==expected) return ATLAS_TILE_OK;
+        *replacement=expected;
+        return ATLAS_BAD_TRANSITION;
+    }
     if ((cells[4] & 3) || !AtlasRules_BaseFloor(base)
         || (!AtlasRules_BaseFloor(id) && AtlasRules_Placement(id) != ATLAS_CONTOUR))
         return ATLAS_WRONG_DOMAIN;

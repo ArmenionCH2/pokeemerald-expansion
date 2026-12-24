@@ -100,7 +100,13 @@ its exact shoreline; hydraulic roles, not the bank texture, determine
 whether water can be entered. Falls and rapids remain unsafe to swim
 through.
 
-Existing generation-3 through generation-36 worlds keep their original
+Generation 38 gives waterfalls and rapids real rocky banks. Solid
+cliff ledges flank the descending water, taper into walkable rock
+shoulders, and leave the lower pool accessible. Cave entrances have
+a shaded stone arch and matching surrounding rock faces, with the
+existing walk-in/cave-return contract retained.
+
+Existing generation-3 through generation-37 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

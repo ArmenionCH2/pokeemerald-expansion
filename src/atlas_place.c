@@ -37,7 +37,8 @@ bool8 AtlasPlace_Identify(s32 x, s32 y, const struct AtlasCell *cell, struct Atl
     memset(out, 0, sizeof(*out));
     if (!gAtlasPlanReady || cell == NULL || y < -ATLAS_WORLD_HALF_HEIGHT
      || y >= ATLAS_WORLD_HALF_HEIGHT || cell->waterform > ATLAS_LAKE
-     || cell->biome > ATLAS_WETLAND || cell->landform > ATLAS_KNOLL) return FALSE;
+     || cell->biome > ATLAS_WETLAND || (cell->landform > ATLAS_KNOLL
+      && !(cell->waterform == ATLAS_DRY && cell->landform == ATLAS_HYDRAULIC_SHOULDER))) return FALSE;
     x %= ATLAS_WORLD_WIDTH; if (x < 0) x += ATLAS_WORLD_WIDTH;
     sx = (u32)x * ATLAS_PLAN_WIDTH;
     sy = (u32)(y + ATLAS_WORLD_HALF_HEIGHT) * (ATLAS_PLAN_HEIGHT - 1);
@@ -77,7 +78,7 @@ bool8 AtlasPlace_Identify(s32 x, s32 y, const struct AtlasCell *cell, struct Atl
               : cell->landform == ATLAS_COAST ? ATLAS_PLACE_COAST
               : cell->landform == ATLAS_MOUNTAIN ? ATLAS_PLACE_MOUNTAINS
               : cell->landform == ATLAS_KNOLL ? ATLAS_PLACE_LOW_HILLS
-              : cell->landform == ATLAS_HILL ? ATLAS_PLACE_FOOTHILLS
+              : (cell->landform == ATLAS_HILL || cell->landform == ATLAS_HYDRAULIC_SHOULDER) ? ATLAS_PLACE_FOOTHILLS
               : cell->biome == ATLAS_TUNDRA ? ATLAS_PLACE_TUNDRA
               : cell->biome == ATLAS_TAIGA ? ATLAS_PLACE_TAIGA
               : cell->biome == ATLAS_DESERT ? ATLAS_PLACE_DESERT

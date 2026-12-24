@@ -335,7 +335,8 @@ bool8 AtlasPokemon_SelectHabitatLayer(s32 x, s32 y, u32 seed, const struct Atlas
     out->rarity = ATLAS_POKEMON_COMMON;
     if (!AtlasActor_LayerValid(layer) || cell == NULL || y < -ATLAS_WORLD_HALF_HEIGHT
      || y >= ATLAS_WORLD_HALF_HEIGHT || cell->biome > ATLAS_WETLAND
-     || cell->waterform > ATLAS_LAKE || cell->landform > ATLAS_KNOLL
+     || cell->waterform > ATLAS_LAKE || (cell->landform > ATLAS_KNOLL
+         && !(cell->waterform == ATLAS_DRY && cell->landform == ATLAS_HYDRAULIC_SHOULDER))
      || (layer == ATLAS_LAYER_UNDERWATER && cell->waterform == ATLAS_DRY))
         return FALSE;
 

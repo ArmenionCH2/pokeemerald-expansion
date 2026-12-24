@@ -1093,9 +1093,68 @@ for q in range(4):
  raw.append(packed_tile(lambda x,y:cave_shadow(x+8*(q%2),y+8*(q//2))))
  cave_mouth_words.append((8<<12)|(cave_mouth_first+q))
 
+# Generation 38: build a dressed stone arch from the same native aperture.
+# The authored outdoor mouths (Route114 0x261, JaggedPass 0x25E) use
+# General B0/B1/C0/C1 with matching rocky neighbors above and beside them.
+# Atlas's physical single opening has to accommodate both jambs within its
+# one blocked mouth cell; shrink the native 1B1 aperture horizontally and
+# surround its silhouette with a chunky faceted stone frame. Color indices are
+# the existing native-derived stone bank (8); never paint the approach.
+frame_aperture={(x,y) for y in range(6,16) for x in range(3,13)
+                if cave_shadow((x-3)*16//10,y-1)}
+def cave_frame(x,y):
+ if (x,y) in frame_aperture:return 8
+ distance=min(abs(x-a)+abs(y-b) for a,b in frame_aperture)
+ # The crown joins the upper cap where one was admitted. Fill the pale
+ # native cliff lip across the central span with coarse shaded rock.
+ if y<=2 and 2+y<=x<=13-y:
+  texture=pixel(meta(0x7C)[y//8*2+x//8],x%8,y%8)[0]
+  return 14 if (texture in (13,14) or 5<=x<=10) else 13
+ if distance>4:return 0
+ # This is a rocky mound, not a bright outline: upper facets take
+ # light from the existing native 1B1 masonry texture, recessed sides
+ # have irregular shadows, and stones fade into the surrounding cliff.
+ texture=pixel(meta(0x1B1)[y//8*2+x//8],x%8,y%8)[0]
+ if distance==1 and ((x+y)%5!=0 or x>8):return 14
+ if y<=5:
+  if x<=7:return {12:11,13:12,14:5}.get(texture,12)
+  return {12:12,13:13,14:5}.get(texture,12)
+ if x<=6:
+  return {12:5,13:11,14:12}.get(texture,12)
+ return {12:12,13:13,14:5}.get(texture,13)
+cave_frame_first=512+len(raw)
+cave_frame_words=[]
+for q in range(4):
+ raw.append(packed_tile(lambda x,y:cave_frame(x+8*(q%2),y+8*(q//2))))
+ cave_frame_words.append((8<<12)|(cave_frame_first+q))
+
+# Optional rock cap, rendered only when the terrain generator actually
+# admitted a solid boulder immediately north of a verified cave mouth.
+# Reuse the native General E0's rounded rock crown; the lower stone
+# follows the native vertical cliff-face texture rather than the isolated
+# boulder's concave base, so no strip of walkable-looking turf separates
+# this blocked cell from its arch below. Reflect two glyphs to span one
+# physical cell without consuming four additional secondary graphics.
+def cave_cap_half(x,y):
+ # Stretch the native boulder's upper/front facets to the entire cell
+ # but omit its tapered foot. Native wall texture fills rare edge holes.
+ sy=y*11//15
+ tex=pixel(meta(0xE0)[4+sy//8*2+x//8],x%8,sy%8)[0]
+ if not tex and y>=8:
+  tex=pixel(meta(0x7C)[y//8*2+x//8],x%8,y%8)[0]
+ if y>=12:
+  face=pixel(meta(0x7C)[y//8*2+x//8],x%8,y%8)[0]
+  return {12:12,13:13,14:14,5:14}.get(face,13)
+ return {9:10,10:11,11:5,12:12,13:13,14:14,5:14}.get(tex,0)
+cave_cap_first=512+len(raw)
+for yoff in (0,8):
+ raw.append(packed_tile(lambda x,y:cave_cap_half(x,y+yoff)))
+cave_cap_words=[0x8000|cave_cap_first,0x8400|cave_cap_first,
+                0x8000|(cave_cap_first+1),0x8400|(cave_cap_first+1)]
+
 # Static source-art comparison, same original physical mouth location
 # and three representative cliff materials. Not an emulator screenshot.
-cave_compare=Image.new('RGB',(3*198,220),'#303238')
+cave_compare=Image.new('RGB',(3*198,326),'#303238')
 label=ImageDraw.Draw(cave_compare)
 for col,(first,floor,name) in enumerate([(924,888,'Grass/stone'),(384,431,'Rock'),(971,896,'Snow')]):
  def words_for(id):
@@ -1103,20 +1162,38 @@ for col,(first,floor,name) in enumerate([(924,888,'Grass/stone'),(384,431,'Rock'
   return table[(id%512)*8:(id%512+1)*8]
  cliff=words_for(first+lookup[0x9B]) # N/E/W and diagonals, open south
  floor_words=words_for(floor)
- for row in range(2):
+ for row in range(3):
   pic=Image.new('RGBA',(48,32))
   for x in range(3):
    pic.paste(render(cliff),(x*16,0))
    pic.paste(render(floor_words),(x*16,16))
-  old_or_new=words_for(175) if row==0 else cliff+cave_mouth_words
+  old_or_new=words_for(175) if row==0 else cliff+(cave_mouth_words if row==1 else cave_frame_words)
   pic.paste(render(old_or_new),(16,0))
   pic=pic.resize((192,128),Image.Resampling.NEAREST)
   # Display the exact 3x2 source cells at 3x, including approach.
   pic=pic.resize((144,96),Image.Resampling.NEAREST)
   x=col*198+4;y=row*108+14
   cave_compare.paste(pic,(x,y),pic)
-  label.text((x,y-12),name+' '+('old' if row==0 else 'new'),fill='white')
+  label.text((x,y-12),name+' '+('old','shadow','framed')[row],fill='white')
 cave_compare.save(OUT/'cave-mouth-comparison.png')
+# Compare the optional cap to a physically identical blocked native
+# boulder; the lower arch and approach remain unchanged.
+cave_cap_compare=Image.new('RGB',(330,170),'#303238')
+cap_label=ImageDraw.Draw(cave_cap_compare)
+for col,cap in enumerate([words_for(255),words_for(431)+cave_cap_words]):
+ pic=Image.new('RGBA',(48,48))
+ rock_cliff=words_for(384+lookup[0x9B])
+ for x in range(3):
+  for y in range(3):
+   pic.paste(render(words_for(431)),(x*16,y*16))
+  pic.paste(render(rock_cliff),(x*16,16))
+ pic.paste(render(cap),(16,0))
+ pic.paste(render(rock_cliff+cave_frame_words),(16,16))
+ cap_label.text((col*165+4,1),('Isolated rock','Connected stone cap')[col],fill='white')
+ pic=pic.resize((144,144),Image.Resampling.NEAREST)
+ cave_cap_compare.paste(pic,(col*165+4,15),pic)
+cave_cap_compare.save(OUT/'cave-cap-comparison.png')
+
 
 assert len(attrs)==512 and len(raw)<=512
 lines=['/* Generated by dev_scripts/compile_atlas_native.py from native Emerald assets. */','#include "global.h"','#include "atlas_tiles.h"']
@@ -1154,6 +1231,8 @@ array('u16','gAtlasBedWords',36,bed_words)
 array('u16','gAtlasSlopeWords',256,slope_words)
 array('u16','gAtlasHighlandSlopeWords',128,highland_slope_words)
 array('u16','gAtlasCaveMouthWords',4,cave_mouth_words)
+array('u16','gAtlasCaveFrameWords',4,cave_frame_words)
+array('u16','gAtlasCaveCapWords',4,cave_cap_words)
 array('u8','gAtlasPairNotch',93,pair_lookup)
 array('u16','gAtlasPrimaryMetatiles',4096,primary);array('u16','gAtlasPrimaryAttributes',512,primary_attrs)
 array('u16','gAtlasNatureMetatiles',4096,definitions);array('u16','gAtlasNatureAttributes',512,attrs);array('u8','gAtlasNatureMaskIndex',256,lookup);array('u8','gAtlasGroundNotchIndex',256,notch_lookup)
@@ -1183,6 +1262,8 @@ families.append(dict(first=mountain_scree_first,count=2,role='mountain_scree_gra
 families.append(dict(first=mountain_face_first,count=26,role='mountain_face_graphics',source='General 0x79/0x7C vertical front, 0x7B/0x7D side faces; dedicated mountain graphics only'))
 families.append(dict(first=223,count=1,role='primary_marsh_root',source='Fortree 0x208 below General 0x015, walkable'))
 families.append(dict(first=cave_mouth_first,count=4,role='cave_mouth_shadow_graphics',source='General 0x1B1 dark arch silhouette, neutral rock palette; camera-only over actual mountain cliff'))
+families.append(dict(first=cave_frame_first,count=4,role='cave_mouth_stone_frame_graphics',minimum_generation=38,source='General 0x1B1 arch aperture narrowed and framed with existing neutral rock palette; outdoor stone cap and jambs inspired by authored Route114 and JaggedPass mouths; camera only'))
+families.append(dict(first=cave_cap_first,count=2,role='cave_mouth_stone_cap_graphics',minimum_generation=38,source='General E0 native rounded boulder crown, 0x7C vertical face texture; reflected halves; camera-only over verified blocked cap north of cave'))
 manifest=dict(source='Original Emerald assets in this Expansion checkout; not open-source artwork',inputs={str(p.relative_to(R)):hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs},raw_tiles=len(raw),metatiles=len(attrs),families=families,animations=dict(flow=dict(first_tile=flow_first,tiles=16,frames=4,period_frames=8),blooms=dict(first_tile=616,tiles=8,frames=3,sequence=[0,1,0,2],phase_offsets=[0,2],period_frames=16)))
 manifest['animations']['hydraulic37']=dict(first_tile=flow_first,tiles=16,frames=4,period_frames=8,minimum_generation=37,
  source='General waterfall 496–501 / Route119 0xB3 and 0xB9, Pacifidlog current 1012–1013 / Route132 0x263 rotated south; same historical VRAM slots, downward curtain with native pond-compatible shades')

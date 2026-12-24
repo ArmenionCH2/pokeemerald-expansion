@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_hydraulic_banks.h"
 #include "atlas_plan.h"
 #include "atlas_volcano.h"
 #include "atlas_mesa.h"
@@ -117,6 +118,8 @@ u8 AtlasMountain_Profile(s32 x,s32 y,const struct AtlasCell *c,u8 *surface)
     bool8 pass;
     struct AtlasVolcano volcano;
     if(c->waterform!=ATLAS_DRY)return 0;
+    if(c->landform==ATLAS_HYDRAULIC_WALL)return ATLAS_HYDRAULIC_WALL_RELIEF;
+    if(c->landform==ATLAS_HYDRAULIC_SHOULDER)return 0;
     if(c->landform==ATLAS_BACKSWAMP || c->landform==ATLAS_LEVEE)return 0;
     if(c->landform==ATLAS_CANYON)
     {
