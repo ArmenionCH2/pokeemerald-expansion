@@ -125,8 +125,31 @@ static void Generate(u32 seed, u16 version)
     while (!AtlasPlan_Step(256)) {}
 }
 
+static void CheckStepIntent(void)
+{
+    bool8 latch=FALSE;
+    assert(!AtlasCave_StepIntent(&latch,FALSE,TRUE)); // idle/sideways
+    assert(!AtlasCave_StepIntent(&latch,TRUE,FALSE)); // in-progress step/turn
+    assert(AtlasCave_StepIntent(&latch,TRUE,TRUE));
+    latch=TRUE; // successful native portal transition
+    for(unsigned i=0;i<200;i++)
+    {
+        assert(!AtlasCave_StepIntent(&latch,TRUE,(i&1)!=0));
+        assert(latch); // holding north through loading cannot rebound
+    }
+    assert(!AtlasCave_StepIntent(&latch,FALSE,FALSE) && !latch);
+    assert(!AtlasCave_StepIntent(&latch,TRUE,FALSE));
+    assert(AtlasCave_StepIntent(&latch,TRUE,TRUE));
+    latch=TRUE; // Continue (a key held before field resumed)
+    assert(!AtlasCave_StepIntent(&latch,TRUE,TRUE));
+    assert(!AtlasCave_StepIntent(&latch,FALSE,TRUE));
+    assert(AtlasCave_StepIntent(&latch,TRUE,TRUE));
+    puts("PASS cave north-step gesture, held arrival lock, release/rearm and Continue lock");
+}
+
 int main(void)
 {
+    CheckStepIntent();
     CheckRepairs();
     for (u32 seed = 0; seed < 1024; seed++)
         CheckInterior(seed, seed * 3571, (s32)seed * 17000 - 9000000);

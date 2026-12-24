@@ -4,7 +4,6 @@
 #include "atlas_behavior.h"
 #include "atlas_mount.h"
 #include "atlas_duel.h"
-#include "atlas_cave.h"
 #include "battle_setup.h"
 #include "bike.h"
 #include "coord_event_weather.h"
@@ -233,12 +232,13 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
             return FALSE;
     }
 
-    if (input->pressedAButton && playerDirection == DIR_NORTH && AtlasWorld_IsActive())
-    {
-        u16 tile = MapGridGetMetatileIdAt(position.x, position.y);
-        if ((tile == ATLAS_CAVE_MOUTH || tile == ATLAS_CAVE_LADDER) && AtlasWorld_TryCave())
-            return TRUE;
-    }
+    // Attempt the normal north step into a verified cave threshold. The
+    // portal itself is still a blocking tile; the native map loader moves
+    // the player only when the step is valid. Poll release even when no step
+    // is due so holding north across arrival cannot immediately bounce back.
+    if (AtlasWorld_TryCaveStep(input->dpadDirection,
+        input->heldDirection && playerDirection==DIR_NORTH))
+        return TRUE;
 
     // These actions run immediately. Returning TRUE would lock field
     // controls waiting for a script that was never scheduled.

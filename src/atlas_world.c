@@ -20,6 +20,7 @@
 #include "atlas_state.h"
 #include "atlas_duel.h"
 #include "atlas_behavior.h"
+#include "atlas_mount.h"
 #include "atlas_weather.h"
 #include "field_weather.h"
 #include "field_screen_effect.h"
@@ -41,6 +42,12 @@ static const struct MapConnection sConnections[] = {
 static const struct MapConnections sConnectionHeader = {4, sConnections};
 static struct MapHeader sHeader;
 static u8 sAtlasWeatherCadence;
+// A session-only input latch, never stored in the cave anchor/save. Holding
+// north through a native map load cannot immediately enter the opposite side.
+static bool8 sCaveStepNeedsRelease;
+// Readonly build marker for explicitly verified disposable historical ROM
+// fixtures only. Production New Game always defaults to the current version.
+static const u8 sAtlasNewGameGeneration __attribute__((used)) = ATLAS_GENERATION_VERSION;
 static s32 ReadCoord(u16 low)
 {
     return (s32)((u32)VarGet(low) | ((u32)VarGet(low + 1) << 16));
@@ -452,6 +459,10 @@ void AtlasWorld_Move(u8 direction)
 void AtlasWorld_NewGame(void)
 {
     u32 seed = ((u32)Random() << 16) ^ Random() ^ gMain.vblankCounter1;
+    u8 generation=*(const volatile u8 *)&sAtlasNewGameGeneration;
+    if (generation<ATLAS_GENERATION_LEGACY || generation>ATLAS_GENERATION_VERSION)
+        generation=ATLAS_GENERATION_VERSION;
+    sCaveStepNeedsRelease=FALSE;
     AtlasSwim_Surface();
     AtlasStream_Reset();
     ResetDiscovery();
@@ -460,9 +471,9 @@ void AtlasWorld_NewGame(void)
     AtlasDuel_Reset();
     AtlasBehavior_ResetRideTrust();
     AtlasState_Init(&gSaveBlock3Ptr->atlas, seed);
-    VarSet(VAR_ATLAS_GENERATION, ATLAS_GENERATION_VERSION);
+    VarSet(VAR_ATLAS_GENERATION, generation);
     gAtlasGeoStatus = 0;
-    AtlasWorld_SetGeneration(ATLAS_GENERATION_VERSION);
+    AtlasWorld_SetGeneration(generation);
     VarSet(VAR_ATLAS_MAGIC, ATLAS_SAVE_MAGIC);
     StringCopy(gSaveBlock2Ptr->playerName, sPlayerName);
     gSaveBlock2Ptr->playerGender = 0;
@@ -474,6 +485,8 @@ u32 AtlasWorld_ReadSeed(void)
 }
 bool8 AtlasWorld_RestoreGeneration(void)
 {
+    // Treat a held direction from the Continue screen as the old gesture.
+    sCaveStepNeedsRelease=TRUE;
     AtlasBehavior_ResetRideTrust();
     ResetDiscovery();
     AtlasSwim_Surface();
@@ -520,23 +533,63 @@ static void ReloadAt(s32 localX, s32 localY)
     SetMainCallback2(CB2_LoadMap);
 }
 
-bool8 AtlasWorld_TryCave(void)
+bool8 AtlasWorld_TryCaveStep(u8 direction,bool8 mayStep)
 {
-    if (!AtlasWorld_IsActive() || AtlasWorld_Generation() < 30) return FALSE;
-    s32 x, y;
+    if (!AtlasCave_StepIntent(&sCaveStepNeedsRelease,direction==DIR_NORTH,mayStep)
+        || !AtlasWorld_IsActive() || AtlasWorld_Generation()<30 || AtlasMount_Active()
+        || AtlasSwim_Submerged() || ArePlayerFieldControlsLocked()
+        || gPlayerAvatar.preventStep || !(gPlayerAvatar.flags&PLAYER_AVATAR_FLAG_ON_FOOT)
+        || (gPlayerAvatar.flags&PLAYER_AVATAR_FLAG_FORCED_MOVE)
+        || gPlayerAvatar.tileTransitionState==T_TILE_TRANSITION
+        || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT)return FALSE;
+    const struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
+    if (!p->active || !p->isPlayer || p->frozen || p->facingDirection!=DIR_NORTH
+        || (p->heldMovementActive && !p->heldMovementFinished)
+        || p->singleMovementActive
+        || p->currentCoords.x!=p->previousCoords.x || p->currentCoords.y!=p->previousCoords.y
+        || (u16)gSaveBlock1Ptr->pos.x>=ATLAS_CHUNK_SIZE || (u16)gSaveBlock1Ptr->pos.y>=ATLAS_CHUNK_SIZE
+        || p->currentCoords.x!=gSaveBlock1Ptr->pos.x+MAP_OFFSET
+        || p->currentCoords.y!=gSaveBlock1Ptr->pos.y+MAP_OFFSET
+        || !gBackupMapLayout.map || gBackupMapLayout.width!=35 || gBackupMapLayout.height!=34)
+        return FALSE;
+    s16 gx=p->currentCoords.x,gy=p->currentCoords.y;
+    if (MapGridGetCollisionAt(gx,gy))return FALSE;
+    u16 portal=MapGridGetMetatileIdAt(gx,gy-1);
+    s32 x,y;
     if (AtlasWorld_InCave())
     {
-        if (gSaveBlock1Ptr->pos.x != ATLAS_CAVE_ENTRY_X || gSaveBlock1Ptr->pos.y != ATLAS_CAVE_ENTRY_Y)
+        s32 localX,localY;
+        if (portal!=ATLAS_CAVE_LADDER || !MapGridGetCollisionAt(gx,gy-1)
+            || !AtlasWorld_GetCavePosition(&x,&y,&localX,&localY)
+            || localX!=ATLAS_CAVE_ENTRY_X || localY!=ATLAS_CAVE_ENTRY_Y)
             return FALSE;
-        SurfaceAnchor(&x, &y);
-        VarSet(VAR_ATLAS_CAVE_ANCHOR, 0);
-        AtlasWorld_Teleport(x, y);
+        // Preserve the exact surface landing of this save's original cave.
+        if (y<=-ATLAS_WORLD_HALF_HEIGHT
+            || (AtlasTerrain_Tile(x,y-1)&1023)!=ATLAS_CAVE_MOUTH
+            || (AtlasTerrain_Tile(x,y)&0xC00))return FALSE;
+        sCaveStepNeedsRelease=TRUE;
+        VarSet(VAR_ATLAS_CAVE_ANCHOR,0);
+        AtlasWorld_Teleport(x,y);
         return TRUE;
     }
-    AtlasWorld_GetPosition(&x, &y);
-    if ((AtlasTerrain_Tile(x, y - 1) & 1023) != ATLAS_CAVE_MOUTH) return FALSE;
-    VarSet(VAR_ATLAS_CAVE_ANCHOR, 1 + gSaveBlock1Ptr->pos.x + 20 * gSaveBlock1Ptr->pos.y);
-    ReloadAt(ATLAS_CAVE_ENTRY_X, ATLAS_CAVE_ENTRY_Y);
+    if (portal!=ATLAS_CAVE_MOUTH || !MapGridGetCollisionAt(gx,gy-1)
+        || AtlasSwim_RequiresStroke(gx,gy))return FALSE;
+    u16 entry,semantic;
+    // Only a ready native surface pair can enter a cave. Stale stream art,
+    // pending apron, a fake mouth on dry ground or a mismatched world key
+    // must not create a saved anchor for a different entrance.
+    if (!AtlasStream_ReadLocalSemantics(gBackupMapLayout.map,gx,gy,&entry,&semantic)
+        || (entry&0xC00) || (semantic&3)!=ATLAS_DRY
+        || !AtlasStream_ReadLocalSemantics(gBackupMapLayout.map,gx,gy-1,&entry,&semantic)
+        || (entry&1023)!=ATLAS_CAVE_MOUTH || !(entry&0xC00) || (semantic&3)!=ATLAS_DRY)
+        return FALSE;
+    AtlasWorld_GetPosition(&x,&y);
+    if ((u32)x>=ATLAS_WORLD_WIDTH || y<=-ATLAS_WORLD_HALF_HEIGHT || y>=ATLAS_WORLD_HALF_HEIGHT
+        || (AtlasTerrain_Tile(x,y-1)&1023)!=ATLAS_CAVE_MOUTH
+        || (AtlasTerrain_Tile(x,y)&0xC00))return FALSE;
+    sCaveStepNeedsRelease=TRUE;
+    VarSet(VAR_ATLAS_CAVE_ANCHOR,1+gSaveBlock1Ptr->pos.x+20*gSaveBlock1Ptr->pos.y);
+    ReloadAt(ATLAS_CAVE_ENTRY_X,ATLAS_CAVE_ENTRY_Y);
     return TRUE;
 }
 

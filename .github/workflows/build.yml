@@ -34,19 +34,20 @@ jobs:
         run: python3 dev_scripts/verify_atlas_roster.py
       - name: Native ecological range and movement witnesses
         run: |
-          python3 dev_scripts/test_atlas_emulator.py --tour habitat-sand
-          python3 dev_scripts/test_atlas_emulator.py --tour habitat-penguin
-          python3 dev_scripts/test_atlas_emulator.py --tour habitat-woodland
-          python3 dev_scripts/test_atlas_emulator.py --tour river-marill
-          python3 dev_scripts/test_atlas_emulator.py --tour roster500-water
-          python3 dev_scripts/test_atlas_emulator.py --tour habitat-volcano
+          python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour habitat-sand
+          python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour habitat-penguin
+          python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour habitat-woodland
+          python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour river-marill
+          python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour roster500-water
+          python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour habitat-volcano
           python3 dev_scripts/test_atlas_emulator.py --tour aquatic
-          python3 dev_scripts/test_atlas_emulator.py --tour transport-ground
-          python3 dev_scripts/test_atlas_emulator.py --tour terrain-land-visual
-          python3 dev_scripts/test_atlas_emulator.py --tour terrain-water-visual
+          python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour transport-ground
+          python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour terrain-land-visual
+          python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour terrain-water-visual
           python3 dev_scripts/test_atlas_emulator.py --tour underwater
+          python3 dev_scripts/test_atlas_emulator.py --tour mountain-cave-visual
       - name: Native Atlas smoke test
-        run: python3 dev_scripts/test_atlas_emulator.py
+        run: python3 dev_scripts/test_atlas_emulator.py --smoke-rtc=1744718435000
       - name: Package AtlasGBA ROM
         run: |
           mkdir -p build/atlas-rom

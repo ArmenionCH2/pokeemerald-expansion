@@ -4,6 +4,8 @@
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
 #include "atlas_climb.h"
+#include "atlas_cave.h"
+#include "atlas_cave_art.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
 #include "atlas_plan.h"
@@ -646,6 +648,24 @@ static bool8 GroundOverlay(const u16 *map, s32 x, s32 y, u16 id, u16 out[4], boo
     unsigned tag = (sAccent[at >> 2] >> (2*(at & 3))) & 3;
     static const u8 biomes[] = {0, ATLAS_JUNGLE, ATLAS_SAVANNA, ATLAS_WETLAND};
     return tag && AtlasFoliage_Biome(wx,wy,id,cells,biomes[tag],out);
+}
+
+bool8 AtlasStream_CaveArt(const u16 *map, s32 x, s32 y, u16 *base)
+{
+    if (!base || !sActive || !map || map != sMap || (u32)x >= 35 || (u32)y >= 34)
+        return FALSE;
+    u16 mouth = PACK_METATILE(ATLAS_CAVE_MOUTH) | PACK_COLLISION(1) | PACK_ELEVATION(3);
+    if (map[y*35+x] != mouth || ReadyEntry(x,y) != mouth)
+        return FALSE;
+    u16 cells[9];
+    for (int j = 0; j < 3; j++)
+        for (int i = 0; i < 3; i++)
+        {
+            s32 at = Index(sMapX+x+i-1,sMapY+y+j-1);
+            if (at < 0 || !(sEntries[at] & SAMPLED)) return FALSE;
+            cells[3*j+i] = sSemantics[at];
+        }
+    return AtlasCaveArt_Cliff(cells, base);
 }
 
 bool8 AtlasStream_Slope(const u16 *map, s32 x, s32 y, u16 id, u16 out[4])

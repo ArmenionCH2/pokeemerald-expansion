@@ -47,7 +47,8 @@ static void Generate(u32 seed, unsigned version, unsigned work)
 int main(void)
 {
     unsigned total[2] = {0}, improved = 0;
-    assert(!AtlasWorld_SetGeneration(35));
+    assert(AtlasWorld_SetGeneration(35));
+    assert(!AtlasWorld_SetGeneration(ATLAS_GENERATION_VERSION+1));
     for (unsigned i = 0; i < 64; i++)
     {
         u32 seed = i * 2654435761u;

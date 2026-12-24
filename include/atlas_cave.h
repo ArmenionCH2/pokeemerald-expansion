@@ -10,6 +10,18 @@ enum {
 #define ATLAS_CAVE_ENTRY_X 10
 #define ATLAS_CAVE_ENTRY_Y 2
 
+// A portal departure requires a new northward gesture after arrival. Releasing
+// north (including choosing another direction) arms the next ordinary step.
+static inline bool8 AtlasCave_StepIntent(bool8 *needsRelease,bool8 north,bool8 mayStep)
+{
+    if (!north)
+    {
+        *needsRelease=FALSE;
+        return FALSE;
+    }
+    return mayStep && !*needsRelease;
+}
+
 // A jittered longitude per strip keeps neighboring entrances apart.
 static inline s32 AtlasCave_Column(s32 x, u32 seed)
 {

@@ -1,5 +1,7 @@
 #include "global.h"
 #include "atlas_ford.h"
+#include "atlas_cave.h"
+#include "atlas_cave_art.h"
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
 #include "atlas_lily.h"
@@ -246,6 +248,20 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         }
     }
     u16 metatileId = MapGridGetMetatileIdAt(x, y);
+    // Restore the actual cliff face beneath the portal aperture. The
+    // transparent shadow occupies only the existing blocking mouth cell;
+    // native terrain ID, collision, anchor and interaction remain intact.
+    u16 caveCliff;
+    if (surface && metatileId == ATLAS_CAVE_MOUTH
+        && AtlasStream_CaveArt(gBackupMapLayout.map,x,y,&caveCliff))
+    {
+        const u16 *cliff = caveCliff < 512 ? gAtlasPrimaryMetatiles + caveCliff*8
+            : gAtlasNatureMetatiles + (caveCliff-512)*8;
+        DrawMetatile(METATILE_LAYER_TYPE_COVERED,cliff,offset);
+        for (unsigned q = 0; q < 4; q++)
+            gOverworldTilemapBuffer_Bg1[offset + (q & 1) + (q >> 1)*32] = gAtlasCaveMouthWords[q];
+        return;
+    }
     // Camera-only depth bands, using the same ready surface as swimming
     // and diving. The original bank and foreground words remain intact.
     u16 depthWords[4];

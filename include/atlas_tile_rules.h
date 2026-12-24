@@ -175,7 +175,7 @@ static inline unsigned AtlasRules_CheckWindow(const u16 window[25])
         return ATLAS_BAD_FLAGS;
     if (kind == ATLAS_PORTAL)
     {
-        // AtlasWorld_TryCave interacts with the tile directly north.
+        // AtlasWorld_TryCaveStep enters the portal directly north.
         unsigned south = AtlasRules_Placement(window[17]);
         if ((window[17] & 0xFC00) != PACK_ELEVATION(3)
             || south == ATLAS_UNASSIGNED || south == ATLAS_CAVE_ONLY

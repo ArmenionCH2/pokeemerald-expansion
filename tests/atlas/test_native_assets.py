@@ -390,6 +390,36 @@ for material,bank in enumerate((2,8)):
             key=(axis,(mask>>a)&1,(mask>>b)&1)
             assert edges.setdefault(key,line)==line,('highland seam',material,mask,key)
             assert any(line)==(key[1]!=key[2])
+# Portal art is four transparent appended glyphs, not a metatile change.
+assert hashlib.sha256(raw[:501*32]).hexdigest()=='9716b83895797ab3fc05c374fb4481fa098e970a6b2b594ecbbfcac16a103fc9'
+# Frozen primary words above independently preserve default mouth ID/flags.
+cave_shadow=array('gAtlasCaveMouthWords')
+cave_manifest=next(f for f in manifest['families'] if f['role']=='cave_mouth_shadow_graphics')
+cave_ids={w&1023 for w in cave_shadow}
+assert len(cave_shadow)==4 and cave_manifest['count']==4
+assert cave_ids==set(range(cave_manifest['first'],cave_manifest['first']+4))
+assert cave_manifest['first']+4==512+manifest['raw_tiles']
+assert not cave_ids & (highland_ids|old_graphics|set(range(depth_first,depth_first+8)))
+assert all(w>>12==8 and not w&0xC00 for w in cave_shadow)
+for y in range(16):
+    original_y=min(8,y-2)
+    for x in range(16):
+        expected=y>=5 and index_at(native[0x1B1*8+original_y//8*2+x//8],x%8,original_y%8)==8
+        assert index_at(cave_shadow[y//8*2+x//8],x%8,y%8)==(8 if expected else 0)
+# The original arch opens downward, with cap, two jambs and a threshold.
+assert all(not index_at(cave_shadow[q],0 if q%2==0 else 7,y) for q in range(4) for y in range(8))
+assert any(index_at(cave_shadow[2],x,7) for x in range(8)) and any(index_at(cave_shadow[3],x,7) for x in range(8))
+aperture={(x,y) for x in range(16) for y in range(16)
+          if index_at(cave_shadow[y//8*2+x//8],x%8,y%8)}
+assert aperture and max(y for x,y in aperture)==15
+flood=[aperture.pop()]
+while flood:
+    x,y=flood.pop()
+    for point in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+        if point in aperture:
+            aperture.remove(point)
+            flood.append(point)
+assert not aperture, 'disconnected cave aperture'
 # Reconstruct each foreground from its compiled words, including hardware
 # flips. A complete plant has grass around its perimeter, a tapered crown,
 # a dark trunk at its foot and one continuous silhouette.

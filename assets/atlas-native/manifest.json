@@ -37,7 +37,7 @@
     "data/tilesets/primary/general/anim/water/6.png": "e5b6fe8a0dad6e6f384dcde8ddb1b5f8333205bac27dc0e97340741b917aa22d",
     "data/tilesets/primary/general/anim/water/7.png": "b0fee407e725786bc62c24b3d6ec97db2ead2b00451bcb2d91c59c2eec3f8d38"
   },
-  "raw_tiles": 501,
+  "raw_tiles": 505,
   "metatiles": 512,
   "families": [
     {
@@ -290,6 +290,12 @@
       "count": 1,
       "role": "primary_marsh_root",
       "source": "Fortree 0x208 below General 0x015, walkable"
+    },
+    {
+      "first": 1013,
+      "count": 4,
+      "role": "cave_mouth_shadow_graphics",
+      "source": "General 0x1B1 dark arch silhouette, neutral rock palette; camera-only over actual mountain cliff"
     }
   ],
   "animations": {

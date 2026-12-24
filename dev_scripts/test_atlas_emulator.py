@@ -16,16 +16,18 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rom',type=Path,default=R/'pokeemerald.gba')
 parser.add_argument('--elf',type=Path,default=R/'pokeemerald.elf')
 parser.add_argument('--save',type=Path,help='Copy a test save; never alter the supplied file')
-parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga','map-revamp','map-v2-continue-fixture','habitat-sand','habitat-penguin','habitat-woodland','river-marill','roster500-water','habitat-volcano','transport-ground','terrain-land-visual','terrain-water-visual'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
+parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga','map-revamp','map-v2-continue-fixture','habitat-sand','habitat-penguin','habitat-woodland','river-marill','roster500-water','habitat-volcano','transport-ground','terrain-land-visual','terrain-water-visual','mountain-cave-visual'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
 parser.add_argument('--smoke-rtc',type=int,help='fixed RTC for reproducible full new-game smoke; no tour/save/snapshot')
 parser.add_argument('--group-rtc',type=int,help='test-only fixed RTC for natural group route')
 parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC override for rivalry route (legacy option name)')
 parser.add_argument('--underwater-rtc',type=int,help='test-only fixed RTC override for underwater route')
 parser.add_argument('--wildlife-rtc',type=int,help='test-only fixed RTC override for the wildlife route')
 parser.add_argument('--land-food-rtc',type=int,help='test-only fixed RTC override for natural land food route')
+parser.add_argument('--generation',type=int,choices=[34],help='Explicit historical generation-34 New Game replay in a verified disposable ROM copy')
 parser.add_argument('--legacy150',action='store_true',help='replay the prior 150-species roster in a disposable new-game ROM copy')
 parser.add_argument('--snapshot',type=Path,help='Dump the live journal after world entry instead of the full smoke test')
 args=parser.parse_args()
+if args.generation and (args.save or args.tour=='mountain-cave-visual'):parser.error('Historical replay is only for New Game, never the current-generation visual tour')
 # Historical CLI aliases remain supported.
 if args.smoke_rtc is not None and (args.smoke_rtc<=0 or args.tour or args.save or args.snapshot or args.legacy150):parser.error('--smoke-rtc requires full new-game smoke and positive milliseconds')
 if args.tour in ('rivalry','rivalry-escape'):args.tour=args.tour.replace('rivalry','predation')
@@ -36,8 +38,8 @@ if args.wildlife_rtc is not None and (args.tour!='wildlife' or args.wildlife_rtc
 if args.land_food_rtc is not None and (args.tour!='land-food' or args.land_food_rtc<=0):parser.error('--land-food-rtc requires land-food tour and positive milliseconds')
 if args.tour and args.snapshot:parser.error('--tour and --snapshot are mutually exclusive')
 if args.legacy150 and (args.save or args.snapshot or not args.tour):parser.error('--legacy150 requires a new-game tour')
-if args.legacy150 and args.tour in ('habitat-sand','habitat-penguin','habitat-woodland','river-marill','roster500-water','habitat-volcano','transport-ground','terrain-land-visual','terrain-water-visual'):parser.error('Natural habitat tours require the unmodified production roster')
-if args.tour in ('group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel','map-revamp','map-v2-continue-fixture','habitat-sand','habitat-penguin','habitat-woodland','river-marill','roster500-water','habitat-volcano','transport-ground','terrain-land-visual','terrain-water-visual') and args.save:parser.error('This tour requires a new game')
+if args.legacy150 and args.tour in ('habitat-sand','habitat-penguin','habitat-woodland','river-marill','roster500-water','habitat-volcano','transport-ground','terrain-land-visual','terrain-water-visual','mountain-cave-visual'):parser.error('Natural habitat tours require the unmodified production roster')
+if args.tour in ('group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','opening','swim','wildlife','population','forage','social','duel','map-revamp','map-v2-continue-fixture','habitat-sand','habitat-penguin','habitat-woodland','river-marill','roster500-water','habitat-volcano','transport-ground','terrain-land-visual','terrain-water-visual','mountain-cave-visual') and args.save:parser.error('This tour requires a new game')
 out=R/'build/atlas-emulator';out.mkdir(parents=True,exist_ok=True)
 # The native core maps the test ROM/save. Never overwrite them while another
 # check is still running, even if its controlling Python process exits first.
@@ -65,6 +67,24 @@ save_data=args.save.read_bytes() if args.save else None
 if save_data is not None:(out/'atlas.sav').write_bytes(save_data)
 symbols=out/'symbols.txt'
 symbols.write_bytes(subprocess.check_output(['arm-none-eabi-nm',str(args.elf)]))
+pair_verified=False
+if args.generation is not None:
+    from atlas_fixture_policy import verify_pair
+    try:
+        verify_pair(R, rom, args.elf)
+        pair_verified=True
+        sized = subprocess.check_output(['arm-none-eabi-nm','-S',str(args.elf)],text=True)
+        rows=[l.split() for l in sized.splitlines() if l.endswith(' sAtlasNewGameGeneration')]
+        if len(rows)!=1 or len(rows[0])!=4:raise ValueError('Missing verified New Game generation marker')
+        addr,size,kind,_=rows[0]; offset=int(addr,16)-0x08000000
+        if int(size,16)!=1 or kind.lower()!='r' or not 0<=offset<rom.stat().st_size:raise ValueError('Invalid read-only New Game generation marker')
+        with rom.open('r+b') as stream:
+            stream.seek(offset)
+            if stream.read(1)!=bytes([35]):raise ValueError('Expected production generation 35 marker')
+            stream.seek(offset);stream.write(bytes([args.generation]))
+        print('HISTORICAL GENERATION 34 NEW GAME ONLY: verified disposable ROM, unchanged production terrain generation 35',flush=True)
+    except (ValueError,OSError,subprocess.CalledProcessError) as error:
+        parser.error(str(error))
 fixed_habitat_tours=('pride-guard-fixture','rival-warning-fixture','pride-controlled','rally-fixture')
 land_water_patch_tours=('social','large','large-duel','large-forage','cooperation-water-fixture','duel-controlled')+fixed_habitat_tours
 if args.legacy150 or args.tour in land_water_patch_tours:
@@ -72,7 +92,7 @@ if args.legacy150 or args.tour in land_water_patch_tours:
     nm = subprocess.check_output(['arm-none-eabi-nm', '-S', str(args.elf)], text=True)
     try:
         habitat_fixture_offset = fixture_offset(rom, nm)
-        if habitat_fixture_offset is not None:
+        if habitat_fixture_offset is not None and not pair_verified:
             verify_pair(R, rom, args.elf)
         activate_fixture(rom, habitat_fixture_offset)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
@@ -280,4 +300,9 @@ if args.wildlife_rtc is not None:option=['--wildlife-rtc='+str(args.wildlife_rtc
 if args.tour=='land-food':
     rtc=args.land_food_rtc if args.land_food_rtc is not None else (1744718405000 if args.legacy150 else 1744718479000)
     option=['--land-food-rtc='+str(rtc)]
-subprocess.run([str(exe),str(rom),str(symbols)]+option,cwd=R,check=True,timeout=600,pass_fds=(run_lock.fileno(),))
+observer_env=os.environ.copy()
+# The supplied external save carries its own generation. New Game must
+# explicitly prove it used the selected current or historical generation.
+observer_env.pop('ATLAS_EXPECT_GENERATION',None)
+if args.save is None:observer_env['ATLAS_EXPECT_GENERATION']=str(args.generation or 35)
+subprocess.run([str(exe),str(rom),str(symbols)]+option,cwd=R,check=True,timeout=600,pass_fds=(run_lock.fileno(),),env=observer_env)

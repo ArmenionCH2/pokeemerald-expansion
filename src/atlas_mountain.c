@@ -18,6 +18,75 @@ static s32 ReliefScore(s32 x,s32 y,u8 elevation)
     if(elevation<205)height=height*(elevation-155)/50;
     return height;
 }
+/* Generation 35: one shared local mountain field for visible terraces,
+ * their traversable grades, and GEO probes. One sample per existing noise
+ * channel keeps the streaming caches useful: the 20-tile field bends the
+ * 128-tile ridge and contributes smaller rounded spurs; the 1024-tile
+ * field supplies the slow envelope and saddle corridor. No per-region
+ * random seed, world-sized map or new cache. */
+struct MountainField35
+{
+    s32 raw;
+    s32 crestDistance;
+    s32 saddleDistance;
+};
+
+static struct MountainField35 MountainField35(s32 x,s32 y)
+{
+    x%=ATLAS_WORLD_WIDTH;
+    if(x<0)x+=ATLAS_WORLD_WIDTH;
+    if(y< -ATLAS_WORLD_HALF_HEIGHT)y= -ATLAS_WORLD_HALF_HEIGHT;
+    if(y>=ATLAS_WORLD_HALF_HEIGHT)y=ATLAS_WORLD_HALF_HEIGHT-1;
+    s32 broad=AtlasTerrain_ReliefNoise(x,y,TRUE);
+    // Double the short field's sampling density and shear it across the
+    // larger ridge rather than aligning every small hill to a map row.
+    // X is canonical, Noise wraps the transformed longitude, so the
+    // field repeats at the date line without a separate seam.
+    s32 scree=AtlasTerrain_ScreeNoise(2*x+y/2,2*y);
+    /* Small domain warp winds the long ridge along a genuinely continuous
+     * local field. Slow cross-axis drift avoids imposing another independent
+     * grid on a drainage basin. Existing noise readers wrap longitude. */
+    s32 local=AtlasTerrain_ReliefNoise(x+(scree-128)/10,y+(broad-128)/10,FALSE);
+    s32 crestDistance=Abs(local-128),saddleDistance=Abs(broad-128);
+    /* Long ridge support and short, smooth hills form larger connected
+     * masses with alternating steep sides and wider shoulders. The short
+     * field contributes real local elevation (not a texture or collision
+     * stamp). Its gradient makes nearby successive tier contours possible. */
+    s32 ridge=128-crestDistance;
+    return (struct MountainField35){ridge/2+3*scree/4+(broad-128)/8-24,crestDistance,saddleDistance};
+}
+
+static s32 MountainHeight35(struct MountainField35 f,u8 elevation)
+{
+    s32 h=f.raw;
+    if(h<0 || elevation<=165)return 0;
+    /* A single amplitude envelope controls both the contour thresholds
+     * and the continuous local surface. A low saddle reduces the actual
+     * height rather than merely chopping off a mismatching terrace tier. */
+    if(elevation<205)
+    {
+        h=h*(elevation-155)/50;
+        // At the actual mountain foot, rise from the surrounding height
+        // without an abrupt jump; above it retain ample lower shoulders.
+        s32 foot=(elevation-165)*6;
+        if(h>foot)h=foot;
+    }
+    // A multiplicative saddle envelope retains the winding local ridge
+    // shape. A hard minimum creates straight constant-height bands.
+    // The broad byte can advance by two on adjacent native samples;
+    // use a shallow envelope so its quantization never chops two tiers
+    // off the same physical step. The wide deliberate pass still opens
+    // any contour inside the low saddle.
+    if(f.saddleDistance<12)h=h*(18+f.saddleDistance)/30;
+    return h;
+}
+
+static bool8 OrdinaryMountain35(const struct AtlasCell *c)
+{
+    return AtlasWorld_Generation()>=35 && c->waterform==ATLAS_DRY
+        && c->elevation>165 && c->valley==255 && (c->landform==ATLAS_MOUNTAIN || c->landform==ATLAS_HILL);
+}
+
 // Each 64-tile square reserves a short potential crossing, far enough from
 // its edges to keep both approaches in the same square. Only actual terrace
 // boundaries use it. TRUE means east-west, FALSE means north-south.
@@ -63,6 +132,27 @@ u8 AtlasMountain_Profile(s32 x,s32 y,const struct AtlasCell *c,u8 *surface)
     if(AtlasWorld_Generation()>=27 && c->landform==ATLAS_KNOLL)return 0x10;
     if(c->elevation<=155)return 0;
     if(c->valley==0)return 0x80;
+    if (OrdinaryMountain35(c))
+    {
+        struct MountainField35 f=MountainField35(x,y);
+        height=MountainHeight35(f,c->elevation);
+        tier=height>=132?3:height>=88?2:height>=48?1:0;
+        // Preserve a smoothly sloped, traversable saddle. Its pass bit
+        // indicates the same deliberate opening used by existing GEO.
+        pass=(f.saddleDistance<=2 && f.raw>=48) || (tier && f.crestDistance<=4);
+        if(!pass && tier && c->landform==ATLAS_MOUNTAIN)
+        {
+            s32 cx,cy;
+            x%=ATLAS_WORLD_WIDTH;
+            if(x<0)x+=ATLAS_WORLD_WIDTH;
+            bool8 horizontal=AtlasMountain_PassAxis(x,y,&cx,&cy);
+            pass=horizontal ? Abs(x-cx)<=20 && Abs(y-cy)<=1
+                            : Abs(y-cy)<=20 && Abs(x-cx)<=1;
+        }
+        if(surface && c->elevation>165)
+            *surface=165+(c->elevation-165)/4+height/4;
+        return (tier<<4)|(pass?0x80:0);
+    }
     local=AtlasTerrain_ReliefNoise(x,y,FALSE);
     broad=AtlasTerrain_ReliefNoise(x,y,TRUE);
     height=(128-Abs(local-128))*3/2+(broad-128)/4;
@@ -104,6 +194,14 @@ u8 AtlasMountain_Profile(s32 x,s32 y,const struct AtlasCell *c,u8 *surface)
 }
 bool8 AtlasMountain_Probe(s32 x,s32 y,u8 kind)
 {
+    if (AtlasWorld_Generation()>=35)
+    {
+        struct MountainField35 f=MountainField35(x,y);
+        if(kind==2)return f.raw>=80 && f.raw<=210;
+        if(kind==3)return f.raw>=60 && f.saddleDistance>=3;
+        if(kind)return f.raw>=132 && f.crestDistance>6 && f.saddleDistance>8;
+        return f.saddleDistance<=2 && f.crestDistance<=28;
+    }
     s32 local=AtlasTerrain_ReliefNoise(x,y,FALSE),broad=AtlasTerrain_ReliefNoise(x,y,TRUE);
     if(kind)
     {
@@ -122,6 +220,11 @@ bool8 AtlasMountain_Foothill(s32 x,s32 y,const struct AtlasCell *c)
 {
     s32 score;
     if(c->waterform || c->elevation<168 || c->elevation>189)return FALSE;
+    if(OrdinaryMountain35(c))
+    {
+        score=MountainHeight35(MountainField35(x,y),c->elevation);
+        return score>=49 && score<=54;
+    }
     score=ReliefScore(x,y,c->elevation);
     /* Inspection needs the first contour inside the camera, not a point
      * deep inside a raised tier. Leave room for a safe 3x3 landing as well. */

@@ -991,7 +991,10 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   Candidate columns depend on the seed. The shared renderer checks the
   loaded neighborhood for a lower approach before replacing a blocking
   cliff. Page nine of GEO TP checks the final tile and a clear 3×3 landing.
-  The player faces north and presses A one tile below the mouth or ladder.
+  The player walks north into the mouth or ladder from its entrance approach.
+  The portal remains collision-blocked; only a settled, on-foot player with
+  verified directed input can invoke the layer transition. Release Up after
+  entry/exit before stepping back; no A press is required.
   Each cave fills one enclosed 20×20 map, including a blocked camera apron.
   The generator joins the entrance and four outer chambers to a central hub
   using cardinal tunnels. Chambers can merge. Each cave has one ladder back

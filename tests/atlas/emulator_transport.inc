@@ -419,7 +419,8 @@ static int transportGroundTour(void)
     // All are in the independently qualified flat plateau component.
     bool westernBoarding=px==4591857&&py==3617475;
     bool easternBoarding=px==4591863&&py==3617473;
-    assert(westernBoarding||easternBoarding||(px==4591860&&py==3617474));
+    bool farEasternBoarding=px==4591865&&py==3617473;
+    assert(westernBoarding||easternBoarding||farEasternBoarding||(px==4591860&&py==3617474));
     assert(core->busRead32(core,mount+20)==(uint32_t)px&&core->busRead32(core,mount+24)==(uint32_t)py);
     unsigned resident=core->busRead8(core,pin);
     mountTestRideReceipt(mount,pin,resident,sid,px,py);
@@ -429,9 +430,15 @@ static int transportGroundTour(void)
     static const int oldBoardDirections[]={1,3,3,3,1,1,1,1,4,1,4,1};
     static const int westBoardDirections[]={4,4,4,3,3,3,1,1,1,1,4,1,4,1};
     static const int eastBoardDirections[]={1,3,3,3,1,3,3,3,1,1,1,1,4,1,4,1};
-    const int *directions=westernBoarding?westBoardDirections:easternBoarding?eastBoardDirections:oldBoardDirections;
+    // Gen34 natural schedule on the final terrain ROM reached the same
+    // resident from two tiles farther east. Both added west tiles have
+    // independently sampled dry rock floor/terrace semantics 0xC518.
+    static const int farEastBoardDirections[]={3,3,1,3,3,3,1,3,3,3,1,1,1,1,4,1,4,1};
+    const int *directions=westernBoarding?westBoardDirections:easternBoarding?eastBoardDirections:
+                          farEasternBoarding?farEastBoardDirections:oldBoardDirections;
     unsigned routeLen=westernBoarding?sizeof(westBoardDirections)/sizeof(*westBoardDirections):
-                     easternBoarding?sizeof(eastBoardDirections)/sizeof(*eastBoardDirections):sizeof(oldBoardDirections)/sizeof(*oldBoardDirections);
+                     easternBoarding?sizeof(eastBoardDirections)/sizeof(*eastBoardDirections):
+                     farEasternBoarding?sizeof(farEastBoardDirections)/sizeof(*farEastBoardDirections):sizeof(oldBoardDirections)/sizeof(*oldBoardDirections);
     s32 cx0,cy0;mountTestChunk(&cx0,&cy0);
     int moved=0,crossedX=0,crossedY=0;
     for(unsigned i=0;i<routeLen;i++){

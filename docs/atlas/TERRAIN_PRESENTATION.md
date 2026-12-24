@@ -67,12 +67,10 @@ generation version bump or claim that cliff faces are now 3D volumes.
 Climbing, flight, physical tree heights and player clearance still require
 actual shared properties; visuals alone are no new traversal permission.
 
-## Remaining mountain morphology
+## Mountain morphology (generation 35)
 
 The thin repeated straight terrace bands were partly presentation, but
-partly geometry. A reference-quality, varied natural mountain landscape
-will require a separate version-35 local relief morphology pass (not yet
-implemented): preserve <=34 exactly, keep macro climate/drainage and
+partly geometry. The generation-35 local relief morphology pass addresses this: preserve <=34 exactly, keep macro climate/drainage and
 special landforms, derive locally warped mountain ridge/shoulder shape,
 continuous height and terrace tiers from the same bounded deterministic
 profile. Design winding ridges, different terrace widths and real steep
@@ -178,3 +176,132 @@ new exact writes succeeded. Final taiga observation counted 198 blocked tree
 tiles and 204 conifer foreground quadrants. Cold Continue completed in
 22.084 seconds in the observer wall-clock measurement. No source changes
 were needed after this replay. Physical handheld validation remains open.
+
+### Generation 35 terrain and cave contract
+
+The 60 numbered native location survey and stock Emerald layout review
+identified thin fence-like mountain boundaries, disconnected-looking
+terrain transitions, a mismatched square cave opening, and misleading
+physical roles. This batch addresses ordinary dry mountains, visible
+terraces, and cave thresholds; it does not claim complete topographic,
+waterfall, underwater, or vegetation polish.
+
+- Ordinary dry hills/mountains with the standard valley profile now use
+  one deterministic local height field: a warped 128-tile ridge, a sheared
+  20-tile scree field sampled at doubled frequency, broad 1024-tile
+  support and a shallow saddle taper. Height and tiers share the same
+  score. The threshold run is 48/88/132. Preserve three-wide authored
+  pass corridors and the pre-existing hydrology, macro geographic
+  height, protected landforms and prior generation 3–34 geometry. No new
+  same-tier blocking invented from visual art.
+- Updated Mountain GEO location selection to require actual visible
+  cliffs and walkable raised shoulders, rather than the old pass detail
+  stamp. Safe landing checks and actual cliff evidence remain. Ridge and
+  foothill searches use the current profile.
+- Camera-only cave entrance uses the exact material and cliff contour
+  reconstructed from the ready 3×3 semantic ring, with four contiguous
+  native-derived charcoal aperture quarters. The existing blocked mouth
+  entry, anchor and neighboring collision remain. Reuses native grass,
+  rock and snow palettes without new metatile IDs, four new glyphs
+  (505/512 secondary graphics). Missing/stale stencil refuses composition.
+- A settled, on-foot northward movement intent at the exact verified
+  mouth/ladder triggers the existing map reload/return. A is no longer
+  required. A session latch prevents immediate reverse entry on held Up
+  during load, and is rearmed only on direction release/change. Applies
+  to all cave-capable saved worlds; geometry and persistent cave anchor
+  encoding are unchanged. UI hints and GEO label updated.
+- Independent historical validation: 32 versions ×4 seeds ×6 windows
+  ×99 cells = 76,032 sampled tiles with direct/stream equivalence,
+  unchanged packed entries, terrain/semantics/geographic/grade
+  fingerprints. Gen30–34 also check 142,800 cave-map packed tiles.
+  Prior fixed 102,400-tile visual-geometry fingerprint remains unchanged.
+- Final host generation35 morphology suite: 196,608 local profiles,
+  129,780 changed tier samples and turning boundary cells 2,682→22,260;
+  all three synthetic tier0→3 traversal graphs connected; 368,640
+  seed seam/envelope comparisons, 120,000 distributed neighbor pairs
+  with no >1 tier jump and max adjacent surface change8, 43,394
+  protected profiles exact. Ten sampled real windows preserve macro,
+  water/depth, direct/stream/seam parity; eight actual GEO crossings,
+  450 reversible grades incl 96 cross-tier; 12/12 Mountain GEO
+  searches across three seeds succeed. Cave art checks include actual
+  native source-derived aperture pixels and 24 real old/new mouths.
+- At matched 48×48 host terrain windows, rocky cliff entries 131→249,
+  longest straight run 17→9; green cliffs45→127; snowy cliffs143→437.
+  All 9,216 geographic elevations and landforms sampled exact.
+  Additional blocked steep faces create some enclosed scenic pockets;
+  not every portion of the terrain has a demonstrated walking route.
+  Green window has all 1,898 walkable cells connected; largest rocky
+  component1782/2050 and snowy1338/1865. The preserved authored passes
+  and walking contracts are verified, universal connectivity is not.
+- New-game generation is selected by a bounded readonly ROM value
+  defaulting to35; old save schema unchanged. Historical native witnesses
+  use an explicit disposable ROM copy, byte-verified against linked
+  ELF then patching only this single value to34. Production remains35,
+  current native tests exercise gen35 independently, and generation
+  selection/persistence is asserted. Do not use historical fixtures as
+  evidence of new terrain.
+
+Remaining work: thicker connected high/low cliff surfaces and biome
+materials at narrower scales, coherent forest and ground cover edge
+transitions; correct shallow dune grades/wildlife slope behavior and
+cascade bank fallback semantics; animated waterfall and rippling rapids
+with actual connected elevations; layer-aware underwater relief/objects.
+The user's 60-site visual audit guides these follow-up batches.
+
+#### Generation35 native verification receipt
+
+Final ARM ROM `2a090f8a9f42e9a1f648b49901ab9a9fd963f096563fd14dec9aa63046efac2a`,
+ELF `2894952925cb45cbc382be1c5690cc30a2e0d317623c6c23729d5dbeb10348b4`.
+Linked EWRAM 258,072 / 262,144 (4,072 bytes free, unchanged);
+IWRAM 28,760 / 32,768 (+8); ROM 27,015,856 / 33,554,432 (+1,720).
+Readonly generation selector 35 and the four linked cave graphic words
+verified; no new save fields. Linked roster verification: 428 land,
+72 aquatic, 500 total, intact volcanic eligibility and native path.
+
+Current35 native mountain-cave-visual pass, fixed seed 2928217779:
+three actual stock GEO views (cliffs20/30/11, raised cells117/117/105);
+actual terrain tile400 blocks held movement. Native rocky and grassy
+cave masks2 and0, matched cliff bases400/962. For both, hardware and
+software BG1/2/3 complete aperture and exact linked glyph bytes match.
+Northward ordinary input enters and exits, A does not, held north does
+not bounce. Distinct cave coordinates incl grassy mouth
+(38405163,4043116); exact saved anchor and 400 surface entries restored
+on both trips, save/cold Continue 18.568 emulated GBA seconds.
+Historical34 isolated one-byte readonly New Game selector replay on
+the same exact final engine: old natural mouth (1669737,3191937),
+123 reachable interior tiles, 22-step far-room walk, cave archive/map,
+save/Continue and exact exit; old/new native facade images matched at
+same location. The A-to-enter behavior intentionally changes across all
+cave-capable generations while physical geometry/save identity is kept.
+
+Historical34 independent native habitat-sand, habitat-penguin,
+habitat-woodland, river-marill, roster500-water, habitat-volcano,
+terrain-land-visual and terrain-water-visual passed. Actual production35
+aquatic, underwater, dive and map-revamp passed. Targeted ascent34,
+highland slopes, slopes, passes, caves, tile rules, surface depth, swim,
+transport terrain, mountain35, cave_art, visual_geometry, plan_storage
+and planet33 host contracts passed. Historical native observer fixture
+uses the confirmed production35 ROM/ELF pair with exactly one readonly
+byte changed and asserts historical generation34 on startup and Continue.
+No physical handheld test claimed.
+
+Historical34 natural Stantler transportation also passed. Same recorded
+birth (4591862,3617472) boarded at a newly observed (4591865,3617473)
+following three ordinary earned greetings; prior observer enumerated three
+boarding positions so rejected this new timing outcome. The test route now
+contains the two additional verified dry rock-floor west steps, retaining
+all identity, native step and seam assertions. 18 ordinary riding strides,
+four sustained south steps, both chunk axes, same carrier/resident,
+safe dismount and retained anchor (4591859,3617482), cold Continue21.079s
+passed; no gameplay policy was changed to accommodate the observer.
+
+Exact production35 broad fixed-RTC smoke (`--smoke-rtc=1744718435000`)
+passed exit0: 276 PASS markers, 41 native physical GEO inspection receipts,
+all 29 save/Continue checkpoints; world readiness22.653s (1353 emulated
+GBA frames) and initial Continue21.665s (1294). Mountain crossings both
+directions, original stream/physical checks, cave normal movement,
+far path24 steps/135 reachable cells, 45 exact cave discovery writes,
+capacity-necessary oldest surface detail eviction23 bytes, unchanged
+permanent histories, cold cave Continue18.769s and exact surface return.
+The fixed seed now runs in CI, alongside the explicit historical34
+witnesses and current35 mountain-cave visual tour.

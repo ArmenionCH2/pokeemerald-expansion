@@ -548,6 +548,42 @@ static unsigned caveTile(unsigned position)
     return core->busRead16(core,map+((position/20+7)*35+position%20+7)*2);
 }
 
+static unsigned caveAnchor(uint32_t savePointer)
+{
+    uint32_t save=core->busRead32(core,savePointer);
+    return core->busRead16(core,save+0x139c+2*0xf7);
+}
+
+// A new deliberate northward press triggers each warp. A sustained north
+// input THROUGH the full fade/load must not trigger the opposite portal.
+static void caveNorth(uint32_t savePointer,bool entering)
+{
+    assert((caveAnchor(savePointer)!=0)!=entering);
+    int pos=localPosition(savePointer);
+    press(1);frames(0,30); // A is no longer a portal action.
+    assert((caveAnchor(savePointer)!=0)!=entering);
+    assert(localPosition(savePointer)==pos);
+    frames(64,220); // Actual D-pad only, held across transition.
+    assert((caveAnchor(savePointer)!=0)==entering);
+    int arrived=localPosition(savePointer);
+    assert(core->busRead8(core,symbol("sCaveStepNeedsRelease")));
+    frames(64,120); // Still held, no arriving/re-entering bounce.
+    assert((caveAnchor(savePointer)!=0)==entering && localPosition(savePointer)==arrived);
+    assert(core->busRead8(core,symbol("sCaveStepNeedsRelease")));
+    if(entering){
+        // The first cave tile has a solid west wall. Another direction
+        // re-arms the portal but cannot cross that real wall.
+        assert(caveTile((unsigned)arrived-1)&0xc00);
+        frames(32,8);
+        assert(!core->busRead8(core,symbol("sCaveStepNeedsRelease")));
+        assert(caveAnchor(savePointer)&&localPosition(savePointer)==arrived);
+    }
+    frames(0,2);settle();frames(0,60);
+    assert(!core->busRead8(core,symbol("sCaveStepNeedsRelease")));
+    assert((caveAnchor(savePointer)!=0)==entering);
+    printf("PASS cave %s by sustained north input, no A and no held-key bounce\n",entering?"entry":"exit");
+}
+
 static void caveTour(uint32_t savePointer)
 {
     frames(0,240);
@@ -556,7 +592,7 @@ static void caveTour(uint32_t savePointer)
     int surface=localPosition(savePointer);
     unsigned terrain[400];
     for (int i=0;i<400;i++) terrain[i]=caveTile(i);
-    press(1);settle();frames(0,60);
+    caveNorth(savePointer,true);
     shot("build/atlas-emulator/entry.ppm");
     assert(localPosition(savePointer)==50 && (caveTile(30)&1023)==176);
     assert(!actors().mask);
@@ -603,7 +639,7 @@ static void caveTour(uint32_t savePointer)
     featureColdContinue(48);
     caveMapCheck("build/atlas-emulator/map-cave-continue.ppm");
     for (int i=0;i<length;i++) caveStep(savePointer,-path[i]);
-    frames(64,8);frames(0,24);press(1);settle();frames(0,60);
+    caveNorth(savePointer,false);
     assert(localPosition(savePointer)==surface);
     for (int i=0;i<400;i++) assert(terrain[i]==caveTile(i));
     shot("build/atlas-emulator/returned.ppm");
@@ -1306,6 +1342,7 @@ static void featureColdContinue(unsigned type)
     unsigned char before[1456],after[1456];uint16_t tiles[117];
     uint32_t savePointer=symbol("gSaveBlock1Ptr"),journalPointer=symbol("gSaveBlock3Ptr");
     saveGame(1); // World Map is now available in caves, too.
+    unsigned savedGeneration=core->busRead16(core,symbol("sAtlasGenerationVersion"));
     uint16_t featureOwner=(type==2 || type==3 || type==11)?core->busRead16(core,symbol("sAtlasPlaceTracker")+6):0;
     if(type==2 || type==3 || type==11)assert(featureOwner);
     uint32_t save=core->busRead32(core,savePointer),journal=core->busRead32(core,journalPointer);
@@ -1324,6 +1361,7 @@ static void featureColdContinue(unsigned type)
         if(frame>120 && core->busRead8(core,creationStateAddr)==3)break;
     }
     assert(frame<18000 && began);settle();
+    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==savedGeneration);
     unsigned ready=elapsedFrames-began;profilingGeneration=0;
     if(type==2 || type==3 || type==11){frames(0,300);assert(core->busRead16(core,symbol("sAtlasPlaceTracker")+6)==featureOwner);}
     snprintf(label,sizeof(label),"%s Continue",feature);printGenerationProfile(label);
@@ -3535,6 +3573,7 @@ presentationReport:;
 #include "emulator_volcano_habitat.inc"
 #include "emulator_transport.inc"
 #include "emulator_terrain_richness.inc"
+#include "emulator_mountain_caves.inc"
 
 int main(int argc,char **argv)
 {
@@ -3561,6 +3600,8 @@ int main(int argc,char **argv)
     int habitatWoodland=argc==4 && !strcmp(argv[3],"--habitat-woodland");
     int riverMarill=argc==4 && !strcmp(argv[3],"--river-marill");
     int roster500Water=argc==4 && !strcmp(argv[3],"--roster500-water");
+    int mountainCaveVisual=argc==4 && !strcmp(argv[3],"--mountain-cave-visual");
+    int caveTourMode=argc==4 && !strcmp(argv[3],"--caves");
     int terrainLandVisual=argc==4 && !strcmp(argv[3],"--terrain-land-visual");
     int terrainWaterVisual=argc==4 && !strcmp(argv[3],"--terrain-water-visual");
     int transportGround=argc==4 && !strcmp(argv[3],"--transport-ground");
@@ -3592,10 +3633,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(transportGround || terrainLandVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || caveTourMode) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
         if(smokeRtc)
         {
             char *end;long long value=strtoll(argv[3]+12,&end,10);
@@ -3653,12 +3694,22 @@ int main(int argc,char **argv)
     assert(core->busRead8(core,statePtr+15)>0);
     shot("build/atlas-emulator/world.ppm");
     printf("WORLD SEED %u\n",core->busRead32(core,symbol("gAtlasWorldSeed")));
+    unsigned worldGeneration=core->busRead16(core,symbol("sAtlasGenerationVersion"));
+    printf("WORLD GENERATION %u\n",worldGeneration);
+    const char *expectedGeneration=getenv("ATLAS_EXPECT_GENERATION");
+    if(expectedGeneration){
+        char *end;long expected=strtol(expectedGeneration,&end,10);
+        assert(end!=expectedGeneration&&!*end&&(expected==34||expected==35));
+        assert(worldGeneration==(unsigned)expected);
+        printf("PASS selected New Game generation %u\n",worldGeneration);
+    }
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
     if(mapRevamp){mapRevampTour(sav1);core->deinit(core);return 0;}
     if(habitatSand || habitatPenguin || habitatWoodland){int result=habitatObservation(habitatWoodland?2:habitatPenguin?1:0);core->deinit(core);return result;}
     if(riverMarill){int result=riverMarillTour();core->deinit(core);return result;}
     if(roster500Water){int result=roster500WaterTour();core->deinit(core);return result;}
+    if(mountainCaveVisual){int result=mountainCaveVisualTour();core->deinit(core);return result;}
     if(terrainLandVisual||terrainWaterVisual){int result=terrainLandVisual?terrainLandVisualTour():terrainWaterVisualTour();core->deinit(core);return result;}
     if(transportGround){int result=transportGroundTour();core->deinit(core);return result;}
     if(habitatVolcano){int result=volcanoHabitatTour();core->deinit(core);return result;}
@@ -3705,7 +3756,7 @@ int main(int argc,char **argv)
     }
     if (argc==4 && !strcmp(argv[3],"--planet"))
     {
-        assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==34);
+        assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==34 || core->busRead16(core,symbol("sAtlasGenerationVersion"))==35);
         assert(core->busRead16(core,symbol("gAtlasPlanStats")+8)==1345);
         shoreTour(sav1,29);
         core->deinit(core);
@@ -3804,9 +3855,9 @@ int main(int argc,char **argv)
         printf("TERRAIN %08x\n",terrainHash);
         core->deinit(core);return 0;
     }
-    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==34);
+    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==34 || core->busRead16(core,symbol("sAtlasGenerationVersion"))==35);
     assert(core->busRead16(core,symbol("gAtlasPlanStats")+8)==1345);
-    printf("PASS native generation 34 macro atlas: 1345/4608 land cells (29.19 percent)\n");
+    printf("PASS native generation %u macro atlas: 1345/4608 land cells (29.19 percent)\n",core->busRead16(core,symbol("sAtlasGenerationVersion")));
     fieldWeather();
     placeNames();
     nativeAnimations();
@@ -3883,6 +3934,7 @@ int main(int argc,char **argv)
         if(frame>120&&core->busRead8(core,stage)==3)break;
     }
     assert(frame<18000 && generating);settle();
+    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==worldGeneration);
     unsigned continueFrames=elapsedFrames-generating;
     profilingGeneration=0;printGenerationProfile("Continue");
     if(continueFrames>=1791)fprintf(stderr,"Continue exceeded budget: %u frames (%.3fs)\n",continueFrames,continueFrames/59.72750057);

@@ -597,6 +597,7 @@ static void mapV2ContinueFixture(uint32_t savePointer)
     saveGame(1);
     bytes(core->busRead32(core,symbol("gSaveBlock3Ptr")),&legacy,sizeof(legacy));
     assert(legacy.version==2 && legacy.count==2);
+    unsigned savedGeneration=core->busRead16(core,symbol("sAtlasGenerationVersion"));
     core->reset(core);
     unsigned began=0,f;
     for(f=0;f<18000;f++)
@@ -607,6 +608,7 @@ static void mapV2ContinueFixture(uint32_t savePointer)
         if(f>120 && core->busRead8(core,creationStateAddr)==3)break;
     }
     assert(f<18000 && began);settle();frames(0,60);
+    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==savedGeneration);
     mapSnapshot(&after);
     assert(after.seed==legacy.seed && after.seconds>=legacy.seconds);
     assert(mapExactSurfaceAt(&after,x,y) && mapExactSurfaceAt(&after,rx,ry));

@@ -4,7 +4,7 @@
 #define ATLAS_WORLD_WIDTH 40075000
 #define ATLAS_WORLD_HALF_HEIGHT 10001500
 #define ATLAS_WORLD_SIZE ATLAS_WORLD_WIDTH
-#define ATLAS_GENERATION_VERSION 34
+#define ATLAS_GENERATION_VERSION 35
 #define ATLAS_GENERATION_OCEAN_BALANCE 4
 #define ATLAS_GENERATION_LEGACY 3
 #define ATLAS_SAVE_MAGIC 0xA756
@@ -24,12 +24,13 @@ s32 AtlasTerrain_FloorDiv(s32 n, s32 d);
 bool8 AtlasWorld_InCave(void);
 /* Exact surface entrance identity plus local cave coordinates, active cave only. */
 bool8 AtlasWorld_GetCavePosition(s32 *anchorX,s32 *anchorY,s32 *localX,s32 *localY);
-bool8 AtlasWorld_TryCave(void);
+/* Poll ordinary directed field input; a completed north step can enter/exit. */
+bool8 AtlasWorld_TryCaveStep(u8 direction, bool8 mayStep);
 bool8 AtlasWorld_IsActive(void);
 bool8 AtlasWorld_SaveValid(void);
 u16 AtlasWorld_Generation(void);
 /* Select only before AtlasPlan_Begin, never during live traversal. Fresh
- * worlds use version 32; saved versions 3 through 31 retain their terrain rules. */
+ * worlds use version 35; saved versions 3 through 34 retain their terrain rules. */
 bool8 AtlasWorld_SetGeneration(u16 version);
 bool8 AtlasWorld_RestoreGeneration(void);
 const struct MapHeader *AtlasWorld_Header(const struct MapHeader *base);

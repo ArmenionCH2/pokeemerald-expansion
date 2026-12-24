@@ -16,8 +16,8 @@ static EWRAM_DATA struct AtlasPlace sPlace = {0};
 static EWRAM_DATA s32 sX = 0, sY = 0;
 static EWRAM_DATA u8 sCadence = 0, sPending = 0;
 static EWRAM_DATA u16 sLastDoor = 0;
-static const u8 sEnter[] = _("Face up, A to enter");
-static const u8 sClimb[] = _("Face up, A to climb");
+static const u8 sEnter[] = _("Walk up to enter");
+static const u8 sClimb[] = _("Walk up to climb");
 static EWRAM_DATA bool8 sPositionValid = FALSE;
 static EWRAM_DATA u8 sAtlasLocationPopup[ATLAS_PLACE_NAME_BYTES] = {0};
 

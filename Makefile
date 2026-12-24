@@ -493,6 +493,9 @@ $(C_BUILDDIR)/atlas_ride_trust.o $(C_BUILDDIR)/atlas_behavior.o: include/atlas_r
 $(C_BUILDDIR)/atlas_roam.o $(C_BUILDDIR)/atlas_wildlife.o $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_behavior.o $(C_BUILDDIR)/atlas_ecology.o $(C_BUILDDIR)/atlas_field_native.o: include/atlas_roam.h
 # Camera-only terrain presentation imports the generated art and shared depth contract.
 $(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/field_camera.o $(C_BUILDDIR)/tileset_anims.o: include/atlas_surface_depth.h
+$(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/field_camera.o: include/atlas_cave_art.h
+$(C_BUILDDIR)/atlas_world.o $(C_BUILDDIR)/atlas_plan.o $(C_BUILDDIR)/atlas_mountain.o: include/atlas_world.h
+$(C_BUILDDIR)/atlas_world.o: include/atlas_cave.h
 $(C_BUILDDIR)/atlas_stream.o $(C_BUILDDIR)/atlas_mount.o $(C_BUILDDIR)/atlas_transport_terrain.o $(C_BUILDDIR)/field_player_avatar.o: include/atlas_slope.h
 
 $(C_BUILDDIR)/%.o: $(C_SUBDIR)/%.c

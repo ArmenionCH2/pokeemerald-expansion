@@ -1008,7 +1008,9 @@ u8 AtlasGeo_Step(void)
         {
             u16 trial=sTrial++;
             x=sCX+((s32)(trial%64)-32)*8;y=sCY+((s32)(trial/64)-32)*8;
-            if(!AtlasMountain_Probe(x,y,sType==ATLAS_GEO_FOOTHILLS?2:sType==ATLAS_GEO_RIDGE))continue;
+            u8 probe=sType==ATLAS_GEO_FOOTHILLS?2:sType==ATLAS_GEO_RIDGE?1:
+                (sType==ATLAS_GEO_MOUNTAIN && AtlasWorld_Generation()>=35)?3:0;
+            if(!AtlasMountain_Probe(x,y,probe))continue;
             sLX=x;sLY=y;sPhase=7;return 0;
         }
         if(sTrial>=4096)sPhase=0;
@@ -1021,7 +1023,9 @@ u8 AtlasGeo_Step(void)
         AtlasTerrain_Sample(sLX,sLY,&c);relief=AtlasMountain_Relief(sLX,sLY,&c);
         if(c.waterform || (sType==ATLAS_GEO_FOOTHILLS
             ? ((relief&0x70)!=0x10 || (relief&0x80) || !AtlasMountain_Foothill(sLX,sLY,&c))
-            : (c.elevation<=175 || (sType==ATLAS_GEO_RIDGE?(relief&0x70)!=0x30:!(relief&0x80)))))
+            : (c.elevation<=175 || (sType==ATLAS_GEO_RIDGE?(relief&0x70)!=0x30:
+                (sType==ATLAS_GEO_MOUNTAIN && AtlasWorld_Generation()>=35)?
+                    ((relief&0x70)==0 || (relief&0x70)>0x30):!(relief&0x80)))))
         {sPhase=6;return 0;}
         sCheck=0;sAttempt=0;sPhase=4;return 0;
     }
@@ -1047,6 +1051,14 @@ u8 AtlasGeo_Step(void)
         {
             u16 id=tile&1023;
             if(id>=ATLAS_NATURE_PASS_FIRST && id<ATLAS_NATURE_PASS_FIRST+ATLAS_NATURE_PASS_COUNT)sSceneTarget++;
+            else if(AtlasWorld_Generation()>=35 && !(tile&0xC00))
+            {
+                // The real rocky or grassy terrace is also a valid
+                // mountain shoulder: it need not use the legacy pass
+                // pebble art. Keep the visible native cliff requirement.
+                u16 floor,sem=AtlasTiles_Describe(x,y,&floor);
+                if(!(sem&3) && (sem&0x70)>=0x10 && (sem&0x70)<=0x30)sSceneTarget++;
+            }
         }
         else if(sType==ATLAS_GEO_VALLEY)
         {AtlasTerrain_Sample(x,y,&c);if(c.waterform==ATLAS_RIVER)sSceneTarget++;}

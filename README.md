@@ -54,10 +54,10 @@ Generation 29 opens three-tile-wide crossings through some mountain cliffs.
 On page eight of the terrain inspector, choose **Mountain crossing** to find
 a walkable stretch between two terraces with cliffs on both sides.
 Generation 30 adds caves in south-facing mountain cliffs. Each entrance
-leads to a single 20×20 underground level with connected chambers. Stand
-directly below the opening, face up and press **A**. To leave, do the same
-below the ladder in the entry room. Saving underground preserves your
-position and the return point on the surface.
+leads to a single 20×20 underground level with connected chambers. Walk
+north into the opening to enter, and into the ladder from below to exit.
+Release Up after either transition before attempting to return. Saving
+underground preserves your position and the return point on the surface.
 Generation 31 groups tall grass into patches, staggers tree rows and favors
 river starts beside a continuous stretch of water. Ground transitions and
 riverbanks now favor the materials touching their visible edges.
@@ -81,7 +81,13 @@ tiers. Exposed shoulders use rock floors and cliffs. High tundra crests
 retain snow. To try a crossing in a development build, select **GEO TP**
 and choose **Mountain crossing** on page eight.
 
-Existing generation-3 through generation-33 worlds keep their original
+Generation 35 reshapes ordinary dry uplands with a winding local relief field
+for terrain tiers and continuous movement grades. Protected landforms and
+macro drainage retain their original relationships. Material-matched cave
+mouths use surrounding cliff art, and directed walking enters and leaves
+caves without an A press.
+
+Existing generation-3 through generation-34 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.
@@ -159,7 +165,7 @@ The sixth page also finds Coastal distributary channels in generation 26 or late
 A seventh page finds flowering clearings, including separate purple/gold targets, cold sea ice and diagonal sand/grass and rock/grass inner corners. Page eight finds snow/grass inner corners, lowland hills and wooded hills. Hills require generation 27 or later. Page eight also finds safe riverbank views of waterfalls and rapids from generation 28 onward. L/R jumps between inspector pages.
 In a Generation 30 or later world, open **GEO TP** and press **L** from the
 first entry to reach **Cave mouth** on page nine. The inspector leaves
-you two tiles south of the opening. Walk one tile north and press **A**.
+you two tiles south of the opening. Walk north into the cave mouth.
 World Map is available underground with its own discovery layer; GEO TP becomes available again after climbing out.
 
 For a bank-to-bank swim, open **GEO TP**, press **L** from the first
