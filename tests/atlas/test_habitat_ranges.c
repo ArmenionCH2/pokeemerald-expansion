@@ -14,6 +14,8 @@
 #include "constants/event_objects.h"
 #include "../../src/data/atlas_habitats.h"
 #include "../../src/data/atlas_water_habitats.h"
+#include "../../src/data/atlas_habitat_supplements.h"
+#include "../../src/data/atlas_land_calibration.h"
 #ifdef ATLAS_HABITAT_LEGACY
 #error "Active habitat contract must exercise ecological ranges"
 #endif
@@ -123,16 +125,58 @@ static enum LandPool ExpectedLandPool(const struct AtlasCell *cell,u32 hash)
     default:return POOL_GRASSLAND;
     }
 }
-static bool8 LandMember(u16 id,enum LandPool pool,u8 rarity)
+/* Independent table/selection oracle: linear lookup, explicit overlay
+ * membership ordering, and an expanded ticket bag rather than the native
+ * weighted masks. Preserves original rank selection for homogeneous pools. */
+static u8 ExpectedWeight(unsigned pool,u16 species)
 {
-    // The explicit supplemental birth memberships preserve primary ROM
-    // pool offsets and do not add any species to the distinct roster.
-    if(pool==POOL_COAST && ((id==SPECIES_PIPLUP && rarity==0)
-        || (id==SPECIES_PRINPLUP && rarity==1) || (id==SPECIES_EMPOLEON && rarity==2)))
-        return TRUE;
-    for (u16 i=sLandPoolStarts[pool][rarity];i<sLandPoolStarts[pool][rarity+1];i++)
-        if (sLandPools[i]==id)return TRUE;
-    return FALSE;
+    for(unsigned i=sLandCalibrationStarts[pool];i<sLandCalibrationStarts[pool+1];i++)
+        if(sLandCalibrationSpecies[i]==species)return sLandCalibrationWeights[i];
+    return 2;
+}
+static u16 ExpectedLandSpecies(const struct AtlasRangeContext *range,
+    const struct AtlasCell *cell,s32 x,s32 y,u32 seed,u32 hash,u8 rarity,
+    bool8 *oldParity,bool8 *mixed,bool8 *removed,bool8 *additional)
+{
+    enum LandPool pool=ExpectedLandPool(cell,hash);
+    u16 eligible[32], tickets[128], members[32], prior[32];
+    unsigned count=0,n=0,total=0,oldCount=0,first=0,uniform=TRUE;
+    u32 draw=Mix(hash^0xDE97B31Du),pick=draw>>4;
+    if(rarity<ATLAS_POKEMON_RARE && (draw&12))
+        pick=Mix(seed ^ ((u32)x>>16)*0x9E3779B1u
+            ^ ((u32)(y+ATLAS_WORLD_HALF_HEIGHT)>>16)*0x85EBCA77u
+            ^ (u32)pool*0xC2B2AE35u ^ rarity);
+    for(unsigned i=sLandPoolStarts[pool][rarity];i<sLandPoolStarts[pool][rarity+1];i++)
+    {assert(count<COUNT(members));members[count++]=sLandPools[i];}
+    // Old supplemental order is unchanged and remains part of the old
+    // selector's coordinate parity oracle.
+    for(unsigned i=sLandSupplementStarts[pool][rarity];i<sLandSupplementStarts[pool][rarity+1];i++)
+    {assert(count<COUNT(members));members[count++]=sLandSupplements[i];}
+    unsigned originalCount=count;
+    for(unsigned i=sLandCalibrationExtraStarts[pool][rarity];i<sLandCalibrationExtraStarts[pool][rarity+1];i++)
+    {assert(count<COUNT(members));members[count++]=sLandCalibrationExtra[i];}
+    *oldParity=TRUE;*mixed=FALSE;*removed=FALSE;*additional=FALSE;
+    for(unsigned i=0;i<count;i++)
+    {
+        u16 id=members[i];u8 weight=ExpectedWeight(pool,id);
+        assert(weight==0||weight==1||weight==2||weight==4);
+        for(unsigned j=0;j<i;j++)assert(members[j]!=id);
+        if(!AtlasRange_Allows(range,id))continue;
+        if(!weight)*removed=TRUE; // actual geographic range includes removed membership
+        if(!AtlasLandSuitability_Allows(id,cell))continue;
+        if(i<originalCount)prior[oldCount++]=id;
+        if(!weight){*oldParity=FALSE;continue;}
+        if(i>=originalCount){*additional=TRUE;*oldParity=FALSE;}
+        if(!n)first=weight;
+        else uniform &= weight==first;
+        eligible[n++]=id;
+        for(unsigned t=0;t<weight;t++)tickets[total++]=id;
+    }
+    *mixed=!uniform;
+    if(!uniform)*oldParity=FALSE;
+    u16 expected=!n?SPECIES_NONE:uniform?eligible[pick%n]:tickets[pick%total];
+    if(*oldParity)assert(expected==(oldCount?prior[pick%oldCount]:SPECIES_NONE));
+    return expected;
 }
 
 static bool8 WaterMember(u16 id,unsigned pool,u8 rarity)
@@ -168,10 +212,11 @@ static bool8 Penguin(u16 id)
 
 struct Case
 {
-    u8 biome,temperature,moisture,waterform,landform,elevation,basin;
+    u8 biome,temperature,moisture,waterform,landform,elevation,basin,valley;
 };
-#define DRY(b,t,m,f,e) {ATLAS_##b,t,m,ATLAS_DRY,ATLAS_##f,e,ATLAS_PLAN_SEA}
-#define WET(w,t,h) {ATLAS_OCEAN,t,220,ATLAS_##w,ATLAS_PLAIN,ATLAS_PLAN_SEA,h}
+#define VDRY(b,t,m,f,e,v) {ATLAS_##b,t,m,ATLAS_DRY,ATLAS_##f,e,ATLAS_PLAN_SEA,v}
+#define DRY(b,t,m,f,e) VDRY(b,t,m,f,e,255)
+#define WET(w,t,h) {ATLAS_OCEAN,t,220,ATLAS_##w,ATLAS_PLAIN,ATLAS_PLAN_SEA,h,255}
 static const struct Case sCases[]={
     DRY(GRASSLAND,140,120,PLAIN,130),DRY(JUNGLE,200,190,PLAIN,140),
     DRY(FOREST,160,190,PLAIN,140),DRY(SAVANNA,180,110,PLAIN,140),
@@ -184,21 +229,30 @@ static const struct Case sCases[]={
     DRY(FOREST,65,180,PLAIN,140),
     DRY(TAIGA,65,110,COAST,125),DRY(TAIGA,65,110,ROCK_COAST,125),
     DRY(FOREST,65,180,COAST,125),
+    DRY(FOREST,100,175,PLAIN,145),DRY(TAIGA,65,190,PLAIN,130),
+    DRY(FOREST,110,190,BACKSWAMP,129),DRY(TAIGA,65,200,BACKSWAMP,129),
+    DRY(SAVANNA,180,185,LEVEE,130),DRY(GRASSLAND,110,170,CANYON,188),
+    VDRY(WETLAND,150,161,PLAIN,130,0),VDRY(WETLAND,150,160,PLAIN,130,0),
+    DRY(WETLAND,150,161,PLAIN,130),DRY(WETLAND,150,150,LEVEE,130),
+    VDRY(WETLAND,150,200,COAST,125,0),
     WET(SEA,134,112),WET(SEA,135,112),WET(SEA,134,111),WET(SEA,135,111),
     WET(SEA,134,89),WET(SEA,135,89),WET(SEA,150,40),
     WET(RIVER,100,ATLAS_PLAN_SEA),WET(RIVER,150,ATLAS_PLAN_SEA),
     WET(LAKE,100,ATLAS_PLAN_SEA),WET(LAKE,150,ATLAS_PLAN_SEA)
 };
 #undef DRY
+#undef VDRY
 #undef WET
 
 static void CheckSelection(void)
 {
     static bool8 seen[NUM_SPECIES];
     unsigned totalSelected=0,totalCandidates=0,waterSelected=0,surfaceUnderwaterDifferent=0;
+    unsigned uniformParity=0,mixedDraws=0,removedDraws=0,extraDraws=0,extraSelected=0;
     unsigned secondaryPenguins=0,primaryPenguins=0,secondaryMarill=0,primaryMarill=0,secondaryMarillLayers=0;
     unsigned perSector[ATLAS_RANGE_SECTORS]={0};
     unsigned waterTierHits[7][4]={{0}};
+    unsigned bankSpecies[2]={0};
     unsigned forestSectorSpecies[ATLAS_RANGE_SECTORS]={0};
     static bool8 forestSeen[ATLAS_RANGE_SECTORS][NUM_SPECIES];
     for (unsigned s=0;s<COUNT(sSeeds);s++)
@@ -207,7 +261,7 @@ static void CheckSelection(void)
         const struct Case *c=&sCases[h];
         struct AtlasCell cell={.biome=c->waterform==ATLAS_RIVER||c->waterform==ATLAS_LAKE?ATLAS_WETLAND:c->biome,
             .temperature=c->temperature,.moisture=c->moisture,.waterform=c->waterform,
-            .landform=c->landform,.elevation=c->elevation};
+            .landform=c->landform,.elevation=c->elevation,.valley=c->valley};
         unsigned accepted=0,candidates=0;
         unsigned layers=cell.waterform==ATLAS_DRY?1:2;
         for (unsigned sector=0;sector<ATLAS_RANGE_SECTORS;sector++)
@@ -243,6 +297,14 @@ static void CheckSelection(void)
                 bool8 selected=AtlasPokemon_SelectBasinLayer(x,y,sSeeds[s],&cell,c->basin,layer,&a);
                 bool8 wrap=AtlasPokemon_SelectBasinLayer(x-ATLAS_WORLD_WIDTH,y,sSeeds[s],&cell,c->basin,layer,&b);
                 assert(selected==wrap && a.species==b.species && a.graphicsId==b.graphicsId && a.rarity==b.rarity);
+                if(cell.waterform==ATLAS_DRY)
+                {
+                    bool8 parity,mixed,removed,extra;
+                    u16 expected=ExpectedLandSpecies(&range,&cell,x,y,sSeeds[s],hash,ExpectedRarity(hash),
+                        &parity,&mixed,&removed,&extra);
+                    assert(selected==!!expected && a.species==expected);
+                    uniformParity+=parity;mixedDraws+=mixed;removedDraws+=removed;extraDraws+=extra;
+                }
                 if (!selected)
                 {
                     assert(!a.species && !a.graphicsId);
@@ -258,7 +320,18 @@ static void CheckSelection(void)
                     assert(layer==ATLAS_LAYER_SURFACE && !AtlasAquatic_Species(id));
                     assert(AtlasLandSuitability_Allows(id,&cell));
                     enum LandPool pool=ExpectedLandPool(&cell,hash);
-                    assert(LandMember(id,pool,a.rarity));
+                    assert(ExpectedWeight(pool,id)>0);
+                    for(unsigned i=sLandCalibrationExtraStarts[pool][a.rarity];i<sLandCalibrationExtraStarts[pool][a.rarity+1];i++)
+                        extraSelected+=sLandCalibrationExtra[i]==id;
+                    if(id==SPECIES_PACHIRISU)assert(cell.biome==ATLAS_FOREST || cell.biome==ATLAS_TAIGA);
+                    if(id==SPECIES_BIBAREL || id==SPECIES_LOMBRE)
+                    {
+                        assert(cell.landform!=ATLAS_COAST && cell.landform!=ATLAS_ROCK_COAST);
+                        bool8 floodplain=cell.landform==ATLAS_BACKSWAMP || cell.landform==ATLAS_LEVEE;
+                        assert(floodplain || (cell.valley!=255 && cell.moisture>160));
+                        bankSpecies[id==SPECIES_LOMBRE]|=floodplain?1:2;
+                    }
+                    if(id==SPECIES_URSALUNA)assert(cell.landform==ATLAS_BACKSWAMP || (cell.moisture>160 && (cell.biome==ATLAS_WETLAND || (cell.biome==ATLAS_TAIGA && cell.elevation<132))));
                     if (Penguin(id))
                     {
                         unsigned bit=id==SPECIES_PIPLUP?1:id==SPECIES_PRINPLUP?2:4;
@@ -268,6 +341,15 @@ static void CheckSelection(void)
                     // Independent explicit exclusion cases, not just a second
                     // invocation of the implementation's suitability predicate.
                     if (Sand(id)) assert(cell.landform==ATLAS_COAST && cell.biome!=ATLAS_WETLAND && cell.biome!=ATLAS_TUNDRA);
+                    if(id==SPECIES_PACHIRISU)assert(cell.biome==ATLAS_FOREST || cell.biome==ATLAS_TAIGA);
+                    if(id==SPECIES_BIBAREL || id==SPECIES_LOMBRE)
+                    {
+                        assert(cell.landform!=ATLAS_COAST && cell.landform!=ATLAS_ROCK_COAST);
+                        bool8 floodplain=cell.landform==ATLAS_BACKSWAMP || cell.landform==ATLAS_LEVEE;
+                        assert(floodplain || (cell.valley!=255 && cell.moisture>160));
+                        bankSpecies[id==SPECIES_LOMBRE]|=floodplain?1:2;
+                    }
+                    if(id==SPECIES_URSALUNA)assert(cell.landform==ATLAS_BACKSWAMP || (cell.moisture>160 && (cell.biome==ATLAS_WETLAND || (cell.biome==ATLAS_TAIGA && cell.elevation<132))));
                     if (Penguin(id)) assert(cell.temperature<85 && (cell.landform==ATLAS_COAST || cell.landform==ATLAS_ROCK_COAST));
                     if (id==SPECIES_KLAWF) assert(cell.landform==ATLAS_ROCK_COAST || cell.landform==ATLAS_MESA
                             || cell.landform==ATLAS_CANYON || (cell.landform==ATLAS_MOUNTAIN && cell.elevation>185));
@@ -306,8 +388,12 @@ static void CheckSelection(void)
         totalSelected+=accepted;totalCandidates+=candidates;
     }
     assert(totalSelected*2>totalCandidates && waterSelected>0 && surfaceUnderwaterDifferent>0);
+    assert(uniformParity>0 && mixedDraws>0 && removedDraws>0 && extraDraws>0 && extraSelected>0);
+    printf("Weighted oracle: %u old-uniform coordinate parity, %u mixed, %u removal-eligible, %u supplemental-eligible draws, %u supplemental births\n",uniformParity,mixedDraws,removedDraws,extraDraws,extraSelected);
     assert(secondaryPenguins==7 && primaryPenguins==7 && secondaryMarill>0
         && primaryMarill>0 && secondaryMarillLayers==3);
+    assert(bankSpecies[0]==3 && bankSpecies[1]==3);
+    puts("PASS Bibarel/Lombre freshwater-margin approximation across floodplain and humid-valley branches");
     printf("PASS supplementary memberships: all 3 penguins selected in cool coastal pools; %u river Marill across both layers\n",secondaryMarill);
     for (unsigned h=1;h<7;h++)
         for (unsigned t=0;t<4;t++) assert(waterTierHits[h][t]>0);

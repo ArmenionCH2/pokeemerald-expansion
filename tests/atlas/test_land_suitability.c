@@ -23,6 +23,12 @@ int main(void)
     struct AtlasCell tundra=Cell(141,44,ATLAS_TUNDRA,ATLAS_PLAIN,ATLAS_DRY);
     struct AtlasCell mountain=Cell(186,44,ATLAS_TUNDRA,ATLAS_MOUNTAIN,ATLAS_DRY);
     struct AtlasCell taiga=Cell(150,84,ATLAS_TAIGA,ATLAS_PLAIN,ATLAS_DRY);
+    struct AtlasCell forest=Cell(150,100,ATLAS_FOREST,ATLAS_PLAIN,ATLAS_DRY);
+    struct AtlasCell inlandMarsh=Cell(130,110,ATLAS_WETLAND,ATLAS_PLAIN,ATLAS_DRY);
+    inlandMarsh.moisture=200;
+    struct AtlasCell backswamp=Cell(130,70,ATLAS_TAIGA,ATLAS_BACKSWAMP,ATLAS_DRY);
+    struct AtlasCell coolWet=Cell(131,75,ATLAS_TAIGA,ATLAS_PLAIN,ATLAS_DRY);
+    coolWet.moisture=161;
     struct AtlasCell sea=Cell(121,44,ATLAS_OCEAN,ATLAS_COAST,ATLAS_SEA);
     struct AtlasCell landInvalid=Cell(130,120,ATLAS_GRASSLAND,ATLAS_RAPID,ATLAS_DRY);
 
@@ -76,9 +82,63 @@ int main(void)
         u16 id=coldCrags[i];
         assert(AtlasLandSuitability_Allows(id,&mountain));
         assert(AtlasLandSuitability_Allows(id,&taiga));
+        assert(AtlasLandSuitability_Allows(id,&forest));
         assert(!AtlasLandSuitability_Allows(id,&tundra));
         assert(!AtlasLandSuitability_Allows(id,&snow));
         assert(!AtlasLandSuitability_Allows(id,&beach));
+        struct AtlasCell edge=forest;
+        edge.temperature=124;assert(AtlasLandSuitability_Allows(id,&edge));
+        edge.temperature=125;assert(!AtlasLandSuitability_Allows(id,&edge));
+        edge=mountain;edge.temperature=84;assert(AtlasLandSuitability_Allows(id,&edge));
+        edge.temperature=85;assert(!AtlasLandSuitability_Allows(id,&edge));
+    }
+    assert(AtlasLandSuitability_Rule(SPECIES_PACHIRISU)==ATLAS_LAND_RULE_WOODLAND);
+    assert(AtlasLandSuitability_Allows(SPECIES_PACHIRISU,&forest));
+    assert(AtlasLandSuitability_Allows(SPECIES_PACHIRISU,&taiga));
+    assert(!AtlasLandSuitability_Allows(SPECIES_PACHIRISU,&tundra));
+    assert(!AtlasLandSuitability_Allows(SPECIES_PACHIRISU,&inlandMarsh));
+    assert(!AtlasLandSuitability_Allows(SPECIES_PACHIRISU,&backswamp));
+    struct AtlasCell woodlandEdge=forest;
+    woodlandEdge.elevation=185;assert(AtlasLandSuitability_Allows(SPECIES_PACHIRISU,&woodlandEdge));
+    woodlandEdge.elevation=186;assert(!AtlasLandSuitability_Allows(SPECIES_PACHIRISU,&woodlandEdge));
+    woodlandEdge=forest;
+    const u8 bareForms[]={ATLAS_COAST,ATLAS_ROCK_COAST,ATLAS_SINKHOLE,ATLAS_CANYON,ATLAS_BACKSWAMP,ATLAS_LEVEE};
+    for(unsigned i=0;i<sizeof(bareForms)/sizeof(bareForms[0]);i++)
+    {
+        woodlandEdge.landform=bareForms[i];
+        assert(!AtlasLandSuitability_Allows(SPECIES_PACHIRISU,&woodlandEdge));
+    }
+    assert(AtlasLandSuitability_Rule(SPECIES_URSALUNA)==ATLAS_LAND_RULE_PEAT_WETLAND);
+    assert(AtlasLandSuitability_Allows(SPECIES_URSALUNA,&inlandMarsh));
+    assert(AtlasLandSuitability_Allows(SPECIES_URSALUNA,&backswamp));
+    assert(AtlasLandSuitability_Allows(SPECIES_URSALUNA,&coolWet));
+    assert(!AtlasLandSuitability_Allows(SPECIES_URSALUNA,&taiga));
+    assert(!AtlasLandSuitability_Allows(SPECIES_URSALUNA,&forest));
+    assert(!AtlasLandSuitability_Allows(SPECIES_URSALUNA,&sea));
+    struct AtlasCell mireEdge=coolWet;
+    mireEdge.elevation=132;assert(!AtlasLandSuitability_Allows(SPECIES_URSALUNA,&mireEdge));
+    mireEdge=coolWet;mireEdge.moisture=160;assert(!AtlasLandSuitability_Allows(SPECIES_URSALUNA,&mireEdge));
+    mireEdge=inlandMarsh;mireEdge.landform=ATLAS_COAST;
+    assert(!AtlasLandSuitability_Allows(SPECIES_URSALUNA,&mireEdge));
+    mireEdge.landform=ATLAS_ROCK_COAST;
+    assert(!AtlasLandSuitability_Allows(SPECIES_URSALUNA,&mireEdge));
+    const u16 riverSpecies[]={SPECIES_BIBAREL,SPECIES_LOMBRE};
+    for(unsigned i=0;i<sizeof(riverSpecies)/sizeof(riverSpecies[0]);i++)
+    {
+        u16 id=riverSpecies[i];
+        assert(AtlasLandSuitability_Rule(id)==ATLAS_LAND_RULE_RIVER_MARGIN);
+        assert(AtlasLandSuitability_Allows(id,&backswamp));
+        struct AtlasCell bank=backswamp;
+        bank.landform=ATLAS_LEVEE;assert(AtlasLandSuitability_Allows(id,&bank));
+        bank=inlandMarsh;assert(!AtlasLandSuitability_Allows(id,&bank));
+        bank.valley=0;assert(AtlasLandSuitability_Allows(id,&bank));
+        bank.moisture=160;assert(!AtlasLandSuitability_Allows(id,&bank));
+        bank.moisture=161;bank.valley=254;assert(AtlasLandSuitability_Allows(id,&bank));
+        bank.valley=255;assert(!AtlasLandSuitability_Allows(id,&bank));
+        bank.valley=0;bank.landform=ATLAS_COAST;assert(!AtlasLandSuitability_Allows(id,&bank));
+        bank.landform=ATLAS_ROCK_COAST;assert(!AtlasLandSuitability_Allows(id,&bank));
+        bank.landform=ATLAS_BACKSWAMP;bank.waterform=ATLAS_RIVER;
+        assert(!AtlasLandSuitability_Allows(id,&bank));
     }
     assert(AtlasLandSuitability_Allows(SPECIES_KLAWF,&rock));
     assert(AtlasLandSuitability_Allows(SPECIES_KLAWF,&mountain));
@@ -91,5 +151,5 @@ int main(void)
     assert(!AtlasLandSuitability_Allows(SPECIES_PIKACHU,&landInvalid));
     assert(!AtlasLandSuitability_Allows(SPECIES_NONE,&beach));
     assert(!AtlasLandSuitability_Allows(SPECIES_WIGLETT,NULL));
-    puts("PASS 12 reviewed land species suitability rules, terrain/climate/medium boundaries and optional native sand check");
+    puts("PASS 16 reviewed land species suitability rules, woodland/wetland/river/climate/medium boundaries and optional native sand check");
 }

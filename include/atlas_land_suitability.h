@@ -17,7 +17,10 @@ enum AtlasLandSuitabilityRule
     ATLAS_LAND_RULE_COOL_SHORE,
     ATLAS_LAND_RULE_CRAG,
     ATLAS_LAND_RULE_SNOWY_HIGHLAND,
-    ATLAS_LAND_RULE_COOL_FOREST_OR_CRAG
+    ATLAS_LAND_RULE_COOL_FOREST_OR_CRAG,
+    ATLAS_LAND_RULE_WOODLAND,
+    ATLAS_LAND_RULE_PEAT_WETLAND,
+    ATLAS_LAND_RULE_RIVER_MARGIN
 };
 
 static inline enum AtlasLandSuitabilityRule AtlasLandSuitability_Rule(u16 species)
@@ -40,6 +43,40 @@ static inline bool8 AtlasLandSuitability_Crag(const struct AtlasCell *cell)
 {
     return cell->landform==ATLAS_ROCK_COAST || cell->landform==ATLAS_CANYON
         || cell->landform==ATLAS_MESA || (cell->landform==ATLAS_MOUNTAIN && cell->elevation>185);
+}
+
+/* The same major biome/relief gates as native grove generation. This is
+ * woodland habitat, not a demand to spawn on the tree's blocked metatiles.
+ * Individual groves, ground cover and volcanic overrides are resolved
+ * later by the existing native collision/medium checks. */
+static inline bool8 AtlasLandSuitability_Woodland(const struct AtlasCell *cell)
+{
+    return (cell->biome==ATLAS_FOREST || cell->biome==ATLAS_TAIGA)
+        && cell->elevation<186 && !AtlasLandSuitability_Shore(cell)
+        && cell->landform!=ATLAS_SINKHOLE && cell->landform!=ATLAS_CANYON
+        && cell->landform!=ATLAS_BACKSWAMP && cell->landform!=ATLAS_LEVEE;
+}
+
+static inline bool8 AtlasLandSuitability_PeatWetland(const struct AtlasCell *cell)
+{
+    // The native climate classifier selects TAIGA before WETLAND.
+    // Saturated inland cool lowland is a proxy for a cool wetland;
+    // BACKSWAMP directly describes river floodplain relief. This does
+    // not assert that the coarse world generator has a peat soil tile.
+    return !AtlasLandSuitability_Shore(cell)
+        && (cell->landform==ATLAS_BACKSWAMP
+         || (cell->moisture>160 && (cell->biome==ATLAS_WETLAND
+          || (cell->biome==ATLAS_TAIGA && cell->elevation<132))));
+}
+
+/* Native dry floodplain relief or a moist incised-river corridor.
+ * Neither the valley byte nor these landforms prove freshwater salinity,
+ * exact water adjacency or all possible lake shores. */
+static inline bool8 AtlasLandSuitability_RiverMargin(const struct AtlasCell *cell)
+{
+    return !AtlasLandSuitability_Shore(cell)
+        && (cell->landform==ATLAS_BACKSWAMP || cell->landform==ATLAS_LEVEE
+         || (cell->valley!=255 && cell->moisture>160));
 }
 
 static inline bool8 AtlasLandSuitability_Allows(u16 species,const struct AtlasCell *cell)
@@ -67,10 +104,17 @@ static inline bool8 AtlasLandSuitability_Allows(u16 species,const struct AtlasCe
         return cell->temperature<45 && cell->biome==ATLAS_TUNDRA
             && cell->landform==ATLAS_MOUNTAIN && cell->elevation>185;
     case ATLAS_LAND_RULE_COOL_FOREST_OR_CRAG:
-        // Conifer woods and chilly crags suit the family. This is a
-        // conservative cold habitat expansion, not a new forest pool.
-        return cell->temperature<85 && (cell->biome==ATLAS_TAIGA
-            || cell->biome==ATLAS_FOREST || AtlasLandSuitability_Crag(cell));
+        // Atlas assigns ordinary FOREST only at temperature>=85.
+        // Allow the cooler portion of that woodland, not a logically
+        // unreachable forest branch; crags retain the previous cold gate.
+        return (cell->temperature<125 && AtlasLandSuitability_Woodland(cell))
+            || (cell->temperature<85 && AtlasLandSuitability_Crag(cell));
+    case ATLAS_LAND_RULE_WOODLAND:
+        return AtlasLandSuitability_Woodland(cell);
+    case ATLAS_LAND_RULE_PEAT_WETLAND:
+        return AtlasLandSuitability_PeatWetland(cell);
+    case ATLAS_LAND_RULE_RIVER_MARGIN:
+        return AtlasLandSuitability_RiverMargin(cell);
     default:
         return TRUE;
     }

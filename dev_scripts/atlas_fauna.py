@@ -6,6 +6,7 @@ import csv
 import re
 import atlas_habitats
 import atlas_habitat_supplements
+import atlas_land_calibration
 import atlas_water_habitats
 import subprocess
 import tempfile
@@ -150,6 +151,14 @@ def terrain_classes(row):
             result.append("rock_coast")
         if elevation > 195:
             result.append("upland")
+        if land_rule_allows("WOODLAND", row):
+            result.append("woodland")
+        if land_rule_allows("PEAT_WETLAND", row):
+            result.append("peat_wetland_proxy")
+        if "valley" in row and land_rule_allows("RIVER_MARGIN", row):
+            result.append("river_margin_proxy")
+        if land_rule_allows("COOL_FOREST_OR_CRAG", row):
+            result.append("cool_woodland_or_crag")
         return result
     if water == 1:
         result = ["marine"]
@@ -164,6 +173,8 @@ def terrain_classes(row):
 def land_rule_allows(rule, row):
     biome, elevation, temperature, landform = (int(row[x]) for x in ("biome", "elevation", "temperature", "landform"))
     crag = landform in (6, 7, 9) or (landform == 2 and elevation > 185)
+    woodland = biome in (2, 6) and elevation < 186 and landform not in (3, 7, 8, 9, 10, 11)
+    peat = landform not in (3, 7) and (landform == 10 or (int(row["moisture"]) > 160 and (biome == 8 or (biome == 6 and elevation < 132))))
     if rule == "SANDY_SHORE":
         return landform == 3 and 121 <= elevation < 128 and biome not in (7, 8)
     if rule == "COOL_SHORE":
@@ -173,7 +184,13 @@ def land_rule_allows(rule, row):
     if rule == "SNOWY_HIGHLAND":
         return biome == 7 and temperature < 45 and landform == 2 and elevation > 185
     if rule == "COOL_FOREST_OR_CRAG":
-        return temperature < 85 and (biome in (2, 6) or crag)
+        return (temperature < 125 and woodland) or (temperature < 85 and crag)
+    if rule == "WOODLAND":
+        return woodland
+    if rule == "PEAT_WETLAND":
+        return peat
+    if rule == "RIVER_MARGIN":
+        return landform not in (3, 7) and (landform in (10, 11) or (int(row["valley"]) != 255 and int(row["moisture"]) > 160))
     raise ValueError(f"unknown land rule {rule}")
 
 
@@ -218,6 +235,58 @@ def write_ranges(out, by_class, by_species, species_in_band, roster, seed, famil
           ", ".join(f"{i}:{len(species_in_band[i])}" for i in range(12)))
     print("Largest sampled 96×96 window richness:", max(map(len, sites.values()), default=0))
     print("Species missing:", ", ".join(sorted(name for name in roster if not by_species[name]["bands"])) or "none")
+
+
+def expected_candidate(row, seed, pools, weights, masks, land_rules):
+    """Replay active membership/weight choice independently on observed geography.
+
+    Primary and supplemental catalog order is meaningful. Uniform eligible
+    weights retain old rank semantics (rather than changing seeded identities).
+    Selection prior to the final native tile check is compared separately.
+    """
+    x, y = int(row["x"]) % 40075000, int(row["y"])
+    band = x * 12 // 40075000
+    layer = int(row.get("layer", 0))
+    hash_value = mix(seed ^ x * 0x9E3779B1 ^ y * 0x85EBCA77)
+    if layer:
+        hash_value = mix(hash_value ^ 0xD1B54A35)
+    if mix(hash_value ^ 0xA341316C) % 1000 >= 10:
+        raise ValueError(f"unexpected non-candidate sample {x},{y},layer{layer}")
+    tier = candidate_rarity(row, seed)
+    water = WATER[int(row["water"])]
+    if int(row["landform"]) > 12 or (water == "DRY" and (layer or int(row["biome"]) == 0)):
+        return None, 0, 0
+    if water == "DRY":
+        pool = actual_land_pool(row, seed)
+        draw = mix(hash_value ^ 0xDE97B31D)
+        pick = draw >> 4
+        if tier in ("COMMON", "UNCOMMON") and draw & 12:
+            pool_id = atlas_habitats.HABITATS.index(pool)
+            pick = mix(seed ^ (x >> 16) * 0x9E3779B1
+                       ^ ((y + 10001500) >> 16) * 0x85EBCA77
+                       ^ pool_id * 0xC2B2AE35 ^ TIERS.index(tier))
+    else:
+        pool = actual_water_pool(water, int(row["temperature"]), int(row["basin_height"]), layer)
+        pick = mix(hash_value ^ 0x6A09E667)
+    eligible = []
+    for name in pools[(pool, tier)]:
+        weight = weights[(pool, name)]
+        if not weight or not masks[name] & (1 << band):
+            continue
+        if water == "DRY" and name in land_rules and not land_rule_allows(land_rules[name], row):
+            continue
+        eligible.append((name, weight))
+    total = sum(weight for _, weight in eligible)
+    if not eligible:
+        return None, 0, 0
+    if len({weight for _, weight in eligible}) == 1:
+        return eligible[pick % len(eligible)][0], len(eligible), total
+    rank = pick % total
+    for name, weight in eligible:
+        if rank < weight:
+            return name, len(eligible), total
+        rank -= weight
+    raise AssertionError("weighted rank escaped eligible members")
 
 
 def report_missing_opportunities(out, roster, examples, seed, family_ids, names, land_rules):
@@ -272,7 +341,10 @@ def main():
     parser.add_argument("--strict", action="store_true", help="surface-only passable candidate survey, separate cold-lake sampling and seam equivalence (use --ranges for both layers)")
     parser.add_argument("--ranges", action="store_true", help="survey separate surface and underwater layers on strict passable terrain, reporting twelve geographic bands")
     parser.add_argument("--bands", action="store_true", help="with --ranges, sample windows in each of twelve longitude bands rather than three thirds")
+    parser.add_argument("--bank-sites", action="store_true", help="include dry eligible river-margin tiles around the natural river-center survey windows")
     args = parser.parse_args()
+    if args.bank_sites and not args.ranges:
+        parser.error("--bank-sites requires --ranges")
     if args.bands and not args.ranges:
         parser.error("--bands requires --ranges")
     if not 1 <= args.sites <= 64:
@@ -303,12 +375,24 @@ def main():
         if name in roster:
             raise ValueError(f"duplicate aquatic species {name}")
         roster[name] = dict(row, habitats={row["habitat"]})
+    calibration = []
+    explicit_memberships = []
     if not expected_count:
-        for row in atlas_habitat_supplements.rows():
+        explicit_memberships = atlas_habitat_supplements.rows()
+        for row in explicit_memberships:
             entry = roster[row["species"]]
             if entry["rarity"] != row["rarity"]:
                 raise ValueError("supplemental rarity disagrees with primary roster")
             entry["habitats"].add(row["habitat"])
+        calibration = atlas_land_calibration.rows()
+        for row in calibration:
+            entry = roster[row["species"]]
+            if entry["rarity"] != row["rarity"]:
+                raise ValueError("calibrated rarity disagrees with primary roster")
+            if row["weight"]:
+                entry["habitats"].add(row["habitat"])
+            else:
+                entry["habitats"].remove(row["habitat"])
     if expected_count and len(roster) != expected_count:
         raise ValueError("unexpected isolated roster size")
     out = ROOT / "build/fauna" / str(seed)
@@ -317,13 +401,15 @@ def main():
     if args.sites > 1:
         out = out / f"sites-{args.sites}"
     if args.ranges:
-        out = out / ("range-bands" if args.bands else "ranges")
+        out = out / (("range-bands" if args.bands else "ranges") + ("-bank-sites" if args.bank_sites else ""))
     elif args.strict:
         out = out / "strict"
     if (ROOT / "src/data/atlas_habitats.h").read_text() != atlas_habitats.render():
         raise ValueError("production habitat header is stale")
     if (ROOT / "src/data/atlas_habitat_supplements.h").read_text() != atlas_habitat_supplements.render():
         raise ValueError("production habitat supplements are stale")
+    if atlas_land_calibration.TARGET.read_text() != atlas_land_calibration.render():
+        raise ValueError("production land calibration is stale")
     if atlas_water_habitats.TARGET.read_text() != atlas_water_habitats.render():
         raise ValueError("production aquatic habitat header is stale")
     out.mkdir(parents=True, exist_ok=True)
@@ -342,7 +428,7 @@ def main():
             overrides["pokemon"] = work / "atlas_pokemon.c"
         compile_sampler(exe, "fauna.c", ("pokemon", "range"), overrides)
         with (out / "locations.csv").open("w") as f:
-            subprocess.run([exe, str(seed), str(args.sites)] + (["range-bands"] if args.bands else ["ranges"] if args.ranges else ["strict"] if args.strict else []), stdout=f, check=True)
+            subprocess.run([exe, str(seed), str(args.sites)] + (["range-bands-banks" if args.bank_sites else "range-bands"] if args.bands else ["range-banks" if args.bank_sites else "ranges"] if args.ranges else ["strict-active" if args.strict else "active"] if not expected_count else ["strict"] if args.strict else []), stdout=f, check=True)
     examples = {}
     by_class = defaultdict(Counter)
     by_species = defaultdict(lambda: {"bands": set(), "layers": set(), "sites": set(), "temperature": [], "elevation": [], "classes": set()})
@@ -354,6 +440,20 @@ def main():
         for member, family in re.findall(r"ATLAS_RANGE_FAMILY\(\s*(\w+)\s*,\s*(\w+)\s*\)", (ROOT / "include/atlas_range_families.def").read_text()):
             family_ids[member] = ids[family]
         land_rules = dict(re.findall(r"ATLAS_LAND_RULE\(\s*(\w+)\s*,\s*(\w+)\s*\)", (ROOT / "include/atlas_land_suitability.def").read_text()))
+    pools = defaultdict(list)
+    weights = defaultdict(lambda: 2)
+    if not expected_count and args.ranges:
+        for name, entry in roster.items():
+            pools[(entry["habitat"], entry["rarity"])].append(name)
+        for row in explicit_memberships:
+            pools[(row["habitat"], row["rarity"])].append(row["species"])
+        for row in sorted(calibration, key=lambda r: ids[r["species"]]):
+            name, habitat = row["species"], row["habitat"]
+            weights[(habitat, name)] = row["weight"]
+            if row["extra"]:
+                pools[(habitat, row["rarity"])].append(name)
+        masks = {name: family_range(seed, family_ids.get(name, ids[name])) for name in roster}
+        weighted_counts = defaultdict(Counter)
     sites = defaultdict(Counter)
     sites_by_layer = defaultdict(Counter)
     pool_counts = defaultdict(Counter)
@@ -367,9 +467,26 @@ def main():
             layer = int(row.get("layer", 0))
             band = (int(row["x"]) % 40075000) * 12 // 40075000
             classes = terrain_classes(row)
+            if row.get("bank_stratum") == "1":
+                classes.append("targeted_bank_stratum")
+            if args.ranges and not expected_count:
+                expected_species, eligibility, weight_sum = expected_candidate(row, seed, pools, weights, masks, land_rules)
+                raw_species = int(row["raw_species_id"])
+                expected_id = ids[expected_species] if expected_species else 0
+                if raw_species != expected_id:
+                    raise ValueError(f"Weighted selector mismatch at {row['x']},{row['y']}: expected {expected_species}, got {names.get(raw_species, raw_species)}")
+                pool = actual_land_pool(row, seed) if water == "DRY" else actual_water_pool(water, int(row["temperature"]), int(row["basin_height"]), layer)
+                tier = candidate_rarity(row, seed)
+                summary = weighted_counts[(pool, tier, layer, band)]
+                summary["tested"] += 1
+                summary["eligible_members"] += eligibility
+                summary["total_weight"] += weight_sum
+                summary["selected"] += bool(raw_species)
+                summary["tile_rejected"] += int(row["tile_rejected"])
             if args.ranges:
                 for cls in classes:
                     by_class[(cls, layer, band)]["tested"] += 1
+                    by_class[(cls, layer, band)]["tile_rejected"] += int(row.get("tile_rejected", 0))
             sites[site][name] += 1
             if args.ranges:
                 sites_by_layer[(site,layer)][name] += 1
@@ -427,6 +544,11 @@ def main():
     if args.ranges:
         write_ranges(out, by_class, by_species, species_in_band, roster, seed, family_ids, names, sites, sites_by_layer, bool(expected_count))
         if not expected_count:
+            with (out / "weighted_density.csv").open("w", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(["pool", "rarity", "layer", "longitude_band", "candidate_samples", "eligible_member_sum", "eligible_weight_sum", "selected_births", "native_tile_rejections"])
+                for key, counts in sorted(weighted_counts.items()):
+                    writer.writerow([*key, counts["tested"], counts["eligible_members"], counts["total_weight"], counts["selected"], counts["tile_rejected"]])
             report_missing_opportunities(out, roster, examples, seed, family_ids, names, land_rules)
     if args.require_all and roster.keys() - examples.keys():
         raise SystemExit("Missing species: " + ", ".join(sorted(roster.keys() - examples.keys())))

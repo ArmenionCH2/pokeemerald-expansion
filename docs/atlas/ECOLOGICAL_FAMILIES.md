@@ -110,12 +110,12 @@ habitat-policy follow-ups, not an assumption that every split is a defect.
   evidence for genuine vertical divergence; share marine geography but
   preserve distinct vertical habitat access where qualified.
 
-## Priority for the next family overlap calibration
+## Original priorities for family overlap calibration
 
 First qualify shared woodland/open margins for the seven non-divergent
 land-only groups above (Pichu, Rattata, Poochyena, Sentret, Skwovet, Patrat,
 Pineco) using broad wood/grass boundaries. Author explicit optional
-memberships and habitat-specific rarity rather than automatically mirroring
+memberships with relative weights rather than automatically mirroring
 all families. Next examine freshwater land/water group splits and actual
 native amphibious movement, and revisit Feebas and Clauncher placement.
 Retain Crabominable's snowy-mountain ecology, Eevee branch specialization
@@ -123,9 +123,9 @@ and Finneon/Lumineon vertical divergence. Re-test candidate coverage and
 real native natural encounters on multiple seeds. A family hash alone
 cannot solve the previously documented [habitat accuracy gaps](HABITAT_ACCURACY.md).
 
-## Current same-tier supplemental membership pilot
+## Earlier same-tier supplemental membership pilot
 
-The active ecology policy adds four explicitly reviewed memberships without
+The first ecology calibration added four explicitly reviewed memberships without
 altering the primary catalogue or historical pool layout:
 
 - Piplup/Prinplup/Empoleon: COAST in their original common/uncommon/rare
@@ -139,101 +139,103 @@ altering the primary catalogue or historical pool layout:
   new amphibious capability.
 
 These are **uniform-weight** secondary members of their existing selected
-rarity span, not the future weighted redesign below. The separate
+rarity span, and the later weighted land overlay retains these memberships. The separate
 [reviewed CSV](../../data/atlas/habitat_supplements.csv) and
 [generated ROM arrays](../../src/data/atlas_habitat_supplements.h) leave
 the original ordered primary symbols intact. Run
 `python3 dev_scripts/atlas_habitat_supplements.py --check` to audit
 freshness; the validator rejects non-active IDs, duplicate memberships,
 medium/tier changes and water salinity/layer/cold-policy bypasses.
-The active membership count is 355 land + 49 water = 404, but the
+The pilot membership count was 355 land + 49 water = 404, but the
 distinct roster remains **352 land + 48 water = 400**. Historical
 fixtures keep their exact ordered primary tables and ignore all extras.
 
-## Next-stage weighted multi-habitat memberships (proposal only)
+## Weighted land membership calibration
 
-Do not rewrite the historical catalogues or the current qualified selector
-while this ecological-range batch is being tested. For the next batch,
-use a single reviewed active overlay, e.g. `data/atlas/land_memberships.csv`:
+The active ecology policy now accepts reviewed land-only overlay files
+`data/atlas/land_calibration*.csv`:
 
 ```csv
 species,habitat,weight,reason,source
-PACHIRISU,TUNDRA,0,Replace unsupported treeless occurrence,gen_4_families.h:2543
-PACHIRISU,FOREST,4,Tree-hole association translated to woodland,gen_4_families.h:2543
-PACHIRISU,TAIGA,2,Optional wooded extension; Atlas authored,gen_4_families.h:2543
+PACHIRISU,TUNDRA,0,Remove treeless tundra placement because berry storage uses tree holes,src/data/pokemon/species_info/gen_4_families.h:2542-2546
 ```
 
-The examples are **unimplemented proposals**. Start from the existing
-one-habitat row with weight 4. Each overlay pair replaces that species'
-weight in the named pool (adds membership if absent); weight 0 removes it.
-Use a small documented 1/2/4 weight vocabulary (marginal/secondary/primary).
-Require one row per numeric species/pool pair, valid habitat/active land
-membership, and a reason/source. Keep the current rarity tier unchanged
-in this first refinement; allowing per-pool rarity could later be a
-separate explicit design decision, not an accidental duplicate or
-promotion. Species-level suitability rules remain hard gates, and any
-per-membership suitability condition should use named, tested rule IDs
-rather than free-form executable expressions.
+Each immutable primary or earlier supplemental membership starts at weight 2.
+One overlay row per canonical numeric species/pool replaces that membership's
+weight, or adds a positive membership to a new pool. The allowed vocabulary
+is **0 remove, 1 marginal, 2 ordinary, 4 preferred**. Rarity is inherited from
+the primary catalogue; nothing promotes a rarer species into a common tier.
+A removal of a nonexistent membership is an error. Each row requires cited
+source evidence and a design rationale, including when the interpretation is
+an authored approximation rather than canonical ecology.
 
-**Generator and selector:** produce a separate active ecological table
-with contiguous species-ID and small integer weight arrays indexed by
-pool/tier spans. Retain the existing `sLandPools` and offsets exactly for
-the historical/fixture path. In the active path filter the selected span
-by geography-family mask and actual suitability first, sum only the
-eligible weights, and select by deterministic weighted rank
-(`existingPick % eligibleWeightTotal`, then cumulative weights). Preserve
-the existing rarity roll, local dominance hash, coordinate wrap, layer
-identity and empty-eligible-tier refusal. Do not retry a different rarity
-or ignore a terrain gate. ROM-only membership tables and a bounded
-selected-span scan are sufficient; no whole-roster scan or per-resident
-RAM is needed. Initially cap span size at a reviewed small maximum (e.g.
-32 entries) and measure actual ARM work; reconsider only with a measured
-larger-roster requirement. With parallel `u16` IDs and `u8` weights, each
-additional membership costs three ROM bytes before alignment/offsets.
+The [calibration generator](../../dev_scripts/atlas_land_calibration.py)
+validates numeric IDs, aliases, land-only membership, unique pairs across all
+files, weight vocabulary, non-empty active tiers, the full 352-species land
+union, and combined physical span length at most 32. It emits separate ROM
+arrays for sparse species/weight overrides, per-pool offsets and appended
+members grouped by inherited rarity. The original primary and previous
+supplement arrays retain exact contents and order; only new IDs are sorted
+numerically within their pool/tier and appended. The historical fixture path
+ignores the new overlay, preserving released catalogue fingerprints.
 
-### Strongest first corrections
+The active selector chooses the same rarity and same regional dominance
+draw as before. It filters candidates by positive weight, hard local
+suitability and deterministic family range, then uses that draw to select
+over cumulative eligible weights. If all eligible weights are equal, rank
+selection is identical to the previous uniform method. No cross-rarity
+fallback, new RAM allocation, whole-Dex search or terrain generation changes.
+A zero-weight row remains in the immutable primary array but is excluded from
+active selection. Empty eligibility produces no birth, rather than silently
+violating ecological constraints. Weights alter the chance given a selected
+pool/tier, not the overall spawn rate, global abundance or guaranteed presence.
 
-Weights below are suggested authored design values, not quantitative
-Pokédex ecology. Qualify real climate/terrain and native placement before
-activating each group.
+The linked ROM verifier independently checks the five new array contents
+against authored records, retains the primary 352/48 roster and historical
+fixture-mode checks, and reports active membership counts separately from
+distinct species counts.
 
-| Species/group | Proposed memberships and suitability | Source justification / limit |
-|---|---|---|
-| Pachirisu | FOREST 4, TAIGA 2, remove plain TUNDRA. | [Source entry](../../src/data/pokemon/species_info/gen_4_families.h#L2517-L2560) describes tree-hole food storage, not a cold-only range. Broad woodland is a safe proxy; verified nearby vegetation may later refine native placement, not spawn the animal on a blocked tree tile. |
-| Ursaluna | WETLAND 4, TAIGA 1 only if verified wet/backswamp ground; remove taiga-only occurrence. | [Source entry](../../src/data/pokemon/species_info/gen_2_families.h#L6065-L6102) connects this form to swamp/peat; [evolution](../../src/data/pokemon/species_info/gen_2_families.h#L6059-L6060) also uses a peat item. Atlas has wetland/backswamp and moisture signals, but no actual peat substrate; any cool-moist preference is an authored proxy. Verify a viable wetland tier/family arc before enabling a hard predicate. |
-| Pichu/Pikachu/Raichu | Keep existing primary assignments; add FOREST to the latter two and GRASSLAND to Pichu as secondary (2). | The previously cited electrical-biology descriptions do not support exclusive stage separation. Woodland/open-edge overlap is authored. |
-| Rattata/Raticate, Poochyena/Mightyena, Sentret/Furret, Skwovet/Greedent | GRASSLAND 4 for all paired stages, preserve existing TAIGA adult assignment as secondary (2) only where plausible; consider FOREST 2 for berry/wood-associated members. | The cited descriptions support generalist nest, pack, woodland-edge or berry behavior, not compulsory adult migration to cold taiga. Do not broadly add tundra or copy every evolutionary stage into every biome. |
-| Patrat/Watchog | GRASSLAND 4, SAVANNA 2 for a shared open-country model. | Existing source describes vigilance, not stage-specific tropical affinity. |
-| Pineco/Forretress | FOREST 4, TAIGA 2; retain verified tree/woodland preference when a reliable nearby-cover signal exists. | Pineco's described arboreal behavior supports woodland. Forretress cold exclusivity is not established; forest cover is an approximation. |
-| Piplup/Prinplup/Empoleon | Keep TUNDRA; evaluate future COAST weight 2 (already present unweighted in the pilot) and appropriate TAIGA shore 1 under the *existing* cool-shore hard gate. | The current pool classifier lets cold override coasts; adding reviewed memberships makes cool shores outside tundra eligible without weakening the landform requirement. See [Prinplup family](../../src/data/pokemon/species_info/gen_4_families.h#L442-L670). No aquatic role or freshwater-shore claim yet. |
-| Klawf, Frigibax family | Klawf: COAST 4 + UPLAND 2 under the existing crag gate. Frigibax, Arctibax, Baxcalibur: retain cold primary, add TAIGA/FOREST 2 under current cool-forest-or-crag gate. | [Klawf](../../src/data/pokemon/species_info/gen_9_families.h#L3202-L3266) is cliff-associated; [Frigibax](../../src/data/pokemon/species_info/gen_9_families.h#L6400-L6468) uses forests/crags. Do not loosen the crag/cold predicates merely to increase encounter counts. |
+### Reviewed policy files
+
+- [Specialist calibration](../../data/atlas/land_calibration_specialists.csv):
+  Pachirisu removes treeless TUNDRA and prefers FOREST, with TAIGA ordinary;
+  Ursaluna favors WETLAND and retains marginal TAIGA only where the moisture
+  and lowland/backswamp hard gate permits it. Both employ source-backed
+  habitat proxies, not blocked tree tiles or an invented peat substrate.
+  Frigibax, Arctibax and Baxcalibur gain ordinary TAIGA and marginal
+  FOREST/UPLAND while retaining cold primary membership; the woodland
+  temperature threshold is bounded and crags still require cold conditions.
+  Klawf gains ordinary inland UPLAND under its existing crag predicate.
+- [Seven family-overlap groups](../../data/atlas/land_calibration_families.csv):
+  Pichu/Pikachu/Raichu, Rattata/Raticate, Poochyena/Mightyena, Sentret/Furret,
+  Skwovet/Greedent, Patrat/Watchog and Pineco/Forretress gain explicit woodland
+  or open-country overlap. Historical evolved-stage taiga bias is retained
+  at low relative weight where evidence does not support outright exclusion;
+  see per-row native encounter and species-description citations.
+- [Freshwater bank affinities](../../data/atlas/land_calibration_banks.csv):
+  Corphish, Crawdaunt and Ducklett favor WETLAND with marginal historical
+  COAST; Swanna favors WETLAND while retaining ordinary COAST. Bibarel and
+  Lombre favor WETLAND. These are relative land pool affinities, not new
+  swimming abilities or strict salinity claims.
 
 Preserve genuinely distinct Crabominable mountain, Eevee branch, and
-Finneon/Lumineon vertical roles. Do not transfer all freshwater
-amphibians between land and water until the native movement and
-admission model supports that media change.
+Finneon/Lumineon vertical roles. Do not transfer freshwater amphibians between
+land and water without verified native movement/admission support. No new
+Pokémon dietary or hostility interpretation follows from a habitat weight.
 
-### Acceptance gates
+### Reproduction and acceptance
 
-- Legacy 88/150/200/250/300/324/400 roster fingerprints, original
-  `sLandPools` order/spans and historical fixture-mode tests remain exact;
-  add a separate *active* ecology-policy fingerprint per approved
-  calibration. No terrain generation or save layout bump.
-- Validate aliases by numeric ID. The active union must be precisely
-  the 352 reviewed terrestrial IDs, disjoint from the 48 aquatic defaults;
-  membership count is **not** species count. Require no duplicate ID
-  within a pool/tier, no unreasoned tier reassignment, all active species
-  reachable through at least one membership, and all intended spans
-  present. Update linked-table checks and the independent survey oracle
-  to validate a species' permitted pool set, not to accept any dry tile.
-- Add weighted-distribution tests over controlled eligible spans,
-  zero-weight removal, all-ineligible refusal, rarity parity, coordinate
-  seams, and family-mask parity. For each narrowed or new membership,
-  record genuine compatible terrain across multiple seeds, compare
-  weighted candidate density vs the original policy, and check native
-  collision, layer ownership and actual movement. A synthetic membership
-  alone is not evidence of natural reachability.
-- Report exact ARM ROM/EWRAM/IWRAM and candidate probe/frame costs;
-  retain current actor/resource budgets. If a restriction makes a
-  species unobserved on all sampled qualified sites, investigate the
-  membership or terrain semantics rather than silently bypassing it.
+```sh
+python3 dev_scripts/atlas_land_calibration.py
+python3 dev_scripts/atlas_land_calibration.py --check
+python3 tests/atlas/test_land_calibration.py
+python3 dev_scripts/verify_atlas_roster.py
+```
+
+The first three operate on source; the last requires a freshly linked
+production ROM and ELF. Check historical 88/150/200/250/300/324/400
+fingerprints alongside weighted active selection and independent generated
+terrain surveys. For narrowed or added habitat memberships, distinguish
+compatible terrain and actual selector birth witnesses from natural native
+encounters. See [current weighted implementation and verification](HABITAT_REFINEMENT.md)
+for measured performance, coverage, native evidence and outstanding limits.

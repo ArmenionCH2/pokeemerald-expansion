@@ -3427,6 +3427,7 @@ int main(int argc,char **argv)
     int mapRevamp=argc==4 && !strcmp(argv[3],"--map-revamp");
     int habitatSand=argc==4 && !strcmp(argv[3],"--habitat-sand");
     int habitatPenguin=argc==4 && !strcmp(argv[3],"--habitat-penguin");
+    int habitatWoodland=argc==4 && !strcmp(argv[3],"--habitat-woodland");
     int riverMarill=argc==4 && !strcmp(argv[3],"--river-marill");
     int mapV2Fixture=argc==4 && !strcmp(argv[3],"--map-v2-continue-fixture");
     int waterFood=argc==4 && !strcmp(argv[3],"--water-food");
@@ -3455,10 +3456,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || riverMarill)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatPenguin) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=(rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
         if(smokeRtc)
         {
             char *end;long long value=strtoll(argv[3]+12,&end,10);
@@ -3519,7 +3520,7 @@ int main(int argc,char **argv)
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
     if(mapRevamp){mapRevampTour(sav1);core->deinit(core);return 0;}
-    if(habitatSand || habitatPenguin){int result=habitatObservation(habitatPenguin);core->deinit(core);return result;}
+    if(habitatSand || habitatPenguin || habitatWoodland){int result=habitatObservation(habitatWoodland?2:habitatPenguin?1:0);core->deinit(core);return result;}
     if(riverMarill){int result=riverMarillTour();core->deinit(core);return result;}
     if(mapV2Fixture){mapV2ContinueFixture(sav1);core->deinit(core);return 0;}
     if(rally){int result=rallyTour(rallyFixture);core->deinit(core);return result;}

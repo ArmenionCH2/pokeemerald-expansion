@@ -16,6 +16,7 @@ from pathlib import Path
 import atlas_habitats
 import atlas_water_habitats
 import atlas_habitat_supplements
+import atlas_land_calibration
 
 ROOT=Path(__file__).resolve().parents[1]
 def verify(rom,elf):
@@ -80,10 +81,41 @@ def verify(rom,elf):
         if read(f"s{title}SupplementStarts",width=1)!=starts:
             raise ValueError("stale supplemental "+title+" spans")
         counts[medium]=len(primary)+len(members)
+    # Reconstruct calibration arrays independently from authored row membership
+    # and exact linked species numbers. Weights are not extra roster IDs.
+    calibrated=atlas_land_calibration.rows()
+    override_ids=[];override_weights=[];override_starts=[0]
+    extra_ids=[];extra_starts=[]
+    for habitat in atlas_habitats.HABITATS:
+        members=sorted((r for r in calibrated if r["habitat"]==habitat),
+                       key=lambda r:ids[r["species"]])
+        for row in members:
+            if row["weight"]!=2:
+                override_ids.append(ids[row["species"]])
+                override_weights.append(row["weight"])
+        override_starts.append(len(override_ids))
+        extra_starts.append(len(extra_ids))
+        for tier in atlas_habitats.TIERS:
+            extra_ids.extend(ids[r["species"]] for r in members if r["extra"] and r["rarity"]==tier)
+            extra_starts.append(len(extra_ids))
+    for symbol,width,expected in (
+      ("sLandCalibrationSpecies",2,override_ids or [0]),
+      ("sLandCalibrationWeights",1,override_weights or [0]),
+      ("sLandCalibrationStarts",2,override_starts),
+      ("sLandCalibrationExtra",2,extra_ids or [0]),
+      ("sLandCalibrationExtraStarts",2,extra_starts)):
+        if read(symbol,width)!=expected:raise ValueError("stale calibration ROM table "+symbol)
+    active={(ids[r["species"]],r["habitat"]):2 for r in rows}
+    active.update({(ids[r["species"]],r["habitat"]):2 for r in supplements if r["medium"]=="LAND"})
+    active.update({(ids[r["species"]],r["habitat"]):r["weight"] for r in calibrated})
+    if {species for (species,_),weight in active.items() if weight} != set(expected_land):
+        raise ValueError("active weighted land roster differs from primary roster IDs")
+    counts["LAND"]=sum(weight>0 for weight in active.values())
     return dict(rom_sha256=hashlib.sha256(data).hexdigest(),land=len(expected_land),
                 aquatic=len(expected_water),total=len(all_ids),
                 land_memberships=counts["LAND"],aquatic_memberships=counts["WATER"],
-                total_memberships=sum(counts.values()),ordered_spans_verified=True)
+                total_memberships=sum(counts.values()),weighted_land_overrides=len(override_ids),
+                weighted_land_additions=len(extra_ids),ordered_spans_verified=True)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)

@@ -1,0 +1,16 @@
+species,habitat,weight,reason,source
+PACHIRISU,TUNDRA,0,Remove treeless tundra placement because berry storage uses tree holes,src/data/pokemon/species_info/gen_4_families.h:2542-2546
+PACHIRISU,FOREST,4,Prefer temperate woodland ground near possible tree cover rather than the blocked tree itself,src/data/pokemon/species_info/gen_4_families.h:2542-2546
+PACHIRISU,TAIGA,2,Cool woodland remains plausible tree-bearing habitat; no claim of canonical climate restriction,src/data/pokemon/species_info/gen_4_families.h:2542-2546
+URSALUNA,TAIGA,1,Retain cool moist lowlands and backswamps in its family region; reject generic dry taiga,src/data/pokemon/species_info/gen_2_families.h:6091-6095
+URSALUNA,WETLAND,4,Prefer moist inland marsh or backswamp ground as a peat habitat proxy; no new soil or swimming mechanic,src/data/pokemon/species_info/gen_2_families.h:6091-6095
+FRIGIBAX,TAIGA,2,Cold conifer woodland matches forest habitat and nest cooling,src/data/pokemon/species_info/gen_9_families.h:6426-6431
+FRIGIBAX,FOREST,1,Cool temperate woodland is possible in its family range but lower weighted than taiga,src/data/pokemon/species_info/gen_9_families.h:6426-6431
+FRIGIBAX,UPLAND,1,Cold crag margins support the explicitly described crag habitat,src/data/pokemon/species_info/gen_9_families.h:6426-6431
+ARCTIBAX,TAIGA,2,Authored family continuity with Frigibax habitat; no new movement capability,src/data/pokemon/species_info/gen_9_families.h:6426-6431
+ARCTIBAX,FOREST,1,Uncommon secondary cool woodland relative to family cold habitats; rarity inherited,src/data/pokemon/species_info/gen_9_families.h:6426-6431
+ARCTIBAX,UPLAND,1,Authored family continuity on cold crag margins; rarity inherited,src/data/pokemon/species_info/gen_9_families.h:6426-6431
+BAXCALIBUR,TAIGA,2,Authored family continuity in cold woodland; rarity inherited,src/data/pokemon/species_info/gen_9_families.h:6426-6431
+BAXCALIBUR,FOREST,1,Authored cool woodland secondary range for mature stage; rarity inherited,src/data/pokemon/species_info/gen_9_families.h:6426-6431
+BAXCALIBUR,UPLAND,1,Authored family continuity on cold crag margins; rarity inherited,src/data/pokemon/species_info/gen_9_families.h:6426-6431
+KLAWF,UPLAND,2,Cliff-dwelling species can inhabit inland passable crag margins rather than only coastal cliffs,src/data/pokemon/species_info/gen_9_families.h:3228-3232

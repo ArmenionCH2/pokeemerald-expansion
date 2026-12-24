@@ -11,10 +11,13 @@
 int main(int argc, char **argv)
 {
     if (argc != 3 && argc != 4) return 1;
-    bool8 bands=argc==4 && !strcmp(argv[3],"range-bands");
-    bool8 ranges=bands || (argc==4 && !strcmp(argv[3],"ranges"));
-    bool8 strict=ranges || (argc==4 && !strcmp(argv[3],"strict"));
-    if(argc==4 && !strict)return 1;
+    bool8 bands=argc==4 && (!strcmp(argv[3],"range-bands") || !strcmp(argv[3],"range-bands-banks"));
+    bool8 banks=argc==4 && (!strcmp(argv[3],"range-banks") || !strcmp(argv[3],"range-bands-banks"));
+    bool8 ranges=bands || banks || (argc==4 && !strcmp(argv[3],"ranges"));
+    bool8 active=argc==4 && (!strcmp(argv[3],"active") || !strcmp(argv[3],"strict-active"));
+    bool8 strict=ranges || (argc==4 && (!strcmp(argv[3],"strict") || !strcmp(argv[3],"strict-active")));
+    bool8 details=active || ranges;
+    if(argc==4 && !strict && !active)return 1;
     unsigned sites = strtoul(argv[2], NULL, 10);
     if (!sites || sites>64) return 1;
     u32 seed = strtoul(argv[1], NULL, 10);
@@ -25,7 +28,7 @@ int main(int argc, char **argv)
     unsigned seen[12][SITE_COUNT] = {0};
     unsigned count = 0;
     enum { W=384, H=192 };
-    printf("sector,biome,center_x,center_y,x,y,temperature,moisture,elevation,landform,water,species_id,rarity,basin_height%s\n",ranges?",layer,material,tile_rejected":"");
+    printf("sector,biome,center_x,center_y,x,y,temperature,moisture,elevation,landform,water,species_id,rarity,basin_height%s\n",details?",layer,material,tile_rejected,raw_species_id,tile_entry,valley,bank_stratum":"");
     for (unsigned i=0; i<W*H+ATLAS_PLAN_COUNT*(strict?2:1) && count<sites*sectors*(strict?SITE_COUNT:SITE_COUNT-1); i++)
     {
         unsigned k=(i*7919)%(W*H), sector=(k%W)/(W/sectors);
@@ -73,17 +76,27 @@ int main(int argc, char **argv)
             bool8 underwater=ranges && water!=ATLAS_DRY && AtlasPokemon_IsCandidateLayer(x,y,seed,ATLAS_LAYER_UNDERWATER);
             if (!surface && !underwater) continue;
             AtlasTerrain_Sample(x,y,&cell);
-            if (cell.biome!=biome || cell.waterform!=water) continue;
+            // Additional dry river-margin stratum in the existing natural
+            // river-center windows, not a widened or fabricated terrain gate.
+            // Keep this optional so ordinary paired density remains comparable.
+            bool8 bankSample=banks && water==ATLAS_RIVER && cell.waterform==ATLAS_DRY
+                && cell.landform!=ATLAS_COAST && cell.landform!=ATLAS_ROCK_COAST
+                && (cell.landform==ATLAS_BACKSWAMP || cell.landform==ATLAS_LEVEE
+                    || (cell.valley!=255 && cell.moisture>160));
+            if (bankSample) underwater=FALSE;
+            else if (cell.biome!=biome || cell.waterform!=water) continue;
+            if (!surface && !underwater) continue;
+            unsigned actualWater=cell.waterform;
             u16 tile=0;
-            if(strict || water!=ATLAS_DRY)
+            if(strict || actualWater!=ATLAS_DRY)
             {
                 tile=AtlasTerrain_Tile(x,y);
-                if(water!=ATLAS_DRY && !AtlasSwim_Water(tile))continue;
-                if(strict && water==ATLAS_DRY && ((tile&0x0c00)||AtlasSwim_Water(tile)))continue;
+                if(actualWater!=ATLAS_DRY && !AtlasSwim_Water(tile))continue;
+                if(strict && actualWater==ATLAS_DRY && ((tile&0x0c00)||AtlasSwim_Water(tile)))continue;
             }
             // Use the real planner basin (the terrain cell holds waterline height).
             u8 basinHeight = ATLAS_PLAN_SEA;
-            if (water == ATLAS_SEA && gAtlasPlanReady)
+            if (actualWater == ATLAS_SEA && gAtlasPlanReady)
             {
                 struct AtlasPlanSample plan;
                 AtlasPlan_SampleDetail(x, y, &plan);
@@ -100,7 +113,7 @@ int main(int argc, char **argv)
                         {underwater=FALSE;break;}
             }
             u16 floor;
-            unsigned material=ranges ? (AtlasTiles_Describe(x,y,&floor)>>2)&3 : 0;
+            unsigned material=details ? (AtlasTiles_Describe(x,y,&floor)>>2)&3 : 0;
             for (unsigned layer=0;layer<(ranges?2:1);layer++)
             {
                 if ((layer==ATLAS_LAYER_SURFACE && !surface) || (layer==ATLAS_LAYER_UNDERWATER && !underwater))
@@ -113,12 +126,13 @@ int main(int argc, char **argv)
                     bool8 other=AtlasPokemon_SelectWorldLayer(x-ATLAS_WORLD_WIDTH,y,seed,&cell,layer,&alias);
                     if(ok!=other || (ok && (spawn.species!=alias.species || spawn.rarity!=alias.rarity || spawn.graphicsId!=alias.graphicsId)))return 2;
                 }
+                unsigned rawSpecies=ok?spawn.species:0;
                 bool8 tileRejected=strict && ok && !AtlasPokemon_BirthTileAllowed(spawn.species,tile);
                 if (tileRejected) { ok=FALSE;spawn.species=0; }
-                printf("%u,%u,%d,%d,%d,%d,%u,%u,%u,%u,%u,%u,%d,%u",sector,biome,cx,cy,x,y,
+                printf("%u,%u,%d,%d,%d,%d,%u,%u,%u,%u,%u,%u,%d,%u",sector,cell.biome,cx,cy,x,y,
                        cell.temperature,cell.moisture,cell.elevation,cell.landform,cell.waterform,
                        spawn.species,ok ? (int)spawn.rarity : -1,basinHeight);
-                if(ranges)printf(",%u,%u,%u",layer,material,tileRejected);
+                if(details)printf(",%u,%u,%u,%u,%u,%u,%u",layer,material,tileRejected,rawSpecies,tile,cell.valley,bankSample);
                 putchar('\n');
             }
         }

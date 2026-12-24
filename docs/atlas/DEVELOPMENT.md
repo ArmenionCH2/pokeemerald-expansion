@@ -30,7 +30,10 @@ The active selector now combines stable evolutionary family geography,
 existing biome/rarity pools, sparse species-specific habitat checks and
 reviewed secondary pool membership. See [ecological range calibration](ECOLOGICAL_RANGES.md)
 for implementation, coverage and limitations. Read [family audit](ECOLOGICAL_FAMILIES.md)
-before changing primary/secondary memberships or family keys. Historical roster
+before changing primary/secondary memberships or family keys. The active [weighted land overlay](HABITAT_REFINEMENT.md)
+contains the next reviewed calibration batch; update its input CSVs and regenerate
+with `python3 dev_scripts/atlas_land_calibration.py`, then validate with the exact
+weighted survey oracle. Historical roster
 fingerprints are isolated with the compile-only legacy habitat policy.
 
 ## Checking premade tile groups

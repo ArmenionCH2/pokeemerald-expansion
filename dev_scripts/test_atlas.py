@@ -31,7 +31,7 @@ groups = {
     'pokemon': ['atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint'],
     'range': ['range'],
     'pokemon range': ['habitat_ranges'],
-    ' '.join(world)+' pokemon range': ['habitat_witnesses'],
+    ' '.join(world)+' pokemon range': ['habitat_witnesses','family_habitat_witnesses'],
     'actor_identity roam': ['roam'],
     'actor_identity': ['atlas_actor_identity', 'actor_identity_property'],
     'actor_identity actor_admission': ['actor_admission'],
@@ -39,7 +39,7 @@ groups = {
     ' '.join(world): ['ocean33','drain33','planet33','ascent34','slopes','taiga','foliage','visible_banks','ground_junctions','grove_spacing','grove_seam','stream31','landing31','tall_cover','restore','restore_stream','dry_stream','crown_repair','reed_repair','dry_rules','shore','sand_edge_scene','tile_rules','terrain','river_spawn','swim','ford','lilies','regional','biome_art','groves','bank_flowers','crossing','opening','cascades','passes','plan','geo','stream','stream_wrap','ground_presentation','marsh_groups','landing_repair','lake_inlets','confluences','connected_relief','foothills','ocean_generation','relief_generation','bank_generation','erosion_generation','bathymetry','island_generation','volcano','rock_ground','estuary_generation','small_network','floodplain_generation','creek_generation','dune_tiles','dune_generation','material_edges','rock_sand','rock_snow','snow_sand','mesa','headwater_generation','headwater_stream','coast_tiles','coast_generation','coast_stream','karst_stream','karst_search','karst','canyon','canyon_stream','wet_floodplain','wet_floodplain_stream','distributary','distributary_stream','frame_division','climate_transport','vegetation','undergrowth','blooms','ice','sand_corners','material_corners','pair_corners','low_hills','low_hills_water'],
     'habitat': ['habitat_equivalence'],
     'mountain tiles tiles_data': ['atlas_tiles'],
-    '': ['land_suitability','water_suitability','graphics_guard','intent','schedule','stream_polar','stream_frontier_native','stream_poison_native','metatile_roles','water_equivalence','water_junctions','bank_profile','canyon_profile','wet_floodplain_profile','estuary_profile','floodplain_profile','creek_profile','creek_budget','headwater_budget','distributary_budget'],
+    '': ['habitat_weight','land_suitability','water_suitability','graphics_guard','intent','schedule','stream_polar','stream_frontier_native','stream_poison_native','metatile_roles','water_equivalence','water_junctions','bank_profile','canyon_profile','wet_floodplain_profile','estuary_profile','floodplain_profile','creek_profile','creek_budget','headwater_budget','distributary_budget'],
     'plan climate': ['plan_cache_native'],
     ' '.join(world)+' place': ['lake_identity','river_identity','plan_storage'],
 }
@@ -49,9 +49,11 @@ parser.add_argument('--case',action='append',choices=sorted(case for cases in gr
 selected=parser.parse_args().case
 if not selected or 'land_food' in selected:
     subprocess.run(['python3', 'tests/atlas/test_land_diet_catalog.py'], cwd=R, check=True)
-if not selected or any(case in selected for case in ('range', 'habitat_ranges', 'habitat_witnesses')):
+if not selected or any(case in selected for case in ('range', 'habitat_ranges', 'habitat_witnesses', 'family_habitat_witnesses', 'habitat_weight')):
     subprocess.run(['python3', 'dev_scripts/atlas_range_families.py', '--check'], cwd=R, check=True)
     subprocess.run(['python3', 'dev_scripts/atlas_habitat_supplements.py', '--check'], cwd=R, check=True)
+    subprocess.run(['python3', 'dev_scripts/atlas_land_calibration.py', '--check'], cwd=R, check=True)
+    subprocess.run(['python3', 'tests/atlas/test_land_calibration.py'], cwd=R, check=True)
     subprocess.run(['python3', 'tests/atlas/test_habitat_supplements.py'], cwd=R, check=True)
     subprocess.run(['python3', 'tests/atlas/test_fixture_policy.py'], cwd=R, check=True)
 if not selected or 'atlas_pokemon' in selected:

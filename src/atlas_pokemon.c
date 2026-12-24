@@ -9,6 +9,8 @@
 #include "atlas_range.h"
 #include "atlas_land_suitability.h"
 #include "data/atlas_habitat_supplements.h"
+#include "data/atlas_land_calibration.h"
+#include "atlas_habitat_weight.h"
 #endif
 
 /* Expansion's species graphics include directional walking frames and dynamic
@@ -188,6 +190,41 @@ static u16 EcologicalPick(const u16 *pool, unsigned baseCount,
     return SPECIES_NONE;
 }
 
+// Primary and old supplemental membership order remains unchanged.
+// Additional reviewed memberships are appended only to their inherited
+// rarity tier. The generator caps combined spans at 32 members.
+static u16 LandMember(const u16 *base,unsigned baseCount,const u16 *extra,
+                      unsigned extraCount,const u16 *calibrated,unsigned index)
+{
+    if(index<baseCount)return base[index];
+    index-=baseCount;
+    if(index<extraCount)return extra[index];
+    return calibrated[index-extraCount];
+}
+
+static u16 WeightedLandPick(enum LandPool habitat,const u16 *base,unsigned baseCount,
+                            const u16 *extra,unsigned extraCount,const u16 *calibrated,
+                            unsigned calibratedCount,const struct AtlasRangeContext *range,
+                            const struct AtlasCell *cell,u32 pick)
+{
+    unsigned count=baseCount+extraCount+calibratedCount;
+    if(count>ATLAS_HABITAT_MAX_MEMBERS)return SPECIES_NONE;
+    u32 eligible=0,one=0,four=0;
+    for(unsigned i=0;i<count;i++)
+    {
+        u16 species=LandMember(base,baseCount,extra,extraCount,calibrated,i);
+        unsigned weight=AtlasHabitatCalibration_LandWeight(habitat,species);
+        if(!weight || !AtlasLandSuitability_Allows(species,cell)
+           || !AtlasRange_Allows(range,species))continue;
+        u32 bit=1u<<i;
+        eligible|=bit;
+        if(weight==1)one|=bit;
+        else if(weight==4)four|=bit;
+    }
+    unsigned index=AtlasHabitatWeight_Choose(eligible,one,four,pick);
+    return index<count ? LandMember(base,baseCount,extra,extraCount,calibrated,index) : SPECIES_NONE;
+}
+
 static u16 EcologicalLandSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell *cell,
                                  u32 hash, u8 rarity, const struct AtlasRangeContext *range)
 {
@@ -205,9 +242,11 @@ static u16 EcologicalLandSpecies(s32 x, s32 y, u32 seed, const struct AtlasCell 
                    ^ ((u32)(y + ATLAS_WORLD_HALF_HEIGHT) >> 16) * 0x85EBCA77u
                    ^ (u32)habitat * 0xC2B2AE35u ^ rarity);
     }
-    unsigned extraCount;
+    unsigned extraCount,calibratedCount;
     const u16 *extra = AtlasHabitatSupplement_LandSpan(habitat, rarity, &extraCount);
-    return EcologicalPick(sLandPools + begin, count, extra, extraCount, range, cell, pick);
+    const u16 *calibrated = AtlasHabitatCalibration_LandSpan(habitat, rarity, &calibratedCount);
+    return WeightedLandPick(habitat,sLandPools+begin,count,extra,extraCount,
+                            calibrated,calibratedCount,range,cell,pick);
 }
 
 static u16 EcologicalWaterSpecies(const struct AtlasCell *cell, u8 basinHeight,

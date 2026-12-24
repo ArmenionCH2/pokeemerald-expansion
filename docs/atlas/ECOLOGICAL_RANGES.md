@@ -1,5 +1,9 @@
 # Ecological ranges: 400-species calibration
 
+> The later [weighted habitat refinement](HABITAT_REFINEMENT.md) supersedes
+> the unweighted active land-pool choices below; the baseline observations
+> and linked-ROM receipts here remain historical evidence.
+
 This batch follows the owner's ecological-range choice: exploration of distant
 regions should reveal distinct communities, without assigning fictional Pokémon
 to arbitrary real countries or uniformly scattering the entire roster. Species

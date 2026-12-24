@@ -1,0 +1,172 @@
+"""Compile a reviewed active land-only sparse weighted membership overlay.
+
+Primary and supplemental tables are immutable. Existing memberships default
+to weight 2; an explicit positive weight adds/changes a membership and zero
+removes an existing membership. Rarity remains inherited from the roster.
+"""
+import argparse
+import csv
+from pathlib import Path
+
+import atlas_habitats as land
+import atlas_habitat_supplements as supplements
+from atlas_range_families import species_ids
+
+ROOT = land.ROOT
+TARGET = ROOT / "src/data/atlas_land_calibration.h"
+FIELDS = ("species", "habitat", "weight", "reason", "source")
+DEFAULT_WEIGHT = 2
+MAX_SPAN = 32
+
+
+def sources():
+    return sorted((ROOT / "data/atlas").glob("land_calibration*.csv"))
+
+
+def originals():
+    primary = {}
+    existing = {}
+    ids = species_ids()
+    for source in land.ACTIVE_SOURCES:
+        with source.open() as stream:
+            for row in csv.DictReader(stream):
+                species = row["species"]
+                if ids[species] in primary:
+                    raise ValueError(f"duplicate land roster ID: {species}")
+                primary[ids[species]] = row
+                existing[(species, row["habitat"])] = row["rarity"]
+    for row in supplements.rows():
+        if row["medium"] == "LAND":
+            existing[(row["species"], row["habitat"])] = row["rarity"]
+    return primary, existing
+
+
+def rows(paths=None):
+    """Validated records (integer weight, inherited rarity, boolean extra)."""
+    primary, existing = originals()
+    ids = species_ids()
+    seen = set()
+    result = []
+    active = dict.fromkeys(existing, DEFAULT_WEIGHT)
+    for path in sources() if paths is None else paths:
+        with Path(path).open() as stream:
+            reader = csv.DictReader(stream)
+            if tuple(reader.fieldnames or ()) != FIELDS:
+                raise ValueError(f"invalid calibration schema: {path}")
+            for row in reader:
+                species, habitat = row["species"], row["habitat"]
+                number = ids.get(species)
+                key = species, habitat
+                if (None in row or any(row.get(k) is None for k in FIELDS)
+                        or number not in primary or primary[number]["species"] != species
+                        or habitat not in land.HABITATS or row["weight"] not in ("0", "1", "2", "4")
+                        or not row["reason"].strip() or not row["source"].strip()
+                        or key in seen):
+                    raise ValueError(f"invalid calibration row: {row}")
+                weight = int(row["weight"])
+                extra = key not in existing
+                if extra and not weight:
+                    raise ValueError(f"removing absent membership: {row}")
+                seen.add(key)
+                active[key] = weight
+                result.append(dict(row, weight=weight, rarity=primary[number]["rarity"], extra=extra))
+
+    if {species for (species, _), weight in active.items() if weight} != {
+            row["species"] for row in primary.values()}:
+        raise ValueError("calibration removes the last habitat of a roster species")
+    # The selected span's iteration cost is bounded even for zero-weight
+    # entries (which remain physically present in the immutable arrays).
+    for habitat in land.HABITATS:
+        for rarity in land.TIERS:
+            keys = [k for k in active if k[1] == habitat and primary[ids[k[0]]]["rarity"] == rarity]
+            if len(keys) > MAX_SPAN or not any(active[k] for k in keys):
+                raise ValueError(f"invalid active span size/empty tier: {habitat}/{rarity}")
+    return result
+
+
+def tables(records=None):
+    """Return sorted sparse override species/weights/starts, extra IDs/spans."""
+    records = rows() if records is None else records
+    ids = species_ids()
+    overrides = []
+    weights = []
+    starts = [0]
+    extra = []
+    extra_starts = []
+    for habitat in land.HABITATS:
+        group = [r for r in records if r["habitat"] == habitat]
+        for row in sorted(group, key=lambda r: ids[r["species"]]):
+            if row["weight"] != DEFAULT_WEIGHT:
+                overrides.append(row["species"])
+                weights.append(row["weight"])
+        starts.append(len(overrides))
+        bounds = [len(extra)]
+        for tier in land.TIERS:
+            extra.extend(r["species"] for r in sorted(group, key=lambda r: ids[r["species"]])
+                         if r["extra"] and r["rarity"] == tier)
+            bounds.append(len(extra))
+        extra_starts.append(bounds)
+    if max(len(extra), len(overrides)) > 65535:
+        raise ValueError("calibration exceeds u16 span capacity")
+    return overrides, weights, starts, extra, extra_starts
+
+
+def render():
+    overrides, weights, starts, extra, extra_starts = tables()
+    def array(kind, name, values):
+        return [f"static const {kind} {name}[] =", "{", "    " + ", ".join(map(str, values)) + ",", "};", ""]
+    lines = [
+        "// Generated by dev_scripts/atlas_land_calibration.py.",
+        "// Active land-only sparse weights; historical ROM pools untouched.",
+        "#ifndef GUARD_ATLAS_LAND_CALIBRATION_DATA_H",
+        "#define GUARD_ATLAS_LAND_CALIBRATION_DATA_H",
+        "",
+    ]
+    lines += array("u16", "sLandCalibrationSpecies", ["SPECIES_" + n for n in overrides] or ["SPECIES_NONE"])
+    lines += array("u8", "sLandCalibrationWeights", weights or [0])
+    lines += array("u16", "sLandCalibrationStarts", starts)
+    lines += array("u16", "sLandCalibrationExtra", ["SPECIES_" + n for n in extra] or ["SPECIES_NONE"])
+    lines += ["static const u16 sLandCalibrationExtraStarts[][5] =", "{"]
+    for habitat, offsets in zip(land.HABITATS, extra_starts, strict=True):
+        lines.append(f"    [POOL_{habitat}] = {{ " + ", ".join(map(str, offsets)) + " },")
+    return "\n".join(lines + [
+        "};", "",
+        "static inline u8 AtlasHabitatCalibration_LandWeight(unsigned pool, u16 species)",
+        "{",
+        "    if (pool >= sizeof(sLandCalibrationStarts) / sizeof(sLandCalibrationStarts[0]) - 1)",
+        "        return 2;",
+        "    unsigned lo = sLandCalibrationStarts[pool], hi = sLandCalibrationStarts[pool + 1];",
+        "    while (lo < hi)",
+        "    {",
+        "        unsigned mid = lo + (hi - lo) / 2;",
+        "        u16 candidate = sLandCalibrationSpecies[mid];",
+        "        if (candidate == species) return sLandCalibrationWeights[mid];",
+        "        if (candidate < species) lo = mid + 1;",
+        "        else hi = mid;",
+        "    }",
+        "    return 2;",
+        "}", "",
+        "static inline const u16 *AtlasHabitatCalibration_LandSpan(unsigned pool, u8 rarity, unsigned *count)",
+        "{",
+        "    if (!count) return NULL;",
+        "    *count = 0;",
+        "    if (pool >= sizeof(sLandCalibrationExtraStarts) / sizeof(sLandCalibrationExtraStarts[0]) || rarity >= 4)",
+        "        return NULL;",
+        "    const u16 *row = sLandCalibrationExtraStarts[pool];",
+        "    *count = row[rarity + 1] - row[rarity];",
+        "    return *count ? sLandCalibrationExtra + row[rarity] : NULL;",
+        "}", "",
+        "#endif", "",
+    ])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    content = render()
+    if args.check:
+        if not TARGET.exists() or TARGET.read_text() != content:
+            raise SystemExit("Stale land calibration. Run python3 dev_scripts/atlas_land_calibration.py")
+    else:
+        TARGET.write_text(content)
