@@ -198,3 +198,11 @@ spatial queries exist as policies only; native gameplay and individual
 decaying teleport destinations still need implementation. Expand remaining
 species properties gradually, retaining independent physical and social
 semantics.
+
+Full fixed-RTC smoke on the exact final ROM subsequently passed the repaired
+mountain-crossing save path (27 successful saves). It then reached GEO48,
+entered a native cave, opened the cave map twice with fog and traversed the
+farthest reachable site (22 steps, 129 open tiles). The next existing strict
+`caveTour` surface-exact-detail-count invariant at `emulator.c:592` failed.
+The independent broad suite remains incomplete; the cave/discovery issue
+requires investigation, and the invariant was not weakened.
