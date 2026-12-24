@@ -62,6 +62,7 @@ s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nx, s32 ny) { return 0; }
 
 bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y) { return waterColumn && x==waterColumn && y>=0 && y<34 && !wall; }
 bool8 AtlasStream_Diveable(const u16 *map, s32 x, s32 y) { return AtlasStream_Swimmable(map,x,y); }
+bool8 AtlasStream_SubmergedPassable(const u16 *map, s32 x, s32 y) { return AtlasStream_Diveable(map,x,y); }
 u16 AtlasStream_Depth(const u16 *map, s32 x, s32 y) { return AtlasStream_Diveable(map,x,y) ? 3 : 0; }
 u8 AtlasStream_LandFoodHabitat(const u16 *map,s32 x,s32 y) { return landCover && x==landCover && y==landCoverY && !MapGridGetCollisionAt(x,y) ? 6 : 0; }
 static bool8 submerged;

@@ -906,6 +906,91 @@ for bank,rows in [(4,[
  for q in range(4):
   bed_tile(bank,lambda x,y:int(rows[y+8*(q//2)][x+8*(q%2)].replace('.','0'),16))
 assert len(bed_words)==36
+# Gen40 repopulates the same 36 dive-only glyphs at tileset load, never
+# changes historical native/Atlas tile words or palette entries. Actual
+# Emerald Underwater source provides sediment, stone, rounded rock,
+# kelp and the actual six original underwater palette banks (6..11).
+# They replace the matching BG banks ONLY while the Gen40 diver is active.
+under=R/'data/tilesets/secondary/underwater'
+under_tiles_path=under/'tiles.png'
+under_meta_path=under/'metatiles.bin'
+under_weed_path=under/'anim/seaweed/0.png'
+inputs.extend([under_tiles_path,under_meta_path,under_weed_path])
+under_palettes=[]
+for bank in (6,7,8,9,10,11):
+ path=under/f'palettes/{bank:02d}.pal'
+ inputs.append(path)
+ under_palettes.extend(tuple(int(v)//8 for v in line.split()) for line in path.read_text().splitlines()[3:19])
+assert len(under_palettes)==96
+under_tiles=Image.open(under_tiles_path)
+under_meta=struct.unpack('<'+'H'*(under_meta_path.stat().st_size//2),under_meta_path.read_bytes())
+under_weed=Image.open(under_weed_path)
+assert under_tiles.size==(128,256) and under_weed.size==(16,16)
+def under_words(role):
+ return under_meta[(role-512)*8:(role-511)*8]
+def under_pixel(word,x,y):
+ n=word&511
+ return under_tiles.getpixel((n%16*8+(7-x if word&1024 else x),n//16*8+(7-y if word&2048 else y)))
+def under_role_pixel(role,q,x,y,layer=0):
+ return under_pixel(under_words(role)[layer*4+q],x,y)
+bed40_tiles=[]
+bed40_words=[]
+def bed40_tile(bank,fn):
+ bed40_words.append((bank<<12)|(bed_words[len(bed40_words)]&1023))
+ bed40_tiles.append(packed_tile(fn))
+# Exact stock source floor quadrants and palette indices. Native
+# banks 11/10/9 are the original shallow/middle/deep palette family;
+# no land-sand, neutral-gray or salmon colors remain while submerged.
+for role in (0x216,0x2A9,0x232):
+ for q in range(4):
+  bed40_tile(11,lambda x,y:under_role_pixel(role,q,x,y))
+# The native Underwater cliff and sediment masks already contain connected
+# textured rims. Resolve original two-plane words into one opaque native
+# quarter and mirror on the actual runtime N/W/NW/diagonal boundary.
+def under_composite(role,q,x,y):
+ return under_role_pixel(role,q,x,y,1) or under_role_pixel(role,q,x,y)
+# Walkable shelf transition source: 0x232/235/236 are the original lower
+# seabed steps, not the bright blocked reef mass. Keep the exact native
+# outline and source shades, but the terrain classifier decides collision.
+for role,q in ((0x233,1),(0x232,0),(0x235,0),(0x236,0)):
+ bed40_tile(11,lambda x,y:under_composite(role,q,x,y))
+# Solid reef boundary source: native 0x220 (north lip), 0x212 (west
+# side), 0x208 (outside corner), 0x206 (diagonal rock). Actual source
+# glyphs, not a hand-drawn gray bevel.
+for role,q in ((0x220,1),(0x212,0),(0x208,0),(0x206,0)):
+ bed40_tile(11,lambda x,y:under_composite(role,q,x,y))
+# Complete native rounded boulder from stock catalogue halves 296 and
+# 297, fit into an actual solid Atlas rock footprint. Palette7 exact.
+for q in range(4):
+ def boulder40(x,y):
+  sx=(x+8*(q&1))*2
+  sy=y+8*(q>>1)
+  role=0x296+sx//16; lx=sx%16
+  return under_role_pixel(role,(sy//8)*2+lx//8,lx%8,sy%8,1)
+ bed40_tile(7,boulder40)
+# Original native seaweed frame zero and palette6. Index 8 is its
+# dark open-water background, leave it transparent to show the floor.
+# Preserve all other plant/outline source indices exactly.
+for q in range(4):
+ def weed40(x,y):
+  c=under_weed.getpixel((x+8*(q&1),y+8*(q>>1)))
+  return 0 if c==8 else c
+ bed40_tile(6,weed40)
+# Existing Atlas branch coral has no direct native Emerald equivalent.
+# Preserve silhouette but map salmon/black colors into the original
+# underwater lavender/cobalt ramp, preserving transparency.
+coral40_ramp={0:0,7:14,8:13,11:10,12:11,13:12}
+for i in range(28,32):
+ source=raw[(bed_words[i]&1023)-512]
+ def coral40(x,y):
+  val=(source[y*4+x//2]>>(4*(x%2)))&15
+  return coral40_ramp[val]
+ bed40_tile(11,coral40)
+# Filled real reef interiors use complete stock 0x213 two-plane art.
+for q in range(4):
+ bed40_tile(11,lambda x,y:under_composite(0x213,q,x,y))
+assert len(bed40_words)==len(bed40_tiles)==36
+assert [w&1023 for w in bed40_words]==[w&1023 for w in bed_words]
 # Mountain-only faces. The original shared contour stencil remains unchanged
 # for caves, sandy ridges and dunes. A real south-facing blocking cell can
 # show both the rock shoulder and its broad vertical front *inside the same
@@ -1236,6 +1321,9 @@ array('u16','gAtlasBiomeWords',2,biome_words)
 array('u16','gAtlasMarshWords',8,marsh_words)
 array('u16','gAtlasReefWords',8,reef_words)
 array('u16','gAtlasBedWords',36,bed_words)
+array('u16','gAtlasBedWords40',36,bed40_words)
+array('u32','gAtlasBedTiles40',288,struct.unpack('<288I',b''.join(bed40_tiles)))
+array('u16','gAtlasUnderwaterPalettes40',96,[r|(g<<5)|(b<<10) for r,g,b in under_palettes])
 array('u16','gAtlasSlopeWords',256,slope_words)
 array('u16','gAtlasHighlandSlopeWords',128,highland_slope_words)
 array('u16','gAtlasCaveMouthWords',4,cave_mouth_words)
@@ -1283,6 +1371,9 @@ manifest['animations']['hydraulic37']=dict(first_tile=flow_first,tiles=16,frames
 manifest['animations']['hydraulic39_native_fall']=dict(first_tile=496,tiles=6,frames=4,period_frames=16,
  minimum_generation=39,palette=4,source_metatiles=[0xB3,0xB9,0xC1],
  source='Exact General waterfall native animated glyphs 496–501, original palette4 and native metatile quadrant mirroring; no additional VRAM allocation; rapid retains hydraulic37 strip')
+manifest['underwater40']=dict(first_tile=bed_words[0]&1023,tiles=36,minimum_generation=40,
+ roles=dict(sand=[0,4],silt=[4,4],stone=[8,4],shelf_edges=[12,4],solid_reef_edges=[16,4],solid_boulder=[20,4],seaweed=[24,4],coral=[28,4],solid_reef_interior=[32,4]),
+ palette_banks=[6,7,8,9,10,11], source='Underwater 0x216/0x2A9/0x232 sediment, 0x232..236 native shelf, 0x206/0x208/0x212/0x213/0x220 reef, complete 0x296+0x297 native boulder, 0x201/0x281 native seaweed frame0; existing Atlas coral silhouette recolored to source palette11. Exact original palette banks6–11 while submerged; same 36 slots, Gen40 tileset load only.')
 manifest['animations']['surface_depth']=dict(first_tile=surface_depth_first,tiles=8,frames=8,period_frames=16,
  source='General animated water tiles 448,454,456; four feather masks between adjacent depth bands')
 (ASSETS/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

@@ -1,5 +1,9 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_bed_art.h"
+#include "atlas_swim.h"
+#include "tilesets.h"
+extern const struct Tileset gTileset_AtlasNative;
 #include "battle_pyramid.h"
 #include "bg.h"
 #include "fieldmap.h"
@@ -965,6 +969,17 @@ static bool8 SkipCopyingMetatileFromSavedMap(u16 *mapBlock, u16 mapWidth, u8 yMo
     return FALSE;
 }
 
+/* Both normal and heap-assisted map loaders queue their secondary
+ * transfer through LoadBgTiles. A following bounded copy is processed in
+ * DMA3 FIFO order; no layer toggle, state, palette write or per-frame DMA
+ * is needed. These slots are exclusively referenced by AtlasStream_Bed.
+ * Legacy saves and every ordinary Emerald tileset retain original bytes. */
+static void LoadAtlasBed40(const struct Tileset *tileset)
+{
+    if (tileset == &gTileset_AtlasNative && AtlasWorld_Generation() >= 40)
+        LoadBgTiles(2, gAtlasBedTiles40, sizeof(gAtlasBedTiles40), ATLAS_BED40_FIRST_TILE);
+}
+
 static void CopyTilesetToVram(struct Tileset const *tileset, u16 numTiles, u16 offset)
 {
     if (tileset)
@@ -973,6 +988,7 @@ static void CopyTilesetToVram(struct Tileset const *tileset, u16 numTiles, u16 o
             LoadBgTiles(2, tileset->tiles, numTiles * 32, offset);
         else
             DecompressAndCopyTileDataToVram(2, tileset->tiles, numTiles * 32, offset, 0);
+        LoadAtlasBed40(tileset);
     }
 }
 
@@ -984,6 +1000,7 @@ static void CopyTilesetToVramUsingHeap(struct Tileset const *tileset, u16 numTil
             LoadBgTiles(2, tileset->tiles, numTiles * 32, offset);
         else
             DecompressAndLoadBgGfxUsingHeap(2, tileset->tiles, numTiles * 32, offset, 0);
+        LoadAtlasBed40(tileset);
     }
 }
 
@@ -1051,6 +1068,19 @@ static void LoadPrimaryTilesetPalette(struct MapLayout const *mapLayout)
 void LoadSecondaryTilesetPalette(struct MapLayout const *mapLayout, bool8 skipFaded)
 {
     LoadTilesetPalette(mapLayout->secondaryTileset, GetNumPalsInPrimary(mapLayout) * 16, (NUM_PALS_TOTAL - GetNumPalsInPrimary(mapLayout)) * PLTT_SIZE_4BPP, skipFaded, GetNumPalsInPrimary(mapLayout));
+    // Menus and graphics reloads while submerged must restore the same
+    // native underwater palette state as the live descent transition.
+    // Preserve skipFaded's normal fade/lighting ownership and all OBJ/UI.
+    if (mapLayout->secondaryTileset == &gTileset_AtlasNative
+        && AtlasWorld_Generation() >= 40 && AtlasSwim_Submerged())
+    {
+        if (skipFaded)
+            CpuCopy16(gAtlasUnderwaterPalettes40, &gPlttBufferUnfaded[ATLAS_BED40_FIRST_PALETTE*16],
+                sizeof(gAtlasUnderwaterPalettes40));
+        else
+            LoadPalette(gAtlasUnderwaterPalettes40, ATLAS_BED40_FIRST_PALETTE*16,
+                sizeof(gAtlasUnderwaterPalettes40));
+    }
 }
 
 void CopyMapTilesetsToVram(struct MapLayout const *mapLayout)

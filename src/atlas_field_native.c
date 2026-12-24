@@ -58,7 +58,7 @@ bool8 AtlasField_SurfaceLayer(u16 species, int x, int y, unsigned layer)
 {
     if(!species || !AtlasActor_LayerValid(layer))return FALSE;
     if(layer==ATLAS_LAYER_UNDERWATER)
-        return AtlasAquatic_Species(species) && AtlasStream_Diveable(gBackupMapLayout.map,x,y);
+        return AtlasAquatic_Species(species) && AtlasStream_SubmergedPassable(gBackupMapLayout.map,x,y);
     if (AtlasAquatic_Species(species))
         return AtlasStream_Swimmable(gBackupMapLayout.map,x,y);
     return !MapGridGetCollisionAt(x,y) && AtlasField_Dry(x,y);

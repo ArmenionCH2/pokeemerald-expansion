@@ -184,7 +184,7 @@ static bool8 FarmGround(int x, int y)
 
 static bool8 DiveGround(int x, int y)
 {
-    return (unsigned)x<35 && (unsigned)y<34 && AtlasStream_Diveable(gBackupMapLayout.map,x,y);
+    return (unsigned)x<35 && (unsigned)y<34 && AtlasStream_SubmergedPassable(gBackupMapLayout.map,x,y);
 }
 
 static u16 DiveDepth(int x,int y)

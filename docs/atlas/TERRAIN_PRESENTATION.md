@@ -795,3 +795,193 @@ not a boulder sitting separately above the doorway.
   one-byte historical New Game replay. The ordinary surrounding pool
   still uses Atlas surface-depth art; current rapids keep the existing
   animation rather than pretending to be a vertical waterfall.
+
+## Structured submerged seabeds and real layer obstacles (generation 40)
+
+The owner asked for organic, readable underwater landscapes rather than
+a sparse flat depth tint. Original Emerald source maps Route124/126 use
+large connected seaweed beds with open swim corridors and rock islands;
+Routes127/128 use contiguous dark depth terraces and no seaweed. Native
+0x213 and the 0x206–0x223 wall family are blocked reef surfaces (except
+walkable 0x216), while 0x232–0x25F deeper colors are not collision by
+themselves. 0x201/0x281 use native animated seaweed source glyphs and
+0x2A9 is open substrate. Source-map placement audit found 1,041 seaweed
+tiles in cardinally connected clusters, including 167–233-cell groups.
+The reference informs procedural shapes, not a copied map.
+
+- A pure, bounded AtlasBed_Classify descriptor combines actual ready
+  water membership, waterform, bank distance (1..5), actual cached macro
+  ocean floor ordinal and latitude. It produces substrate (sand, silt,
+  rock), feature (bare, freshwater eelgrass, marine kelp/coral/reef,
+  rock), depth tone and relief. Bilinearly blended sediment avoids
+  independently scattered pixels. A canonical 10×10 longitude-periodic
+  parcel uses connected overlapping elliptic relief, with a two-tile
+  clear perimeter on each side and only a bounded solid rock/reef
+  core. Its outer relief is genuinely traversable. Passable plants use
+  broader 20×20 irregular connected fields, clipped by real wet
+  clearance and rock/reef/coral formations. Warm sunlit marine shelves
+  permit coral/reef, cool shelves kelp, freshwater eelgrass, deep sea
+  only rock/sediment. Shallows retain clear approaches. The actual
+  surface terrain, depth meter and hydraulic exclusion remain exact.
+- AtlasStream_BedGeometry, AtlasStream_BedSolid and
+  AtlasStream_SubmergedPassable read the same exact ready map/stream
+  binding and use the same classifier. Solid status is invariant at
+  bank distance>=3; the collision query checks candidate before a
+  bounded actual dive-clearance perimeter. Cached macro interpolation
+  supplies the sea floor height because surface semantic heights
+  correctly store sea level. No surface semantic bits, new arrays,
+  hydrology generation during rendering, or persisted bed records.
+- Submerged player collision, initial dive admission, live actor
+  movement/LOS/admission, loaded detached resident movement, underwater
+  resource eligibility and map discovery sight share real solid cores.
+  Surface strokes and movement are unchanged; no collision imposed on
+  decoration, plants, low shoulders, or shallow escape. A solid tile
+  cannot be entered by a submerged player or used as a new dive point.
+  Manual and air-expiry ascent always succeed, and approaching shallow
+  water still auto-surfaces. Distant unobserved residents keep existing
+  statistical/trail simulation rather than querying distant bed geometry
+  every frame. Existing resource diets/food identities are not rewritten.
+- Gen40 alternate bank uses the existing 36 exclusively dive-only
+  secondary tile slots914–949, 512/512 total secondary capacity.
+  Source-native floor quadrants, shelf edges, real reef walls/rock
+  interiors, complete source-art boulder composition and seaweed shapes
+  retain coherent tile boundaries. The boulder composition uses native
+  catalogue halves, not a pairing witnessed on the sampled routes.
+  Existing coral silhouette is retained. The final source-native
+  underwater palette correction is described below. Real
+  solid cells use opaque reef edge/interior art based on actual ready
+  neighboring obstruction (including ready apron and longitude wrap).
+  Walkable shelf trims and transparent flora/coral are distinct from
+  solid rock. Only an isolated proven solid rock core may use the
+  complete boulder overlay. Underwater coastline and hydraulic
+  boundaries remain actual obstructions; a shallow ford is an ordinary
+  escape route, not a fake rock wall.
+- The alternate 1152-byte bank is copied once using the existing
+  FIFO DMA loader after Atlas secondary tiles on gen40 map load,
+  including heap-assisted paths, regardless of dive state. No new
+  tiles, per-frame DMA, extra layer buffer or dive/ascent tile upload.
+  The original 512-glyph bank and every generation<=39 visual word
+  remain exact. Native plant source frame is static for this batch;
+  dedicated animation and ties between plant habitat and environmental
+  food availability remain later ecosystem refinement.
+- Pure geometry stress: 100 seeds × three waterforms and shelf/deep
+  settings, 18,000 parcels /1.8 million cells; 105,651 solid cells
+  (5.9%) unchanged across broader vegetation iteration. All cores
+  cardinally connected within parcel, open perimeter connected,
+  solid classification invariant for clearance3..5, no solids at
+  clearance2, no freshwater marine flora or deep photosynthetic
+  vegetation. Larger plant patches reach 150–260 cells before shore
+  and rock clipping. Independent 17-site host contract freezes old
+  surface words, depth/ford/hydraulic and gen39 bed hashes, includes
+  real river/lake/coast, warm/cold shelf, deep sea, longitude wrap
+  and falls/rapids. Actual river, lake and sea physical witnesses
+  agree between direct classifier, live ready stream, solid query and
+  submerged passability. Native mGBA screenshots and exact binary
+  link evidence follow.
+- A first native run of the new collision/render implementation needed
+  five display frames to publish surface after breath expiration, one
+  beyond the established strict four-frame redraw allowance. The hot
+  collision/LOS path now checks the shared AtlasBed_Formation geometry
+  directly through AtlasBed_SolidAt, refusing parcel margin cells
+  before cached macro lookup and avoiding irrelevant sediment/plant
+  hashes. The independent classifier equivalence suite passed
+  12,254,400 comparisons including depth, latitude, invalid forms,
+  polar bounds and wrapped longitudes. Final native automatic ascent
+  published its surface after two display frames, hardware DMA1,
+  with strict redraw deadline retained. Surface shader restoration,
+  shallow escape and shallow dive refusal are verified.
+- Pre-palette-correction linked candidate SHA256: ROM
+  af8dbd73afe11143b44006921059197dbfba7f78f2ee9f890648c684773e3d4a,
+  ELF 3db938f195468eedf97fc7b25cd923beccfdce67c3485e82e25808e726a92129.
+  EWRAM 258,076/262,144 (4,068 bytes free), IWRAM 28,760/32,768,
+  both unchanged. ROM 27,037,752/33,554,432 (+5,008 from gen39).
+  All 500 linked species (428 land, 72 aquatic) and 540 memberships
+  verified; ARM observer ABI verified. Initial source-timestamp link
+  failed on stale field-map object and was corrected by rebuilding all
+  three changed objects before any native evidence. No save fields.
+- Final independent ready-stream regression: 17 natural sites exact
+  surface hashes; 386 physical solid and 5,064 open diveable cells;
+  120 warm streaming steps at six seams, 3,075 exact cold-replay
+  comparisons, 160 apron checks and no waits. Broad connected
+  passable vegetation reached 259 contiguous tiles. All historical
+  gen3–39 fingerprints preserved over 118,400 general physical
+  samples; gen39 native bed hashes unchanged. Sanitizer, exact
+  art regeneration and all 12 native-loader source contract cases
+  pass. The older asset bank remains byte-identical.
+- Pre-palette-correction mGBA generation40 and generation39 historical
+  New Game marker-only replay both passed the three natural sites:
+  river (22114217,-5532737), lake (7931497,1607618), sea
+  (10760424,1915160). Live BG and actual VRAM words match the
+  expected sourced alternate bank; river displayed 27 actual solid
+  tiles, sea 5. Held D-pad cannot enter a physical submerged core,
+  but surface swimming crosses the same tile and diving into that
+  solid is rejected; gen39 historical swimmer can cross the future
+  rock. Actual freshwater eelgrass crossing at (22114209,-5532744)
+  remains passable. Three natural resident scenes, two same-life
+  movement observations, layer retention, manual/air-expiry ascent
+  and shallow auto-ascent passed. Dedicated dive, aquatic, underwater
+  and map-revamp save/Continue tests also passed. The three paired
+  native comparison screenshots and a separate real eelgrass meadow
+  image come from that intermediate linked binary. The owner rejected the
+  land-colored palette approximation; it was never published. Natural
+  marine coral/kelp encounter has not yet been captured in mGBA:
+  the marine screenshot site has no such plants, but eligibility
+  and fields are verified by pure and actual ready host samples.
+  Do not treat the source-art catalog as a gameplay screenshot.
+- Owner visual review rejected the intermediate tan/pink land palette
+  approximation. Rather than shipping it, the alternate tile bank was
+  rebuilt with the actual native Emerald Underwater source pixel
+  indices and palettes 6–11. The 36 existing slots are still reused;
+  real native shelf/reef edge metatile quadrants and connected solid
+  interior replaced the invented recolored gray bevel. Shallow tone
+  uses native palette11, middle10, deep9; native plant6 and boulder7,
+  coral retains its existing silhouette reindexed to underwater
+  lavender in palette11. Exact source palette data is 96 halfwords.
+  Source-asset regeneration verifies the exact palette colors and
+  native art pixels, opaque solid faces, and all historical 512
+  graphics unchanged. Source colors and gameplay areas retain the
+  original native purple/cobalt aesthetic rather than surface earth
+  tones.
+- Only while gen40 is submerged, existing BG palette banks6–11 load
+  the exact native underwater palette before the normal full redraw.
+  It uses existing unfaded/faded palette buffers and the normal weather
+  pipeline. Submerged BG6–11 are excluded from surface time-of-day
+  color blending, while other BG/OBJ/UI and actual clock behavior
+  remain untouched. On ascent the same banks restore immutable Atlas
+  base palettes, and normal weather/time mapping reapplies. Both
+  graphics reload paths and the secondary palette reload path preserve
+  the active layer and honor the existing skipFaded contract, including
+  menu return. No new persistent RAM, surface metatiles, extra tile
+  slots or per-frame palette allocation. Native loader contracts:
+  12 DMA path combinations and 16 palette reload combinations pass.
+- Corrected palette build SHA256: ROM
+  56544f6b2f334d0eb51ee82afc8627326a693d0d017ac2fe9f8a7bb5ad24197b,
+  ELF 972363b0915e0775ea9af6f6187e6f589a4e9f1cd8fb4c6981e9097d1455bc12.
+  EWRAM 258,076/262,144 (4,068 free), IWRAM 28,760/32,768 unchanged.
+  ROM 27,038,152/33,554,432 (+5,408 from gen39). The previous
+  geometry/solid predicate, 17 natural and historical host hashes,
+  12,254,400 collision equivalences, all 500 linked species, and
+  exact source asset regeneration remained green. Current palette
+  native proof and broad smoke follows.
+- Corrected-palette final native gen40 and gen39 marker-only replay
+  both pass all three exact-coordinate river/lake/marine playtests.
+  There were nine clear submerged hardware palette checks: all 96
+  colors match the original Underwater source, unfaded/visible/VRAM
+  state verified, and 23 surface palette restore checks with actual
+  unfaded Atlas palette restored and normal daylight blend visible,
+  all DMAwait0. The same 27 river and 5 marine visible solid cells,
+  actual submerged collision refusal, surface crossing, rejected dive
+  into rock, passable eelgrass, native resident movement, manual and
+  forced ascent and shallow escape passed. The strict separate dive
+  test confirms two display frames to publish surface after air expiry.
+  Aquatic movement, underwater layer ownership and map-revamp
+  save/Continue pass on the exact corrected binary. Menu reload
+  palette handling is host-tested; no dedicated native palette
+  assertion for a menu-return reload or physical GBA hardware.
+  The corrected three numbered actual comparisons have the native
+  blue-purple/lavender palette; rectilinear rock silhouettes and
+  clustered grid-style vegetation remain a visible limitation.
+- Final corrected native-palette ROM fixed-RTC broad smoke also
+  passed: 276 PASS receipts, 42 physical GEO location receipts and
+  all 29 save/Continue checkpoints, retaining the strict dive
+  hardware redraw deadline. No physical GBA cartridge test.

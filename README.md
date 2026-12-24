@@ -112,7 +112,14 @@ the original Emerald blue palette and live native horizontal foam animation.
 Cave openings are cut into the connected rock face; isolated decorative
 caps are no longer generated in new worlds.
 
-Existing generation-3 through generation-38 worlds keep their original
+Generation 40 gives the submerged layer coherent sandy, silty and rocky
+seabeds with real formations, large eelgrass and kelp beds, warm-water coral,
+and the original Emerald underwater depth palettes and cliff artwork.
+Raised reef and rock cores obstruct
+submerged movement while leaving open swimming corridors; surface swimming
+and the ability to surface safely are unchanged.
+
+Existing generation-3 through generation-39 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

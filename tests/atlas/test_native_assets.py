@@ -9,7 +9,7 @@ manifest=json.loads((R/'assets/atlas-native/manifest.json').read_text())
 assert not (R/'assets/punyworld').exists()
 assert not (R/'dev_scripts/compile_atlas_nature.py').exists()
 for path,digest in manifest['inputs'].items():
-    assert path.startswith(('data/tilesets/primary/general/','data/tilesets/secondary/cave/','data/tilesets/secondary/fortree/','data/tilesets/secondary/pacifidlog/anim/water_currents/'))
+    assert path.startswith(('data/tilesets/primary/general/','data/tilesets/secondary/cave/','data/tilesets/secondary/fortree/','data/tilesets/secondary/pacifidlog/anim/water_currents/','data/tilesets/secondary/underwater/'))
     assert hashlib.sha256((R/path).read_bytes()).hexdigest()==digest
 source=(R/'src/atlas_tiles_data.c').read_text()
 def array(name):
@@ -412,6 +412,77 @@ assert [w>>12 for w in bed]==[4]*24+[10]*4+[1]*8
 # their stable IDs to whichever compiler block happens to be last.
 assert [w&1023 for w in bed]==list(range(914,950))
 assert words_digest(bed)=='c2f1c4b8a76ad765b2ad5a2f7a518b1e5098b0c46b3b9799be8254a7bcc88b06'
+# Entire 512-glyph released Gen39 bank stays byte-exact. Gen40 supplies
+# only an alternate strip at map load, with no new slots or palette edits.
+assert hashlib.sha256(raw).hexdigest()=='254e9c5f4d24769ba204be2252660c4640ccb4c46ef79c6db9dc95197303957b'
+modern_bed=array('gAtlasBedWords40')
+modern_pixels=struct.pack('<288I',*array('gAtlasBedTiles40'))
+modern_manifest=manifest['underwater40']
+assert modern_manifest['first_tile']==914 and modern_manifest['tiles']==36 and modern_manifest['minimum_generation']==40
+assert [w&1023 for w in modern_bed]==list(range(914,950))
+assert [w>>12 for w in modern_bed]==[11]*20+[7]*4+[6]*4+[11]*8
+assert len(modern_pixels)==36*32 and manifest['raw_tiles']==512
+def bed40_index(q,x,y):
+    return (modern_pixels[q*32+y*4+x//2]>>(4*(x%2)))&15
+# No blank pixels in floor/shelf or actual solid reef formations.
+for q in [*range(20),*range(32,36)]:
+    assert all(bed40_index(q,x,y) for y in range(8) for x in range(8))
+# Stock original underwater floor and plant/stone silhouettes, complete
+# native blocks rather than scattered hand-drawn fragments.
+under_path=R/'data/tilesets/secondary/underwater'
+under_tiles=Image.open(under_path/'tiles.png')
+under_native=(under_path/'metatiles.bin').read_bytes()
+def under_source_pixel(role,q,x,y,layer=0):
+    word=struct.unpack_from('<H',under_native,(role-512)*16+(layer*4+q)*2)[0]
+    n=word&511
+    return under_tiles.getpixel((n%16*8+(7-x if word&1024 else x),n//16*8+(7-y if word&2048 else y)))
+# All six native palette banks are copied bit-for-bit. The bank numbers
+# exactly match the original underwater tileset, not surface variants.
+under_palettes=array('gAtlasUnderwaterPalettes40')
+assert modern_manifest['palette_banks']==list(range(6,12))
+assert len(under_palettes)==96
+for bank in range(6,12):
+    for i,line in enumerate((under_path/'palettes'/f'{bank:02d}.pal').read_text().splitlines()[3:19]):
+        r,g,b=(int(v)//8 for v in line.split())
+        assert under_palettes[(bank-6)*16+i]==r|(g<<5)|(b<<10)
+for i,role in enumerate((0x216,0x2a9,0x232)):
+    for q in range(4):
+        for y in range(8):
+            for x in range(8):
+                assert bed40_index(4*i+q,x,y)==under_source_pixel(role,q,x,y)
+for i,(role,q) in enumerate(((0x233,1),(0x232,0),(0x235,0),(0x236,0),
+                            (0x220,1),(0x212,0),(0x208,0),(0x206,0))):
+    for y in range(8):
+        for x in range(8):
+            assert bed40_index(12+i,x,y)==(under_source_pixel(role,q,x,y,1) or under_source_pixel(role,q,x,y))
+weed=Image.open(under_path/'anim/seaweed/0.png')
+coral40_ramp={0:0,7:14,8:13,11:10,12:11,13:12}
+for q in range(4):
+    for y in range(8):
+        for x in range(8):
+            c=weed.getpixel((x+8*(q&1),y+8*(q>>1)))
+            assert bed40_index(24+q,x,y)==(c if c!=8 else 0)
+            sx=(x+8*(q&1))*2; sy=y+8*(q>>1); lx=sx%16
+            assert bed40_index(20+q,x,y)==under_source_pixel(0x296+sx//16,(sy//8)*2+lx//8,lx%8,sy%8,1)
+            old=(raw[(914+28+q-512)*32+y*4+x//2]>>(4*(x%2)))&15
+            assert bed40_index(28+q,x,y)==coral40_ramp[old]
+            assert bed40_index(32+q,x,y)==(under_source_pixel(0x213,q,x,y,1) or under_source_pixel(0x213,q,x,y))
+for first in (20,24,28):
+    colors={bed40_index(first+q,x,y) for q in range(4) for y in range(8) for x in range(8)}
+    assert 0 in colors and len(colors)>=4
+# The dedicated strip is not referenced by any static metatile or other
+# overlay family; ordinary surface/cave rendering cannot see the swap.
+bed_ids=set(range(914,950))
+other_words=primary+metatiles
+for name in ('gAtlasPineWords','gAtlasFordWords','gAtlasLilyWords','gAtlasRegionalWords',
+             'gAtlasGroveWords','gAtlasBiomeWords','gAtlasMarshWords','gAtlasReefWords',
+             'gAtlasSlopeWords','gAtlasHighlandSlopeWords','gAtlasCaveMouthWords',
+             'gAtlasCaveFrameWords','gAtlasCaveCapWords','gAtlasCaveWallRimWords'):
+    other_words+=array(name)
+assert not bed_ids & {w&1023 for w in other_words}
+assert not bed_ids & set(range(flow,flow+16))
+assert not bed_ids & set(range(depth_first,depth_first+8))
+
 assert [w>>12 for w in marsh+reef]==[2]*4+[10]*4+[1]*4+[10]*4
 assert len({w&1023 for w in marsh+reef})==16
 claimed.update(w&1023 for w in regional+grove+biome)
@@ -758,6 +829,101 @@ for role in [887,*range(901,915)]:
 assert any((w&1023)!=0 for w in metatiles[(887-512)*8:(888-512)*8])
 assert (R/'data/layouts/layouts.json').read_text().count('gTileset_AtlasNative')==1
 assert 'gTileset_AtlasNature' not in (R/'src/data/tilesets/headers.h').read_text()
+# Exercise the real normal and heap-assisted map load functions in a
+# source-extraction harness. Verify copy ordering, path coverage, exact
+# size/address, and both historical and non-Atlas tileset exclusion.
+fieldmap_source=(R/'src/fieldmap.c').read_text()
+def load_function(name):
+    match=re.search(r'^(?:static )?void '+name+r'\([^\n]*\)\n\{',fieldmap_source,re.M)
+    assert match,name
+    p=match.end();depth=1
+    while depth:
+        if fieldmap_source[p]=='{':depth+=1
+        elif fieldmap_source[p]=='}':depth-=1
+        p+=1
+    return fieldmap_source[match.start():p]
+load_harness=r'''
+#include <assert.h>
+#include <stdint.h>
+#include <stdbool.h>
+typedef uint16_t u16; typedef uint32_t u32;
+#include "atlas_bed_art.h"
+struct Tileset {bool isCompressed; const void *tiles;};
+struct MapLayout {const struct Tileset *primaryTileset,*secondaryTileset;};
+static const u32 primaryTiles[4096]={0}, oldTiles[4096]={0}, otherTiles[4096]={0};
+static const struct Tileset primary={false,primaryTiles},regular={false,otherTiles};
+const struct Tileset gTileset_AtlasNative={false,oldTiles};
+static unsigned generation,count,submerged; typedef uint8_t bool8;
+static u16 gPlttBufferUnfaded[512],gPlttBufferFaded[512];
+static bool8 AtlasSwim_Submerged(void){return submerged;}
+static unsigned GetNumPalsInPrimary(const struct MapLayout* map){(void)map;return 6;}
+#define NUM_PALS_TOTAL 13
+#define PLTT_SIZE_4BPP 32
+static void CpuCopy16(const void *src,void *dest,unsigned size){__builtin_memcpy(dest,src,size);}
+static void LoadPalette(const void *src,unsigned offset,unsigned size){
+ CpuCopy16(src,&gPlttBufferUnfaded[offset],size);
+ CpuCopy16(src,&gPlttBufferFaded[offset],size);
+}
+static void LoadTilesetPalette(const struct Tileset* tileset,unsigned offset,unsigned size,bool8 skipFaded,unsigned numPalsInPrimary){
+ (void)tileset; (void)numPalsInPrimary;
+ for(unsigned i=offset;i<offset+size/2;i++){
+  gPlttBufferUnfaded[i]=0x1234;
+  if(!skipFaded)gPlttBufferFaded[i]=0x1234;
+ }
+}
+static struct Request {const void *src; unsigned size,dest;} requests[8];
+u16 AtlasWorld_Generation(void){return generation;}
+static unsigned GetNumTilesInPrimary(const struct MapLayout* map){(void)map;return 512;}
+#define NUM_TILES_TOTAL 1024
+static u16 LoadBgTiles(u32 bg,const void* src,u16 size,u16 dest)
+{assert(bg==2 && count<8);requests[count++]=(struct Request){src,size,dest};return count-1;}
+static void DecompressAndCopyTileDataToVram(unsigned bg,const void* src,unsigned size,unsigned dest,unsigned mode)
+{(void)bg;(void)src;(void)size;(void)dest;(void)mode;assert(false);}
+static void DecompressAndLoadBgGfxUsingHeap(unsigned bg,const void* src,unsigned size,unsigned dest,unsigned mode)
+{(void)bg;(void)src;(void)size;(void)dest;(void)mode;assert(false);}
+'''
+load_harness+='\n'.join(load_function(name) for name in ('LoadAtlasBed40','CopyTilesetToVram','CopyTilesetToVramUsingHeap',
+                     'CopySecondaryTilesetToVram','CopySecondaryTilesetToVramUsingHeap','CopyMapTilesetsToVram','LoadSecondaryTilesetPalette'))
+load_harness+=r'''
+int main(void)
+{
+ const struct MapLayout atlas={&primary,&gTileset_AtlasNative}, ordinary={&primary,&regular};
+ for(generation=39;generation<=40;generation++)for(unsigned target=0;target<2;target++)
+ for(unsigned path=0;path<3;path++)
+ {
+  const struct MapLayout *layout=target?&atlas:&ordinary;count=0;
+  if(path==0)CopySecondaryTilesetToVram(layout);
+  else if(path==1)CopySecondaryTilesetToVramUsingHeap(layout);
+  else CopyMapTilesetsToVram(layout);
+  unsigned secondary=(path==2), patch=(target && generation==40);
+  assert(count==secondary+1+patch);
+  if(secondary)assert(requests[0].src==primaryTiles && requests[0].size==16384 && requests[0].dest==0);
+  assert(requests[secondary].src==(target?oldTiles:otherTiles) && requests[secondary].size==16384 && requests[secondary].dest==512);
+  if(patch)assert(requests[secondary+1].src==gAtlasBedTiles40 && requests[secondary+1].size==1152 && requests[secondary+1].dest==914);
+ }
+ for(generation=39;generation<=40;generation++)for(unsigned target=0;target<2;target++)
+ for(submerged=0;submerged<2;submerged++)for(unsigned skip=0;skip<2;skip++)
+ {
+  for(unsigned i=0;i<512;i++)gPlttBufferUnfaded[i]=gPlttBufferFaded[i]=0x7777;
+  LoadSecondaryTilesetPalette(target?&atlas:&ordinary,skip);
+  unsigned swap=target && generation==40 && submerged;
+  for(unsigned i=0;i<512;i++)
+  {
+   unsigned secondary=i>=96 && i<208,bed=i>=96 && i<192;
+   unsigned want=bed && swap?gAtlasUnderwaterPalettes40[i-96]:secondary?0x1234:0x7777;
+   assert(gPlttBufferUnfaded[i]==want);
+   assert(gPlttBufferFaded[i]==(skip?0x7777:want));
+  }
+ }
+}
+'''
+with tempfile.TemporaryDirectory(prefix='atlas-native-bed-load-') as directory:
+    test=Path(directory)/'test.c';exe=Path(directory)/'test'
+    test.write_text(load_harness)
+    subprocess.run(['cc','-std=c99','-Wall','-Wextra','-Werror','-I'+str(R/'tests/atlas/mocks'),
+                    '-I'+str(R/'include'),str(test),str(R/'src/atlas_tiles_data.c'),'-o',str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+
 # Run the compiler in an isolated source fixture, never rewriting a live build.
 with tempfile.TemporaryDirectory(prefix='atlas-native-art-') as directory:
     stage=Path(directory)

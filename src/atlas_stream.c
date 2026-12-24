@@ -2,6 +2,8 @@
 #include "atlas_ford.h"
 #include "atlas_lily.h"
 #include "atlas_swim.h"
+#include "atlas_bed_geometry.h"
+#include "atlas_bed_art.h"
 #include "atlas_hydraulic.h"
 #include "atlas_surface_depth.h"
 #include "atlas_climb.h"
@@ -460,6 +462,79 @@ bool8 AtlasStream_SurfaceWater(const u16 *map,s32 x,s32 y,u16 out[4])
     return AtlasSurfaceDepth_Words(tier,lower,gAtlasSurfaceDepthFirst,out);
 }
 
+/* All current-generation layer users derive from the same ready
+ * surface water and deterministic seabed. The existing macro interpolation
+ * cache provides true ocean-floor height (surface semantics store sea
+ * level, not bottom relief). No hydrology preparation, map mutation,
+ * persistent bed records, or new streaming cache. */
+static s32 BedWorldX40(s32 x)
+{
+    s32 wx=sMapX+x;
+    if (wx<0 || wx>=ATLAS_WORLD_WIDTH)
+    {
+        wx%=ATLAS_WORLD_WIDTH;
+        if (wx<0)wx+=ATLAS_WORLD_WIDTH;
+    }
+    return wx;
+}
+static unsigned BedFloorHeight40(s32 wx,s32 wy,unsigned form)
+{
+    if (form==ATLAS_SEA && gAtlasPlanReady)
+    {
+        struct AtlasPlanSample plan;
+        AtlasPlan_SampleDetail(wx,wy,&plan);
+        return plan.height;
+    }
+    return ATLAS_PLAN_SEA;
+}
+static struct AtlasBedCell BedClassify40(s32 x,s32 y,unsigned form,unsigned distance)
+{
+    s32 wx=BedWorldX40(x),wy=sMapY+y;
+    return AtlasBed_Classify(gAtlasWorldSeed,wx,wy,form,distance,BedFloorHeight40(wx,wy,form));
+}
+static bool8 BedSolidGeometry40(s32 x,s32 y,unsigned form)
+{
+    s32 wx=BedWorldX40(x),wy=sMapY+y;
+    // No reef can occupy the four-wide parcel corridor, so avoid the
+    // cached macro query as well on the majority of open cell edges.
+    unsigned lx=(u32)wx%ATLAS_BED_GRID,ly=(u32)(wy+ATLAS_WORLD_HALF_HEIGHT)%ATLAS_BED_GRID;
+    if (lx<2 || lx>=ATLAS_BED_GRID-2 || ly<2 || ly>=ATLAS_BED_GRID-2)return FALSE;
+    return AtlasBed_SolidAt(gAtlasWorldSeed,wx,wy,form,5,BedFloorHeight40(wx,wy,form));
+}
+
+bool8 AtlasStream_BedGeometry(const u16 *map,s32 x,s32 y,struct AtlasBedCell *bed)
+{
+    if (AtlasWorld_Generation()<40 || !bed) return FALSE;
+    unsigned distance=BankDistance(map,x,y,5);
+    if (!distance) return FALSE;
+    s32 at=Index(sMapX+x,sMapY+y);
+    *bed=BedClassify40(x,y,sSemantics[at]&3,distance);
+    return TRUE;
+}
+
+/* The pure solid predicate is invariant for any bank distance >=3.
+ * Probe a candidate before the bounded dive-depth perimeter; no extra
+ * 4-ring camera depth scans for ordinary movement through open sediment. */
+static bool8 BedSolidCandidate40(const u16 *map,s32 x,s32 y)
+{
+    u16 entry,semantic;
+    return AtlasStream_ReadLocalSemantics(map,x,y,&entry,&semantic)
+        && AtlasHydraulic_Swimmable(entry,semantic)
+        && BedSolidGeometry40(x,y,semantic&3);
+}
+
+bool8 AtlasStream_BedSolid(const u16 *map,s32 x,s32 y)
+{
+    return AtlasWorld_Generation()>=40
+        && BedSolidCandidate40(map,x,y) && AtlasStream_Diveable(map,x,y);
+}
+
+bool8 AtlasStream_SubmergedPassable(const u16 *map,s32 x,s32 y)
+{
+    if (!AtlasStream_Diveable(map,x,y)) return FALSE;
+    return AtlasWorld_Generation()<40 || !BedSolidCandidate40(map,x,y);
+}
+
 // Camera-only bottom view. The gameplay grid remains authoritative for
 // collision, actors, escape to the shallows and surface restoration.
 extern const u16 gAtlasBedWords[36];
@@ -495,6 +570,83 @@ static unsigned BedDistance(const u16 *map, int x, int y)
     return 5;
 }
 
+/* Four mirrored native corner masks, using actual ready submerged
+ * obstruction, never decorative per-tile random outlines. Outside a
+ * ready wet aperture the existing coastal cliff is also an obstruction. */
+static bool8 BedWall40(s32 x,s32 y)
+{
+    // The rendered window's neighboring cell can lie in the ready
+    // apron. Use the exact same ready-water/depth/core predicate there
+    // without indexing the smaller native window beyond its bounds.
+    if (!ReadyWet(x,y)) return TRUE;
+    s32 at=Index(sMapX+x,sMapY+y);
+    unsigned form=sSemantics[at]&3;
+    if (!BedSolidGeometry40(x,y,form)) return FALSE;
+    if (form==ATLAS_RIVER && FordSpan(sMapX+x,sMapY+y,TRUE)) return FALSE;
+    return DepthRingWet(x,y,1) && DepthRingWet(x,y,2);
+}
+
+static unsigned BedCorner40(unsigned walls,unsigned q)
+{
+    static const u8 a[]={0,0,2,2},b[]={3,1,3,1},diagonal[]={7,4,6,5};
+    unsigned edge=(!(walls&(1u<<a[q]))) | (!(walls&(1u<<b[q]))<<1);
+    if (!edge && !(walls&(1u<<diagonal[q])))edge=4;
+    return edge;
+}
+
+static void BedWords40(const u16 *map,s32 x,s32 y,u16 out[8],bool8 wet)
+{
+    struct AtlasBedCell bed={ATLAS_BED_STONE,ATLAS_BED_BARE,0,0};
+    bool8 geometry=wet && AtlasStream_BedGeometry(map,x,y,&bed);
+    bool8 solid=!wet || (geometry && AtlasBed_Solid(bed));
+    if (wet && !geometry) // A shallow ford is an ordinary escape route.
+        bed=(struct AtlasBedCell){ATLAS_BED_SAND,ATLAS_BED_BARE,3,0};
+    unsigned walls=0;
+    if (solid || bed.relief || bed.tone==3)
+    {
+        static const s8 dx[]={0,1,0,-1,1,1,-1,-1},dy[]={-1,0,1,0,-1,1,1,-1};
+        for (unsigned i=0;i<8;i++)
+        {
+            bool8 wall=solid || bed.relief ? BedWall40(x+dx[i],y+dy[i])
+                : !ReadyWet(x+dx[i],y+dy[i]);
+            if (wall)walls|=1u<<i;
+        }
+    }
+    // Actual Emerald Underwater palette banks: shallow/middle/deep
+    // use the source's native purple depth ramps. Substrate detail is
+    // carried by complete native texture quadrants, not land colors.
+    static const u8 floorPalettes[4]={10,9,10,11};
+    unsigned floorPalette=floorPalettes[bed.tone];
+    for (unsigned q=0;q<4;q++)
+    {
+        unsigned base=bed.substrate*4+q,overlay=0;
+        if (solid)
+        {
+            unsigned edge=BedCorner40(walls,q);
+            base=edge ? ATLAS_BED40_REEF_EDGE-1+edge : ATLAS_BED40_REEF_CORE+q;
+            out[q]=gAtlasBedWords40[base] ^ (edge ? q<<10 : 0);
+            if (geometry && bed.feature==ATLAS_BED_ROCK && !(walls&15))
+                overlay=ATLAS_BED40_BOULDER+q;
+        }
+        else
+        {
+            // The open side of a contour uses the very same obstruction
+            // mask, inverted: light, traversable native shelf trim rather
+            // than an opaque solid face on a passable tile.
+            unsigned edge=BedCorner40(walls^255,q);
+            if (edge && (bed.relief || bed.tone==3))
+                out[q]=gAtlasBedWords40[ATLAS_BED40_SHELF-1+edge]^(q<<10);
+            else out[q]=gAtlasBedWords40[base];
+            out[q]=(out[q]&0x0FFF)|(floorPalette<<12);
+            if (bed.feature==ATLAS_BED_EELGRASS || bed.feature==ATLAS_BED_KELP)
+                overlay=ATLAS_BED40_KELP+q;
+            else if (bed.feature==ATLAS_BED_CORAL)
+                overlay=ATLAS_BED40_CORAL+q;
+        }
+        out[q+4]=overlay ? gAtlasBedWords40[overlay] : 0;
+    }
+}
+
 bool8 AtlasStream_Bed(const u16 *map, s32 x, s32 y, u16 out[8])
 {
     if (!sActive || !map || map!=sMap || !out || (u32)x>=35 || (u32)y>=34)
@@ -511,6 +663,11 @@ bool8 AtlasStream_Bed(const u16 *map, s32 x, s32 y, u16 out[8])
     u32 hash=BedHash(wx,wy);
     unsigned form=sSemantics[at]&3;
     bool8 wet=AtlasHydraulic_Swimmable(map[y*35+x],sSemantics[at]);
+    if (AtlasWorld_Generation()>=40)
+    {
+        BedWords40(map,x,y,out,wet);
+        return TRUE;
+    }
     unsigned tone=0, decoration=0;
     if (wet)
     {

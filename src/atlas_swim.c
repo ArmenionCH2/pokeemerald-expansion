@@ -14,17 +14,35 @@ EWRAM_DATA static u32 sSwimFrame[64] = {0};
 EWRAM_DATA static bool8 sSwimming = FALSE;
 EWRAM_DATA static u8 sStrokeClock = 0;
 
-bool8 AtlasSwim_CanEnter(s16 x, s16 y)
+static bool8 SurfaceCanEnter(s16 x, s16 y)
 {
     return (gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_ON_FOOT)
         && AtlasWorld_IsActive() && !AtlasWorld_InCave()
         && AtlasStream_Swimmable(gBackupMapLayout.map, x, y);
 }
 
+bool8 AtlasSwim_CanEnter(s16 x, s16 y)
+{
+    if (!SurfaceCanEnter(x,y)) return FALSE;
+    // The ordinary native water collision exception is still the surface
+    // rule. A real submerged stone mass blocks only a submerged traveler.
+    // Shallow ordinary water remains allowed so the diver can naturally
+    // surface at a bank or ford; all other native collision checks remain.
+    return !AtlasSwim_Submerged() || AtlasWorld_Generation()<40
+        || !AtlasStream_BedSolid(gBackupMapLayout.map,x,y);
+}
+
 bool8 AtlasSwim_RequiresStroke(s16 x, s16 y)
 {
-    return AtlasSwim_CanEnter(x, y)
+    // Animation cadence and shoreline stride depend on surface water,
+    // not on whether the same horizontal position contains a seabed rock.
+    return SurfaceCanEnter(x, y)
         && !AtlasStream_Ford(gBackupMapLayout.map, x, y, NULL);
+}
+static bool8 DiveGround(s16 x,s16 y)
+{
+    return AtlasWorld_Generation()<40 ? AtlasStream_Diveable(gBackupMapLayout.map,x,y)
+        : AtlasStream_SubmergedPassable(gBackupMapLayout.map,x,y);
 }
 
 static unsigned Row(unsigned y)
@@ -83,7 +101,7 @@ bool8 AtlasSwim_ToggleDive(void)
      || gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT) return FALSE;
     const struct Coords16 *feet = &gObjectEvents[gPlayerAvatar.objectEventId].currentCoords;
     if (!AtlasSwim_CanEnter(feet->x,feet->y)
-     || !AtlasStream_Diveable(gBackupMapLayout.map,feet->x,feet->y)
+     || !DiveGround(feet->x,feet->y)
      || !AtlasWildlife_ChangeLayer(ATLAS_LAYER_UNDERWATER))
         return FALSE;
     sDiveTile = *feet;
@@ -180,7 +198,7 @@ void AtlasSwim_Update(void)
     if (sBreath && (feet->x!=sDiveTile.x || feet->y!=sDiveTile.y))
     {
         sDiveTile=*feet;
-        if (!AtlasStream_Diveable(gBackupMapLayout.map,feet->x,feet->y))
+        if (!DiveGround(feet->x,feet->y))
             SurfaceInField();
     }
     if (sBreath && !ArePlayerFieldControlsLocked())

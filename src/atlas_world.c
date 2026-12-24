@@ -1,5 +1,7 @@
 #include "global.h"
 #include "atlas_swim.h"
+#include "atlas_bed_art.h"
+#include "palette.h"
 #include "atlas_hydraulic.h"
 #include "field_camera.h"
 #include "atlas_world.h"
@@ -251,7 +253,9 @@ static enum AtlasDiscoveryTile DiscoveryTile(s32 dx,s32 dy,void *context)
     bool8 water=site->layer!=ATLAS_DISCOVERY_CAVE &&
         (AtlasWorld_Generation() >= 37 ? AtlasHydraulic_Swimmable(tile,semantic) : AtlasSwim_Water(tile));
     if(site->layer==ATLAS_DISCOVERY_UNDERWATER)
-        return water?ATLAS_DISCOVERY_TILE_OPEN:ATLAS_DISCOVERY_TILE_VOID;
+        return !water ? ATLAS_DISCOVERY_TILE_VOID
+            : AtlasStream_BedSolid(gBackupMapLayout.map,cx,cy) ? ATLAS_DISCOVERY_TILE_SOLID
+            : ATLAS_DISCOVERY_TILE_OPEN;
     if((tile&0xC00) && !water)
         return ATLAS_DISCOVERY_TILE_SOLID;
     return ATLAS_DISCOVERY_TILE_OPEN;
@@ -273,7 +277,7 @@ static enum AtlasDiscoverySight DiscoverySight(s32 dx,s32 dy,void *context)
     const struct AtlasDiscoverySite *site=&frame->site;
     if(sDiscoverySeen[dy+ATLAS_DISCOVERY_RADIUS_MAX]&(1u<<(dx+ATLAS_DISCOVERY_RADIUS_MAX)))
         return ATLAS_DISCOVERY_HIDDEN; // already recorded; skip repeated ray
-    return AtlasDiscovery_CheckSight(dx,dy,(dx || dy) && site->layer!=ATLAS_DISCOVERY_UNDERWATER,
+    return AtlasDiscovery_CheckSight(dx,dy,(dx || dy) && (site->layer!=ATLAS_DISCOVERY_UNDERWATER || AtlasWorld_Generation()>=40),
         DiscoveryTile,&frame->site);
 }
 
@@ -421,6 +425,16 @@ void AtlasWorld_Tick(void)
         bool8 bed=AtlasSwim_Submerged();
         if (sBedVisible != bed)
         {
+            if (AtlasWorld_Generation()>=40)
+            {
+                // Only native underwater BG palette banks are exchanged.
+                // No saved palette buffer: the surface source is immutable.
+                // Apply the existing field color-map after restoring it
+                // so the surface's time/weather tint remains identical.
+                LoadPalette(bed ? gAtlasUnderwaterPalettes40 : &gAtlasNaturePalettes[6][0],
+                            6*16,6*16*sizeof(u16));
+                ApplyWeatherColorMapToPals(6,6);
+            }
             // A synchronous full redraw can span a VBlank boundary. Publish
             // completion only after all 1024 buffer entries have been drawn.
             // The normal scheduled BG DMA then publishes them to VRAM.

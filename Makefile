@@ -631,3 +631,8 @@ leafgreen: all
 # Symbol file (`make syms`)
 $(SYM): $(ELF)
 	$(OBJDUMP) -t $< | sort -u | grep -E "^0[2389]" | $(PERL) -p -e 's/^(\w{8}) (\w).{6} \S+\t(\w{8}) (\S+)$$/\1 \2 \3 \4/g' > $@
+
+$(C_BUILDDIR)/atlas_stream.o: include/atlas_bed_geometry.h include/atlas_bed_art.h include/atlas_swim.h
+$(C_BUILDDIR)/fieldmap.o $(C_BUILDDIR)/atlas_world.o: include/atlas_bed_art.h
+$(C_BUILDDIR)/overworld.o: include/atlas_swim.h
+$(C_BUILDDIR)/atlas_swim.o $(C_BUILDDIR)/atlas_field_native.o $(C_BUILDDIR)/atlas_behavior.o $(C_BUILDDIR)/atlas_world.o: include/atlas_swim.h

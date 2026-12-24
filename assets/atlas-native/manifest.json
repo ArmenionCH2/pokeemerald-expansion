@@ -36,6 +36,15 @@
     "data/tilesets/secondary/pacifidlog/anim/water_currents/6.png": "bf3f29970b1e683891d728870282f7b6a735b3093b81fe82ae6b1165d7a8c39b",
     "data/tilesets/secondary/fortree/metatiles.bin": "6b2cca5405514a7c69ad65575ead55ea69d2936bf6a9925ffad8db32c80e06b0",
     "data/tilesets/secondary/fortree/tiles.png": "d366e2c756a226d916b010e2027f851ac912ed43d418e4e5efb419b7cf03fe15",
+    "data/tilesets/secondary/underwater/tiles.png": "1a9a3e32bfdeadca605ac86a9ea3e56fa24aae22fabdb09814990735d56e6410",
+    "data/tilesets/secondary/underwater/metatiles.bin": "04cb7a82f96ba49824463231012b4eaa237e0edda323c26cf988a07f9ccd3b81",
+    "data/tilesets/secondary/underwater/anim/seaweed/0.png": "fa6953cd1633b570c499b129e22ca4fb2c9f1500d70f1f68bddacd692e6bc78f",
+    "data/tilesets/secondary/underwater/palettes/06.pal": "2870f83409a9171a748c4c13a53784168bf24defb4f9f4f878acf7e45fc90f9d",
+    "data/tilesets/secondary/underwater/palettes/07.pal": "906a13fccf922aa353130877c32deb475a611b79422002f5247aac2df20ba0c7",
+    "data/tilesets/secondary/underwater/palettes/08.pal": "06fdfd5ca920d6c8f9a259990fdc7f71b8d8e1123b31e0527f65f8c877262dbe",
+    "data/tilesets/secondary/underwater/palettes/09.pal": "815703c8e7fbdb019c4cd8a5cf327aee3ce63c0a51fde53146b370259dde14dc",
+    "data/tilesets/secondary/underwater/palettes/10.pal": "8662bfae9a2101f34739429448583c5ec17a96744037bbc7919ab9ff994aa961",
+    "data/tilesets/secondary/underwater/palettes/11.pal": "274986f51bba5c118895cb084a0023556a3acec4a1cd8df17273f3494ab773ce",
     "data/tilesets/primary/general/anim/water/0.png": "7d23d5c4d44119df9a8d248fcff6b9e49f86328329cb98eee7bd1cf3efb4574a",
     "data/tilesets/primary/general/anim/water/1.png": "3ed22a92529680b3811a3f43e5b72ed802b4f04ddf1faa60d7ed40c034a5de8a",
     "data/tilesets/primary/general/anim/water/2.png": "c43d46c8ce945d3ed6eebb4c83f488a4d72c0973437aa4835e113ba2a19d3050",
@@ -391,5 +400,57 @@
       "period_frames": 16,
       "source": "General animated water tiles 448,454,456; four feather masks between adjacent depth bands"
     }
+  },
+  "underwater40": {
+    "first_tile": 914,
+    "tiles": 36,
+    "minimum_generation": 40,
+    "roles": {
+      "sand": [
+        0,
+        4
+      ],
+      "silt": [
+        4,
+        4
+      ],
+      "stone": [
+        8,
+        4
+      ],
+      "shelf_edges": [
+        12,
+        4
+      ],
+      "solid_reef_edges": [
+        16,
+        4
+      ],
+      "solid_boulder": [
+        20,
+        4
+      ],
+      "seaweed": [
+        24,
+        4
+      ],
+      "coral": [
+        28,
+        4
+      ],
+      "solid_reef_interior": [
+        32,
+        4
+      ]
+    },
+    "palette_banks": [
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "source": "Underwater 0x216/0x2A9/0x232 sediment, 0x232..236 native shelf, 0x206/0x208/0x212/0x213/0x220 reef, complete 0x296+0x297 native boulder, 0x201/0x281 native seaweed frame0; existing Atlas coral silhouette recolored to source palette11. Exact original palette banks6\u201311 while submerged; same 36 slots, Gen40 tileset load only."
   }
 }

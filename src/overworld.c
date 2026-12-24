@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_actor_runtime.h"
 #include "atlas_world.h"
+#include "atlas_swim.h"
 #include "atlas_place.h"
 #include "overworld.h"
 #include "battle_pyramid.h"
@@ -1804,6 +1805,8 @@ void UpdateAltBgPalettes(u16 palettes)
     u32 i = 1;
     if (!MapHasNaturalLight(gMapHeader.mapType))
         return;
+    if (AtlasWorld_IsActive() && AtlasWorld_Generation()>=40 && AtlasSwim_Submerged())
+        palettes &= ~(0x3Fu<<6); // Native underwater banks own their palette.
     palettes &= ~((1 << GetNumPalsInPrimary(gMapHeader.mapLayout)) - 1) | primary->swapPalettes;
     palettes &= ((1 << GetNumPalsInPrimary(gMapHeader.mapLayout)) - 1) | (secondary->swapPalettes << GetNumPalsInPrimary(gMapHeader.mapLayout));
     palettes &= PALETTES_MAP ^ (1 << 0); // don't blend palette 0, [13,15]
@@ -1837,6 +1840,17 @@ void UpdatePalettesWithTime(u32 palettes)
                 palettes &= ~(mask);
         }
 
+    // Actual Emerald underwater maps do not receive surface day/night
+    // lighting. Keep the loaded underwater BG colors stable, but retain
+    // ordinary clock/encounter behavior, other BG, OBJ and UI palettes.
+    if (AtlasWorld_IsActive() && AtlasWorld_Generation()>=40 && AtlasSwim_Submerged())
+    {
+        u32 bedMask=palettes & (0x3Fu<<6);
+        for (i=6;i<12;i++)
+            if (bedMask&(1u<<i))
+                CpuFastCopy(gPlttBufferUnfaded+i*16,gPlttBufferFaded+i*16,PLTT_SIZE_4BPP);
+        palettes &= ~(0x3Fu<<6);
+    }
     palettes &= PALETTES_MAP | PALETTES_OBJECTS; // Don't blend UI pals
     if (!palettes)
         return;

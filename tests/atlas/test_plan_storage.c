@@ -81,11 +81,13 @@ static const u32 expected[][3] = {
     {0xf9b88878u, 0xc522e71eu, 0x64bd7899u}, /* g38 seed 3833228140 */
     {0x64ea2206u, 0x9ec8ab7cu, 0x7c1c0295u}, /* g39 retains g38 macro planner */
     {0xf9b88878u, 0xc522e71eu, 0x64bd7899u}, /* g39 seed 3833228140 */
+    {0x64ea2206u, 0x9ec8ab7cu, 0x7c1c0295u}, /* g40 retains g39 macro planner */
+    {0xf9b88878u, 0xc522e71eu, 0x64bd7899u}, /* g40 seed 3833228140 */
 };
 int main(void)
 {
     const u32 seeds[] = {42, 3833228140u};
-    for (u16 generation=ATLAS_GENERATION_LEGACY; generation<=39; generation++)
+    for (u16 generation=ATLAS_GENERATION_LEGACY; generation<=40; generation++)
     for (unsigned s=0;s<2;s++)
     {
         assert(AtlasWorld_SetGeneration(generation));
