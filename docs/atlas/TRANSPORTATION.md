@@ -320,5 +320,4 @@ passed 21/21 held field positions, peak seven marks per display frame,
 independent layers, pins, map and native Continue (21.447s).
 The repaired observer waited 23,955 instructions at the former failure
 frame 5073, without extra display frames (max observed 59,142).
-The complete broad smoke above is verified on the pre-token ROM;
-the token-enabled full replay has been launched separately.
+The complete fixed-RTC broad smoke subsequently passed **on the exact final token-enabled ROM** as well (exit 0, all 29 native saves and Continue operations). At frame 235157, the native cave journal grew from 36 to 40 bytes against its 967-byte budget (964 - 36 + 40 = 968), evicting exactly the minimum oldest 23-byte surface record, leaving 945 bytes. Forty exact cave writes preserved every surviving exact record and all permanent layer masks; cave Continue (18.769s), ladder return, separate archive and final taiga Continue (22.067s) all passed. The focused map-revamp observer used 14 bounded publication waits, maximum 59,142 native instructions within the same display frame, with 21/21 positions and peak seven new tiles per display frame.
