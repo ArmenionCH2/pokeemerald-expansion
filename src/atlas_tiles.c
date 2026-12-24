@@ -265,6 +265,38 @@ static u16 Tree(s32 x,s32 y,u16 floor)
     }
     return AtlasVegetation_Result(floor,valid);
 }
+/* A narrow proposal is tentative until the whole physical frame agrees.
+ * Point and FillRow paths share the exact halo predicate with the sampled
+ * streaming ring. Reading Describe cannot recursively resolve a mouth. */
+static bool8 CaveFrame45(s32 x,s32 y)
+{
+    u16 halo[25],jambs[2],floor;
+    for(unsigned i=0;i<25;i++)
+    {
+        halo[i]=AtlasTiles_Describe(x+(s32)(i%5)-2,y+(s32)(i/5)-2,&floor);
+        if(i==11)jambs[0]=floor;
+        else if(i==13)jambs[1]=floor;
+    }
+    return AtlasCaveArt_Frame45(x,y,halo,jambs,0);
+}
+
+/* A crown is one new solid rock cell in the already-qualified upper
+ * plateau. Keep it physically cardinally attached to the accepted mouth;
+ * the actual lower walkway is never changed. */
+static bool8 CaveCrown45(s32 x,s32 y,u16 entry)
+{
+    u16 halo[25],floor,cells[9];
+    AtlasTiles_Describe(x,y+1,&floor);
+    if(!AtlasCaveArt_Proposal(floor))return FALSE;
+    u16 mouth=floor;
+    for(unsigned i=0;i<9;i++)
+        cells[i]=AtlasTiles_Describe(x+(s32)(i%3)-1,y+(s32)(i/3),&floor);
+    if(!AtlasCaveArt_Mouth(mouth,cells) || !CaveFrame45(x,y+1))return FALSE;
+    for(unsigned i=0;i<25;i++)
+        halo[i]=AtlasTiles_Describe(x+(s32)(i%5)-2,y+(s32)(i/5)-2,&floor);
+    return AtlasCaveArt_Crown45(x,y,halo,entry,TRUE);
+}
+
 /* Reinterpret only the visible facing of an actual connected wall.
  * The mouth and each possible intermediate retain original collision,
  * elevation, material semantics and pass reservations. */
@@ -282,7 +314,8 @@ static bool8 CaveFace39(s32 x,s32 y)
         AtlasTiles_Describe(mx,my,&floor);
         if (!AtlasCaveArt_Proposal(floor)) continue;
         for (unsigned i=0;i<9;i++) cells[i]=AtlasTiles_Describe(mx+(s32)(i%3)-1,my+(s32)(i/3)-1,&ignored);
-        if (!AtlasCaveArt_Mouth(floor,cells)) continue;
+        if (!AtlasCaveArt_Mouth(floor,cells)
+            || (AtlasWorld_Generation()>=45 && !CaveFrame45(mx,my))) continue;
         unsigned end=w*(dy+1)-1,solid=1|(1u<<end);
         for (unsigned p=1;p<end;p++)
         {
@@ -303,6 +336,12 @@ static u16 CaveShoulder(s32 x,s32 y,u16 entry,const u16 semantics[9],const u16 f
 {
     if (AtlasWorld_Generation() < 38) return entry;
     u16 center=semantics[4];
+    if (AtlasWorld_Generation()>=45 && (entry&1023)==ATLAS_CAVE_MOUTH
+        && !CaveFrame45(x,y))
+        return AtlasTiles_Render(floors[4]&~PACK_COLLISION(2),semantics);
+    if(AtlasWorld_Generation()>=45 && AtlasCaveArt_CapCandidate(entry,center)
+        && AtlasCaveArt_Proposal(floors[7]) && CaveCrown45(x,y,entry))
+        return AtlasCaveArt_CrownEntry45();
     if (AtlasWorld_Generation() >= 39)
         return AtlasCaveArt_Shoulder(entry,center) && CaveFace39(x,y) ? AtlasCaveArt_RockShoulder(entry) : entry;
     if (AtlasCaveArt_CapCandidate(entry,center) && AtlasCaveArt_Proposal(floors[7]))
@@ -379,7 +418,9 @@ void AtlasTiles_FillRow(u16 *dest, s32 x, s32 y, u16 width)
                         AtlasVegetation_IsBoulder(floor) ? Boulder(x+col,y,floor) : AtlasTiles_Render(floor, nine);
         if (AtlasWorld_Generation() >= 38 && !AtlasVegetation_IsTree(floor) && !AtlasVegetation_IsMarsh(floor)
             && !AtlasVegetation_IsBoulder(floor)
-            && (AtlasCaveArt_Shoulder(dest[col],nine[4]) || (AtlasWorld_Generation()==38 && AtlasCaveArt_CapCandidate(dest[col],nine[4]))))
+            && (AtlasCaveArt_Shoulder(dest[col],nine[4]) || (AtlasWorld_Generation()==38 && AtlasCaveArt_CapCandidate(dest[col],nine[4]))
+                || (AtlasWorld_Generation()>=45 && ((dest[col]&1023)==ATLAS_CAVE_MOUTH
+                    || (AtlasCaveArt_CapCandidate(dest[col],nine[4]) && AtlasCaveArt_Proposal(floors[2][col+1]))))))
         {
             u16 proposals[9];
             for (dy=0;dy<3;dy++)for (dx=0;dx<3;dx++) proposals[dy*3+dx]=floors[dy][col+dx];

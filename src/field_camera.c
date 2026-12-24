@@ -2,6 +2,7 @@
 #include "atlas_ford.h"
 #include "atlas_cave.h"
 #include "atlas_cave_art.h"
+#include "atlas_cave_facade_art.h"
 #include "atlas_vegetation.h"
 #include "atlas_cascade_art.h"
 #include "atlas_native_fall_art.h"
@@ -293,6 +294,24 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         }
     }
     u16 metatileId = MapGridGetMetatileIdAt(x, y);
+    // Generation45 uses authored Emerald brow/threshold words on an
+    // actual qualified cave and its verified solid front only. Match
+    // physical material and leave the walk-in approach entirely alone.
+    if (surface && AtlasWorld_Generation()>=45
+        && (metatileId==ATLAS_CAVE_MOUTH || AtlasTiles_IsCliff(metatileId)))
+    {
+        struct AtlasCaveFacade45 frame;
+        struct AtlasCaveFacadeArt45 art;
+        if (AtlasStream_CaveFacade45(gBackupMapLayout.map,x,y,&frame)
+            && AtlasCaveFacade45_Select(&frame,&art))
+        {
+            u16 words[8];
+            AtlasCaveFacade45_Words(&art,gTileset_General.metatiles,
+                gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,words);
+            DrawMetatile(METATILE_LAYER_TYPE_COVERED,words,offset);
+            return;
+        }
+    }
     // Restore the actual cliff face beneath the portal aperture. The
     // transparent shadow occupies only the existing blocking mouth cell;
     // native terrain ID, collision, anchor and interaction remain intact.

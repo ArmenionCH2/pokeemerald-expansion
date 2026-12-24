@@ -1012,6 +1012,89 @@ header and manifest diff. The PNG preview and detailed role index go to `build/a
   Run `python3 dev_scripts/test_atlas_emulator.py --tour caves` on a fresh
   game to walk to the farthest open tile, save, cold Continue, walk back,
   climb the ladder and compare the returned surface chunk.
+  **Generation 45 entrance framing.** The owner identified the Gen44 mouth
+  as a tiny hole drawn on a thin gray cliff ledge. Source-derived Emerald
+  examples (Route116 west/east Rusturf Tunnel, Route106 Granite Cave,
+  Route114/115 Meteor Falls, Ever Grande Victory Road, and Jagged Pass)
+  show connected opaque side faces and a clear arch leading onto a dry
+  approach. Regular General art uses 0x09F/0x0A7 (Route106 0x064/0x0A7);
+  the more elaborate Jagged Pass volcanic arch is a specialized local
+  motif, not a generic cave stamp. The original native tile words,
+  opaque glyphs, palette, warp locations and surrounding collision are
+  independently verified against source map layouts.
+  Use real physical cliff support on both sides of a new entrance, a
+  genuinely higher backing surface and a lower walkable approach. A
+  connected upper solid row can support the full native two-row arch.
+  The first compact implementation was proved in actual native gameplay,
+  but looked too squat relative to the source. The follow-up evaluates
+  only a supported integral crown immediately above an admitted mouth,
+  using the proven same-tier walking detour rule. If the physical
+  bypass cannot be proven, fit the native glyphs within the actual
+  one-row cliff. Never paint an opaque roof over walkable ground or add
+  an isolated decorative boulder. Keep the existing
+  directed step-to-enter/exit lifecycle and deterministic interior.
+  The new rules are generation-scoped; older cave anchors, geography
+  and save behavior remain unchanged. See the dedicated acceptance
+  contracts for the placed and rendered results.
+  **Gen45 host and native results.** Seven surveyed worlds find a
+  genuinely supported, now full-height entrance on their first normal
+  Cave GEO search (51–678 steps before the crown pass; final search
+  retains those exact mouths). The old selection had unsupported
+  single-sided openings. A bounded sampled stencil checks both actual
+  solid jambs, higher backing and dry approach; the optional natural or
+  safe integral exposed-rock crown uses the same-tier detour rule and
+  a four-unit reciprocal ordinal grade bound. The only new blockers
+  are individually admitted crown cells directly north of a real framed
+  mouth. Independent tests verify 9 such cells over eight 19×19 site
+  windows, preserving every old cardinal route by actual dry detours,
+  unchanged height/water/semantic/floor, and exclusive crown collision.
+  Another physical contract covers 11 actual mouths, eight rejected
+  isolated old mouths, ten qualified new crowns, 6,510 direct/row/
+  streamed/wrapped geometry comparisons and 336 warm camera steps.
+  Sampled and READY decisions agree; mouth publication waits for its
+  crown dependencies. Extra frontier work is restricted to the relevant
+  seeded cave column; ordinary 7×7 sample render fan is preserved.
+  Host history freezes 2,527 local Gen44 terrain cells and actual
+  cave-anchor interiors; broader oracle freezes 134,400 historical
+  physical tiles through Gen44. 5,184 physical facade mask/material
+  fixtures and 16 rounded roof cases prove exact native source words
+  and material-matched floors, including deferred neighbors. Original
+  0x09F/0x064 plus 0x0A7 arch and 0xE0 rounded exposed upper quarters
+  use resident General graphics; brown stone palette3 for grass/sand,
+  gray stone palette8 for exposed rock/snow. No palette/VRAM additions.
+  The physical dimensions, collision and resource budgets are not
+  inferred from a rendered icon.
+
+  Exact final production ROM SHA256
+  `596cf0e96214afdad6135ba244225ae9d3f496fe4f70818cd24e8aadc3f194d6`;
+  ELF `96fffb485d2f91e4a1384da3ba4169c9ed8c785b72f64fbb51425c12fc4d1606`.
+  Two natural mGBA scenes at the same before/after sites:
+  - Seed2928217779 mouth (2087191,3191946): full two-row arch with
+    one actually exposed rounded corner, seven native lower shoulders
+    and one additional upper face. Real 36-step walking approach to
+    crown, held input blocked, two-step bypass and exact reverse.
+    Cold Continue inside 18.668s, outside 24.545s.
+  - Seed1571784640 mouth (2922085,3617562): full arch with both
+    exposed upper corners rounded, twelve real native shoulder faces.
+    62-step access, held inputs against the crown and its flank,
+    safe two-step bypass and exact reverse. Cold Continue inside
+    18.919s, outside 24.880s.
+  Both pass automatic north-step entry and exit with no A press or
+  held-key bounce, exact cave anchor and all 400 surface entries after
+  return and cold Continue. Actual screenshots show gray exposed stone
+  on these rocky highlands; not every cave is gray. Earlier compact
+  candidate also passed playthrough, but was visually too squat, so
+  the supported two-row crown was implemented and retested. EWRAM
+  258,588/262,144 B (3,556 free), IWRAM 28,760/32,768 B, ROM
+  27,082,640/33,554,432 B. No extra linked RAM. Physical GBA remains
+  untested. Final exact ROM passed all 276 native smoke receipts,
+  29 save completions and 29 cold Continues; additional native dive,
+  aquatic, independent underwater wildlife, map and elevated-waterfall
+  tours passed. Both historical Gen44 cave tours pass on the final
+  disposable generation-marker replay. ARM observer ABI, linked
+  500-species roster, historical rock frames, stream frontier, cave
+  geometry, original asset provenance and waterfall host regressions pass.
+  CI includes the two current and two historical cave-landform tours.
   Existing versions 3 through 29 retain their original
   algorithms, checksums and walkability. Never retag an existing world to add trees
   or upgrade terrain.

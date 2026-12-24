@@ -644,6 +644,51 @@ for tileset,role,bank in [('fallarbor',0x261,11),('lavaridge',0x25E,10)]:
     words=struct.unpack_from('<8H',(R/f'data/tilesets/secondary/{tileset}/metatiles.bin').read_bytes(),(role-512)*16)
     assert words[:4]==tuple((bank<<12)|glyph for glyph in (0xB0,0xB1,0xC0,0xC1))
 
+# Gen45's ordinary cave aperture can reuse General's original full-height
+# two-metatile motif without a new secondary graphic. Prove both the real
+# authored rock/walkable-floor neighbors and the resident native glyphs;
+# the Atlas map retains its own collision, elevation and portal identity.
+cave_layouts={l['name']:l for l in json.loads((R/'data/layouts/layouts.json').read_text())['layouts']}
+for name,x,y,top in [('Route116',47,8,0x09F),('Route116',65,10,0x09F),
+                      ('Route106',48,16,0x064),('EverGrandeCity',18,41,0x09F),
+                      ('EverGrandeCity',18,27,0x09F)]:
+    layout=cave_layouts[name+'_Layout']
+    w,h=layout['width'],layout['height']
+    entries=struct.unpack_from(f'<{w*h}H',(R/layout['blockdata_filepath']).read_bytes())
+    at=lambda dx,dy:entries[(y+dy)*w+x+dx]
+    assert at(0,0)&1023==0x0A7 and at(0,-1)&1023==top
+    assert at(0,-1)&0xC00 and at(-1,0)&0xC00 and at(1,0)&0xC00
+    assert not at(0,1)&0xC00 and not at(0,0)&0xC00
+    assert any(ev['x']==x and ev['y']==y for ev in json.loads((R/f'data/maps/{name}/map.json').read_text())['warp_events'])
+for role,words in [(0x09F,[0x3097,0x3098,0x30A0,0x30A1]),
+                   (0x064,[0x3082,0x3083,0x30A0,0x30A1]),
+                   (0x0A7,[0x30B0,0x30B1,0x30C0,0x30C1])]:
+    assert native[role*8:role*8+8]==tuple(words+[0]*4)
+    assert all((word&1023)<432 and word>>12==3 for word in words)
+    # All aperture pixels are opaque, resident, nonanimated primary glyphs.
+    for word in words:
+        assert all(index_at(word,x,y)>0 for x in range(8) for y in range(8))
+for crown in (0x09F,0x064):
+    # The connected dark opening crosses the exact metatile border. A
+    # padded base takes the opening to the ordinary ground threshold.
+    rows=[{x for x in range(16)
+           if index_at(native[role*8+((y//8)*2+x//8)],x%8,y%8)==8}
+          for role in (crown,0x0A7) for y in range(16)]
+    assert all(not row for row in rows[:11])
+    assert rows[11]==set(range(4,12))
+    assert rows[15]==rows[16]==set(range(1,15))
+    assert all(row for row in rows[11:30]) and not rows[31]
+    assert all(a&b for a,b in zip(rows[11:29],rows[12:30]))
+atlas_primary_header=re.search(r'gTileset_AtlasPrimary\s*=\s*\{(.*?)\};',headers,re.S)[1]
+assert '.tiles = gTilesetTiles_General' in atlas_primary_header
+assert '.palettes = gAtlasNaturePalettes' in atlas_primary_header
+# Native palette 3 provides the original exterior rock color and dark
+# door contour. Atlas preserves that exact 5-bit bank; no replacement
+# palette or visual asset RAM needs to be allocated.
+palette3=[tuple(int(v)//8 for v in line.split()) for line in
+          (R/'data/tilesets/primary/general/palettes/03.pal').read_text().splitlines()[3:19]]
+assert array('gAtlasNaturePalettes')[48:64]==[r|(g<<5)|(b<<10) for r,g,b in palette3]
+
 # Reconstruct each foreground from its compiled words, including hardware
 # flips. A complete plant has grass around its perimeter, a tapered crown,
 # a dark trunk at its foot and one continuous silhouette.

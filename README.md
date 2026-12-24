@@ -155,7 +155,14 @@ plunge pool, and connected native Emerald cliff and water edges.
 The same **Elevated waterfall** inspection finds qualified terrain,
 with a safe viewing shelf and a real walkable uphill ramp.
 
-Existing generation-3 through generation-43 worlds keep their original
+Generation 45 refines cave placement and cliff framing. A new cave
+requires connected real rock jambs and a raised backing surface. Where
+the plateau supports an independently verified walking detour, a
+single connected solid rock crown enables the taller native cave arch
+with rounded corners. Otherwise the compact doorway remains. Select
+**Cave** in GEO TP; walk into it normally without pressing A.
+
+Existing generation-3 through generation-44 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

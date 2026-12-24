@@ -10,6 +10,7 @@
 #include "atlas_gorge_ramp_art.h"
 #include "atlas_cave.h"
 #include "atlas_cave_art.h"
+#include "atlas_cave_facade_art.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
 #include "atlas_plan.h"
@@ -934,6 +935,69 @@ static bool8 GroundOverlay(const u16 *map, s32 x, s32 y, u16 id, u16 out[4], boo
     return tag && AtlasFoliage_Biome(wx,wy,id,cells,biomes[tag],out);
 }
 
+/* Physical admission uses only sampled data so a preview cannot depend on
+ * whether either wall has already published its final native tile. */
+static bool8 ReadCaveFrame45(s32 x,s32 y,u16 halo[25],u16 jambs[2],unsigned *ready)
+{
+    *ready=0;
+    for(unsigned i=0;i<25;i++)
+    {
+        s32 at=Index(x+(s32)(i%5)-2,y+(s32)(i/5)-2);
+        if(at<0 || !(sEntries[at]&SAMPLED))return FALSE;
+        halo[i]=sSemantics[at];
+        if(i==11 || i==13)
+        {
+            unsigned side=i==13;
+            jambs[side]=sEntries[at]&0x3FFF;
+            if(sEntries[at]&READY)*ready|=1u<<side;
+        }
+    }
+    return TRUE;
+}
+static bool8 CaveFrame45(s32 x,s32 y,bool8 *qualified)
+{
+    u16 halo[25],jambs[2];unsigned ready;
+    if(!ReadCaveFrame45(x,y,halo,jambs,&ready))return FALSE;
+    *qualified=AtlasCaveArt_Frame45(x,y,halo,jambs,ready);
+    return TRUE;
+}
+/* Return FALSE only for missing sampled dependencies. A raw mouth
+ * proposal is not enough: use the same Gen45 frame certificate. */
+static bool8 CaveCrown45(s32 x,s32 y,bool8 *eligible)
+{
+    *eligible=FALSE;
+    s32 cap=Index(x,y),mouth=Index(x,y+1);
+    if(cap<0 || mouth<0 || !(sEntries[cap]&SAMPLED) || !(sEntries[mouth]&SAMPLED))return FALSE;
+    if(!AtlasCaveArt_Proposal(sEntries[mouth]))return TRUE;
+    bool8 qualified;
+    if(!CaveFrame45(x,y+1,&qualified))return FALSE;
+    if(!qualified)return TRUE;
+    u16 halo[25];
+    for(unsigned i=0;i<25;i++)
+    {
+        s32 at=Index(x+(s32)(i%5)-2,y+(s32)(i/5)-2);
+        if(at<0 || !(sEntries[at]&SAMPLED))return FALSE;
+        halo[i]=sSemantics[at];
+    }
+    *eligible=AtlasCaveArt_Crown45(x,y,halo,sEntries[cap]&0x3fff,!!(sEntries[cap]&READY));
+    return TRUE;
+}
+bool8 AtlasStream_CaveRoof45(const u16 *map,s32 mouthX,s32 mouthY)
+{
+    if(AtlasWorld_Generation()<45 || !sActive || !map || map!=sMap
+        || (u32)mouthX>=35 || (u32)mouthY>=34
+        || ReadyEntry(mouthX,mouthY)!=(0x3400|ATLAS_CAVE_MOUTH)
+        || map[mouthY*35+mouthX]!=(0x3400|ATLAS_CAVE_MOUTH))return FALSE;
+    s32 wx=sMapX+mouthX,wy=sMapY+mouthY;
+    u16 halo[25],jambs[2];unsigned ready;
+    s32 north=Index(wx,wy-1);
+    if(north<0 || !(sEntries[north]&SAMPLED) || !ReadCaveFrame45(wx,wy,halo,jambs,&ready)
+        || !AtlasCaveArt_Frame45(wx,wy,halo,jambs,ready))return FALSE;
+    bool8 cap=FALSE;
+    return AtlasCaveArt_Roof45(wx,wy,halo,sEntries[north]&0x3fff,!!(sEntries[north]&READY))
+        || (CaveCrown45(wx,wy-1,&cap) && cap);
+}
+
 bool8 AtlasStream_CaveArt(const u16 *map, s32 x, s32 y, u16 *base)
 {
     if (!base || !sActive || !map || map != sMap || (u32)x >= 35 || (u32)y >= 34)
@@ -952,6 +1016,155 @@ bool8 AtlasStream_CaveArt(const u16 *map, s32 x, s32 y, u16 *base)
     if (!AtlasCaveArt_Cliff(cells, base)) return FALSE;
     if (AtlasWorld_Generation() >= 38) *base = AtlasCaveArt_RockBase(*base);
     return TRUE;
+}
+
+/* Resolve only an already sampled, ordinary local cell. Camera prefetch
+ * can see a ready rock jamb just before its neighboring mouth/roof is
+ * published; recomposing sampled physical data yields the same answer
+ * without a cache repair, terrain query or new map write. Pending cover
+ * (tree crowns, marsh and boulders) cannot prove an open or solid edge. */
+static bool8 CaveFacadeCell45(s32 wx,s32 wy,u16 *entry,u16 *sem)
+{
+    s32 at=Index(wx,wy);
+    if(at<0 || !(sEntries[at]&SAMPLED))return FALSE;
+    *sem=sSemantics[at];
+    *entry=sEntries[at]&0x3FFF;
+    if(sEntries[at]&READY)return TRUE;
+    if(AtlasVegetation_IsTree(*entry) || AtlasVegetation_IsMarsh(*entry)
+        || AtlasVegetation_IsBoulder(*entry))return FALSE;
+    u16 cells[9];
+    for(unsigned i=0;i<9;i++)
+    {
+        s32 n=Index(wx+(s32)(i%3)-1,wy+(s32)(i/3)-1);
+        if(n<0 || !(sEntries[n]&SAMPLED))return FALSE;
+        cells[i]=sSemantics[n];
+    }
+    *entry=AtlasTiles_Render(*entry,cells);
+    bool8 cap=FALSE;
+    if(AtlasCaveArt_CapCandidate(*entry,*sem) && CaveCrown45(wx,wy,&cap) && cap)
+        *entry=AtlasCaveArt_CrownEntry45();
+    return TRUE;
+}
+
+/* The ±6 interval can cross two native 16-cell cave-column strips,
+ * or their shortened longitude-seam neighbor. Hash only the center and
+ * two endpoints instead of scanning each coordinate of every cliff. */
+static unsigned CaveFacadeColumns45(s32 wx,s8 offsets[3])
+{
+    unsigned count=0;
+    if(wx<0)wx+=ATLAS_WORLD_WIDTH;
+    if(wx>=ATLAS_WORLD_WIDTH)wx-=ATLAS_WORLD_WIDTH;
+    static const s8 reach[]={0,-ATLAS_CAVE45_SIDE_REACH,ATLAS_CAVE45_SIDE_REACH};
+    for(unsigned i=0;i<3;i++)
+    {
+        s32 sample=wx+reach[i];
+        if(sample<0)sample+=ATLAS_WORLD_WIDTH;
+        if(sample>=ATLAS_WORLD_WIDTH)sample-=ATLAS_WORLD_WIDTH;
+        s32 candidate=AtlasCave_Column(sample,gAtlasWorldSeed);
+        if(candidate>=ATLAS_WORLD_WIDTH)continue;
+        s32 delta=candidate-wx;
+        if(delta>ATLAS_WORLD_WIDTH/2)delta-=ATLAS_WORLD_WIDTH;
+        if(delta< -ATLAS_WORLD_WIDTH/2)delta+=ATLAS_WORLD_WIDTH;
+        if(delta< -ATLAS_CAVE45_SIDE_REACH || delta>ATLAS_CAVE45_SIDE_REACH)continue;
+        bool8 duplicate=FALSE;
+        for(unsigned j=0;j<count;j++)if(offsets[j]==delta)duplicate=TRUE;
+        if(!duplicate)offsets[count++]=delta;
+    }
+    // Few candidates; prefer the smallest absolute coordinate distance.
+    for(unsigned i=1;i<count;i++)
+    {
+        s8 d=offsets[i]; unsigned j=i;
+        while(j && (offsets[j-1]<0?-offsets[j-1]:offsets[j-1])>(d<0?-d:d))
+        { offsets[j]=offsets[j-1]; j--; }
+        offsets[j]=d;
+    }
+    return count;
+}
+
+bool8 AtlasStream_CaveFacade45(const u16 *map,s32 x,s32 y,struct AtlasCaveFacade45 *out)
+{
+    u16 entry,sem;
+    if(AtlasWorld_Generation()<45 || !out
+        || !AtlasStream_ReadLocalSemantics(map,x,y,&entry,&sem))return FALSE;
+    bool8 self=(entry==(0x3400|ATLAS_CAVE_MOUTH));
+    if(!self && !AtlasCaveArt_Face(entry,sem))return FALSE;
+    s32 wx=sMapX+x,wy=sMapY+y;
+    // Nearest candidate column first. Bound the true same-row face
+    // farther than the old ±2 recolor, otherwise a long genuine cliff
+    // abruptly changes back to the thin gray contour next to its mouth.
+    // The scan walks only sampled geometry; a gap ends this owner.
+    s8 offsets[3]={0};
+    unsigned count=self?1:CaveFacadeColumns45(wx,offsets);
+    for(unsigned lane=0;lane<count;lane++)
+    {
+        s32 dx=offsets[lane];
+        unsigned width=(dx<0?-dx:dx)+1;
+        s32 step=dx<0?-1:1;
+        for(unsigned dy=0;dy<=(!self && width<=3);dy++)
+        {
+            if(!self && !dx && !dy)continue;
+            s32 mx=wx+dx,my=wy+dy,at=Index(mx,my);
+            if(at<0 || !(sEntries[at]&SAMPLED))continue;
+            u16 proposal=sEntries[at]&0x3FFF;
+            if(!AtlasCaveArt_Proposal(proposal))continue;
+            // A READY owner must still be the original native doorway,
+            // never a stale changed map cell or rejected physical proposal.
+            if(sEntries[at]&READY)
+            {
+                s32 lx=mx-sMapX,ly=my-sMapY;
+                if(proposal!=(0x3400|ATLAS_CAVE_MOUTH)
+                    || ((u32)lx<35 && (u32)ly<34 && map[ly*35+lx]!=proposal))continue;
+            }
+            u16 halo[25],jambs[2];unsigned ready;
+            if(!ReadCaveFrame45(mx,my,halo,jambs,&ready)
+                || !AtlasCaveArt_Frame45(mx,my,halo,jambs,ready))continue;
+            s32 north=Index(mx,my-1);
+            bool8 cap=FALSE;
+            bool8 roof=(north>=0 && (sEntries[north]&SAMPLED)
+                && AtlasCaveArt_Roof45(mx,my,halo,sEntries[north]&0x3FFF,!!(sEntries[north]&READY)))
+                || (CaveCrown45(mx,my-1,&cap) && cap);
+            if(!dx && dy && !roof)continue;
+
+            // Same bounded cardinal connectivity as the physical rock
+            // conversion. Both a natural wall and the entrance are solid
+            // center proposals; no diagonal-only or unrelated boulder arm.
+            unsigned end=width*(dy+1)-1,solid=1u|(1u<<end);
+            for(unsigned p=1;p<end;p++)
+            {
+                s32 px=wx+(s32)(p%width)*step,py=wy+(s32)(p/width);
+                u16 v,s;
+                if((roof && px==mx && py==my-1)
+                    || (CaveFacadeCell45(px,py,&v,&s) && AtlasCaveArt_Face(v,s)))
+                    solid|=1u<<p;
+            }
+            if(dy ? !AtlasCaveArt_LinkedFace(width,dy+1,solid)
+                  : solid!=((1u<<width)-1))continue;
+
+            struct AtlasCaveFacade45 f={0};
+            f.dx=-dx;f.dy=-(s32)dy;f.material=(halo[12]>>2)&3;f.roof=roof;
+            // Interior shoulders share the doorway's exposed stone colors;
+            // farther connected face transitions with the real local material.
+            if(width>3)f.material=(sem>>2)&3;
+            static const s8 sx[]={0,1,0,-1},sy[]={-1,0,1,0};
+            for(unsigned d=0;d<4;d++)
+            {
+                s32 px=wx+sx[d],py=wy+sy[d];
+                if(px==mx && (py==my || (roof && py==my-1)))
+                {f.solid|=1u<<d;continue;}
+                u16 v,s;
+                if(!CaveFacadeCell45(px,py,&v,&s))continue;
+                if(AtlasCaveArt_Face(v,s))f.solid|=1u<<d;
+                else if(!(v&0xC00) && !(s&3))
+                {
+                    f.dry|=1u<<d;
+                    f.floor[d]=(s>>2)&3;
+                }
+            }
+            *out=f;
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 
 bool8 AtlasStream_CaveCapArt(const u16 *map,s32 x,s32 y)
@@ -1072,6 +1285,12 @@ static bool8 CaveFace39(s32 x,s32 y,bool8 *linked)
             cells[i]=sSemantics[n];
         }
         if (!AtlasCaveArt_Mouth(sEntries[at],cells)) continue;
+        if(AtlasWorld_Generation()>=45)
+        {
+            bool8 qualified;
+            if(!CaveFrame45(mx,my,&qualified))return FALSE;
+            if(!qualified)continue;
+        }
         unsigned end=w*(dy+1)-1,solid=1|(1u<<end);
         for (unsigned p=1;p<end;p++)
         {
@@ -1080,6 +1299,15 @@ static bool8 CaveFace39(s32 x,s32 y,bool8 *linked)
             u16 floor=sEntries[v]&0x3FFF;
             if (sEntries[v]&READY)
             {
+                /* The original unpromoted contour still owns side-face
+                 * material, just as in the raw direct renderer. The new
+                 * crown itself owns its rock independently. */
+                if(AtlasWorld_Generation()>=45 && floor==AtlasCaveArt_CrownEntry45())
+                {
+                    bool8 cap;
+                    if(!CaveCrown45(px,py,&cap))return FALSE;
+                    if(cap)continue;
+                }
                 if (AtlasCaveArt_Face(floor,sSemantics[v])) solid|=1u<<p;
                 continue;
             }
@@ -1176,7 +1404,33 @@ static void Render(s32 x, s32 y)
                 cells[(dy+1)*3+dx+1]=sSemantics[i];
             }
         }
+        u16 raw=entry;
         entry=AtlasTiles_Render(entry,cells);
+        if(AtlasWorld_Generation()>=45 && (entry&1023)==ATLAS_CAVE_MOUTH)
+        {
+            bool8 qualified;
+            if(!CaveFrame45(x,y,&qualified))return;
+            if(!qualified)entry=AtlasTiles_Render(raw&~PACK_COLLISION(2),cells);
+            else
+            {
+                /* Resolve the optional upper crown before publishing its
+                 * threshold. Otherwise camera prefetch could permanently
+                 * retain the single-row aperture as the roof arrives. */
+                bool8 crown;
+                if(!CaveCrown45(x,y-1,&crown))return;
+            }
+        }
+        if(AtlasWorld_Generation()>=45 && AtlasCaveArt_CapCandidate(entry,center))
+        {
+            s32 south=Index(x,y+1);
+            if(south<0 || !(sEntries[south]&SAMPLED))return;
+            if(AtlasCaveArt_Proposal(sEntries[south]))
+            {
+                bool8 cap;
+                if(!CaveCrown45(x,y,&cap))return;
+                if(cap)entry=AtlasCaveArt_CrownEntry45();
+            }
+        }
         if (AtlasWorld_Generation() == 38 && AtlasCaveArt_CapCandidate(entry,center))
         {
             s32 south=Index(x,y+1);
@@ -1397,6 +1651,19 @@ void AtlasStream_Tick(s32 x,s32 y,s32 localX,s32 localY)
             sEntries[index]=floor|SAMPLED;
             s32 reach=AtlasWorld_Generation()>=27?3:2;
             for(dy=-reach;dy<=reach;dy++)for(dx=-reach;dx<=reach;dx++)Render(wx+dx,wy+dy);
+            /* A gen45 shoulder two columns from a verified mouth can
+             * depend on a sample two further columns across that mouth.
+             * Only when the deterministic mouth column is exactly two
+             * away is this fourth lateral column needed at all. Its
+             * six possible rows are the original 0..1 shoulder/mouth
+             * offset and the new ±2 qualification halo. Preserve the
+             * ordinary 7x7 render fan everywhere else. */
+            if(AtlasWorld_Generation()>=45)
+            {
+                s32 offset=AtlasCaveArt_ColumnOffset(wx);
+                if(offset==-2 || offset==2)
+                    for(dy=-3;dy<=2;dy++)Render(wx+2*offset,wy+dy);
+            }
         }
         Advance();
     }

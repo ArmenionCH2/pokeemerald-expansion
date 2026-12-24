@@ -8,6 +8,11 @@
 #include "../../src/atlas_stream.c"
 
 u16 AtlasWorld_Generation(void){return ATLAS_GENERATION_VERSION;}
+// Flat-world frontier fixtures have a deterministic seed for the bounded
+// Gen45 column probe. Grove clearance must never be reached on flat cells.
+u32 gAtlasWorldSeed=0;
+s32 AtlasTerrain_FloorDiv(s32 n,s32 d){return n/d-(n%d<0);}
+bool8 AtlasTerrain_GroveClearance(s32 x,s32 y){(void)x;(void)y;assert(FALSE);return FALSE;}
 
 static u16 map[35 * 34];
 static unsigned descriptions, prewarms;

@@ -124,6 +124,72 @@ static inline bool8 AtlasCaveArt_BoulderSlot(s32 x,s32 y)
     h ^= h >> 15;
     return x % 10 == 2 + (s32)(h % 6) && y-row*10 == 2 + (s32)((h>>8)%6);
 }
+/* Gen45: a real mouth is an opening between two existing blocked cliff
+ * jambs, backed by continuous raised ground. The loaded five-by-five
+ * semantic halo is immutable during rendering. Raw side proposals and
+ * finalized READY sides must yield the same answer; reject independent
+ * boulder-lattice sites even if the ordinary boulder proposal would be
+ * discarded after qualification. No new obstacle or terrain stamp. */
+static inline void AtlasCaveArt_Nine45(const u16 halo[25],unsigned center,u16 cells[9])
+{
+    for(unsigned i=0;i<9;i++)cells[i]=halo[center-6+(i/3)*5+i%3];
+}
+static inline bool8 AtlasCaveArt_Jamb45(s32 x,s32 y,const u16 halo[25],
+                                        unsigned at,u16 entry,bool8 ready)
+{
+    if(AtlasCaveArt_BoulderSlot(x,y) || (halo[at]>>8)<=164)return FALSE;
+    if(ready)return AtlasCaveArt_Face(entry,halo[at]);
+    u16 cells[9];AtlasCaveArt_Nine45(halo,at,cells);
+    return AtlasCaveArt_RawFace(entry,cells);
+}
+static inline bool8 AtlasCaveArt_Frame45(s32 x,s32 y,const u16 halo[25],
+                                         const u16 jambs[2],unsigned jambReadyMask)
+{
+    unsigned center=halo[12],tier=(center>>4)&7;
+    if(!tier || tier>3 || (center&0x83) || (center>>8)<=164)return FALSE;
+    u16 cells[9],base;AtlasCaveArt_Nine45(halo,12,cells);
+    if(!AtlasCaveArt_Cliff(cells,&base))return FALSE;
+    for(unsigned n=6;n<=8;n++)
+    {
+        unsigned s=halo[n];
+        if((s&0x83) || ((s>>4)&7)<tier || ((s>>4)&7)>3
+            || (s>>8)+3<(center>>8))return FALSE;
+    }
+    for(unsigned side=0;side<2;side++)
+    {
+        unsigned at=11+side*2,sem=halo[at];
+        if(((sem>>4)&7)<tier || (sem>>8)+4<(center>>8)
+            || !AtlasCaveArt_Jamb45(x+(side?1:-1),y,halo,at,jambs[side],jambReadyMask&(1u<<side)))
+            return FALSE;
+    }
+    /* The actual southern approach remains the ordinary lower floor.
+     * Reject a second descending cliff directly in front of the portal.
+     * Never use vegetation art or a random boulder to form the arch.
+     * At positive tier and >164 no tree can survive the native footprint
+     * check; at tier zero the original pure grove clearance is conservative.
+     * A second dry same-tier row gives a credible straight approach;
+     * actual GEO landing separately verifies its whole walking patch. */
+    unsigned first=halo[17],second=halo[22];
+    if(((first|second)&3) || (first>>8)<=164 || (second>>8)<=164
+        || ((first>>4)&7)!=((second>>4)&7)
+        || ((first>>8)>(second>>8)+4) || ((second>>8)>(first>>8)+4)
+        || AtlasCaveArt_BoulderSlot(x,y+1))
+        return FALSE;
+    if(!(first&0x70) && !AtlasTerrain_GroveClearance(x,y+1))return FALSE;
+    AtlasCaveArt_Nine45(halo,17,cells);
+    return !(AtlasTiles_Render(PACK_ELEVATION(3)|ATLAS_ROCK_FLOOR_FIRST,cells)&0xC00);
+}
+/* Actual optional roof: use only an existing blocked northern contour, not
+ * a walkable highland. Another potential south-facing cave above the mouth
+ * is excluded before either raw/READY tile resolution, keeping a stable
+ * decision even on a shared streamed frontier. */
+static inline bool8 AtlasCaveArt_Roof45(s32 x,s32 y,const u16 halo[25],u16 north,bool8 ready)
+{
+    u16 cells[9],base;AtlasCaveArt_Nine45(halo,7,cells);
+    if(AtlasCaveArt_Cliff(cells,&base))return FALSE;
+    return AtlasCaveArt_Jamb45(x,y-1,halo,7,north,ready);
+}
+
 static inline bool8 AtlasCaveArt_CapCandidate(u16 entry,u16 center)
 {
     unsigned tier=(center>>4)&7,id=entry&1023;
@@ -171,6 +237,55 @@ static inline bool8 AtlasCaveArt_Cap(s32 x,s32 y,const u16 halo[25])
     return (connected&routes)==routes;
 }
 
+/* Gen45 promoted crown: a native blocked rock face, not the old
+ * standalone boulder. The backing land was already raised and exposed
+ * stone; no new height, material semantic, or saved state is manufactured. */
+static inline u16 AtlasCaveArt_CrownEntry45(void)
+{
+    return PACK_METATILE(ATLAS_ROCK_CLIFF_FIRST+gAtlasNatureMaskIndex[4])
+        | PACK_COLLISION(1) | PACK_ELEVATION(3);
+}
+/* Reuse the original cap's bypass certificate, then independently require
+ * every original cardinal route to be connected by actual neighboring
+ * same-grade cells. A four-unit bound is the native ordinary walking
+ * contour limit used by the corresponding terrain acceptance contracts. */
+static inline bool8 AtlasCaveArt_Crown45(s32 x,s32 y,const u16 halo[25],
+                                         u16 entry,bool8 ready)
+{
+    if((halo[12]&12)!=8 || !AtlasCaveArt_Cap(x,y,halo))return FALSE;
+    u16 cells[9];AtlasCaveArt_Nine45(halo,12,cells);
+    if(AtlasTiles_Render(PACK_ELEVATION(3)|ATLAS_ROCK_FLOOR_FIRST,cells)&0xc00)
+        return FALSE; // A natural solid roof is a separate, unchanged role.
+    if(!ready)
+    {
+        if(AtlasVegetation_IsTree(entry) || AtlasVegetation_IsMarsh(entry)
+            || AtlasVegetation_IsBoulder(entry))return FALSE;
+        entry=AtlasTiles_Render(entry&~PACK_COLLISION(2),cells);
+    }
+    if(entry!=AtlasCaveArt_CrownEntry45() && !AtlasCaveArt_CapCandidate(entry,halo[12]))
+        return FALSE;
+    const u8 ring[]={7,8,13,18,17,16,11,6};
+    unsigned open=0;
+    for(unsigned i=0;i<8;i++)
+    {
+        if(i==4)continue; // Southern portal already physically blocked.
+        AtlasCaveArt_Nine45(halo,ring[i],cells);
+        if(!(AtlasTiles_Render(PACK_ELEVATION(3)|ATLAS_ROCK_FLOOR_FIRST,cells)&0xc00))
+            open|=1u<<i;
+    }
+    unsigned routes=open&0x45,connected=1;
+    if(!(routes&1) || !(routes&(routes-1)))return FALSE;
+    for(unsigned sweep=0;sweep<8;sweep++)
+        for(unsigned i=0;i<8;i++)
+        {
+            unsigned j=(i+1)&7,a=halo[ring[i]]>>8,b=halo[ring[j]]>>8;
+            if(!(open&(1u<<i)) || !(open&(1u<<j)) || a>b+4 || b>a+4)continue;
+            if(connected&(1u<<i))connected|=1u<<j;
+            if(connected&(1u<<j))connected|=1u<<i;
+        }
+    return (connected&routes)==routes;
+}
+
 /* Camera-only, bounded read of ready ring/authoritative matching mouth.
  * No resource ownership, synchronous terrain sampling or map mutation. */
 bool8 AtlasStream_CaveArt(const u16 *map, s32 x, s32 y, u16 *base);
@@ -179,5 +294,6 @@ extern const u16 gAtlasCaveFrameWords[4];
 extern const u16 gAtlasCaveWallRimWords[4];
 extern const u16 gAtlasCaveCapWords[4];
 bool8 AtlasStream_CaveCapArt(const u16 *map,s32 x,s32 y);
+bool8 AtlasStream_CaveRoof45(const u16 *map,s32 mouthX,s32 mouthY);
 
 #endif

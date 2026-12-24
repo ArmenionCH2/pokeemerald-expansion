@@ -3639,6 +3639,7 @@ presentationReport:;
 #include "emulator_waterfall.inc"
 #include "emulator_gorge.inc"
 #include "emulator_elevated_waterfall.inc"
+#include "emulator_cave_landform.inc"
 
 int main(int argc,char **argv)
 {
@@ -3671,6 +3672,7 @@ int main(int argc,char **argv)
     int rockFramesVisual=argc==4 && !strcmp(argv[3],"--rock-frames-visual");
     int linkedTerrainVisual=argc==4 && !strcmp(argv[3],"--linked-terrain-visual");
     int elevatedVisual=argc==4 && !strcmp(argv[3],"--elevated-waterfall-visual");
+    int caveLandformVisual=argc==4&&!strcmp(argv[3],"--cave-landform-visual");
     int gorgeVisual=argc==4 && !strcmp(argv[3],"--gorge-visual");
     int waterfallVisual=argc==4 && !strcmp(argv[3],"--waterfall-visual");
     int seabedVisual=argc==4 && !strcmp(argv[3],"--seabed-visual");
@@ -3706,13 +3708,13 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || waterfallVisual || gorgeVisual || elevatedVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
-        if(waterfallVisual||gorgeVisual||elevatedVisual)
+        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        if(waterfallVisual||gorgeVisual||elevatedVisual||caveLandformVisual)
         {
-            const char *rtc=getenv(elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
+            const char *rtc=getenv(caveLandformVisual?"ATLAS_CAVE_LANDFORM_RTC":elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
             if(rtc){
                 char *end;long long value=strtoll(rtc,&end,10);
                 assert(end!=rtc&&!*end&&value>0);core->rtc.value=value;
@@ -3790,6 +3792,7 @@ int main(int argc,char **argv)
     if(habitatSand || habitatPenguin || habitatWoodland){int result=habitatObservation(habitatWoodland?2:habitatPenguin?1:0);core->deinit(core);return result;}
     if(riverMarill){int result=riverMarillTour();core->deinit(core);return result;}
     if(roster500Water){int result=roster500WaterTour();core->deinit(core);return result;}
+    if(caveLandformVisual){int result=caveLandformVisualTour();core->deinit(core);return result;}
     if(elevatedVisual){int result=elevatedWaterfallTour();core->deinit(core);return result;}
     if(gorgeVisual){int result=gorgeVisualTour();core->deinit(core);return result;}
     if(waterfallVisual){int result=waterfallVisualTour();core->deinit(core);return result;}

@@ -65,6 +65,10 @@ jobs:
           ATLAS_ELEVATED_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --generation 43 --tour elevated-waterfall-visual
           python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
           ATLAS_ELEVATED_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
+          python3 dev_scripts/test_atlas_emulator.py --generation 44 --tour cave-landform-visual
+          ATLAS_CAVE_LANDFORM_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --generation 44 --tour cave-landform-visual
+          python3 dev_scripts/test_atlas_emulator.py --tour cave-landform-visual
+          ATLAS_CAVE_LANDFORM_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour cave-landform-visual
       - name: Native Atlas smoke test
         run: python3 dev_scripts/test_atlas_emulator.py --smoke-rtc=1744718435000
       - name: Package AtlasGBA ROM
