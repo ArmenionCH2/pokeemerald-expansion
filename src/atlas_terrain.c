@@ -732,7 +732,17 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
     if (AtlasWorld_Generation() >= 38 && c->landform == ATLAS_HYDRAULIC_WALL)
         return PACK_METATILE(ATLAS_ROCK_FLOOR_FIRST) | PACK_COLLISION(1) | PACK_ELEVATION(3);
     if (AtlasWorld_Generation() >= 38 && c->landform == ATLAS_HYDRAULIC_SHOULDER)
-        return PACK_METATILE(ATLAS_ROCK_FLOOR_FIRST+((detail&15)<4?(detail&3):0)) | PACK_ELEVATION(3);
+    {
+        // The old small rock apron stays frozen for generation38. A real
+        // terrace is ordinary landscape above/below the cliff, not a
+        // detached gray mound. The biome's native material remains visible.
+        unsigned first = ATLAS_ROCK_FLOOR_FIRST;
+        if (AtlasWorld_Generation() >= 39)
+            first = c->biome == ATLAS_TUNDRA ? ATLAS_NATURE_SNOW_FIRST
+                : c->biome == ATLAS_DESERT ? ATLAS_NATURE_SAND_FIRST
+                : ATLAS_NATURE_GRASS_FIRST;
+        return PACK_METATILE(first+((detail&15)<4?(detail&3):0)) | PACK_ELEVATION(3);
+    }
     if(AtlasWorld_Generation()>=14 && c->biome!=ATLAS_TUNDRA
      && (c->elevation>205 || c->landform==ATLAS_MESA || (c->landform==ATLAS_CANYON && c->valley!=0)
       || (c->landform==ATLAS_ROCK_COAST && c->moisture<110) || AtlasVolcano_Bare(x,y)))

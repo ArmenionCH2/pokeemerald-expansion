@@ -9,7 +9,7 @@ static bool rfRock(unsigned e,unsigned s)
 }
 static bool rfWall(unsigned e,unsigned s)
 {
-    return rfRock(e,s) && (s&255)==0x68 && (e&0x3c00)==0x3400;
+    return rfRock(e,s) && ((s&255)==0x68||(s&255)==0xE8) && (e&0x3c00)==0x3400;
 }
 static bool rfNear(unsigned gen,unsigned type,int x,int y)
 {
@@ -24,6 +24,22 @@ static void rfStoneArt(unsigned e,int lx,int ly)
 {
     unsigned id=e&1023;
     uint32_t def=symbol(id<512?"gAtlasPrimaryMetatiles":"gAtlasNatureMetatiles")+16*(id%512);
+    unsigned here,semantic;
+    if(core->busRead16(core,symbol("sAtlasGenerationVersion"))>=39
+        && trRing(huntX(lx),huntY(ly),&here,&semantic) && here==e && (semantic&255)==0xe8){
+        // Independently determine whether the actual blocked neighboring
+        // tile joins this escarpment or hydraulic lip/face/rapid. Native
+        // metatile ears close horizontal ends; otherwise crest/body/base.
+        unsigned joined=0;
+        static const int dx[]={0,1,0,-1},dy[]={-1,0,1,0};
+        for(unsigned d=0;d<4;d++){
+            unsigned n,t;assert(trRing(huntX(lx)+dx[d],huntY(ly)+dy[d],&n,&t));
+            unsigned r=hyRole(39,n,t);
+            if((n&0xc00)&&((t&255)==0xe8||r==1||r==2||r==4))joined|=1u<<d;
+        }
+        unsigned native=!(joined&8)?0x7b:!(joined&2)?0x7d:!(joined&1)?0x7c:!(joined&4)?0x91:0xa9;
+        def=symbol("gMetatiles_General")+16*native;
+    }
     for(unsigned bg=2;bg<=3;bg++){
         unsigned words[4];hyLayers(lx,ly,bg,words);
         for(unsigned q=0;q<4;q++){

@@ -693,3 +693,105 @@ These are source-layout observations, not claims of a recreated route.
   the dry landing; focused cascade and full smoke then passed. Exact
   ROM/ELF unchanged. Dedicated rock-frame tour also verifies connected
   upstream/downstream water columns, not merely the visible pixels.
+
+## Connected native cliff faces and waterfall artwork (generation 39)
+
+Owner's visual correction to generation38: a waterfall is cut through a
+continuous rock **wall**, not a small freestanding rock cluster on each
+bank. The source visual reference is the actual Route119 and Route114
+waterfall, where the original General 0x07C crest, 0x0A9 body and 0x091
+foot form linked transverse cliff faces directly adjoining the water.
+The native waterfall water is blue with horizontal moving white foam
+bands, not the vertically streaked secondary strip introduced in gen37.
+Cave mouths should similarly be openings in an existing cliff,
+not a boulder sitting separately above the doorway.
+
+- Generation39 retains the same water network, fitted water heights,
+  connected five-row waterfall/three-row rapid profile and hazardous
+  traversal rules. On both sides of the waterfall, the lip and three
+  descending face rows extend into a continuous collision-bearing
+  transverse escarpment up to 32 tiles in each direction, proportional
+  to channel width. The taper occurs at the far landward ends rather
+  than making small decorative contour islands near the actual water.
+  The raised upper terrace is walkable ordinary biome floor; the lower
+  pool retains an open approach. Rapids use a narrower three-row
+  escarpment. GEO inspection chooses dry lower-pool 3x3 approaches.
+- The native physical wall proposal is still a blocked rock entry.
+  Generation39 dry semantic marker 0xE8 distinguishes this role from
+  ordinary coastal cliff 0x68 without adding another bit or cache.
+  Terrain movement consumers check collision before pass semantics;
+  host tests reject traversal onto every verified new wall.
+  The camera only selects original General primary metatile art
+  (0x07C crest, 0x0A9 body, 0x091 foot, 0x07B/0x07D terminal
+  side faces) after matching the ready physical wall and four ready
+  cardinal neighbors. Palette 3 and the original primary glyphs are
+  already resident. No new art for wall islands; absent/pending
+  ready neighbors fall back to the existing physical wall shape.
+- Native General waterfall B3/B9/C1 supply exact animated lower
+  plane words: native primary tiles 496..501, mirrored right halves,
+  original palette 4, with the existing General callback. The physical
+  shoreline's upper plane remains unchanged. The prior 16-slot
+  secondary animated strip is preserved byte-exact for historical
+  generation through 38 and current rapids. No new waterfall glyphs,
+  palette allocations or animation DMA. Do not recolor unrelated
+  surrounding pool water globally.
+- Generation39 replaces isolated gen38 camera cap boulders with a
+  continuous actual blocked cliff face. Existing mountain faces within
+  two cells laterally and one row behind are converted to matching
+  rock art only if connected by an actual cardinal path through
+  existing blocked cliff cells to a verified mouth. Use bounded sampled
+  raw/ready ring stencils, never create new blocking cells on the
+  surrounding plateau. Shape, solid physical collision, mouth, interior
+  and southern walk-in approach remain authoritative. A new mirrored
+  top-rim foreground glyph (1023) keeps the existing lip visible above
+  the rounded aperture, integrating the rounded stone rim into the
+  vertical face; the two lower jambs reuse the generation38 tiles.
+  512/512 secondary glyphs occupied, all 511 preceding glyphs byte
+  exact. Historical gen38 cap behavior, art and world geometry remain.
+- Host qualification: five seeds, fifteen natural terrain regions,
+  54,000 exact point/row/stream/wrap comparisons; original 17,013 water
+  samples remain exact. 70 wet-edge flank runs (40 fall-side runs with
+  20–24 consecutive solid cliff tiles, 30 rapid-side runs with 10–14).
+  616 observed solid cliff cells, 2,324 walkable shoulders. All ten
+  waterfall/rapid GEO landings retain 3x3 dry clearance. 17 historical
+  cap sites restored to their original gen37 open floors, nine new
+  connected cave-facing conversions and 28 cover collision deltas
+  attributable to complete nearby tree-footprint changes; no unrelated
+  dry collision changes. Supplementary eight natural caves span rock,
+  grass and snow. 400 warm native-sized stream steps over 20 seams,
+  no readiness waits. All 36 historical generation3–38 physical
+  fingerprints remain exact across 115,200 samples. Sanitizer and
+  native asset-regeneration tests passed. Source art sheets are
+  composited reference evidence; actual native mGBA proof follows.
+- Exact linked generation39 release candidate SHA256: ROM
+  dcdb9e9fd49d8018396d7be140ced4432ccceb58a075a1886bdb6c21144ba8a4,
+  ELF cb57e65bab60c52708ffcb932fa2d4c43df36996f4e9df50f109713fef611e5f.
+  EWRAM 258,076/262,144 (4,068 free), IWRAM 28,760/32,768,
+  both unchanged. ROM 27,032,744/33,554,432 (+3,320 bytes relative
+  generation38); no new save fields. Linked 500 species (428 land,
+  72 aquatic), 540 memberships, ARM observer ABI check passed.
+- Actual same-coordinate native mGBA comparison uses generation39
+  and generation38 disposable marker-only replay of the linked engine
+  (not another handcrafted map). Waterfall at (33412339,-4255965):
+  visible blocked wall count 29 vs 12, continuous ready bank run
+  12 vs 4. Rapids at (15042141,3404745): 29 vs 4 and run 11 vs 2.
+  Every visible direct wet/dry wall contact is solid; held D-pad
+  cannot penetrate the new walls. Exact General linked palette3 and
+  palette4, live primary slots496–501 and all four waterfall animation
+  frames verified. Actual weather/time tint affects displayed color
+  naturally; the linked artwork uses the original blue palette.
+  Three natural cave sites enter and exit by sustained walking; exact
+  400-cell surface windows restored, former cap site now open, grassy
+  cliff shows four matching exposed stone neighbors instead of two.
+  The native layer retention, aquatic movement and map-revamp
+  save/Continue tours also passed. No physical cartridge qualification.
+- Fixed-RTC full native smoke: 276 PASS receipts, 42 physical GEO
+  receipts and all 29 save/Continue checkpoints passed. Exact historical
+  gen37 rock-frame replay also passed. Both gen38/reference and gen39/current
+  linked-terrain visual tours passed again after location banners were
+  dismissed using the live map-popup task; five paired gameplay
+  comparisons use exact matching world coordinates. All native tests
+  used the same verified linked production ROM or its disposable
+  one-byte historical New Game replay. The ordinary surrounding pool
+  still uses Atlas surface-depth art; current rapids keep the existing
+  animation rather than pretending to be a vertical waterfall.

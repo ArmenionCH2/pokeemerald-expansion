@@ -25,7 +25,7 @@ groups = {
     'calls': ['calls'],
     'relations': ['relations'],
     'sight duel vitals actor_identity tactics calls relations social roam orchard ecology diet water_food land_food group ride_trust': ['behavior','encounters','bonds','orchard','water_ecology','land_ecology','predation','group_native','signal_native','protection','rally_native'],
-    ' '.join(world)+' cave': ['caves','cave_art','rock_frames38'],
+    ' '.join(world)+' cave': ['caves','cave_art','rock_frames38','rock_frames39'],
     'climate': ['climate','rain33'],
     'region': ['region'],
     'place': ['place'],

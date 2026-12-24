@@ -174,10 +174,33 @@ new_motion=b''.join(struct.pack('<I',n) for n in array('gAtlasFlowFrames37'))
 hydraulic=manifest['animations']['hydraulic37']
 assert len(new_motion)==len(motion)==2048 and new_motion!=motion
 assert hydraulic['first_tile']==flow and hydraulic['tiles']==16 and hydraulic['frames']==4
-assert hydraulic['minimum_generation']==37 and hydraulic['period_frames']==8 and manifest['raw_tiles']==511
+assert hydraulic['minimum_generation']==37 and hydraulic['period_frames']==8 and manifest['raw_tiles']==512
 assert native[0xB3*8:0xB3*8+4]==(0x41F0,0x45F0,0x41F1,0x45F1)
 assert native[0xB9*8:0xB9*8+4]==(0x41F2,0x45F2,0x41F3,0x45F3)
 assert native[0xC1*8:0xC1*8+4]==(0x41F4,0x45F4,0x41F5,0x45F5)
+# Gen39 refers directly to the unchanged native General animation bank,
+# not the historical rotated/reindexed secondary strip. Verify all four
+# original frames are authentic horizontal waves, all used indices blue
+# or gray/white in the existing unchanged bank4 palette.
+native_fall=manifest['animations']['hydraulic39_native_fall']
+assert native_fall['first_tile']==496 and native_fall['tiles']==6 and native_fall['frames']==4
+assert native_fall['period_frames']==16 and native_fall['palette']==4 and native_fall['minimum_generation']==39
+assert native_fall['source_metatiles']==[0xB3,0xB9,0xC1]
+native_frames=[]
+for t in range(4):
+    im=Image.open(R/f'data/tilesets/primary/general/anim/waterfall/{t}.png')
+    assert im.size==(8,48)
+    used=set(im.getdata())
+    assert used=={2,8,11,12,13,14}
+    for color in used:
+        rgb=pals[4*16+color]
+        r,g,b=((rgb>>shift)&31 for shift in (0,5,10))
+        assert b>=g>=r
+    # Native horizontal bands vary as rows, not vertical curtains.
+    assert sum(len({im.getpixel((x,y)) for x in range(8)})==1 for y in range(48))>=24
+    native_frames.append(im.tobytes())
+assert len(set(native_frames))==4
+
 current_native=(R/'data/tilesets/secondary/pacifidlog/metatiles.bin').read_bytes()
 assert struct.unpack_from('<4H',current_native,(0x263-512)*16)==(0x43F4,0x43F5,0x43F5,0x43F4)
 for route,w,h,roles_at_site in [('Route119',40,140,{0xB3,0xB9}),('Route132',80,40,{0x263})]:
@@ -523,7 +546,7 @@ assert hashlib.sha256(raw[:509*32]).hexdigest()=='c421c134a1ebc316daada493d5ea0f
 cap=array('gAtlasCaveCapWords')
 cap_role=next(f for f in manifest['families'] if f['role']=='cave_mouth_stone_cap_graphics')
 assert cap_role['minimum_generation']==38 and cap_role['count']==2
-assert cap_role['first']==1021 and cap_role['first']+2==512+manifest['raw_tiles']
+assert cap_role['first']==1021 and cap_role['first']+2==512+511
 assert cap==[0x83FD,0x87FD,0x83FE,0x87FE]
 def cap_at(x,y):
     return index_at(cap[y//8*2+x//8],x%8,y%8)
@@ -532,6 +555,18 @@ assert all(cap_at(x,15)!=0 for x in range(16))
 assert all(cap_at(x,y)!=0 for y in range(8,16) for x in range(16))
 assert any(cap_at(x,0)==0 for x in range(16)) and any(cap_at(x,0)!=0 for x in range(16))
 assert len({cap_at(x,y) for y in range(16) for x in range(16)})>=5
+# Gen39 uses the final previously unused glyph. Freeze all 511 previous
+# secondary glyphs; earlier terrain and cave animation bytes remain exact.
+assert hashlib.sha256(raw[:511*32]).hexdigest()=='ef0a20cdeb5832e2f085331c4750a47eba8c34f22c464bc51fab88d378218e2b'
+rim=array('gAtlasCaveWallRimWords')
+rim_role=next(f for f in manifest['families'] if f['role']=='cave_wall_rim_graphics')
+assert rim_role['minimum_generation']==39 and rim_role['count']==1 and rim_role['first']==1023
+assert rim==[0x83FF,0x87FF,*frame[2:]]
+assert rim_role['first']+1==512+manifest['raw_tiles']
+rim_rows=('00000000','00000DCC','0000DCBB','000DCBC5','00DCCBEE','0DCCBEE8','0DCCEE88','0CCCE888')
+for y,line in enumerate(rim_rows):
+    for x,c in enumerate(line):
+        assert index_at(rim[0],x,y)==index_at(rim[1],7-x,y)==int(c,16)
 # Native outdoor cave examples establish the authored tile family and
 # surrounding blocked rock; do not infer a portal from isolated floor art.
 for tileset,role,bank in [('fallarbor',0x261,11),('lavaridge',0x25E,10)]:

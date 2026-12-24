@@ -1,17 +1,33 @@
 #ifndef GUARD_ATLAS_HYDRAULIC_BANKS_H
 #define GUARD_ATLAS_HYDRAULIC_BANKS_H
 #include "atlas_tiles.h"
+#include "atlas_world.h"
 
 /* A generation-38 hydraulic wall carries a blocked native floor proposal
  * and relief tier six. Ordinary coastal cliffs use tier six, but never
  * this exact blocked rock floor. Shoulders use open rock floor proposals.
  * No extra streaming semantic bits or terrain sampling are required. */
 #define ATLAS_HYDRAULIC_WALL_RELIEF 0x60
+/* Tier six plus the otherwise unused pass bit distinguishes a modern
+ * hydraulic escarpment from ordinary coastal tier six. The raw and final
+ * entries are always collision-blocked: movement/grade consumers reject
+ * them before interpreting the bit. GroundEdge keeps the stream's
+ * stencil path active even though its ordinary pass fast path is set. */
+#define ATLAS_HYDRAULIC_ESCARPMENT_RELIEF 0xE0
+static inline bool8 AtlasHydraulicBank_IsEscarpment(u16 semantic)
+{
+    return (semantic & 0xff) == (ATLAS_HYDRAULIC_ESCARPMENT_RELIEF | (2 << 2));
+}
+static inline bool8 AtlasHydraulicBank_WallSemantic(u16 semantic)
+{
+    return (semantic & 0xff) == (ATLAS_HYDRAULIC_WALL_RELIEF | (2 << 2))
+        || (AtlasWorld_Generation() >= 39 && AtlasHydraulicBank_IsEscarpment(semantic));
+}
 #define ATLAS_HYDRAULIC_WALL_FLOOR (PACK_METATILE(ATLAS_ROCK_FLOOR_FIRST) | PACK_COLLISION(1) | PACK_ELEVATION(3))
 static inline bool8 AtlasHydraulicBank_IsWall(u16 floor, u16 center)
 {
     return floor == ATLAS_HYDRAULIC_WALL_FLOOR
-        && (center & 0xff) == (ATLAS_HYDRAULIC_WALL_RELIEF | (2 << 2));
+        && AtlasHydraulicBank_WallSemantic(center);
 }
 
 static inline u16 AtlasHydraulicBank_Render(u16 floor, const u16 *cells)
@@ -27,7 +43,7 @@ static inline u16 AtlasHydraulicBank_Render(u16 floor, const u16 *cells)
          * within one ledge step; grass is not drawn
          * across the blocked wall. */
         if (!(next & 3) && ((next >> 8) >= (cells[4] >> 8)
-            || ((next & 0xff) == (ATLAS_HYDRAULIC_WALL_RELIEF | (2 << 2))
+            || (AtlasHydraulicBank_WallSemantic(next)
                 && (next >> 8) + 6 >= (cells[4] >> 8))))
             mask |= 1 << i;
     }

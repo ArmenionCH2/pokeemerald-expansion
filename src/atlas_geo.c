@@ -438,9 +438,10 @@ u8 AtlasGeo_Step(void)
         // the open lower pool, with a real dry 3x3 approach; the rapid
         // has narrower rocky margins. Inspect the original drop below.
         bool8 framed=AtlasWorld_Generation()>=38;
-        int margin=framed && sType==ATLAS_GEO_RAPIDS ? 4 : 3;
+        bool8 escarpment=AtlasWorld_Generation()>=39;
+        int margin=framed && !escarpment && sType==ATLAS_GEO_RAPIDS ? 4 : 3;
         sLX = sCX + (sDirection ? -1 : 1) * (width + margin);
-        sLY = sCY + (framed && sType==ATLAS_GEO_WATERFALL ? 3 : 0);
+        sLY = sCY + (escarpment || (framed && sType==ATLAS_GEO_WATERFALL) ? 3 : 0);
         sCheck = 0;
         sPhase = 4;
         return 0;
@@ -454,7 +455,7 @@ u8 AtlasGeo_Step(void)
             // Each call yields before the next prepared world point.
             int half = sType == ATLAS_GEO_RAPIDS ? 1 : 2;
             int offset = (int)sSceneAt - half - 1;
-            int reach=AtlasWorld_Generation()>=38 && sType==ATLAS_GEO_RAPIDS ? 7 : 6;
+            int reach=AtlasWorld_Generation()==38 && sType==ATLAS_GEO_RAPIDS ? 7 : 6;
             x = sLX + (sDirection ? reach : -reach);
             y = sCY + offset;
             if (!ReadyPoint(x,y)) return 0;

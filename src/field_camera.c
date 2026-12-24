@@ -4,6 +4,7 @@
 #include "atlas_cave_art.h"
 #include "atlas_vegetation.h"
 #include "atlas_cascade_art.h"
+#include "atlas_hydraulic_banks.h"
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
 #include "atlas_lily.h"
@@ -22,6 +23,7 @@
 #include "rotating_gate.h"
 #include "sprite.h"
 #include "text.h"
+#include "tilesets.h"
 
 //EWRAM_DATA bool8 gUnusedBikeCameraAheadPanback = FALSE;   //  Old EWRAM variable that was never set to anything other than false
 
@@ -234,6 +236,43 @@ void DrawDoorMetatileAt(int x, int y, u16 *tiles)
     }
 }
 
+/* Use the actual Emerald primary cliff metatiles, not contour islands,
+ * on proven continuous hydraulic wall geometry. The original primary
+ * graphics and palette 3 are already resident in Atlas; no new tiles,
+ * DMA or persistent state. The underlying packed entry retains its
+ * normal Atlas collision/behavior. */
+static const u16 *HydraulicCliffArt(const u16 *map, int x, int y, unsigned id)
+{
+    if (id < ATLAS_ROCK_CLIFF_FIRST || id >= ATLAS_ROCK_CLIFF_FIRST+47 || AtlasWorld_Generation() < 39)
+        return NULL;
+    u16 entry, semantic;
+    if (!AtlasStream_ReadLocalSemantics(map,x,y,&entry,&semantic)
+        || (entry&0x3FFF)!=(PACK_METATILE(id)|PACK_COLLISION(1)|PACK_ELEVATION(3))
+        || !AtlasHydraulicBank_IsEscarpment(semantic))
+        return NULL;
+    static const s8 dx[]={0,1,0,-1},dy[]={-1,0,1,0};
+    unsigned connected=0;
+    for (unsigned i=0;i<4;i++)
+    {
+        if (!AtlasStream_ReadLocalSemantics(map,x+dx[i],y+dy[i],&entry,&semantic))
+            return NULL;
+        if ((entry&0xC00) && (AtlasHydraulicBank_IsEscarpment(semantic)
+            || AtlasHydraulic_Role(semantic)==ATLAS_HYDRAULIC_LIP
+            || AtlasHydraulic_Role(semantic)==ATLAS_HYDRAULIC_FACE
+            || AtlasHydraulic_Role(semantic)==ATLAS_HYDRAULIC_RAPID))
+            connected|=1u<<i;
+    }
+    // At a real transverse end, the native left/right side face closes
+    // the escarpment. Interior sections remain continuous top/body/base.
+    unsigned native;
+    if (!(connected&8)) native=0x7B;
+    else if (!(connected&2)) native=0x7D;
+    else if (!(connected&1)) native=0x7C;
+    else if (!(connected&4)) native=0x91;
+    else native=0xA9;
+    return gTileset_General.metatiles+native*8;
+}
+
 static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x, int y)
 {
     // Read the ID and layer from the same restored entry.
@@ -260,21 +299,33 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         const u16 *cliff = caveCliff < 512 ? gAtlasPrimaryMetatiles + caveCliff*8
             : gAtlasNatureMetatiles + (caveCliff-512)*8;
         DrawMetatile(METATILE_LAYER_TYPE_COVERED,cliff,offset);
-        const u16 *frame=AtlasWorld_Generation()>=38 ? gAtlasCaveFrameWords : gAtlasCaveMouthWords;
+        // The continuous wall's upper rim keeps its native lip above the
+        // rounded aperture. Historical generation 38 keeps its cap join.
+        const u16 *frame=AtlasWorld_Generation()>=39 ? gAtlasCaveWallRimWords
+            : AtlasWorld_Generation()>=38 ? gAtlasCaveFrameWords : gAtlasCaveMouthWords;
         for (unsigned q = 0; q < 4; q++)
             gOverworldTilemapBuffer_Bg1[offset + (q & 1) + (q >> 1)*32] = frame[q];
         return;
     }
-    // A genuinely solid north cap directly adjoining a verified cave mouth
-    // receives a complete rounded stone crown instead of an isolated pebble.
-    // The physical boulder entry and native collision remain authoritative.
-    if (surface && AtlasWorld_Generation()>=38 && metatileId==ATLAS_SOLID_ROCK_BOULDER
+    // Generation 38's optional boulder cap is historical. Generation 39
+    // entrances occupy a continuous existing cliff face and must never
+    // display a freestanding stone above their doorway.
+    if (surface && AtlasWorld_Generation()==38 && metatileId==ATLAS_SOLID_ROCK_BOULDER
         && AtlasStream_CaveCapArt(gBackupMapLayout.map,x,y))
     {
         DrawMetatile(METATILE_LAYER_TYPE_COVERED,gAtlasPrimaryMetatiles+ATLAS_ROCK_FLOOR_FIRST*8,offset);
         for (unsigned q=0;q<4;q++)
             gOverworldTilemapBuffer_Bg1[offset+(q&1)+(q>>1)*32]=gAtlasCaveCapWords[q];
         return;
+    }
+    if (surface)
+    {
+        const u16 *cliff=HydraulicCliffArt(gBackupMapLayout.map,x,y,metatileId);
+        if (cliff)
+        {
+            DrawMetatile(METATILE_LAYER_TYPE_COVERED,cliff,offset);
+            return;
+        }
     }
     // Compose every actual fall/rapid with its own animated water and the
     // selected native bank foreground, including unsupported old masks.

@@ -653,7 +653,8 @@ static s32 BankReach(s32 width)
 // generation37 uses two or four for its connected extended profile.
 // Use world Y and the original reach owner, never clipped bucket endpoints.
 // Dry bank fitting and channel queries must see the same bed level.
-enum { BANK_UPPER_EDGE=0x80, BANK_UPPER_CAP, BANK_LOWER_SKIRT, BANK_RAPID_MID, BANK_RAPID_APRON };
+enum { BANK_UPPER_EDGE=0x80, BANK_UPPER_CAP, BANK_LOWER_SKIRT, BANK_RAPID_MID, BANK_RAPID_APRON,
+       BANK_UPPER_TERRACE, BANK_UPPER_TAPER, BANK_RAPID_TERRACE };
 static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature, bool8 dryRock)
 {
     const struct RiverPiece *piece = &sPieces[index];
@@ -691,7 +692,14 @@ static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature, bool8 dry
         {
             if (dryRock && feature)
             {
-                if (drop == 2 && offset == -half-1) *feature = BANK_UPPER_EDGE;
+                if (AtlasWorld_Generation() >= 39)
+                {
+                    if (drop == 2 && offset >= -half-10)
+                        *feature = offset < -half-7 ? BANK_UPPER_TAPER : BANK_UPPER_TERRACE;
+                    else if (drop == 1 && offset >= -half-3)
+                        *feature = BANK_RAPID_TERRACE;
+                }
+                else if (drop == 2 && offset == -half-1) *feature = BANK_UPPER_EDGE;
                 else if (drop == 2 && offset == -half-2) *feature = BANK_UPPER_CAP;
                 else if (drop == 1 && offset == -half-1) *feature = BANK_RAPID_APRON;
             }
@@ -699,7 +707,8 @@ static u8 BedHeight(u8 index, s32 y, s32 dot, s32 length, u8 *feature, bool8 dry
         }
         if (offset > half)
         {
-            if (dryRock && feature && offset == half+1)
+            if (dryRock && feature && (offset == half+1
+                || (AtlasWorld_Generation() >= 39 && offset <= half+3)))
                 *feature = drop == 2 ? BANK_LOWER_SKIRT : BANK_RAPID_APRON;
             return level > bottom ? bottom : level;
         }
@@ -730,6 +739,7 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
      * water plane has been considered. A later overlapping wet owner wins. */
     u8 rockRole = 0, rockHeight = 0;
     bool8 rockyBanks = bank && AtlasWorld_Generation() >= 38;
+    bool8 escarpment = rockyBanks && AtlasWorld_Generation() >= 39;
     *valley=255;
     if(bank){bank->height=terrainHeight;bank->wetness=bank->canyon=bank->flood=bank->cascade=0;}
     UseBucket(x, y);
@@ -788,9 +798,10 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
                     if(metric<=(s64)radius*radius*unit)
                     {
                         u8 feature=0;
-                        // The broadest ledge and shoulder occupy just six
-                        // extra tiles. Remote banks need no phase label.
-                        s32 rockRadius = width + 6;
+                        // Generation39 uses a landscape-scale escarpment
+                        // within the existing floodplain apron. Bound all
+                        // extra phase work to its largest possible radius.
+                        s32 rockRadius = width + (escarpment ? 36 : 6);
                         bool8 localRock = rockyBanks && metric <= (s64)rockRadius*rockRadius*unit;
                         unsigned bed=BedHeight(i,y,dot,length,localRock ? &feature : NULL,localRock),target=terrainHeight;
                         /* A transverse rock ledge is part of the dry bank,
@@ -801,8 +812,29 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
                          * rapid retain a shallow outer apron. */
                         if (feature)
                         {
-                            unsigned ledge, apron, rise;
-                            switch (feature)
+                            unsigned ledge, apron, rise, shoulderRise = 1;
+                            if (escarpment)
+                            {
+                                // A continuous transverse cliff carries the
+                                // waterfall across the entire adjoining
+                                // raised landscape, rather than making an
+                                // outlined stone island at each end.
+                                unsigned span = 12 + (width/2 < 20 ? width/2 : 20);
+                                unsigned rapidSpan = 6 + (width/4 < 8 ? width/4 : 8);
+                                switch (feature)
+                                {
+                                case ATLAS_FALL_LIP:   ledge=span; apron=4; rise=4; shoulderRise=4; break;
+                                case ATLAS_FALL_FACE:  ledge=span; apron=4; rise=4; shoulderRise=2; break;
+                                case BANK_UPPER_TERRACE: ledge=0; apron=span+4; rise=0; shoulderRise=4; break;
+                                case BANK_UPPER_TAPER:   ledge=0; apron=span+4; rise=0; shoulderRise=2; break;
+                                case ATLAS_FALL_FOAM:
+                                case BANK_LOWER_SKIRT:  ledge=0; apron=span+4; rise=0; break;
+                                case BANK_RAPID_TERRACE: ledge=0; apron=rapidSpan+3; rise=0; shoulderRise=3; break;
+                                case BANK_RAPID_APRON: ledge=0; apron=rapidSpan+3; rise=0; break;
+                                default:               ledge=rapidSpan; apron=3; rise=3; shoulderRise=2; break;
+                                }
+                            }
+                            else switch (feature)
                             {
                             case ATLAS_FALL_FACE:  ledge=4; apron=2; rise=6; break;
                             case ATLAS_FALL_LIP:   ledge=2; apron=2; rise=4; break;
@@ -823,7 +855,7 @@ static u8 Sample(s32 x, s32 y, u8 terrainHeight, const struct AtlasPlanSample *p
                                  * row of cliff. End the ledge here. */
                                 u8 role = ledge && metric <= (s64)inner*inner*unit
                                     ? ATLAS_HYDRAULIC_WALL : ATLAS_HYDRAULIC_SHOULDER;
-                                unsigned height = bed + (role == ATLAS_HYDRAULIC_SHOULDER ? 1 : rise);
+                                unsigned height = bed + (role == ATLAS_HYDRAULIC_SHOULDER ? shoulderRise : rise);
                                 if (height > 255) height = 255;
                                 // Prefer a real wall over an overlapping
                                 // walkable shoulder. Ties take the higher

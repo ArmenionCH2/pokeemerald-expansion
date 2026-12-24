@@ -1152,6 +1152,14 @@ for yoff in (0,8):
 cave_cap_words=[0x8000|cave_cap_first,0x8400|cave_cap_first,
                 0x8000|(cave_cap_first+1),0x8400|(cave_cap_first+1)]
 
+# Gen39 continuous cliff aperture: one mirrored upper-half glyph joins
+# the verified native cliff crown; keep the old lower jambs intact.
+wall_rim_rows=('00000000','00000DCC','0000DCBB','000DCBC5',
+               '00DCCBEE','0DCCBEE8','0DCCEE88','0CCCE888')
+wall_rim_first=512+len(raw)
+raw.append(packed_tile(lambda x,y:int(wall_rim_rows[y][x],16)))
+wall_rim_words=[0x8000|wall_rim_first,0x8400|wall_rim_first,*cave_frame_words[2:]]
+
 # Static source-art comparison, same original physical mouth location
 # and three representative cliff materials. Not an emulator screenshot.
 cave_compare=Image.new('RGB',(3*198,326),'#303238')
@@ -1233,6 +1241,7 @@ array('u16','gAtlasHighlandSlopeWords',128,highland_slope_words)
 array('u16','gAtlasCaveMouthWords',4,cave_mouth_words)
 array('u16','gAtlasCaveFrameWords',4,cave_frame_words)
 array('u16','gAtlasCaveCapWords',4,cave_cap_words)
+array('u16','gAtlasCaveWallRimWords',4,wall_rim_words)
 array('u8','gAtlasPairNotch',93,pair_lookup)
 array('u16','gAtlasPrimaryMetatiles',4096,primary);array('u16','gAtlasPrimaryAttributes',512,primary_attrs)
 array('u16','gAtlasNatureMetatiles',4096,definitions);array('u16','gAtlasNatureAttributes',512,attrs);array('u8','gAtlasNatureMaskIndex',256,lookup);array('u8','gAtlasGroundNotchIndex',256,notch_lookup)
@@ -1264,9 +1273,16 @@ families.append(dict(first=223,count=1,role='primary_marsh_root',source='Fortree
 families.append(dict(first=cave_mouth_first,count=4,role='cave_mouth_shadow_graphics',source='General 0x1B1 dark arch silhouette, neutral rock palette; camera-only over actual mountain cliff'))
 families.append(dict(first=cave_frame_first,count=4,role='cave_mouth_stone_frame_graphics',minimum_generation=38,source='General 0x1B1 arch aperture narrowed and framed with existing neutral rock palette; outdoor stone cap and jambs inspired by authored Route114 and JaggedPass mouths; camera only'))
 families.append(dict(first=cave_cap_first,count=2,role='cave_mouth_stone_cap_graphics',minimum_generation=38,source='General E0 native rounded boulder crown, 0x7C vertical face texture; reflected halves; camera-only over verified blocked cap north of cave'))
+families.append(dict(first=wall_rim_first,count=1,role='cave_wall_rim_graphics',minimum_generation=39,source='General 0x1B1 rounded aperture/rim profile, mirrored upper half; existing gen38 lower jambs; preserves continuous cliff top'))
 manifest=dict(source='Original Emerald assets in this Expansion checkout; not open-source artwork',inputs={str(p.relative_to(R)):hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs},raw_tiles=len(raw),metatiles=len(attrs),families=families,animations=dict(flow=dict(first_tile=flow_first,tiles=16,frames=4,period_frames=8),blooms=dict(first_tile=616,tiles=8,frames=3,sequence=[0,1,0,2],phase_offsets=[0,2],period_frames=16)))
 manifest['animations']['hydraulic37']=dict(first_tile=flow_first,tiles=16,frames=4,period_frames=8,minimum_generation=37,
  source='General waterfall 496–501 / Route119 0xB3 and 0xB9, Pacifidlog current 1012–1013 / Route132 0x263 rotated south; same historical VRAM slots, downward curtain with native pond-compatible shades')
+# Gen39 directly references the existing General waterfall VRAM glyphs:
+# exact source words, original bank4 palette and General callback schedule.
+# The historical 16 secondary slots remain unchanged for rapids and older saves.
+manifest['animations']['hydraulic39_native_fall']=dict(first_tile=496,tiles=6,frames=4,period_frames=16,
+ minimum_generation=39,palette=4,source_metatiles=[0xB3,0xB9,0xC1],
+ source='Exact General waterfall native animated glyphs 496–501, original palette4 and native metatile quadrant mirroring; no additional VRAM allocation; rapid retains hydraulic37 strip')
 manifest['animations']['surface_depth']=dict(first_tile=surface_depth_first,tiles=8,frames=8,period_frames=16,
  source='General animated water tiles 448,454,456; four feather masks between adjacent depth bands')
 (ASSETS/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

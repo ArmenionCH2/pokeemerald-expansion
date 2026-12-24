@@ -795,7 +795,7 @@ bool8 AtlasStream_CaveArt(const u16 *map, s32 x, s32 y, u16 *base)
 
 bool8 AtlasStream_CaveCapArt(const u16 *map,s32 x,s32 y)
 {
-    if (AtlasWorld_Generation()<38 || !sActive || !map || map!=sMap || (u32)x>=35 || (u32)y>=33) return FALSE;
+    if (AtlasWorld_Generation()!=38 || !sActive || !map || map!=sMap || (u32)x>=35 || (u32)y>=33) return FALSE;
     u16 cap=PACK_METATILE(ATLAS_SOLID_ROCK_BOULDER)|PACK_COLLISION(1)|PACK_ELEVATION(3),base;
     return map[y*35+x]==cap && ReadyEntry(x,y)==cap && AtlasStream_CaveArt(map,x,y+1,&base);
 }
@@ -887,6 +887,58 @@ bool8 AtlasStream_ReadLocalSemantics(const u16 *map,s32 x,s32 y,u16 *entry,u16 *
     *semantics = sSemantics[at];
     return TRUE;
 }
+/* Read only sampled stencil data, with identical results before and
+ * after intermediate faces become READY. No extra terrain sampling.
+ * FALSE means defer: an unapplied ring edge cannot establish continuity. */
+static bool8 CaveFace39(s32 x,s32 y,bool8 *linked)
+{
+    s32 dx=AtlasCaveArt_ColumnOffset(x);
+    *linked=FALSE;
+    if (dx==3) return TRUE;
+    unsigned w=(dx<0?-dx:dx)+1;
+    s32 step=dx<0?-1:1;
+    for (unsigned dy=0;dy<=1;dy++)
+    {
+        if (!dx && !dy) continue;
+        s32 mx=x+dx,my=y+dy,at=Index(mx,my);
+        if (at<0 || !(sEntries[at]&SAMPLED)) return FALSE;
+        if (!AtlasCaveArt_Proposal(sEntries[at])) continue;
+        u16 cells[9];
+        for (unsigned i=0;i<9;i++)
+        {
+            s32 n=Index(mx+(s32)(i%3)-1,my+(s32)(i/3)-1);
+            if (n<0 || !(sEntries[n]&SAMPLED)) return FALSE;
+            cells[i]=sSemantics[n];
+        }
+        if (!AtlasCaveArt_Mouth(sEntries[at],cells)) continue;
+        unsigned end=w*(dy+1)-1,solid=1|(1u<<end);
+        for (unsigned p=1;p<end;p++)
+        {
+            s32 px=x+(s32)(p%w)*step,py=y+(s32)(p/w),v=Index(px,py);
+            if (v<0 || !(sEntries[v]&SAMPLED)) return FALSE;
+            u16 floor=sEntries[v]&0x3FFF;
+            if (sEntries[v]&READY)
+            {
+                if (AtlasCaveArt_Face(floor,sSemantics[v])) solid|=1u<<p;
+                continue;
+            }
+            for (unsigned i=0;i<9;i++)
+            {
+                s32 n=Index(px+(s32)(i%3)-1,py+(s32)(i/3)-1);
+                if (n<0 || !(sEntries[n]&SAMPLED)) return FALSE;
+                cells[i]=sSemantics[n];
+            }
+            if (AtlasCaveArt_RawFace(floor,cells)) solid|=1u<<p;
+        }
+        if (AtlasCaveArt_LinkedFace(w,dy+1,solid))
+        {
+            *linked=TRUE;
+            return TRUE;
+        }
+    }
+    return TRUE;
+}
+
 static void Render(s32 x, s32 y)
 {
     s32 index = Index(x,y), dx,dy,i,col,row,c,r;
@@ -964,7 +1016,7 @@ static void Render(s32 x, s32 y)
             }
         }
         entry=AtlasTiles_Render(entry,cells);
-        if (AtlasWorld_Generation() >= 38 && AtlasCaveArt_CapCandidate(entry,center))
+        if (AtlasWorld_Generation() == 38 && AtlasCaveArt_CapCandidate(entry,center))
         {
             s32 south=Index(x,y+1);
             if (south<0 || !(sEntries[south]&SAMPLED)) return;
@@ -992,7 +1044,13 @@ static void Render(s32 x, s32 y)
                 }
             }
         }
-        if (AtlasWorld_Generation() >= 38 && AtlasCaveArt_Shoulder(entry,center))
+        if (AtlasWorld_Generation() >= 39 && AtlasCaveArt_Shoulder(entry,center))
+        {
+            bool8 linked;
+            if (!CaveFace39(x,y,&linked)) return;
+            if (linked) entry=AtlasCaveArt_RockShoulder(entry);
+        }
+        else if (AtlasWorld_Generation() == 38 && AtlasCaveArt_Shoulder(entry,center))
         {
             static const u8 candidates[]={3,5,6,7,8};
             for (unsigned j=0;j<sizeof(candidates);j++)

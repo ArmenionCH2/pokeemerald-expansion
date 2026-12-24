@@ -118,7 +118,8 @@ u8 AtlasMountain_Profile(s32 x,s32 y,const struct AtlasCell *c,u8 *surface)
     bool8 pass;
     struct AtlasVolcano volcano;
     if(c->waterform!=ATLAS_DRY)return 0;
-    if(c->landform==ATLAS_HYDRAULIC_WALL)return ATLAS_HYDRAULIC_WALL_RELIEF;
+    if(c->landform==ATLAS_HYDRAULIC_WALL)
+        return AtlasWorld_Generation() >= 39 ? ATLAS_HYDRAULIC_ESCARPMENT_RELIEF : ATLAS_HYDRAULIC_WALL_RELIEF;
     if(c->landform==ATLAS_HYDRAULIC_SHOULDER)return 0;
     if(c->landform==ATLAS_BACKSWAMP || c->landform==ATLAS_LEVEE)return 0;
     if(c->landform==ATLAS_CANYON)

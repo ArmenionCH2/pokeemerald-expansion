@@ -260,6 +260,37 @@ static u16 Tree(s32 x,s32 y,u16 floor)
     }
     return AtlasVegetation_Result(floor,valid);
 }
+/* Reinterpret only the visible facing of an actual connected wall.
+ * The mouth and each possible intermediate retain original collision,
+ * elevation, material semantics and pass reservations. */
+static bool8 CaveFace39(s32 x,s32 y)
+{
+    s32 dx=AtlasCaveArt_ColumnOffset(x);
+    if (dx==3) return FALSE;
+    unsigned w=(dx<0?-dx:dx)+1;
+    s32 step=dx<0?-1:1;
+    for (unsigned dy=0;dy<=1;dy++)
+    {
+        if (!dx && !dy) continue;
+        s32 mx=x+dx,my=y+dy;
+        u16 floor,cells[9],ignored;
+        AtlasTiles_Describe(mx,my,&floor);
+        if (!AtlasCaveArt_Proposal(floor)) continue;
+        for (unsigned i=0;i<9;i++) cells[i]=AtlasTiles_Describe(mx+(s32)(i%3)-1,my+(s32)(i/3)-1,&ignored);
+        if (!AtlasCaveArt_Mouth(floor,cells)) continue;
+        unsigned end=w*(dy+1)-1,solid=1|(1u<<end);
+        for (unsigned p=1;p<end;p++)
+        {
+            s32 px=x+(s32)(p%w)*step,py=y+(s32)(p/w);
+            for (unsigned i=0;i<9;i++)
+                cells[i]=AtlasTiles_Describe(px+(s32)(i%3)-1,py+(s32)(i/3)-1,i==4?&floor:&ignored);
+            if (AtlasCaveArt_RawFace(floor,cells)) solid|=1u<<p;
+        }
+        if (AtlasCaveArt_LinkedFace(w,dy+1,solid)) return TRUE;
+    }
+    return FALSE;
+}
+
 /* A mouth's real cliff neighbors to W/E/N can show exposed rock. The
  * prepared 3x3 first finds a nearby proposal; only then read its stencil.
  * Never recurse through tile rendering or reserve new blocking cells. */
@@ -267,6 +298,8 @@ static u16 CaveShoulder(s32 x,s32 y,u16 entry,const u16 semantics[9],const u16 f
 {
     if (AtlasWorld_Generation() < 38) return entry;
     u16 center=semantics[4];
+    if (AtlasWorld_Generation() >= 39)
+        return AtlasCaveArt_Shoulder(entry,center) && CaveFace39(x,y) ? AtlasCaveArt_RockShoulder(entry) : entry;
     if (AtlasCaveArt_CapCandidate(entry,center) && AtlasCaveArt_Proposal(floors[7]))
     {
         u16 mouthCells[9],ignored;
@@ -341,7 +374,7 @@ void AtlasTiles_FillRow(u16 *dest, s32 x, s32 y, u16 width)
                         AtlasVegetation_IsBoulder(floor) ? Boulder(x+col,y,floor) : AtlasTiles_Render(floor, nine);
         if (AtlasWorld_Generation() >= 38 && !AtlasVegetation_IsTree(floor) && !AtlasVegetation_IsMarsh(floor)
             && !AtlasVegetation_IsBoulder(floor)
-            && (AtlasCaveArt_Shoulder(dest[col],nine[4]) || AtlasCaveArt_CapCandidate(dest[col],nine[4])))
+            && (AtlasCaveArt_Shoulder(dest[col],nine[4]) || (AtlasWorld_Generation()==38 && AtlasCaveArt_CapCandidate(dest[col],nine[4]))))
         {
             u16 proposals[9];
             for (dy=0;dy<3;dy++)for (dx=0;dx<3;dx++) proposals[dy*3+dx]=floors[dy][col+dx];

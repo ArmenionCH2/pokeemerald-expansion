@@ -45,7 +45,7 @@
     "data/tilesets/primary/general/anim/water/6.png": "e5b6fe8a0dad6e6f384dcde8ddb1b5f8333205bac27dc0e97340741b917aa22d",
     "data/tilesets/primary/general/anim/water/7.png": "b0fee407e725786bc62c24b3d6ec97db2ead2b00451bcb2d91c59c2eec3f8d38"
   },
-  "raw_tiles": 511,
+  "raw_tiles": 512,
   "metatiles": 512,
   "families": [
     {
@@ -330,6 +330,13 @@
       "role": "cave_mouth_stone_cap_graphics",
       "minimum_generation": 38,
       "source": "General E0 native rounded boulder crown, 0x7C vertical face texture; reflected halves; camera-only over verified blocked cap north of cave"
+    },
+    {
+      "first": 1023,
+      "count": 1,
+      "role": "cave_wall_rim_graphics",
+      "minimum_generation": 39,
+      "source": "General 0x1B1 rounded aperture/rim profile, mirrored upper half; existing gen38 lower jambs; preserves continuous cliff top"
     }
   ],
   "animations": {
@@ -362,6 +369,20 @@
       "period_frames": 8,
       "minimum_generation": 37,
       "source": "General waterfall 496\u2013501 / Route119 0xB3 and 0xB9, Pacifidlog current 1012\u20131013 / Route132 0x263 rotated south; same historical VRAM slots, downward curtain with native pond-compatible shades"
+    },
+    "hydraulic39_native_fall": {
+      "first_tile": 496,
+      "tiles": 6,
+      "frames": 4,
+      "period_frames": 16,
+      "minimum_generation": 39,
+      "palette": 4,
+      "source_metatiles": [
+        179,
+        185,
+        193
+      ],
+      "source": "Exact General waterfall native animated glyphs 496\u2013501, original palette4 and native metatile quadrant mirroring; no additional VRAM allocation; rapid retains hydraulic37 strip"
     },
     "surface_depth": {
       "first_tile": 976,

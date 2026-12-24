@@ -1,6 +1,7 @@
 #ifndef GUARD_ATLAS_CAVE_ART_H
 #define GUARD_ATLAS_CAVE_ART_H
 #include "atlas_tiles.h"
+#include "atlas_cave.h"
 #include "atlas_world.h"
 #include "atlas_vegetation.h"
 #include "atlas_plan.h"
@@ -67,6 +68,50 @@ static inline u16 AtlasCaveArt_RockShoulder(u16 entry)
     return (entry & ~1023) | AtlasCaveArt_RockBase(entry & 1023);
 }
 
+/* Gen39's native cliff face is continuous, not an added boulder. A
+ * nearby mouth column is sparse (at most one within this five-cell range).
+ * Longitude is canonicalized exactly like the original proposal owner. */
+static inline s32 AtlasCaveArt_ColumnOffset(s32 x)
+{
+    for (s32 dx=-2;dx<=2;dx++)
+    {
+        s32 nx=(x+dx)%ATLAS_WORLD_WIDTH;
+        if (nx<0) nx+=ATLAS_WORLD_WIDTH;
+        if (AtlasCave_Column(nx,gAtlasWorldSeed)==nx) return dx;
+    }
+    return 3;
+}
+static inline bool8 AtlasCaveArt_Face(u16 entry,u16 center)
+{
+    unsigned tier=(center>>4)&7,id=entry&1023;
+    return tier && tier<=3 && !(center&0x83)
+        && (entry&0x3C00)==(PACK_ELEVATION(3)|PACK_COLLISION(1))
+        && ((id>=ATLAS_ROCK_CLIFF_FIRST && id<ATLAS_ROCK_CLIFF_FIRST+47)
+            || (id>=ATLAS_NATURE_MOUNTAIN_FIRST && id<ATLAS_NATURE_MOUNTAIN_FIRST+94));
+}
+static inline bool8 AtlasCaveArt_RawFace(u16 floor,const u16 cells[9])
+{
+    if (AtlasVegetation_IsTree(floor) || AtlasVegetation_IsMarsh(floor) || AtlasVegetation_IsBoulder(floor))
+        return FALSE;
+    return AtlasCaveArt_Face(AtlasTiles_Render(floor,cells),cells[4]);
+}
+/* Cardinal path in the span rectangle from existing blocked face (0,0)
+ * to existing mouth (w-1,h-1). Only original solid cliff cells count. */
+static inline bool8 AtlasCaveArt_LinkedFace(unsigned w,unsigned h,unsigned solids)
+{
+    if (!w || w>3 || !h || h>2) return FALSE;
+    unsigned connected=solids&1;
+    for (unsigned y=0;y<h;y++)
+        for (unsigned x=0;x<w;x++)
+        {
+            unsigned at=y*w+x,bit=1u<<at;
+            if (!(solids&bit)) continue;
+            if ((x && (connected&(bit>>1))) || (y && (connected&(bit>>w))))
+                connected|=bit;
+        }
+    return !!(connected&(1u<<(w*h-1)));
+}
+
 /* Reserve the same stateless lattice used by ordinary boulders. A raw
  * rejected proposal and a READY flat cell must not disagree on cap admission. */
 static inline bool8 AtlasCaveArt_BoulderSlot(s32 x,s32 y)
@@ -131,6 +176,7 @@ static inline bool8 AtlasCaveArt_Cap(s32 x,s32 y,const u16 halo[25])
 bool8 AtlasStream_CaveArt(const u16 *map, s32 x, s32 y, u16 *base);
 extern const u16 gAtlasCaveMouthWords[4];
 extern const u16 gAtlasCaveFrameWords[4];
+extern const u16 gAtlasCaveWallRimWords[4];
 extern const u16 gAtlasCaveCapWords[4];
 bool8 AtlasStream_CaveCapArt(const u16 *map,s32 x,s32 y);
 

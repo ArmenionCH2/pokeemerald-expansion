@@ -106,7 +106,13 @@ shoulders, and leave the lower pool accessible. Cave entrances have
 a shaded stone arch and matching surrounding rock faces, with the
 existing walk-in/cave-return contract retained.
 
-Existing generation-3 through generation-37 worlds keep their original
+Generation 39 joins waterfalls and rapids to continuous, collision-bearing
+cliff escarpments instead of isolated stone formations. Waterfall water uses
+the original Emerald blue palette and live native horizontal foam animation.
+Cave openings are cut into the connected rock face; isolated decorative
+caps are no longer generated in new worlds.
+
+Existing generation-3 through generation-38 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.
