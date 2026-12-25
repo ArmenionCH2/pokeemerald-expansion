@@ -19,7 +19,7 @@ TARGET = ROOT / "src/data/atlas_transport_profiles.h"
 MODES = {"GROUND": 1, "WATER": 2, "SKY": 4, "SPATIAL": 8}
 FIELDS = ("species", "width_dm", "length_dm", "carry_hg", "abilities",
           "carry_modes", "traction", "ground_pace", "water_pace",
-          "sky_pace", "min_water_depth_m", "reason")
+          "sky_pace", "min_water_depth_m", "max_dive_depth_m", "reason")
 
 
 def source_bodies():
@@ -90,16 +90,18 @@ def rows(path=SOURCE):
             paces = [bounded(source[n], 0, 5, n, species)
                      for n in ("ground_pace", "water_pace", "sky_pace")]
             draft = bounded(source["min_water_depth_m"], 0, 255, "min_water_depth_m", species)
+            dive = bounded(source["max_dive_depth_m"], 0, 255, "max_dive_depth_m", species)
             if (not abilities or carrying & ~abilities
                 or bool(carrying) != bool(capacity)
                 or bool(draft) != bool(abilities & MODES["WATER"])
+                or (dive and (not carrying & MODES["WATER"] or dive < max(3, draft)))
                 or (traction and not abilities & MODES["GROUND"])
                 or any(bool(pace) != bool(abilities & MODES[mode])
                        for mode, pace in zip(("GROUND", "WATER", "SKY"), paces))
                 or abilities & MODES["SPATIAL"]): # destination memory still unimplemented
                 raise ValueError(f"{species}: inconsistent capability, capacity, pace, traction or depth")
             result.append((ids[species], species, height, width, length, mass,
-                           capacity, abilities, carrying, traction, *paces, draft))
+                           capacity, abilities, carrying, traction, *paces, draft, dive))
     if not result:
         raise ValueError("Empty transport profile catalog")
     return sorted(result)
@@ -112,7 +114,7 @@ def render():
         "// Sorted unique species IDs permit a bounded ROM-only binary lookup.",
     ]
     for _, species, *v in rows():
-        lines.append("    { SPECIES_" + species + ", { " + ", ".join(map(str, [*v, 0])) + " } },")
+        lines.append("    { SPECIES_" + species + ", { " + ", ".join(map(str, v)) + " } },")
     return "\n".join(lines) + "\n"
 
 

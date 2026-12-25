@@ -4,6 +4,7 @@
 #include "atlas_transport.h"
 #include "atlas_transport_terrain.h"
 #include "atlas_climb.h"
+#include "atlas_swim.h"
 #include "constants/event_object_movement.h"
 
 static inline struct AtlasTransportResult AtlasMount_Stop(u16 reason)
@@ -78,6 +79,52 @@ static inline struct AtlasTransportResult AtlasMount_WaterPolicy(
     u16 depth=read->sourceDepthMeters<read->depthMeters ? read->sourceDepthMeters : read->depthMeters;
     unsigned width=1+(read->leftDepthMeters && read->leftDepthMeters>=draft)
                     +(read->rightDepthMeters && read->rightDepthMeters>=draft);
+    struct AtlasTransportTerrain t={
+        .clearanceWidthDm=width*10,
+        .clearanceLengthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .clearanceHeightDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .depthMeters=depth,
+        .flags=ATLAS_TRANSPORT_VERIFIED|ATLAS_TRANSPORT_WATER_MEDIUM,
+    };
+    return AtlasTransport_Evaluate(rider,profile,&t,ATLAS_TRANSPORT_WATER);
+}
+
+/* Submerged traversal is not surface riding. Both centers and each
+ * usable side lane must fit the authored depth envelope. Native player
+ * oxygen and layer transitions are deliberately outside this pure policy. */
+static inline struct AtlasTransportResult AtlasMount_DivePolicy(
+    const struct AtlasTransportBody *rider,const struct AtlasTransportProfile *profile,
+    const struct AtlasTransportReadout *read)
+{
+    if (!read || !(read->flags&ATLAS_TRANSPORT_READ_VALID))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    unsigned flags=read->flags;
+    if (!(flags&ATLAS_TRANSPORT_READ_SWIM) ||
+        (flags&(ATLAS_TRANSPORT_READ_DRY|ATLAS_TRANSPORT_READ_FORD|
+                ATLAS_TRANSPORT_READ_ICE|ATLAS_TRANSPORT_READ_CAVE)))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_DOMAIN);
+    if (!(flags&ATLAS_TRANSPORT_READ_DEPTH_KNOWN) ||
+        !(flags&ATLAS_TRANSPORT_READ_DIVE_EDGE_KNOWN) ||
+        !read->sourceDepthMeters || !read->depthMeters ||
+        read->leftMaxDepthMeters<read->leftDepthMeters ||
+        read->rightMaxDepthMeters<read->rightDepthMeters ||
+        (!!read->leftMaxDepthMeters != !!read->leftDepthMeters) ||
+        (!!read->rightMaxDepthMeters != !!read->rightDepthMeters))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    if (!AtlasTransport_ProfileValid(profile))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_INVALID);
+    if (!profile->maxDiveDepthM || !(profile->carryModes&ATLAS_TRANSPORT_WATER))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_CAPABILITY);
+    unsigned maxDepth=profile->maxDiveDepthM,draft=profile->minWaterDepthM;
+    if (draft<ATLAS_DIVE_MIN_METERS) draft=ATLAS_DIVE_MIN_METERS;
+    if (read->sourceDepthMeters<draft || read->depthMeters<draft ||
+        read->sourceDepthMeters>maxDepth || read->depthMeters>maxDepth)
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_DEPTH);
+    u16 depth=read->sourceDepthMeters<read->depthMeters ? read->sourceDepthMeters : read->depthMeters;
+    unsigned width=1+(read->leftDepthMeters && read->leftDepthMeters>=draft &&
+                      read->leftMaxDepthMeters<=maxDepth)
+                    +(read->rightDepthMeters && read->rightDepthMeters>=draft &&
+                      read->rightMaxDepthMeters<=maxDepth);
     struct AtlasTransportTerrain t={
         .clearanceWidthDm=width*10,
         .clearanceLengthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,

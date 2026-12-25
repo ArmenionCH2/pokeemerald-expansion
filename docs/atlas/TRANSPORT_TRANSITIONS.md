@@ -1,11 +1,11 @@
-# Transportation transitions: native ramps, surface-water carrying and next domains
+# Transportation transitions: native ramps, water carrying and next domains
 
 Historical design baseline: master 7b02196c. The shared property-driven
 transport and extended ground excursions are in [TRANSPORTATION.md](TRANSPORTATION.md).
-The ramp and surface-water implementations extend those excursions without
-changing world generation or saves. Sky, underwater riding, amphibious
-boarding and self-locomotion proposals remain separate; do not infer
-gameplay from pure profiles.
+The ramp, surface-water and submerged implementations extend those
+excursions without changing world generation or saves. Sky, amphibious
+boarding, cross-layer mount migration and self-locomotion proposals remain
+separate; do not infer gameplay from pure profiles.
 
 ## Climb first: ordinary native walkable ramps
 
@@ -198,5 +198,5 @@ identity and collision authoritative. Measure a bounded flail motion
 and energy/condition effects in actual native play before calling it
 implemented.
 
-The amphibious, underwater, sky, spatial and self-locomotion proposals
-remain design-only. The separate [surface-water increment](TRANSPORTATION.md#surface-water-carrying-gen54-transport-increment) implements only same-medium surface riding.
+The amphibious, cross-layer mount migration, sky, spatial and self-locomotion
+proposals remain design-only. [Surface-water carrying](TRANSPORTATION.md#surface-water-carrying-gen54-transport-increment) and [submerged carrying](TRANSPORTATION.md#submerged-carrying-gen54-transport-increment) qualify only their own existing layer, not automatic migration.

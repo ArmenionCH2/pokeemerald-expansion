@@ -38,7 +38,7 @@ struct AtlasTransportProfile
     u8 traction; // signed terrain grade magnitude supported (ordinal)
     u8 groundPace, waterPace, skyPace;
     u8 minWaterDepthM; // positive for surface-water profiles; 0 otherwise
-    u8 reserved; // explicit padding, always zero in generated profiles
+    u8 maxDiveDepthM; // authored submerged passenger depth limit; 0 = not reviewed
 } __attribute__((packed, aligned(2)));
 
 _Static_assert(sizeof(struct AtlasTransportProfile) == 18, "Transport profile ROM ABI");

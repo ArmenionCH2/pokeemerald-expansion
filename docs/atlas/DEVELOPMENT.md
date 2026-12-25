@@ -62,6 +62,16 @@ qualifies natural Floatzel boarding, depth-aware movement, native trainer
 art, bank refusal, same-identity release and ordinary diving afterward.
 No new runtime RAM or saved fields, and hardware remains untested.
 
+## Transportation: underwater riding
+
+The Gen54 submerged increment uses explicit authored dive depth envelopes,
+separate exact layer trust, clear-lane quiet greetings, native collision
+and existing breath time. See [submerged carrying and actual native
+acceptance](TRANSPORTATION.md#submerged-carrying-gen54-transport-increment).
+Natural Floatzel boarding, shallow refusal, same-layer release, manual
+emergency ascent and automatic breath-expiry ascent passed. No new
+persistent state or runtime RAM; physical hardware remains untested.
+
 ## Checking premade tile groups
 
 Before assigning an Atlas terrain role, inspect a premade map at gameplay

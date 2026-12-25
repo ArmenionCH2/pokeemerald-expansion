@@ -61,9 +61,21 @@ int main(void)
     assert(AtlasRideTrust_Greet(&m,&b,TRUE)==ATLAS_RIDE_TRUST_GREETING);
     Wait(&m,&b);
     assert(AtlasRideTrust_Request(&m,&b,TRUE)==ATLAS_RIDE_TRUST_READY);
-    assert(AtlasRideTrust_Greet(&m,&water,TRUE)==ATLAS_RIDE_TRUST_REFUSED);
-    AtlasRideTrust_Care(&m,&water);
+    // Same birthplace/species on another layer is not the same resident.
     assert(AtlasRideTrust_Points(&m,&water)==0);
+    assert(AtlasRideTrust_Greet(&m,&water,TRUE)==ATLAS_RIDE_TRUST_GREETING);
+    Wait(&m,&water);
+    assert(AtlasRideTrust_Greet(&m,&water,TRUE)==ATLAS_RIDE_TRUST_SAME_VISIT);
+    assert(AtlasRideTrust_Points(&m,&water)==1);
+    Wait(&m,&a);
+    assert(AtlasRideTrust_Greet(&m,&water,TRUE)==ATLAS_RIDE_TRUST_GREETING);
+    Wait(&m,NULL);
+    assert(AtlasRideTrust_Greet(&m,&water,TRUE)==ATLAS_RIDE_TRUST_GREETING);
+    Wait(&m,&water);
+    assert(AtlasRideTrust_Request(&m,&water,TRUE)==ATLAS_RIDE_TRUST_READY);
+    assert(AtlasRideTrust_Points(&m,&a)==3);
+    struct AtlasActorSpawnKey invalid=water; invalid.layer=2;
+    assert(AtlasRideTrust_Greet(&m,&invalid,TRUE)==ATLAS_RIDE_TRUST_REFUSED);
     struct AtlasActorSpawnKey old=a;old.worldSeed++;
     assert(AtlasRideTrust_Greet(&m,&old,TRUE)==ATLAS_RIDE_TRUST_REFUSED);
     for(unsigned i=0;i<4;i++)

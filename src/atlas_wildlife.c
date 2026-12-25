@@ -170,6 +170,8 @@ static void UpdateTracks(struct AtlasActorAdmissionRoster *r, struct RoamView *v
 
 }
 
+static unsigned CurrentLayer(void);
+
 static struct AtlasTrack *MountedTrack(const struct AtlasActorSpawnKey *key)
 {
     if (!key || !sMountedResident || sMountedResident>sRoam.count)
@@ -198,7 +200,7 @@ bool8 AtlasWildlife_MountPosition(const struct AtlasActorSpawnKey *key)
 {
     struct AtlasTrack *t=MountedTrack(key);
     if (!t || !AtlasWorld_IsActive() || AtlasWorld_InCave()
-        || AtlasSwim_Submerged() || key->worldSeed!=gAtlasWorldSeed
+        || key->layer!=CurrentLayer() || key->worldSeed!=gAtlasWorldSeed
         || key->generationVersion!=AtlasWorld_Generation()
         || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT) return FALSE;
     const struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
@@ -236,6 +238,10 @@ void AtlasWildlife_AbandonMount(const struct AtlasActorSpawnKey *key)
         (void)AtlasRoam_ExcursionRelease(&sRoam,t,t->x,t->y);
         t->live=FALSE;
         sMountedResident=0;
+        // Emergency ascent retires presentation at the last committed
+        // point. Keep the detached resident in its original exact layer.
+        // Defer the next admission until queued sprite copies drain.
+        sLayerCooldown=TRUE;
     }
 }
 
@@ -244,7 +250,7 @@ bool8 AtlasWildlife_CanBeginMount(struct AtlasActorHandle handle,const struct At
     struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
     if (!r || !key || sWildlifeUpdating || sMountedResident
         || handle.slot>=ATLAS_ACTOR_ROSTER_CAPACITY || !AtlasWorld_IsActive()
-        || AtlasWorld_InCave() || AtlasSwim_Submerged()
+        || AtlasWorld_InCave() || key->layer!=CurrentLayer()
         || key->worldSeed!=gAtlasWorldSeed || key->generationVersion!=AtlasWorld_Generation())
         return FALSE;
     const struct AtlasActorAdmissionSlot *slot=&r->slots[handle.slot];
@@ -479,8 +485,8 @@ bool8 AtlasWildlife_EndMount(const struct AtlasActorSpawnKey *key)
         s16 x=p->currentCoords.x+dx[i],y=p->currentCoords.y+dy[i];
         s32 wx=AtlasRoam_X(px+dx[i]),wy=py+dy[i];
         if (!Loaded(x,y) || wy< -ATLAS_WORLD_HALF_HEIGHT || wy>=ATLAS_WORLD_HALF_HEIGHT
-            || !Vacant(x,y) || AtlasRoam_OccupiedLayer(&sRoam,wx,wy,ATLAS_LAYER_SURFACE)
-            || !AtlasField_SurfaceLayer(key->species,x,y,ATLAS_LAYER_SURFACE))continue;
+            || !Vacant(x,y) || AtlasRoam_OccupiedLayer(&sRoam,wx,wy,key->layer)
+            || !AtlasField_SurfaceLayer(key->species,x,y,key->layer))continue;
         if (!AtlasMount_ReleasePolicy(key->species,p->currentCoords.x,p->currentCoords.y,x,y))continue;
         struct ObjectEventTemplate object={0};
         object.x=x-MAP_OFFSET;object.y=y-MAP_OFFSET;

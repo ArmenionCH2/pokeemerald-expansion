@@ -87,21 +87,27 @@ void AtlasSwim_Surface(void)
 // Continue use AtlasSwim_Surface (reset-only) and native map-clear ownership.
 static void SurfaceInField(void)
 {
-    if(sBreath) (void)AtlasWildlife_ChangeLayer(ATLAS_LAYER_SURFACE);
+    if(sBreath)
+    {
+        // Emergency ascent cannot depend on a vacant release tile. Retire
+        // the temporary rider presentation and retain the exact underwater
+        // resident at its last completed position before changing layers.
+        if(AtlasMount_Diving()) AtlasMount_ForceSurface();
+        (void)AtlasWildlife_ChangeLayer(ATLAS_LAYER_SURFACE);
+    }
     AtlasSwim_Surface(); // forced recovery must always succeed
 }
 
 bool8 AtlasSwim_ToggleDive(void)
 {
-    // An active carrier owns the current traversal; diving cannot
-    // change layers until a normal safe dismount restores the swimmer.
-    if (AtlasMount_Active()) return FALSE;
+    // Ascent is always available, even on a submerged carrier. Entering
+    // a dive from a surface ride still requires ordinary safe dismount.
     if (sBreath)
     {
         SurfaceInField();
         return TRUE;
     }
-    if (!AtlasWorld_IsActive() || AtlasWorld_InCave() || !sSwimming
+    if (AtlasMount_Active() || !AtlasWorld_IsActive() || AtlasWorld_InCave() || !sSwimming
      || gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT) return FALSE;
     const struct Coords16 *feet = &gObjectEvents[gPlayerAvatar.objectEventId].currentCoords;
     if (!AtlasSwim_CanEnter(feet->x,feet->y)
@@ -208,7 +214,9 @@ static void DrawDive(unsigned phase, unsigned pose, const u32 *head)
 // animation can overwrite the mounted trainer on a subsequent frame.
 void AtlasSwim_OnMount(void)
 {
-    if (!AtlasMount_Water()) return;
+    // A submerged rider continues using DrawDive and its breath gauge.
+    // Never reset breath or restore surface trainer art while diving.
+    if (!AtlasMount_Water() || AtlasMount_Diving()) return;
     if (sSwimming && gPlayerAvatar.objectEventId < OBJECT_EVENTS_COUNT)
     {
         const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
@@ -233,7 +241,7 @@ void AtlasSwim_OnMount(void)
 
 void AtlasSwim_Update(void)
 {
-    if (AtlasMount_Water())
+    if (AtlasMount_Water() && !AtlasMount_Diving())
     {
         AtlasSwim_OnMount();
         return;

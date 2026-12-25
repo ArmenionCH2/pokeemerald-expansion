@@ -29,7 +29,7 @@ static EWRAM_DATA struct AtlasMountSession
     u8 spriteId;
     bool8 active;
     u8 boundaryRefused; // suppress repeated held-direction boundary feedback
-    u8 mode; // ATLAS_TRANSPORT_GROUND or WATER; uses existing alignment pad
+    u8 mode; // ground, surface-water or dive; uses existing alignment pad
     // Boarding location is independent of the resident's immutable birthplace.
     // Keep canonical longitude so a ride can safely cross the date line.
     s32 originX,originY;
@@ -59,7 +59,8 @@ static bool8 Settled(const struct ObjectEvent *p)
 }
 
 bool8 AtlasMount_Active(void) {return sMount.active;}
-bool8 AtlasMount_Water(void) {return sMount.active && sMount.mode==ATLAS_TRANSPORT_WATER;}
+bool8 AtlasMount_Water(void) {return sMount.active && (sMount.mode==ATLAS_TRANSPORT_WATER || sMount.mode==ATLAS_MOUNT_MODE_DIVE);}
+bool8 AtlasMount_Diving(void) {return sMount.active && sMount.mode==ATLAS_MOUNT_MODE_DIVE;}
 
 bool8 AtlasMount_CanRideSpecies(u16 species)
 {
@@ -75,6 +76,14 @@ bool8 AtlasMount_CanRideSpeciesInMode(u16 species,bool8 water)
     return AtlasTransport_Profile(species,&profile)
         && AtlasTransport_ProfileValid(&profile)
         && (profile.carryModes&(water?ATLAS_TRANSPORT_WATER:ATLAS_TRANSPORT_GROUND));
+}
+
+bool8 AtlasMount_CanRideSpeciesDiving(u16 species)
+{
+    struct AtlasTransportProfile profile;
+    return AtlasTransport_Profile(species,&profile)
+        && AtlasTransport_ProfileValid(&profile)
+        && (profile.carryModes&ATLAS_TRANSPORT_WATER) && profile.maxDiveDepthM;
 }
 
 /* After native CameraUpdate the settled player occupies the save/map tile.
@@ -94,8 +103,25 @@ static bool8 BoardingPosition(const struct ObjectEvent *p,s32 *x,s32 *y)
 static bool8 LocalField(void)
 {
     return AtlasWorld_IsActive() && !AtlasWorld_InCave() && gAtlasPlanReady
-        && !AtlasSwim_Submerged()
         && (gPlayerAvatar.flags&PLAYER_AVATAR_FLAG_ON_FOOT);
+}
+
+static unsigned CurrentLayer(void)
+{
+    return AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE;
+}
+
+static bool8 SessionField(void)
+{
+    return LocalField() && sMount.key.layer==CurrentLayer()
+        && (!!AtlasMount_Diving()==!!AtlasSwim_Submerged());
+}
+
+static u8 BoardingMode(const struct ObjectEvent *p)
+{
+    if(AtlasSwim_Submerged())return ATLAS_MOUNT_MODE_DIVE;
+    return AtlasSwim_RequiresStroke(p->currentCoords.x,p->currentCoords.y)
+        ? ATLAS_TRANSPORT_WATER:ATLAS_TRANSPORT_GROUND;
 }
 
 /* The terrain adapter supplies measured loaded-grid structure, with
@@ -134,15 +160,33 @@ static struct AtlasTransportResult WaterResult(u16 species,s16 x,s16 y,s16 nx,s1
     return AtlasMount_WaterPolicy(&sRider,&profile,&read);
 }
 
+/* Underwater traversal must use both the native player's bed-aware entry
+ * gate and the exact current underwater resident habitat. Neither surface
+ * draft nor an aquatic species classification authorizes a submerged ride. */
+static struct AtlasTransportResult DiveResult(u16 species,s16 x,s16 y,s16 nx,s16 ny)
+{
+    struct AtlasTransportProfile profile;
+    struct AtlasTransportReadout read;
+    if (!AtlasTransport_Profile(species,&profile))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_CAPABILITY);
+    if (!AtlasSwim_Submerged() || !AtlasSwim_CanEnter(x,y) || !AtlasSwim_CanEnter(nx,ny)
+        || !AtlasField_SurfaceLayer(species,x,y,ATLAS_LAYER_UNDERWATER)
+        || !AtlasField_SurfaceLayer(species,nx,ny,ATLAS_LAYER_UNDERWATER))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_DOMAIN);
+    if (!AtlasTransportTerrain_SampleDive(gBackupMapLayout.map,x,y,nx,ny,&read))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    return AtlasMount_DivePolicy(&sRider,&profile,&read);
+}
+
 /* A dry release keeps the historically proven native dismount checks;
  * a wet release repeats the same two-endpoint draft/width policy as
  * boarding. Neither path can move the trainer or change the mode. */
 bool8 AtlasMount_ReleasePolicy(u16 species,s16 x,s16 y,s16 nx,s16 ny)
 {
-    if (!sMount.active || sMount.key.species!=species || !LocalField())return FALSE;
+    if (!sMount.active || sMount.key.species!=species || !SessionField())return FALSE;
     if (AtlasMount_Water())
     {
-        struct AtlasTransportResult r=WaterResult(species,x,y,nx,ny);
+        struct AtlasTransportResult r=AtlasMount_Diving()
+            ? DiveResult(species,x,y,nx,ny) : WaterResult(species,x,y,nx,ny);
         return r.state!=ATLAS_TRANSPORT_BLOCKED && r.pace;
     }
     struct AtlasTransportReadout read;
@@ -195,6 +239,17 @@ static void ReleasePresentation(void)
     sMount.spriteId=MAX_SPRITES;
 }
 
+void AtlasMount_ForceSurface(void)
+{
+    if(!AtlasMount_Diving())return;
+    // Breath can expire during native animation, before CameraUpdate has
+    // published the next completed tile. Retire only at the existing pinned
+    // receipt, never the player's claimed destination, and do not try to
+    // create an underwater actor while its layer is about to be retired.
+    AtlasWildlife_AbandonMount(&sMount.key);
+    ReleasePresentation();
+}
+
 void AtlasMount_OnNativeClear(void)
 {
     // Emerald already cleared object/sprite ownership, so never dereference
@@ -208,7 +263,7 @@ void AtlasMount_Update(void)
     if (!sMount.active)return;
     struct Sprite *carrier=Carrier();
     struct ObjectEvent *p=Player();
-    if (!carrier || !p || !LocalField() || !AtlasWildlife_MountPosition(&sMount.key))
+    if (!carrier || !p || !SessionField() || !AtlasWildlife_MountPosition(&sMount.key))
     {
         AtlasWildlife_AbandonMount(&sMount.key);
         ReleasePresentation();
@@ -244,7 +299,7 @@ struct AtlasTransportResult AtlasMount_Assess(unsigned slot, u32 generation)
     struct AtlasActorAdmissionSlot *a=&r->slots[slot];
     struct ObjectEvent *mon=AtlasBehavior_Owner(slot,generation);
     struct Brain *brain=AtlasField_Brain(slot);
-    if (!mon || !brain || a->generation!=generation || a->key.layer!=ATLAS_LAYER_SURFACE
+    if (!mon || !brain || a->generation!=generation || a->key.layer!=CurrentLayer()
         || !Settled(mon) || mon->heldMovementActive || mon->frozen || brain->fear
         || AtlasField_Encounter(slot) || AtlasDuel_Health(&a->key).hp!=ATLAS_FIELD_MAX_HP
         || Distance(mon->currentCoords.x-p->currentCoords.x,mon->currentCoords.y-p->currentCoords.y)!=1)
@@ -252,9 +307,14 @@ struct AtlasTransportResult AtlasMount_Assess(unsigned slot, u32 generation)
     s32 wx,wy;
     if (!BoardingPosition(p,&wx,&wy))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
     u16 species=a->key.species;
-    bool8 water=AtlasSwim_RequiresStroke(p->currentCoords.x,p->currentCoords.y);
-    if (!AtlasMount_CanRideSpeciesInMode(species,water))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_CAPABILITY);
-    struct AtlasTransportResult result=water
+    u8 mode=BoardingMode(p);
+    bool8 eligible=mode==ATLAS_MOUNT_MODE_DIVE
+        ? AtlasMount_CanRideSpeciesDiving(species)
+        : AtlasMount_CanRideSpeciesInMode(species,mode==ATLAS_TRANSPORT_WATER);
+    if (!eligible)return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_CAPABILITY);
+    struct AtlasTransportResult result=mode==ATLAS_MOUNT_MODE_DIVE
+        ? DiveResult(species,mon->currentCoords.x,mon->currentCoords.y,p->currentCoords.x,p->currentCoords.y)
+        : mode==ATLAS_TRANSPORT_WATER
         ? WaterResult(species,mon->currentCoords.x,mon->currentCoords.y,p->currentCoords.x,p->currentCoords.y)
         : GroundResult(species,mon->currentCoords.x,mon->currentCoords.y,p->currentCoords.x,p->currentCoords.y,NULL);
     if (result.state!=ATLAS_TRANSPORT_BLOCKED && result.pace
@@ -274,7 +334,7 @@ struct AtlasTransportResult AtlasMount_Try(unsigned slot,u32 generation)
     s32 originX,originY;
     struct ObjectEvent *p=Player();
     if (!mon || !BoardingPosition(p,&originX,&originY))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
-    bool8 water=AtlasSwim_RequiresStroke(p->currentCoords.x,p->currentCoords.y);
+    u8 mode=BoardingMode(p);
 
     // Share ONLY a verified already-present compressed 32x32 native
     // image/palette. CopySprite allocates one sprite slot but does not
@@ -304,10 +364,10 @@ struct AtlasTransportResult AtlasMount_Try(unsigned slot,u32 generation)
         FieldEffectFreeGraphicsResources(c);
         return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
     }
-    sMount.key=key;sMount.spriteId=id;sMount.mode=water?ATLAS_TRANSPORT_WATER:ATLAS_TRANSPORT_GROUND;
+    sMount.key=key;sMount.spriteId=id;sMount.mode=mode;
     sMount.active=TRUE;
     sMount.originX=originX;sMount.originY=originY;sMount.boundaryRefused=DIR_NONE;
-    if (water)AtlasSwim_OnMount();
+    if (AtlasMount_Water())AtlasSwim_OnMount();
     AtlasMount_Update();
     return result;
 }
@@ -329,7 +389,7 @@ u8 AtlasMount_Step(u8 direction,s8 *grade)
     if (!grade)return 0;
     *grade=0;
     struct ObjectEvent *p=Player();
-    if (!sMount.active || !LocalField() || !p || direction==DIR_NONE || direction>DIR_EAST)return 0;
+    if (!sMount.active || !SessionField() || !p || direction==DIR_NONE || direction>DIR_EAST)return 0;
     s16 x=p->currentCoords.x,y=p->currentCoords.y,nx=x,ny=y;
     MoveCoords(direction,&nx,&ny);
     s32 wx,wy;
@@ -348,7 +408,9 @@ u8 AtlasMount_Step(u8 direction,s8 *grade)
         return 0;
     }
     sMount.boundaryRefused=DIR_NONE;
-    struct AtlasTransportResult r=AtlasMount_Water()
+    struct AtlasTransportResult r=AtlasMount_Diving()
+        ? DiveResult(sMount.key.species,x,y,nx,ny)
+        : AtlasMount_Water()
         ? WaterResult(sMount.key.species,x,y,nx,ny)
         : GroundResult(sMount.key.species,x,y,nx,ny,grade);
     if (r.state==ATLAS_TRANSPORT_BLOCKED || !r.pace)

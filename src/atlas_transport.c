@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_transport.h"
+#include "atlas_swim.h"
 
 #define ABILITIES (ATLAS_TRANSPORT_GROUND | ATLAS_TRANSPORT_WATER | ATLAS_TRANSPORT_SKY | ATLAS_TRANSPORT_SPATIAL)
 #define TERRAIN_FLAGS (ATLAS_TRANSPORT_VERIFIED | ATLAS_TRANSPORT_DRY | ATLAS_TRANSPORT_WATER_MEDIUM | ATLAS_TRANSPORT_AIR | ATLAS_TRANSPORT_KNOWN_DESTINATION | ATLAS_TRANSPORT_TERRAIN_BLOCKED | ATLAS_TRANSPORT_GRADE_KNOWN)
@@ -33,6 +34,9 @@ bool8 AtlasTransport_ProfileValid(const struct AtlasTransportProfile *p)
      || (!!(p->abilities & ATLAS_TRANSPORT_WATER) != !!p->waterPace)
      || (!!(p->abilities & ATLAS_TRANSPORT_SKY) != !!p->skyPace)
      || (!!(p->abilities & ATLAS_TRANSPORT_WATER) != !!p->minWaterDepthM)
+     || (p->maxDiveDepthM && (!(p->carryModes & ATLAS_TRANSPORT_WATER)
+                          || p->maxDiveDepthM < ATLAS_DIVE_MIN_METERS
+                          || p->maxDiveDepthM < p->minWaterDepthM))
      || (!(p->abilities & ATLAS_TRANSPORT_GROUND) && p->traction))
         return FALSE;
     return TRUE;

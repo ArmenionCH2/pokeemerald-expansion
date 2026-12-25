@@ -4,7 +4,7 @@
 
 static bool8 Valid(const struct AtlasRideTrust *m,const struct AtlasActorSpawnKey *key)
 {
-    return m && AtlasActor_SpawnKeyValid(key) && key->layer==ATLAS_LAYER_SURFACE
+    return m && AtlasActor_SpawnKeyValid(key)
         && key->worldSeed==m->seed && key->generationVersion==m->version;
 }
 

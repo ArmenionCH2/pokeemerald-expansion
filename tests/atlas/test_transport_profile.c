@@ -10,7 +10,8 @@ static struct AtlasTransportProfile Get(u16 species)
     struct AtlasTransportProfile p;
     assert(AtlasTransport_Profile(species, &p));
     assert(AtlasTransport_ProfileValid(&p));
-    assert(p.reserved == 0);
+    assert(p.maxDiveDepthM == (species == SPECIES_FLOATZEL ? 12 :
+        species == SPECIES_LAPRAS ? 80 : species == SPECIES_MANTINE ? 60 : 0));
     return p;
 }
 
@@ -18,7 +19,7 @@ static bool8 ZeroProfile(const struct AtlasTransportProfile *p)
 {
     return !p->heightDm && !p->widthDm && !p->lengthDm && !p->massHg
         && !p->carryHg && !p->abilities && !p->carryModes && !p->traction
-        && !p->groundPace && !p->waterPace && !p->skyPace && !p->minWaterDepthM && !p->reserved;
+        && !p->groundPace && !p->waterPace && !p->skyPace && !p->minWaterDepthM && !p->maxDiveDepthM;
 }
 
 static void ExactProfiles(void)
@@ -76,6 +77,11 @@ static void OrganicCarry(void)
     p = Get(SPECIES_AGGRON);
     r = AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_GROUND);
     assert(r.state == ATLAS_TRANSPORT_BLOCKED && r.reasons & ATLAS_TRANSPORT_REASON_CAPABILITY);
+    p.maxDiveDepthM = 2;
+    assert(!AtlasTransport_ProfileValid(&p));
+    p = Get(SPECIES_MAGIKARP);
+    p.maxDiveDepthM = 12;
+    assert(!AtlasTransport_ProfileValid(&p));
     p = Get(SPECIES_MAGIKARP);
     r = AtlasTransport_EvaluateSelf(&p,&t,ATLAS_TRANSPORT_GROUND);
     assert(r.state == ATLAS_TRANSPORT_COMFORTABLE && r.pace == ATLAS_TRANSPORT_PACE_WALK);
@@ -88,6 +94,11 @@ static void OrganicCarry(void)
     t.depthMeters = 5;
     r = AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_WATER);
     assert(r.state == ATLAS_TRANSPORT_COMFORTABLE && r.pace == p.waterPace);
+    p.maxDiveDepthM = 2;
+    assert(!AtlasTransport_ProfileValid(&p));
+    p = Get(SPECIES_MAGIKARP);
+    p.maxDiveDepthM = 12;
+    assert(!AtlasTransport_ProfileValid(&p));
     p = Get(SPECIES_MAGIKARP);
     r = AtlasTransport_EvaluateSelf(&p,&t,ATLAS_TRANSPORT_WATER);
     assert(r.state == ATLAS_TRANSPORT_COMFORTABLE && r.pace == p.waterPace);
@@ -105,7 +116,7 @@ static void OrganicCarry(void)
 
 int main(void)
 {
-    unsigned count = 0, ground = 0, water = 0, sky = 0, noncarrier = 0;
+    unsigned count = 0, ground = 0, water = 0, sky = 0, noncarrier = 0, dive = 0;
     ExactProfiles();
     OrganicCarry();
     for (u32 id = 0; id <= 65535; id++)
@@ -124,8 +135,10 @@ int main(void)
         water += !!(p.carryModes & ATLAS_TRANSPORT_WATER);
         sky += !!(p.carryModes & ATLAS_TRANSPORT_SKY);
         noncarrier += !p.carryModes;
+        dive += !!p.maxDiveDepthM;
+        assert(p.maxDiveDepthM == (id == SPECIES_FLOATZEL ? 12 : id == SPECIES_LAPRAS ? 80 : id == SPECIES_MANTINE ? 60 : 0));
     }
-    assert(count == 44 && ground == 11 && water == 3 && sky == 3 && noncarrier == 27);
+    assert(count == 44 && ground == 11 && water == 3 && sky == 3 && noncarrier == 27 && dive == 3);
     printf("PASS transport profile: %u reviewed active species, %u ground/%u water/%u sky passenger estimates, %u noncarriers; 65536 lookup IDs checked\n",count,ground,water,sky,noncarrier);
     return 0;
 }

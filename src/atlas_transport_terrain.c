@@ -133,3 +133,49 @@ bool8 AtlasTransportTerrain_Sample(const u16 *map,bool8 cave,s32 x,s32 y,
         out->flags|=ATLAS_TRANSPORT_READ_ICE;
     return TRUE;
 }
+
+/* Each lane uses the same authoritative bed and water gate as the player.
+ * Dry, shallow or bed-solid lanes are known unusable, never inferred clear. */
+static bool8 DiveLaneDepth(const u16 *map,s32 x,s32 y,u16 *depth,u16 *entry)
+{
+    u16 semantic;
+    if (!AtlasStream_ReadLocalSemantics(map,x,y,entry,&semantic)) return FALSE;
+    *depth=(semantic&3)!=ATLAS_DRY && AtlasStream_SubmergedPassable(map,x,y)
+        ? AtlasStream_Depth(map,x,y) : 0;
+    return TRUE;
+}
+
+bool8 AtlasTransportTerrain_SampleDive(const u16 *map,s32 x,s32 y,s32 nx,s32 ny,
+                                      struct AtlasTransportReadout *out)
+{
+    if (!out) return FALSE;
+    memset(out,0,sizeof(*out));
+    if (!InGrid(x,y) || !InGrid(nx,ny) ||
+        !((x==nx && (y==ny-1 || y==ny+1)) ||
+          (y==ny && (x==nx-1 || x==nx+1)))) return FALSE;
+    u16 source,dest,ls,ld,rs,rd,entry,ignored;
+    s32 dx=ny-y,dy=x-nx;
+    if (!DiveLaneDepth(map,x,y,&source,&ignored) || !source ||
+        !DiveLaneDepth(map,nx,ny,&dest,&entry) || !dest ||
+        !DiveLaneDepth(map,x-dx,y-dy,&ls,&ignored) ||
+        !DiveLaneDepth(map,nx-dx,ny-dy,&ld,&ignored) ||
+        !DiveLaneDepth(map,x+dx,y+dy,&rs,&ignored) ||
+        !DiveLaneDepth(map,nx+dx,ny+dy,&rd,&ignored)) return FALSE;
+    out->entry=entry;
+    out->flags=ATLAS_TRANSPORT_READ_VALID|ATLAS_TRANSPORT_READ_SWIM
+        |ATLAS_TRANSPORT_READ_DEPTH_KNOWN|ATLAS_TRANSPORT_READ_DIVE_EDGE_KNOWN;
+    if (entry&0xC00) out->flags|=ATLAS_TRANSPORT_READ_BLOCKED;
+    out->sourceDepthMeters=source;
+    out->depthMeters=dest;
+    if (ls && ld)
+    {
+        out->leftDepthMeters=ls<ld ? ls : ld;
+        out->leftMaxDepthMeters=ls>ld ? ls : ld;
+    }
+    if (rs && rd)
+    {
+        out->rightDepthMeters=rs<rd ? rs : rd;
+        out->rightMaxDepthMeters=rs>rd ? rs : rd;
+    }
+    return TRUE;
+}

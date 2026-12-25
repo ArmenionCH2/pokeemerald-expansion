@@ -104,6 +104,37 @@ static void RideEast(struct AtlasRoam *p,struct AtlasTrack *t,unsigned n)
     assert(AtlasRoam_ExcursionRelease(p,t,t->x,t->y));
 }
 
+static void CheckDiveRetirement(void)
+{
+    struct AtlasRoam pool={0};
+    struct AtlasActorSpawnKey surface=Birth(1234),deep=surface;
+    deep.layer=ATLAS_LAYER_UNDERWATER;
+    struct AtlasTrack *a=AtlasRoam_Attach(&pool,&surface,1234,0);
+    struct AtlasTrack *b=AtlasRoam_Attach(&pool,&deep,1234,0);
+    assert(a && b && a!=b && pool.count==2);
+    struct AtlasTrack original=*a;
+    assert(AtlasRoam_ExcursionBegin(&pool,b));
+    // The carrier rides only in its original layer, even if the same
+    // longitude has an independent surface individual.
+    for (unsigned i=0;i<12;i++)
+        assert(AtlasRoam_ExcursionMove(&pool,b,b->x+1,b->y));
+    assert(b->x==1246 && AtlasRoam_ExcursionActive(&pool,b));
+    assert(AtlasRoam_OccupiedLayer(&pool,1246,0,ATLAS_LAYER_UNDERWATER));
+    assert(!AtlasRoam_OccupiedLayer(&pool,1246,0,ATLAS_LAYER_SURFACE));
+    // Emergency surfacing retires at the last completed tile, not a
+    // claimed destination. No new surface identity, no duplicate.
+    assert(AtlasRoam_ExcursionRelease(&pool,b,b->x,b->y));b->live=FALSE;
+    assert(!AtlasRoam_ExcursionActive(&pool,b) && AtlasRoam_ExcursionTracked(&pool,b));
+    assert(!memcmp(a,&original,sizeof(*a)));
+    assert(AtlasRoam_Find(&pool,&surface)==a && AtlasRoam_Find(&pool,&deep)==b);
+    assert(!AtlasRoam_NearLayer(&pool,1246,0,ATLAS_LAYER_SURFACE));
+    assert(AtlasRoam_NearLayer(&pool,1249,0,ATLAS_LAYER_UNDERWATER)==b);
+    assert(!AtlasRoam_CanAttach(&pool,&deep,1234,0));
+    assert(AtlasRoam_Attach(&pool,&deep,1246,0)==b);
+    assert(pool.count==2);
+    puts("PASS submerged excursion retirement preserves exact independent layers and last committed identity");
+}
+
 static void CheckExcursions(void)
 {
     struct AtlasRoam p={0};
@@ -240,7 +271,10 @@ static void CheckExcursions(void)
     memset(&p,0,sizeof(p));assert(!AtlasRoam_Find(&p,&keys[1]));
     struct AtlasActorSpawnKey underwater=keys[0];underwater.layer=ATLAS_LAYER_UNDERWATER;
     r=AtlasRoam_Attach(&p,&underwater,underwater.worldX,0);
-    assert(r && !AtlasRoam_ExcursionAvailable(&p,r) && !AtlasRoam_ExcursionBegin(&p,r));
+    assert(r && AtlasRoam_ExcursionAvailable(&p,r) && AtlasRoam_ExcursionBegin(&p,r));
+    assert(AtlasRoam_ExcursionCancel(&p,r));
+    r->layer=2;
+    assert(!AtlasRoam_ExcursionAvailable(&p,r) && !AtlasRoam_ExcursionBegin(&p,r));
     puts("PASS four retained relocation anchors, immutable origin, no duplicate/eviction, transactional rollback, local wander, home return and bounded admission preflight");
 }
 
@@ -268,6 +302,7 @@ int main(void)
 {
     CheckLayerPool();
     CheckExcursions();
+    CheckDiveRetirement();
     CheckExcursionBoundary();
     Crowd();
     struct AtlasRoam pool = {0};

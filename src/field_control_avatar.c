@@ -28,6 +28,7 @@
 #include "follower_npc.h"
 #include "item_menu.h"
 #include "link.h"
+#include "main.h"
 #include "match_call.h"
 #include "metatile_behavior.h"
 #include "overworld.h"
@@ -184,6 +185,11 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     if (TryRunOnFrameMapScript() == TRUE)
         return TRUE;
 
+    // B+A is an explicit emergency surface request, including while
+    // pinned to a carrier. Keep ordinary B swimming and native diving.
+    if (input->pressedAButton && (gMain.heldKeys & B_BUTTON)
+        && AtlasSwim_Submerged() && AtlasSwim_ToggleDive())
+        return FALSE;
     if (input->pressedBButton && TrySetupDiveEmergeScript() == TRUE)
         return TRUE;
     if (input->tookStep)
@@ -240,10 +246,20 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
         input->heldDirection && playerDirection==DIR_NORTH))
         return TRUE;
 
-    // These actions run immediately. Returning TRUE would lock field
-    // controls waiting for a script that was never scheduled.
-    if (input->pressedAButton && AtlasSwim_Submerged() && AtlasSwim_ToggleDive())
+    // Underwater interactions are intentionally isolated from native
+    // talk, care, duel and warp scripts. Ordinary A greets a facing
+    // reviewed dive carrier, otherwise surfaces. R+A is a request,
+    // never an accidental ascent. B+A above always allows safe escape.
+    if (input->pressedAButton && AtlasSwim_Submerged())
+    {
+        if (AtlasBehavior_RideInteract(position.x,position.y,input->heldRideModifier))
+            return FALSE;
+        if (input->heldRideModifier)
+            PlaySE(SE_FAILURE);
+        else
+            AtlasSwim_ToggleDive();
         return FALSE;
+    }
 
     // An intentional ride request must not inadvertently stop a duel or
     // consume an injury-care action. Ordinary A preserves those actions.
@@ -254,7 +270,7 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
         // A+R is an explicit carrier request on ordinary Atlas surface
         // water, even when no eligible individual is facing the swimmer.
         // Don't fall through to an unintended dive or care interaction.
-        // Submerged A already surfaced above; non-Atlas input is unchanged.
+        // Submerged A was handled above; non-Atlas input is unchanged.
         s16 x,y;
         PlayerGetDestCoords(&x,&y);
         if (!AtlasSwim_Submerged() && AtlasSwim_RequiresStroke(x,y))

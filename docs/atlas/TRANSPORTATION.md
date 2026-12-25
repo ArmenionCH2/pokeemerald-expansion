@@ -519,3 +519,122 @@ motion assertions remained exact. Broad fixed-RTC native smoke passed
 final25.985s; cave journal pressure retired only the minimal old
 23-byte prefix, preserving all survivors. These ran in isolated
 harness output directories to avoid concurrent save/ROM mutation.
+
+## Submerged carrying (Gen54 transport increment)
+
+Underwater riding is a separate current-layer capability, not a change of
+identity for a surface carrier. Enter an ordinary free dive first. Face a
+reviewed aquatic individual on verified submerged-passable terrain:
+ordinary **A** quietly greets it within three straight cardinal tiles
+through a clear native lane; **R+A** requests a ride from an adjacent
+tile only, **A** while mounted
+requests safe dismount, and **B+A** explicitly surfaces even if a vacant
+release tile is unavailable. Ordinary A away from eligible individuals
+still surfaces, R+A with no adjacent target refuses, and B swimming is
+unchanged. A remote greeting requires a settled approachable individual,
+verified current-layer habitat and unobstructed native lane; an intervening
+actor or solid bed vetoes it. It does not command movement or grant a
+ride, even after familiarity is earned.
+Trust requires distinct visits, cooldown and the current exact full
+birth key including layer. A same-species surface individual does not
+inherit underwater trust or vice versa.
+
+The transport CSV's previously reserved final byte now stores reviewed
+maximum submerged passenger depth: Floatzel 12m, Lapras 80m and Mantine
+60m. These are authored gameplay envelope estimates, not canon or
+real-world physiology claims. Zero means no reviewed dive capability.
+The 18-byte profile ABI and 28-byte mount session remain unchanged.
+Surface-water carriage alone does not authorize underwater transport.
+
+Both center endpoints and each candidate side lane need exact ready
+submerged-passable terrain, verified depth, draft and maximum envelope.
+A clear side lane must remain within the carrier's depth range at both
+ends. Native collision, actual aquatic current-layer habitat and
+existing submerged bed-rock checks remain authoritative. The shared
+48-tile local excursion and one-carrier resident ownership remain.
+No land, ice, ford, hydraulic hazard, shallow or solid-bed shortcut.
+
+The ordinary free-dive breath clock is not extended or refilled by a
+mount. The existing diver silhouette and breath indication stay active.
+Upon safe submerged release, the original native individual is restored
+to a verified free adjacent underwater tile with the same full identity.
+Emergency or expired-breath ascent may occur during a movement;
+the carrier's detached record retains its last committed position
+and original underwater identity before presentation is freed and
+the ordinary surface layer transition begins. The player remains
+free to surface even when all neighboring release cells are obstructed.
+No new saved state and no automatic cross-layer migration of mounts.
+
+Host regressions passed exact independent same-coordinate layer
+ownership/trust, last-committed dive retirement, 50,084 submerged
+policy cases and 6,817 actual ready submerged edges, including
+426 side-lane refusals, 782 bed-solid contacts and 3,008 edges deeper
+than 60m. Existing surface 9,142 edges, 19,446 water policy checks,
+819,205 ground gates, stair cadence and transport profile/reference
+checks still pass. Existing behavior, encounters, water ecology,
+swim, roam, native art/provenance and script contracts passed.
+
+The final native production ROM is SHA-256
+`1ec709e3a0a0493e88cf3c5bc6577a57014a3410e1e43bcfd00363ddc6ca9437`
+(ELF `a140afab18eb6d7e3b2a4044303335427f05b5a3f891ffe20d1be237f4fba52c`).
+EWRAM259,088/262,144 and IWRAM28,760/32,768 unchanged, ROM
+27,119,656/33,554,432 (+1,880 bytes versus surface carrying).
+All 500 linked species preserved.
+
+Natural test: fixed RTC1744718405000, seed2928217779, ordinary GEO
+River visit9 (208534,4881824). Bold native underwater Floatzel exact
+birth(208518,4881836), resident22. Actual ordinary travel and dive
+admitted this identity; no fixture or game-state writes. Earlier
+native runs observed an independent steady carrier near River visit10,
+but adjacent chasing exhausted breath and greeting remained unobserved.
+The prior adjacent-only ROM nevertheless passed with the bold River9
+individual and ordinary fast/slow swimming. We improved the live UX
+rather than reducing trust or fear thresholds. On the final quiet-
+greeting ROM, distant R+A at range3 safely refused with no native ride,
+trust increase or accidental surface. Three distinct ordinary-A
+greetings at actual range3 earned points1,2,3 over separate dives.
+Only an actual adjacent range1 request boarded at (208518,4881837),
+native resident22 sprite4. True cardinal mounted movement and continuing
+breath decrement, real shallow north-bank refusal, nine cardinal cells
+to actual connected solid seabed at (208528,4881831) held East 24 frames
+without movement/ownership loss, nine return cells, ordinary A release
+of the same underwater identity and actual diver art in OBJ VRAM passed.
+Re-dive/reboard, actual B+A ascent, second re-dive/reboard and natural
+breath expiry all passed; the original underwater resident was
+detached at the last committed position, old carrier presentation
+retired, and ordinary swimming restored. Dry return, save0→1, and cold
+Continue22.000s restored exact terrain, position, seed and flash.
+No physical GBA hardware tested.
+
+Only Floatzel has a natural ride receipt; other two reviewed profiles
+remain source/host qualified. Bed-solid collision and deep-depth caps
+have extensive real ready-grid host receipts, and actual shallow-water
+and connected solid-bed refusal both passed native play. Automatic
+expiry was observed while mounted at rest; the mid-stride last-committed
+retirement rule remains source and host qualified. Cross-layer mounts,
+full companion ownership, air transport and final riding animations
+remain future work.
+
+The dedicated existing underwater native tour passed the exact final
+ROM and a previous source baseline with all original actor/identity
+and redive assertions. The legacy observer occasionally sampled a native
+camera transaction at consecutive physical display boundaries. Bounded
+ordinary CPU stepping now requires the actual markers to clear before
+inspecting native state, with a two-display bound for ordinary updates
+and 24 only during a real bed-visibility/breath-layer transition.
+Measured on both ROMs: 226 marked observations, 136 crossed physical
+displays across the tour, six layer transitions (13/23/14/22/14/20
+display frames); maximum23. The held-key frame budgets account for
+these waits. This is an existing synchronous full-bed redraw delay,
+not a performance improvement or new mount overhead; a later incremental
+layer-rendering optimization could improve the transition experience.
+Dedicated ordinary dive, layer safety and old controls still passed.
+
+Final exact-ROM regression: 283 broad native gameplay checks plus one ABI
+check passed, with 30 saves and 30 cold Continue checks. The last taiga
+Continue restored terrain, position, seed and flash in 25.985s. Historical
+generation34 ground, ramp and surface-water mount tours passed on the
+same final ROM, including ordinary diving after surface release.
+Host sanitizer contracts and generated data verification passed.
+Linked EWRAM 259088/262144 and IWRAM 28760/32768 are unchanged;
+ROM 27119656/33554432 (+1880 bytes from the surface batch).

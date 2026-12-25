@@ -256,6 +256,61 @@ static void CheckWetWindow(s32 wx,s32 wy,struct WetCounts *counts)
     assert(hits==gAtlasCacheHits && misses==gAtlasCacheMisses && waits==gAtlasStreamWaits);
 }
 
+static unsigned sDiveEdges,sDiveNarrow,sDiveSolid,sDiveDeep;
+static void CheckDiveWindow(s32 wx,s32 wy)
+{
+    AtlasStream_Reset();
+    assert(AtlasStream_Load(map,AtlasTerrain_FloorDiv(wx,20),AtlasTerrain_FloorDiv(wy,20)));
+    memcpy(copy,map,sizeof(map));
+    unsigned hits=gAtlasCacheHits,misses=gAtlasCacheMisses,waits=gAtlasStreamWaits;
+    bool8 stale=FALSE;
+    for(s32 y=2;y<31;y++) for(s32 x=2;x<32;x++) for(unsigned axis=0;axis<2;axis++)
+    {
+        s32 nx=x+(axis==0),ny=y+(axis==1),dx=ny-y,dy=x-nx;
+        struct AtlasTransportReadout f,r;
+        bool8 valid=AtlasStream_SubmergedPassable(map,x,y)&&AtlasStream_SubmergedPassable(map,nx,ny);
+        assert(AtlasTransportTerrain_SampleDive(map,x,y,nx,ny,&f)==valid);
+        assert(AtlasTransportTerrain_SampleDive(map,nx,ny,x,y,&r)==valid);
+        if (!valid)
+        {
+            assert(!f.flags && !r.flags);
+            sDiveSolid+=AtlasStream_BedSolid(map,x,y)||AtlasStream_BedSolid(map,nx,ny);
+            continue;
+        }
+        sDiveEdges++;
+        assert((f.flags&ATLAS_TRANSPORT_READ_DIVE_EDGE_KNOWN) && !(f.flags&ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN));
+        assert(f.depthMeters==AtlasStream_Depth(map,nx,ny) && f.sourceDepthMeters==AtlasStream_Depth(map,x,y));
+        assert(f.depthMeters==r.sourceDepthMeters && f.sourceDepthMeters==r.depthMeters);
+        assert(!!(f.flags&ATLAS_TRANSPORT_READ_BLOCKED)==!!(map[ny*35+nx]&0xC00));
+        for(int side=-1;side<=1;side+=2)
+        {
+            s32 ax=x+side*dx,ay=y+side*dy,bx=nx+side*dx,by=ny+side*dy;
+            u16 a=AtlasStream_SubmergedPassable(map,ax,ay)?AtlasStream_Depth(map,ax,ay):0;
+            u16 b=AtlasStream_SubmergedPassable(map,bx,by)?AtlasStream_Depth(map,bx,by):0;
+            u16 low=a<b?a:b,high=low?(a>b?a:b):0;
+            assert((side<0?f.leftDepthMeters:f.rightDepthMeters)==low);
+            assert((side<0?f.leftMaxDepthMeters:f.rightMaxDepthMeters)==high);
+            assert((side<0?r.rightDepthMeters:r.leftDepthMeters)==low);
+            assert((side<0?r.rightMaxDepthMeters:r.leftMaxDepthMeters)==high);
+            sDiveNarrow+=!low;
+        }
+        sDiveDeep+=f.depthMeters>60 || f.sourceDepthMeters>60;
+        if (!stale)
+        {
+            assert(!AtlasTransportTerrain_SampleDive(copy,x,y,nx,ny,&f));
+            assert(!AtlasTransportTerrain_SampleDive(map,x,y,x,y,&f));
+            u16 saved=map[(y-dy)*35+x-dx];
+            map[(y-dy)*35+x-dx]^=0x400;
+            assert(!AtlasTransportTerrain_SampleDive(map,x,y,nx,ny,&f));
+            assert(!f.flags);
+            map[(y-dy)*35+x-dx]=saved;
+            stale=TRUE;
+        }
+    }
+    assert(!memcmp(map,copy,sizeof(map)));
+    assert(gAtlasCacheHits==hits && gAtlasCacheMisses==misses && gAtlasStreamWaits==waits);
+}
+
 static void CheckWaterEdges(void)
 {
     struct WetCounts counts={0};
@@ -306,6 +361,23 @@ int main(void)
 {
     CheckDuneGrades();
     CheckWaterEdges();
+    assert(AtlasWorld_SetGeneration(54));
+    assert(AtlasPlan_Begin(2928217779u));
+    while(!AtlasPlan_Step(256)) {}
+    CheckDiveWindow(25763878,1063970);
+    CheckDiveWindow(21540590,1489565);
+    CheckDiveWindow(2209543,5319920);
+    CheckDiveWindow(11408747,2340755);
+    CheckDiveWindow(12105989,2145778);
+    CheckDiveWindow(21916164,626017);
+    assert(AtlasPlan_Begin(3833228140u));
+    while(!AtlasPlan_Step(256)) {}
+    CheckDiveWindow(2850000,0); // surveyed warm shelf
+    CheckDiveWindow(33650000,-8400000); // surveyed cold shelf, 78m
+    CheckDiveWindow(15650000,0); // surveyed deep basin
+    fprintf(stderr,"Submerged native terrain: %u edges, %u rejected side lanes, %u solid contacts, %u deep edges.\n",sDiveEdges,sDiveNarrow,sDiveSolid,sDiveDeep);
+    assert(sDiveEdges && sDiveNarrow && sDiveSolid && sDiveDeep);
+    AtlasStream_Reset();
     assert(AtlasWorld_SetGeneration(34));
     assert(AtlasPlan_Begin(4138067915u));
     while (!AtlasPlan_Step(256)) {}

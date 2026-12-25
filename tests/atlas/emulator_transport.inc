@@ -27,7 +27,7 @@ static bool mountTestRead(struct LayerView *view,struct ActorView *actorsOut)
 {
     *view=observeLayers();
     if(incompleteSince)return false;
-    assert(!view->layer);
+    assert(view->layer==sMountTestKey.layer);
     *actorsOut=actors();return true;
 }
 static int mountTestTarget(const struct LayerView *view)
@@ -146,6 +146,7 @@ static uint32_t mtTrustEntry(void)
     for(unsigned i=0;i<4;i++){
         uint32_t e=base+i*20;
         if((core->busRead32(core,e+4)&0x7ffffff)==sMountTestKey.x &&
+            ((core->busRead32(core,e+4)>>27)&3)==sMountTestKey.layer &&
             core->busRead32(core,e+8)==sMountTestKey.y &&
             core->busRead16(core,e+12)==sMountTestKey.species)return e;
     }
@@ -209,6 +210,7 @@ static void mountTestRideReceipt(uint32_t mount,uint32_t pin,unsigned resident,u
     assert(core->busRead8(core,mount+17)&&core->busRead8(core,pin)==resident);
     assert(core->busRead8(core,mount+16)==sid);
     assert((core->busRead32(core,mount+4)&0x7ffffff)==sMountTestKey.x &&
+           ((core->busRead32(core,mount+4)>>27)&3)==sMountTestKey.layer &&
            core->busRead32(core,mount+8)==sMountTestKey.y &&
            core->busRead16(core,mount+12)==sMountTestKey.species);
     const unsigned count=core->busRead8(core,layerRoam+1201);
@@ -217,7 +219,7 @@ static void mountTestRideReceipt(uint32_t mount,uint32_t pin,unsigned resident,u
     for(unsigned i=0;i<count;i++){
         uint32_t r=layerRoam+24*i;
         if(core->busRead32(core,r)==sMountTestKey.x&&core->busRead32(core,r+4)==sMountTestKey.y&&
-           core->busRead16(core,r+16)==sMountTestKey.species&&!(core->busRead8(core,r+19)&0x18)){
+           core->busRead16(core,r+16)==sMountTestKey.species&&((core->busRead8(core,r+19)>>3)&3)==sMountTestKey.layer){
             copies++;
             assert(i+1==resident && core->busRead8(core,r+22));
             assert(core->busRead32(core,r+8)==(uint32_t)px&&core->busRead32(core,r+12)==(uint32_t)py);
@@ -231,6 +233,7 @@ static void mountTestRideReceipt(uint32_t mount,uint32_t pin,unsigned resident,u
     for(unsigned i=0;i<3;i++)if(av.mask&(1u<<i)){
         uint32_t slot=rosterAddr+28*i;
         assert((core->busRead32(core,slot+4)&0x7ffffff)!=sMountTestKey.x ||
+            ((core->busRead32(core,slot+4)>>27)&3)!=sMountTestKey.layer ||
             core->busRead32(core,slot+8)!=sMountTestKey.y ||
             core->busRead16(core,slot+12)!=sMountTestKey.species);
     }
@@ -596,6 +599,7 @@ static int transportGroundTour(bool ramp)
     if(!rode){fprintf(stderr,"Natural consenting mount unobserved\n");return 3;}
     assert(core->busRead8(core,pin));
     assert((core->busRead32(core,mount+4)&0x7ffffff)==sMountTestKey.x &&
+           ((core->busRead32(core,mount+4)>>27)&3)==sMountTestKey.layer &&
            core->busRead32(core,mount+8)==sMountTestKey.y &&
            core->busRead16(core,mount+12)==SPECIES_STANTLER);
     unsigned mountedCount=core->busRead8(core,layerRoam+1201),copies=0;

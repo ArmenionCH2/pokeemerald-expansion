@@ -97,7 +97,7 @@ bool8 AtlasRoam_ExcursionWithin(s32 originX,s32 originY,s32 x,s32 y,unsigned max
 
 bool8 AtlasRoam_ExcursionAvailable(const struct AtlasRoam *pool,const struct AtlasTrack *t)
 {
-    if (!ResidentId(pool,t) || !t->live || t->layer!=ATLAS_LAYER_SURFACE
+    if (!ResidentId(pool,t) || !t->live || !AtlasActor_LayerValid(t->layer)
      || !ValidPosition(t->x,t->y)) return FALSE;
     struct AtlasActorSpawnKey key=AtlasRoam_Key(pool,t);
     if (!AtlasActor_SpawnKeyValid(&key)) return FALSE;

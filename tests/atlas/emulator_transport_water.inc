@@ -7,9 +7,11 @@
 static uint32_t mwSwim,mwBreath,mwStroke;
 static uint32_t mwMount,mwPin;
 static int mwGoalX=21916161,mwGoalY=626023;
+static unsigned (*mwCellFilter)(int x,int y);
 static unsigned mwCell(int x,int y)
 {
     unsigned e,s;
+    if(mwCellFilter&&!mwCellFilter(x,y))return 0;
     if(!mtRampRing(x,y,&e,&s))return 0;
     unsigned role=(s>>4)&15;
     if((s&3)&&(e&1023)>=ATLAS_NATURE_WATER_FIRST&&(e&1023)<ATLAS_NATURE_WATER_FIRST+ATLAS_NATURE_WATER_COUNT

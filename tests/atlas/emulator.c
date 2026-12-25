@@ -1720,6 +1720,44 @@ struct LayerView
 };
 static uint32_t layerRoam,layerAttached,layerBreath,layerFault,layerMap,layerUpdating,layerCamera;
 static unsigned incompleteSince,incompleteMax,incompleteEvents;
+// The legacy underwater tour monitors every frame and can otherwise sample
+// successive distinct publications at the same phase of display refresh.
+// Use CPU stepping solely for that tour, without changing keys or ARM RAM.
+static bool8 coherentUnderwaterTour;
+static uint32_t layerBedVisibility;
+static unsigned layerStepEvents,layerStepDisplayFrames,layerStepMaxFrames;
+static unsigned layerTransitionEvents,layerTransitionMaxFrames;
+static void settleUnderwaterPublication(void)
+{
+    if (!core->busRead8(core,layerUpdating) && !core->busRead8(core,layerCamera))return;
+    unsigned begin=core->frameCounter(core),advanced=0,steps=0;
+    // Gen54 historically performs expensive synchronous full bed redraws
+    // during actual layer changes. Only that observed transition receives a
+    // separate hard bound (baseline maximum measured 23 display frames).
+    bool8 transition=core->busRead8(core,layerBedVisibility)!=!!core->busRead16(core,layerBreath);
+    unsigned budget=transition?24:2;
+    ++layerStepEvents;
+    while ((core->busRead8(core,layerUpdating) || core->busRead8(core,layerCamera))
+        && advanced<=budget && steps<(budget+1)*300000)
+    {
+        core->step(core);
+        ++steps;
+        advanced=core->frameCounter(core)-begin;
+    }
+    elapsedFrames+=advanced;
+    layerStepDisplayFrames+=advanced;
+    if(advanced>layerStepMaxFrames)layerStepMaxFrames=advanced;
+    assert(steps<(budget+1)*300000 && advanced<=budget);
+    if(transition)
+    {
+        layerTransitionEvents++;
+        if(advanced>layerTransitionMaxFrames)layerTransitionMaxFrames=advanced;
+        printf("Underwater layer transition: CPU-stepped %u display frames, %u instructions, frame %u\n",advanced,steps,elapsedFrames);
+    }
+    if(core->busRead8(core,layerUpdating) || core->busRead8(core,layerCamera))
+        fprintf(stderr,"Unresolved underwater publication, transition=%u advanced=%u frame=%u markers=%u/%u\n",transition,advanced,elapsedFrames,core->busRead8(core,layerUpdating),core->busRead8(core,layerCamera));
+    assert(!core->busRead8(core,layerUpdating) && !core->busRead8(core,layerCamera));
+}
 static unsigned layerFish(unsigned species)
 {
     switch(species)
@@ -1740,6 +1778,7 @@ static unsigned layerFind(const struct LayerView *v,struct LayerKey key)
 }
 static struct LayerView observeLayers(void)
 {
+    if(coherentUnderwaterTour)settleUnderwaterPublication();
     struct LayerView v={0};
     v.count=core->busRead8(core,layerRoam+1201);
     v.layer=!!core->busRead16(core,layerBreath);
@@ -1808,6 +1847,12 @@ static struct LayerView observeLayers(void)
 }
 static void layerFrames(unsigned key,unsigned count)
 {
+    if(coherentUnderwaterTour)
+    {
+        unsigned limit=elapsedFrames+count;
+        while(elapsedFrames<limit){frames(key,1);observeLayers();}
+        return;
+    }
     for(unsigned t=0;t<count;t++){frames(key,1);observeLayers();}
 }
 static unsigned nativeKey(const struct LayerView *v,struct LayerKey key)
@@ -1819,6 +1864,8 @@ static unsigned nativeKey(const struct LayerView *v,struct LayerKey key)
 
 static int underwaterTour(void)
 {
+    coherentUnderwaterTour=TRUE;
+    layerBedVisibility=symbol("sBedVisible");
     layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");
     layerFault=symbol("sLayerFault");layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
     layerFrames(0,240);layerFrames(34,100);layerFrames(130,140);layerFrames(34,130);layerFrames(0,60);
@@ -1921,6 +1968,7 @@ static int underwaterTour(void)
     printf("Layer attachment observations: %u transient frame-boundary samples, maximum unresolved %u frames\n",incompleteEvents,incompleteMax);
     for(unsigned t=0;incompleteSince && t<6;t++)layerFrames(0,1);
     assert(!incompleteSince);
+    printf("Underwater publication observer: %u CPU-step samples, %u stepped display frames total, maximum %u per receipt; %u actual redraws, maximum %u frames\n",layerStepEvents,layerStepDisplayFrames,layerStepMaxFrames,layerTransitionEvents,layerTransitionMaxFrames);
     puts("PASS independent underwater birth, same-life movement, layer retention/redive, capped resident ownership and safe ascent");
     return 0;
 }
@@ -3684,6 +3732,7 @@ presentationReport:;
 #include "emulator_volcano_habitat.inc"
 #include "emulator_transport.inc"
 #include "emulator_transport_water.inc"
+#include "emulator_transport_dive.inc"
 #include "emulator_terrain_richness.inc"
 #include "emulator_mountain_caves.inc"
 #include "emulator_transitions.inc"
@@ -3753,6 +3802,7 @@ int main(int argc,char **argv)
     int caveTourMode=argc==4 && !strcmp(argv[3],"--caves");
     int terrainLandVisual=argc==4 && !strcmp(argv[3],"--terrain-land-visual");
     int terrainWaterVisual=argc==4 && !strcmp(argv[3],"--terrain-water-visual");
+    int transportDive=argc==4 && !strcmp(argv[3],"--transport-dive");
     int transportWater=argc==4 && !strcmp(argv[3],"--transport-water");
     int transportRamp=argc==4 && !strcmp(argv[3],"--transport-ramp");
     int transportGround=argc==4 && (!strcmp(argv[3],"--transport-ground")||transportRamp);
@@ -3784,10 +3834,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || transportWater || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || transportWater || transportDive || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(transportGround || transportWater || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=(transportGround || transportWater || transportDive || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
         if(waterfallVisual||gorgeVisual||elevatedVisual||caveLandformVisual||mountainBiome||waterPolish||coastMorph||groveVisual||terrain54Visual)
         {
             const char *rtc=getenv(terrain54Visual?"ATLAS_TERRAIN54_RTC":groveVisual?"ATLAS_GROVE_RTC":beachVisual?"ATLAS_BEACH_RTC":coastMorph?"ATLAS_COAST_MORPH_RTC":waterPolish?"ATLAS_WATER_POLISH_RTC":mountainBiome?"ATLAS_MOUNTAIN_BIOME_RTC":caveLandformVisual?"ATLAS_CAVE_LANDFORM_RTC":elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
@@ -3892,6 +3942,7 @@ int main(int argc,char **argv)
     if(terrainTransitions){int result=terrainTransitionsTour();core->deinit(core);return result;}
     if(mountainCaveVisual){int result=mountainCaveVisualTour();core->deinit(core);return result;}
     if(terrainLandVisual||terrainWaterVisual){int result=terrainLandVisual?terrainLandVisualTour():terrainWaterVisualTour();core->deinit(core);return result;}
+    if(transportDive){int result=transportDiveTour();core->deinit(core);return result;}
     if(transportWater){int result=transportWaterTour();core->deinit(core);return result;}
     if(transportGround){int result=transportGroundTour(transportRamp);core->deinit(core);return result;}
     if(habitatVolcano){int result=volcanoHabitatTour();core->deinit(core);return result;}

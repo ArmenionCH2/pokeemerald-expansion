@@ -60,8 +60,7 @@ static void RideTrustTick(struct AtlasActorAdmissionRoster *r,const struct Objec
     {
         struct AtlasActorAdmissionSlot *slot=&r->slots[i];
         struct ObjectEvent *a=AtlasField_Bound(slot);
-        if(a && slot->key.layer==ATLAS_LAYER_SURFACE
-         && Distance(a->currentCoords.x-p->currentCoords.x,
+        if(a && Distance(a->currentCoords.x-p->currentCoords.x,
                      a->currentCoords.y-p->currentCoords.y)<ATLAS_RIDE_TRUST_SPACE)
             near[count++]=&slot->key;
     }
@@ -811,28 +810,40 @@ static u8 RideAttemptMood(struct AtlasTransportResult result,bool8 calm,u8 hp)
 bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
 {
     struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
-    if(!r || !AtlasWorld_IsActive() || AtlasWorld_InCave() || AtlasSwim_Submerged()
+    if(!r || !AtlasWorld_IsActive() || AtlasWorld_InCave()
      || AtlasMount_Active() || ArePlayerFieldControlsLocked()
      || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT)return FALSE;
     struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
     if(!p->active || !p->isPlayer
      || Distance(x-p->currentCoords.x,y-p->currentCoords.y)!=1)return FALSE;
+    bool8 diving=AtlasSwim_Submerged();
     bool8 water=AtlasSwim_RequiresStroke(p->currentCoords.x,p->currentCoords.y);
+    if(diving && (!water || !AtlasStream_SubmergedPassable(gBackupMapLayout.map,p->currentCoords.x,p->currentCoords.y)))
+        return FALSE;
+    unsigned layer=diving?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE;
+    // A quiet submerged greeting can travel along a short cardinal lane;
+    // the request to board still requires adjacency. Search nearest first.
+    int dx=x-p->currentCoords.x,dy=y-p->currentCoords.y;
+    unsigned range=diving && !request ? 3 : 1;
+    for(unsigned distance=1;distance<=range;distance++)
     for(unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
     {
         struct AtlasActorAdmissionSlot *slot=&r->slots[i];
         struct ObjectEvent *a=AtlasField_Bound(slot);
         struct Brain *b=&sWild.brains[i];
-        if(!a || slot->generation!=b->generation || slot->key.layer!=ATLAS_LAYER_SURFACE
-         || a->currentCoords.x!=x || a->currentCoords.y!=y)continue;
-        // Ordinary swimmer A remains dive input unless the facing
-        // individual is a candidate water carrier in the same ordinary
-        // surface medium. An explicit ride request may also ask a nearby
-        // noncarrier, so its existing generic refusal reaction is visible.
-        // Only the separate mount feasibility check may commit a ride.
+        int tx=p->currentCoords.x+dx*(int)distance;
+        int ty=p->currentCoords.y+dy*(int)distance;
+        if(!a || slot->generation!=b->generation || slot->key.layer!=layer
+         || a->currentCoords.x!=tx || a->currentCoords.y!=ty)continue;
+        // Ordinary swimmer A remains dive/ascent input unless the
+        // facing individual is a candidate carrier in the exact medium.
+        // An explicit request can ask a nearby noncarrier for a refusal;
+        // only the separate mount feasibility check may commit a ride.
         if(water && (!AtlasAquatic_Species(slot->key.species)
-         || !AtlasSwim_RequiresStroke(x,y)
-         || (!request && !AtlasMount_CanRideSpeciesInMode(slot->key.species,TRUE))))
+         || !AtlasSwim_RequiresStroke(tx,ty)
+         || (diving && !AtlasStream_SubmergedPassable(gBackupMapLayout.map,tx,ty))
+         || (!request && !(diving ? AtlasMount_CanRideSpeciesDiving(slot->key.species)
+                                  : AtlasMount_CanRideSpeciesInMode(slot->key.species,TRUE)))))
             continue;
         u32 generation=slot->generation;
         struct AtlasActorSpawnKey key=slot->key;
@@ -851,7 +862,10 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
             && !sForage.actor[i].interest && !sRivalry[i].mode
             && b->intent.priority<=INTENT_ALERT && !AtlasField_Encounter(i)
             && v.hp>ATLAS_FIELD_INJURY
-            && AtlasField_ClearLane(x,y,p->currentCoords.x-x,p->currentCoords.y-y,a,p);
+            && AtlasField_ClearLane(tx,ty,p->currentCoords.x-tx,p->currentCoords.y-ty,a,p);
+        // A distant moving, distressed or obscured individual is not a
+        // valid greeting target. Adjacent contact retains native reactions.
+        if(distance>1 && !approachable)continue;
         bool8 calm=approachable && !b->fear && !b->noise;
         AtlasRideTrust_SetWorld(&sRideTrust,gAtlasWorldSeed,AtlasWorld_Generation());
         enum AtlasRideTrustResult consent;
@@ -882,7 +896,7 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
                 if(calm)
                 {
                     AtlasIntent_Offer(&b->intent,INTENT_ALERT,
-                                      Toward(p->currentCoords.x-x,p->currentCoords.y-y),FALSE);
+                                      Toward(p->currentCoords.x-tx,p->currentCoords.y-ty),FALSE);
                     if(b->rest<72)b->rest=72;
                 }
                 AtlasField_Signal(i,AtlasRideTrust_Points(&sRideTrust,&key)>=ATLAS_RIDE_TRUST_REQUIRED

@@ -159,6 +159,59 @@ static unsigned WaterPolicy(void)
     return cases+4;
 }
 
+static unsigned DivePolicy(void)
+{
+    unsigned cases=0;
+    const unsigned ready=ATLAS_TRANSPORT_READ_VALID|ATLAS_TRANSPORT_READ_SWIM
+        |ATLAS_TRANSPORT_READ_DEPTH_KNOWN|ATLAS_TRANSPORT_READ_DIVE_EDGE_KNOWN;
+    const unsigned hazard=ATLAS_TRANSPORT_READ_DRY|ATLAS_TRANSPORT_READ_FORD
+        |ATLAS_TRANSPORT_READ_ICE|ATLAS_TRANSPORT_READ_CAVE;
+    struct AtlasTransportProfile p=WaterProfile(8,1);
+    p.maxDiveDepthM=12;
+    for (unsigned flags=0;flags<16384;flags++)
+    {
+        struct AtlasTransportReadout r={.flags=flags,.sourceDepthMeters=4,.depthMeters=4,
+            .leftDepthMeters=4,.leftMaxDepthMeters=5,.rightDepthMeters=4,.rightMaxDepthMeters=5};
+        struct AtlasTransportResult result=AtlasMount_DivePolicy(&sRider,&p,&r);
+        assert((result.state!=ATLAS_TRANSPORT_BLOCKED)==((flags&ready)==ready && !(flags&hazard)));
+        cases++;
+    }
+    const unsigned widths[]={8,15,22}, caps[]={12,80,60};
+    const unsigned depths[]={0,1,2,3,6,12,13,60,61,80,81,65535};
+    for(unsigned i=0;i<3;i++)
+    for(unsigned a=0;a<(sizeof(depths)/sizeof(depths[0]));a++)
+    for(unsigned b=0;b<(sizeof(depths)/sizeof(depths[0]));b++)
+    for(unsigned c=0;c<(sizeof(depths)/sizeof(depths[0]));c++)
+    for(unsigned d=c;d<(sizeof(depths)/sizeof(depths[0]));d++)
+    {
+        unsigned src=depths[a],dst=depths[b],sideLow=depths[c],sideHigh=depths[d];
+        p=WaterProfile(widths[i],i?2:1);
+        p.maxDiveDepthM=caps[i];
+        struct AtlasTransportReadout r={.flags=ready|ATLAS_TRANSPORT_READ_BLOCKED,
+            .sourceDepthMeters=src,.depthMeters=dst,.leftDepthMeters=sideLow,
+            .leftMaxDepthMeters=sideHigh,.rightDepthMeters=sideLow,.rightMaxDepthMeters=sideHigh};
+        unsigned span=10*(1+2*(sideLow>=ATLAS_DIVE_MIN_METERS && sideHigh<=caps[i]));
+        bool8 allowed=src>=ATLAS_DIVE_MIN_METERS && dst>=ATLAS_DIVE_MIN_METERS
+            && src<=caps[i] && dst<=caps[i] && (!!sideLow==!!sideHigh) && widths[i]<=span;
+        struct AtlasTransportResult result=AtlasMount_DivePolicy(&sRider,&p,&r);
+        assert((result.state!=ATLAS_TRANSPORT_BLOCKED)==allowed);
+        assert(!!result.pace==allowed);
+        cases++;
+    }
+    struct AtlasTransportReadout r={.flags=ready,.sourceDepthMeters=4,.depthMeters=4,
+        .leftDepthMeters=4,.leftMaxDepthMeters=4,.rightDepthMeters=4,.rightMaxDepthMeters=4};
+    p=WaterProfile(8,1);
+    Blocked(AtlasMount_DivePolicy(&sRider,&p,&r),0,ATLAS_TRANSPORT_REASON_CAPABILITY);
+    p.maxDiveDepthM=12;
+    p.carryHg=449;
+    Blocked(AtlasMount_DivePolicy(&sRider,&p,&r),0,ATLAS_TRANSPORT_REASON_OVERLOAD);
+    p.carryHg=1100;
+    Blocked(AtlasMount_WaterPolicy(&sRider,&p,&r),0,ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    r.leftMaxDepthMeters=3;
+    Blocked(AtlasMount_DivePolicy(&sRider,&p,&r),0,ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    return cases+4;
+}
+
 static unsigned Motion(void)
 {
     const s8 rise[]={0,0,1,1,0,-1,-2,-3,-4,-4,-4,-3,-2,-1,-1,0,0};
@@ -210,8 +263,9 @@ static unsigned Motion(void)
 
 int main(void)
 {
-    unsigned policy=Policy(), motion=Motion(), water=WaterPolicy();
+    unsigned policy=Policy(), motion=Motion(), water=WaterPolicy(), dive=DivePolicy();
     printf("mount motion: %u checked terrain/traction/boarding gates; %u native stair offset/action/cadence checks\n",policy,motion);
     printf("surface mount motion: %u verified water-edge/depth/draft/corridor checks\n",water);
+    printf("submerged mount motion: %u independently checked depth and lane envelope cases\n",dive);
     return 0;
 }

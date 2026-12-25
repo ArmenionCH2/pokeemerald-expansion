@@ -22,7 +22,8 @@ enum AtlasTransportReadoutFlags
     ATLAS_TRANSPORT_READ_CORRIDOR_KNOWN = 512,
     ATLAS_TRANSPORT_READ_ICE = 1024,
     ATLAS_TRANSPORT_READ_LEVEL_MODEL = 2048, /* equal ordinal floor/tier; no native ramp proof */
-    ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN = 4096 /* exact ready ordinary wet endpoints and side stencil */
+    ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN = 4096, /* exact ready ordinary wet endpoints and side stencil */
+    ATLAS_TRANSPORT_READ_DIVE_EDGE_KNOWN = 8192 /* exact submerged-passable wet centers and side stencil */
 };
 
 struct AtlasTransportReadout
@@ -36,6 +37,8 @@ struct AtlasTransportReadout
      * endpoints, zero for known dry/ford/ice/hazard. Width is not inferred
      * until a caller compares the side depths with carrier draft. */
     u16 sourceDepthMeters, leftDepthMeters, rightDepthMeters;
+    /* Dive lanes additionally need a maximum depth at both ends. */
+    u16 leftMaxDepthMeters, rightMaxDepthMeters;
 };
 
 /* Caller supplies active backup map, cave flag only when actual cave is
@@ -44,4 +47,8 @@ struct AtlasTransportReadout
 bool8 AtlasTransportTerrain_Sample(const u16 *map, bool8 cave,
                                    s32 x, s32 y, s32 nextX, s32 nextY,
                                    struct AtlasTransportReadout *out);
+/* Separate submerged receipt. Both centers and the whole side stencil
+ * must be exact ready; unusable side lanes have zero min/max depth. */
+bool8 AtlasTransportTerrain_SampleDive(const u16 *map,s32 x,s32 y,s32 nx,s32 ny,
+                                       struct AtlasTransportReadout *out);
 #endif
