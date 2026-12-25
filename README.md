@@ -207,7 +207,14 @@ expensive repeated terrain probes that exceeded hardware timing in Gen51.
 Dry deserts, wetland margins, cold and protected coasts retain their
 existing rules; the actual land, water and traversal geometry is unchanged.
 
-Existing generation-3 through generation-51 worlds keep their original
+Generation 53 adds naturally clustered stands and clearings on ordinary
+woodland flats, sparse complete trees on sufficiently moist green inland
+beaches, and richer native shrubs and woodland-floor details. Whole
+native crowns remain physically solid, with clear lattice passages and
+validated local coastal bypasses. Older raised/cliff terrain and existing
+boulder placement retain their released rules.
+
+Existing generation-3 through generation-52 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

@@ -13,6 +13,7 @@
 #include "atlas_cave_art.h"
 #include "atlas_cave_facade_art.h"
 #include "atlas_world.h"
+#include "atlas_understory53.h"
 #include "atlas_foliage.h"
 #include "atlas_plan.h"
 #include "atlas_slope.h"
@@ -993,7 +994,8 @@ static bool8 Grove(s32 x, s32 y, u16 id, const u16 cells[9], bool8 streamed, u16
     u32 grovePatch=(patch^(patch>>16))*0x7FEB352Du;
     grovePatch^=grovePatch>>15;
     unsigned threshold=8+((grovePatch>>29)&3);
-    if ((h & 15) >= threshold) return FALSE;
+    bool8 layered=AtlasWorld_Generation()>=53;
+    if ((h & 15) >= (layered?15:threshold)) return FALSE;
     for (int i = 0; i < 9; i++)
         if (cells[i] & 255) return FALSE;
 
@@ -1001,7 +1003,7 @@ static bool8 Grove(s32 x, s32 y, u16 id, const u16 cells[9], bool8 streamed, u16
     // stands. Missing ready neighbors fail closed; only actual complete
     // tree entries, never proposals, can authorize forest floor accents.
     static const u8 around[8]={0,1,2,5,8,7,6,3};
-    unsigned tree=9;
+    unsigned tree=9, crowns=0;
     for (unsigned n=0;n<8;n++)
     {
         unsigned i=around[(n+(h>>12))&7];
@@ -1011,10 +1013,22 @@ static bool8 Grove(s32 x, s32 y, u16 id, const u16 cells[9], bool8 streamed, u16
         {
             s32 at = Index(px,py);
             if (at < 0 || !(sEntries[at] & READY)) return FALSE;
-            actual = AtlasVegetation_IsTree(sEntries[at] & 1023);
+            u16 ready=sEntries[at]&0x3fff;
+            actual = AtlasVegetation_IsTree(ready & 1023);
+            if(layered)
+            {
+                s32 lx=px-sMapX,ly=py-sMapY;
+                if((u32)lx<35 && (u32)ly<34 && sMap[ly*35+lx]!=ready)
+                    return FALSE;
+            }
         }
         else actual = AtlasVegetation_IsTree(AtlasTerrain_Tile(px,py) & 1023);
-        if(actual){tree=i;break;}
+        if(actual)
+        {
+            if(tree==9)tree=i;
+            if(!layered)break;
+            crowns++;
+        }
     }
     unsigned quadrant=(h>>4)&3,kind=2;
     if(tree==9)
@@ -1032,6 +1046,25 @@ static bool8 Grove(s32 x, s32 y, u16 id, const u16 cells[9], bool8 streamed, u16
         if(tx!=1)quadrant=(quadrant&2)|(tx==2);
         if(ty!=1)quadrant=(quadrant&1)|((ty==2)<<1);
         unsigned detail=(h>>8)&3;
+        if(layered)
+        {
+            unsigned clump=AtlasUnderstory_Clump53(wx,y,gAtlasWorldSeed);
+            // Thin clearings stay visibly clear; heavily sheltered edges
+            // receive more full shrubs. Keep every old four-in-sixteen
+            // tree-edge accent, but allow heterogeneous denser patches.
+            threshold=5+(clump>>5)+(crowns>=3?3:0);
+            if((h&15)>=threshold)return FALSE;
+            if(clump>112 && ((h>>13)&1))detail|=2;
+            if(detail<2 && crowns>=2 && clump>=88 && ((h>>11)&1))
+            {
+                // Two independently complete quarter motifs, not halves
+                // of a plant. No extra walkable obstacle/collision.
+                out[0]=out[1]=out[2]=out[3]=0;
+                out[quadrant]=gAtlasGroveWords[detail]^(h&1024);
+                out[quadrant^1]=gAtlasGroveWords[1-detail]^((h>>1)&1024);
+                return TRUE;
+            }
+        }
         if(detail>=2)
         {
             unsigned row=quadrant&2,flip=(h>>10)&1;
@@ -1577,7 +1610,8 @@ static void Render(s32 x, s32 y)
             floors[i]=sEntries[at]&0x3FFF;semantics[i]=sSemantics[at];
         }
         bool8 valid=AtlasVegetation_Valid(floors,semantics);
-        if(!valid && AtlasVegetation_HillFootprint(floors,semantics))
+        bool8 coastal=AtlasVegetation_CoastalFootprint53(semantics);
+        if((valid && coastal) || (!valid && AtlasVegetation_HillFootprint(floors,semantics)))
         {
             u16 halo[25];
             for(s32 hy=-1;hy<=3;hy++)for(s32 hx=-1;hx<=3;hx++)
@@ -1586,16 +1620,16 @@ static void Render(s32 x, s32 y)
                 if(at<0 || !(sEntries[at]&SAMPLED))return;
                 halo[(hy+1)*5+hx+1]=sSemantics[at];
             }
-            valid=AtlasVegetation_HillHalo(halo);
+            valid=coastal?AtlasVegetation_CoastalHalo53(halo):AtlasVegetation_HillHalo(halo);
         }
-        if(valid || !AtlasVegetation_HighlandHaloRequired49(center))
+        if(valid || (!coastal && !AtlasVegetation_HighlandHaloRequired49(center)))
         {
             entry=AtlasVegetation_Result(entry,valid);
             goto ready;
         }
-        // A rejected raised crown is just a ground-floor proposal. Resolve
-        // the original cliff and cave stencil below, never publish an open
-        // grassy tile on a real blocked face or lose its cave owner bit.
+        // A rejected coastal or raised crown is a ground-floor proposal.
+        // Resolve the real material border, cliff and cave stencil below;
+        // never publish an open grassy face or lose its cave owner bit.
         entry=AtlasVegetation_RejectRaised49(entry);
     }
     if (AtlasVegetation_IsBoulder(entry))

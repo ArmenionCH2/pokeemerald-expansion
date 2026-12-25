@@ -97,6 +97,31 @@ static inline bool8 AtlasVegetation_Valid(const u16 floors[9],const u16 semantic
     }
     return high-low<=2;
 }
+/* Low inland green beach crowns require a full ordinary dry 5x5 area.
+ * Keep this predicate on the exact cached semantic stencil, not a new
+ * coast approximation. The one-cell ring gives a route on every side;
+ * the shared five-cell proposal lattice keeps other crowns out of it. */
+static inline bool8 AtlasVegetation_CoastalFootprint53(const u16 cells[9])
+{
+    if (AtlasWorld_Generation()<53) return FALSE;
+    for (unsigned i=0;i<9;i++)
+        if ((cells[i]>>8)>=121 && (cells[i]>>8)<=122 && !(cells[i]&255))
+            return TRUE;
+    return FALSE;
+}
+static inline bool8 AtlasVegetation_CoastalHalo53(const u16 halo[25])
+{
+    if (AtlasWorld_Generation()<53) return FALSE;
+    unsigned low=255, high=0;
+    for (unsigned i=0;i<25;i++)
+    {
+        unsigned height=halo[i]>>8;
+        if ((halo[i]&255) || height<121) return FALSE;
+        if (height<low) low=height;
+        if (height>high) high=height;
+    }
+    return high-low<=2;
+}
 /* Lowland hilltops can carry whole crowns only when their complete footprint
  * and one-cell halo are on the same raised surface. Cliff/ramp edges stay clear. */
 static inline bool8 AtlasVegetation_HillFootprint(const u16 floors[9],const u16 semantics[9])

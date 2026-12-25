@@ -4,6 +4,7 @@
 #include "atlas_slope.h"
 #include "atlas_plan.h"
 #include "atlas_vegetation.h"
+#include "atlas_grove53.h"
 #include "atlas_volcano.h"
 #include "atlas_dune.h"
 #include "atlas_mesa.h"
@@ -982,7 +983,7 @@ static unsigned GroundEcotone(s32 x, s32 y, const struct AtlasCell *c)
 
 /* Use the same hashed complete-crown proposal for placement and solid
  * object clearance. This is independent of sampling or render order. */
-static u16 GroveFloor(s32 x,s32 y,unsigned density)
+static u16 GroveFloorPolicy(s32 x,s32 y,unsigned density,unsigned cap)
 {
     s32 cy = AtlasTerrain_FloorDiv(y,5);
     s32 groveX=x;
@@ -994,15 +995,25 @@ static u16 GroveFloor(s32 x,s32 y,unsigned density)
     s32 cx=groveX/5;
     u32 grove=Hash(cx,cy,0x54524545u);
     s32 ox=groveX-cx*5-(s32)(grove&1),oy=y-cy*5-(s32)((grove>>1)&1);
+    if (AtlasWorld_Generation()>=53 && cap && ox>=0 && ox<3 && oy>=0 && oy<3)
+        density=AtlasGrove53_Density(gAtlasWorldSeed,cx,cy,density,cap);
     if ((grove>>8)%100<density && ox>=0 && ox<3 && oy>=0 && oy<3)
         return PACK_METATILE(((grove>>17)&1?ATLAS_ALT_TREE_FIRST:ATLAS_NATURE_TREE_FIRST)+oy*3+ox)|PACK_ELEVATION(3);
     return 0;
 }
+static u16 GroveFloorCapped(s32 x,s32 y,unsigned density,unsigned cap)
+{
+    return GroveFloorPolicy(x,y,density,cap);
+}
+static u16 GroveFloor(s32 x,s32 y,unsigned density)
+{
+    return GroveFloorPolicy(x,y,density,0);
+}
 bool8 AtlasTerrain_GroveClearance(s32 x,s32 y)
 {
-    // Check the greatest possible jungle density, including dry taiga at a
-    // biome boundary. Even if all candidates are rejected later, keep this
-    // conservative decision unchanged regardless of ring rendering order.
+    // Preserve the exact historical maximum-density clearance decision.
+    // Gen53 coherent plain/coastal proposals never exceed this 75% cap,
+    // so existing meadow boulders and all crown bypasses stay protected.
     for(s32 dy=-1;dy<=1;dy++)for(s32 dx=-1;dx<=1;dx++)
         if(GroveFloor(Wrap(x+dx),y+dy,75))return FALSE;
     return TRUE;
@@ -1065,6 +1076,18 @@ static u16 BaseTileLegacy(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
         // A humid green beach carries coherent low meadow cover, never
         // disjoint trees or solid objects in the sand. Clear-cover queries
         // see the same underlying grass, so border inspections agree.
+        // Gen53: only the newly green low inland beach shoulders may
+        // propose a sparse complete native grove. The cached clearance
+        // check filters proposals before the physical 5x5 halo validator.
+        if (AtlasWorld_Generation()>=53 && !ecotone && !clearCover
+            && c->elevation<=122 && c->temperature>=70 && c->moisture>=116
+            && (c->biome==ATLAS_FOREST || c->biome==ATLAS_JUNGLE
+                || c->biome==ATLAS_TAIGA || c->biome==ATLAS_GRASSLAND
+                || c->biome==ATLAS_SAVANNA))
+        {
+            u16 grove=GroveFloorCapped(x,y,35,35);
+            if (grove && AtlasTerrain_BeachClear52(x,y,c,8)) return grove;
+        }
         s32 threshold=158+(145-(s32)c->moisture)/4;
         if (!ecotone && !clearCover && c->moisture >= 116
             && (c->elevation>=125 || (AtlasWorld_Generation()>=52
@@ -1078,7 +1101,10 @@ static u16 BaseTileLegacy(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
      && (c->biome==ATLAS_FOREST || c->biome==ATLAS_JUNGLE || c->biome==ATLAS_TAIGA))
     {
         unsigned density=c->biome==ATLAS_JUNGLE?75:c->biome==ATLAS_FOREST?55:40;
-        u16 grove=GroveFloor(x,y,density);
+        // Keep the existing raised terrain proposal decisions byte-exact.
+        // A rejected legacy low-hill crown may otherwise conceal a real
+        // grade/cliff, whereas ordinary plain crowns never own relief.
+        u16 grove=c->landform==ATLAS_PLAIN?GroveFloorCapped(x,y,density,75):GroveFloor(x,y,density);
         if(grove)return grove;
     }
     variant = (detail & 15) < 4 ? detail & 3 : 0;
@@ -1146,10 +1172,9 @@ u16 AtlasTerrain_BaseTileMaterial49(s32 x,s32 y,const struct AtlasCell *c,bool8 
     bool8 woods=(c->biome==ATLAS_FOREST || c->biome==ATLAS_JUNGLE || c->biome==ATLAS_TAIGA);
     if(woods && c->temperature>=45 && c->moisture>=90)
     {
-        // Reuse the broad 96-tile cover field to group the independent
-        // 5-tile grove owners into forested shoulders and open meadows.
-        // Never exceed the existing 75% grove-clearance proof. A native
-        // crown is still resolved only after the full footprint and halo.
+        // Preserve the released raised-terrain density field. Only plain
+        // and verified dry green coast owners gain new stand clustering;
+        // raised hill/cliff and cave stencils remain untouched.
         unsigned density=c->biome==ATLAS_JUNGLE?65:c->biome==ATLAS_FOREST?55:40;
         unsigned regional=Noise(x,y,6);
         if(regional<104)density/=3;

@@ -364,8 +364,20 @@ static void biomeTour(uint32_t savePointer)
         unsigned type=visit<4?12+visit:visit<8?14:12;
         if (visit>=4 && (weatherMask&(1u<<(type==14?4:3)))) continue;
         press(8);
+        // A previous native teleport may leave movement/input transition
+        // active when a single START pulse arrives. Verify the real menu
+        // task and handler instead of treating an old cursor as evidence.
+        if(!startMenuReady()||core->busRead32(core,symbol("gMenuCallback"))!=(symbol("HandleStartMenuInput")|1)){
+            printf("NOTE biome START pulse not accepted type=%u cb2=%08x lock=%u transition=%u callback=%08x; bounded native readiness retry\n",
+                   type,core->busRead32(core,main+4),core->busRead8(core,symbol("sLockFieldControls")),
+                   core->busRead8(core,symbol("gPlayerAvatar")+3),core->busRead32(core,symbol("gMenuCallback")));
+            openStartMenu();
+        }
         for (unsigned i=0;core->busRead8(core,cursor)!=3 && i<8;i++) press(128);
         assert(core->busRead8(core,cursor)==3);press(1);
+        unsigned geoWait=0;
+        while(geoWait<120&&core->busRead32(core,main+4)!=(geo|1)){frames(0,1);geoWait++;}
+        if(geoWait)printf("NOTE biome GEO type=%u callback became ready after %u additional neutral frames\n",type,geoWait);
         assert(core->busRead32(core,main+4)==(geo|1));
         for (unsigned i=0;core->busRead8(core,choice)!=type && i<64;i++)
             press(core->busRead8(core,choice)<type ? 128 : 64);
@@ -3684,6 +3696,7 @@ presentationReport:;
 #include "emulator_mountain_biome.inc"
 #include "emulator_water_polish.inc"
 #include "emulator_coast_morphology.inc"
+#include "emulator_grove53.inc"
 #include "emulator_waterfall.inc"
 #include "emulator_gorge.inc"
 #include "emulator_elevated_waterfall.inc"
@@ -3727,6 +3740,7 @@ int main(int argc,char **argv)
     int underwaterPolish=argc==4 && !strcmp(argv[3],"--underwater-polish-visual");
     int deepOcean=argc==4 && !strcmp(argv[3],"--deep-ocean-visual");
     int deepOceanRestore=argc==4 && !strcmp(argv[3],"--deep-ocean-restore");
+    int groveVisual=argc==4 && !strcmp(argv[3],"--grove-visual");
     int beachVisual=argc==4 && !strcmp(argv[3],"--beach-vegetation-visual");
     int coastMorph=beachVisual || (argc==4 && !strcmp(argv[3],"--coast-morphology-visual"));
     int waterPolish=argc==4 && !strcmp(argv[3],"--water-polish-visual");
@@ -3765,13 +3779,13 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || coastMorph || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || waterPolish || coastMorph || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
-        if(waterfallVisual||gorgeVisual||elevatedVisual||caveLandformVisual||mountainBiome||waterPolish||coastMorph)
+        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        if(waterfallVisual||gorgeVisual||elevatedVisual||caveLandformVisual||mountainBiome||waterPolish||coastMorph||groveVisual)
         {
-            const char *rtc=getenv(beachVisual?"ATLAS_BEACH_RTC":coastMorph?"ATLAS_COAST_MORPH_RTC":waterPolish?"ATLAS_WATER_POLISH_RTC":mountainBiome?"ATLAS_MOUNTAIN_BIOME_RTC":caveLandformVisual?"ATLAS_CAVE_LANDFORM_RTC":elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
+            const char *rtc=getenv(groveVisual?"ATLAS_GROVE_RTC":beachVisual?"ATLAS_BEACH_RTC":coastMorph?"ATLAS_COAST_MORPH_RTC":waterPolish?"ATLAS_WATER_POLISH_RTC":mountainBiome?"ATLAS_MOUNTAIN_BIOME_RTC":caveLandformVisual?"ATLAS_CAVE_LANDFORM_RTC":elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
             if(waterPolish&&!rtc){
                 const char *part=getenv("ATLAS_WATER_POLISH_PART");
                 if(part&&!strcmp(part,"rapid"))core->rtc.value=1744718435000LL;
@@ -3861,6 +3875,7 @@ int main(int argc,char **argv)
     if(underwaterPolish){int result=underwaterPolishVisualTour();core->deinit(core);return result;}
     if(deepOcean){int result=deepOceanVisualTour();core->deinit(core);return result;}
     if(deepOceanRestore){int result=deepOceanRestoreTour();core->deinit(core);return result;}
+    if(groveVisual){int result=groveVisualTour();core->deinit(core);return result;}
     if(coastMorph){int result=coastMorphologyTour(beachVisual);core->deinit(core);return result;}
     if(waterPolish){int result=waterPolishVisualTour();core->deinit(core);return result;}
     if(mountainBiome){int result=mountainBiomeVisualTour();core->deinit(core);return result;}

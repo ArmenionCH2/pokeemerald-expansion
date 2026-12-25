@@ -1152,6 +1152,136 @@ Full native smoke 278 PASS receipts including ARM observer ABI,
 now freezes 49 generations (156,800 physical terrain records).
 No physical hardware claim.
 
+### Generation 53 coherent groves and forest-floor detail
+
+Actual source reference maps (Petalburg Woods, Route119 rainforest,
+Route120 marsh, Fortree edge, Route104 wooded coast, and Safari Zone
+scrub) show coherent forest stands, irregular clearings, connected
+stand edges and different densities by habitat. Native forest brim
+tiles distinguish collision-blocking trunks/crowns from passable
+fringes. Petalburg has roughly 65% tree-role cells, but Atlas does not
+copy a hand-authored forest wall that could seal a procedural route.
+The existing complete 3x3 Atlas native trees retain their 5-cell
+staggered owner lattice, preserving a walkable network and one-cell
+local bypass. This deliberately favors safe physical tree clusters and
+walkable understory rather than a universally solid canopy.
+
+* Gen53 ordinary plain woodland uses a deterministic interpolated
+  8x8 owner field (40 world tiles between seed-derived knots) to vary
+  grove density coherently from glades to dense stands. Every piece of
+  a proposed crown shares the same owner choice; standing density
+  remains capped at the preexisting 75% maximum used for meadow boulder
+  exclusion. This preserves the exact old GroveClearance rule. Existing
+  complete-crown validator, row staggering, collision bits, and flat
+  lanes are unchanged. No state or extra per-cell geography sampling.
+* Gen53 green low inland coast e121–122, temperature>=70 and
+  moisture>=116 may propose sparse native trees (35% cap). Only
+  already green ordinary coastal cover and exact existing cached
+  BeachClear52(radius8) can propose. Direct, row and stream resolve
+  the same complete native 3x3 crown with a real ordinarily dry green
+  flat 5x5 halo (height121+, height range <=2); missing, mixed,
+  water, raised or invalid stencils cannot own a new coastal tree.
+  The complete physical crown is solid with clear perimeter. Failed
+  proposals return through the proper physical floor renderer, never
+  expose tree fragments. Historical coastal cover remains tree-free
+  at the paired locations. Native material metadata is green, not
+  an invented new terrain class.
+* Forest-floor accents use an interpolated signed, longitude-wrapped
+  8-tile field and actual neighboring complete ready crowns; sheltered
+  patches support varied complete native green shrubs and serialized
+  leaf/mushroom motifs. Clearings stay walkable, ordinary open meadow
+  density unchanged. Overlay never changes physical collision/grade,
+  requires ordinary dry ground, and reads ready entries matching actual
+  map ownership. No additional graphics slots or persistent state.
+
+The first density prototype exposed 66 real non-tree physical
+mismatches around low raised woods (e.g. seed2928217779
+(22959602,1489462), native cliff37c5 -> grass3378 when the old
+rejected knoll tree proposal bypassed the true render path). The
+new stand policy was restricted to ordinary plains and separately
+validated coast only; raised hills, knolls, rock and protected
+mountain/cave paths retain their released tree decision policy.
+A subsequent conservative clearance union suppressed an old
+grass boulder; the new stand maximum was returned to the existing
+75% raw clearance bound so the released physical boulder rule stays
+exact. These were rejected prototypes, not accepted gameplay changes.
+
+Final independent ASan/UBSan audit passed 24 immutable Gen52 natural
+81x81 geography/material windows (157,464 cells) and 9,600 detailed
+paired art/physical receipts; 10,276 current crown parts, 2,816 changed
+tree tiles, 597 new coastal crown parts, 101 exact local bypasses,
+all 93 wholly-flat 20x20 patches with a connected four-sided path
+network. Four changed woods sites have empty glades adjacent to dense
+20x20 areas; seven density witnesses. Six actual 40-step warm routes
+(12 chunk seams), 2,214 cold exact art/physics replays, zero waits.
+No unintended non-tree collision, water/height/grade or protected
+water-art changes. Jungle host seed2928217779 (15654296,-1875282):
+all 6,561 cells jungle, old 1,805 to 1,350 crown parts with 455 tree
+changes; 16 actual flat patches range zero to129 crown parts, all
+four-sided connected. This is host evidence, not native jungle play.
+
+Separate grove_stands53 sanitizer 2,304 20x20 proposal windows
+(three seeds x three biomes) proved complete lattice footprints,
+old exact clearance, seam, and varied density: forest 55–69
+clear and 62–85 dense windows; jungle 36–49 clear /76–101 dense;
+taiga 73–94 clear /52–77 dense. Exact two prior non-tree regression
+coordinates now retain old knoll37c5 and grass boulder351f.
+Coastal host test: 21 complete crowns over two actual worlds
+(192 observed crown parts), all new crown cells previously green
+and walkable, 4,727 low coastal cell point/row/ring comparisons,
+exact dry 5x5 perimeter and transactional repair. Understory test:
+221/347 eligible ground accents, 156 complete paired shrubs and
+22 paired native quarter motifs; historical Gen31/32 exact, signed
+equator/wrap, map ownership, open meadow, water and collision guards.
+Native asset provenance/isolated regeneration, script and emulator
+lock contracts passed.
+
+Final ARM ROM SHA256
+`5cff32dedf6d0890e80d6ff14bcbcc5000aa0301bc56fa132385aace71f897c0`,
+ELF `e83414b0486076712827cb5501090d2ec03508a9dc761f4a0ddea14944c3e06e`.
+EWRAM 259,088/262,144 B (-4 linked alignment bytes from Gen52),
+IWRAM 28,760/32,768 B unchanged; ROM 27,111,752/33,554,432 B
+(+1,952). Linked 500-species roster verified. Physical GBA hardware
+not tested.
+
+All six final actual native Gen52/53 controller replays on verified
+historical disposable marker and exact production ROM passed.
+Forest seed1571784640 GEO17 true landing (5844206,1489501):
+same actual walk to dense view (5844199,1489494), old27 to new45
+visible crown tiles; same true glade (5844187,1489508), old30 to new0
+visible crown tiles. Taiga seed2928217779 at (3339534,6596639)
+preserves 30 visible crown tiles with clustered ground-cover changes
+(11 to17 actual shrub pairs). Coastal seed2928217779 at
+(11408765,2340758) old0 to new9 complete crown tiles. The held
+native input into each actual solid nine-piece crown blocked
+movement, full 16-step D-pad bypass and exact standing-point
+return passed. Coastal native shallow swimming at
+(11408745,2340755) and actual dry return passed, identical local
+shallow semantic/physics checksums. No native jungle route was
+qualified in the bounded attempts.
+
+Native ready frames forest310, taiga502, coast maximum449 (<600),
+current cold Continues23.038/25.901/25.432s (<30s). Gen52 respective
+cold23.038/25.867/24.645s. Actual paired screenshots use same exact
+world standing coordinates and original native rendering, not
+host mockups. CI registers all three fixed historical/current
+paired routes. Exact current aquatic, independent underwater wildlife,
+dive, map-revamp, elevated-waterfall and cave-landform tours also
+passed; cave walk-out restores all 400 original surface entries.
+The broad smoke observer previously required the GEO callback
+immediately after its fixed 32-frame A pulse delay. An exact native
+diagnostic reproduced the prior failing repeated biome12 selection:
+the real GEO callback appeared after one additional neutral frame,
+with no missed START retry. The test now verifies the actual menu
+handler and waits a bounded 120 neutral frames for real GEO
+readiness. Every existing biome, terrain, weather and save
+assertion remains; no gameplay implementation was changed.
+The repaired full native smoke passed on the exact release ROM: 283 PASS
+receipts, 42 geographic landings, 30 actual save completions and 29 feature
+cold Continues (maximum 26.236s), plus initial cold Continue (22.268s).
+The ARM observer ABI passed independently; physical GBA hardware has not
+been tested.
+
 ### River crossing inspector
 
 GEO TP targets 50 (west) and 51 (north) sample up to three points per

@@ -104,7 +104,9 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor,bool8 *o
     if (cover==ATLAS_COVER49_KEEP && AtlasWorld_Generation() >= 36 && !c->waterform)
     {
         if ((id >= ATLAS_NATURE_GRASS_FIRST && id < ATLAS_NATURE_GRASS_FIRST + 4)
-            || id == METATILE_General_TallGrass) material = 0;
+            || id == METATILE_General_TallGrass
+            || (AtlasWorld_Generation()>=53 && c->landform==ATLAS_COAST
+                && AtlasVegetation_IsTree(id))) material = 0;
         else if (id >= ATLAS_NATURE_SAND_FIRST && id < ATLAS_NATURE_SAND_FIRST + 4) material = 1;
         else if (id >= ATLAS_NATURE_SNOW_FIRST && id < ATLAS_NATURE_SNOW_FIRST + 4) material = 3;
         else if (id >= ATLAS_ROCK_FLOOR_FIRST && id < ATLAS_ROCK_FLOOR_FIRST + 4) material = 2;
@@ -287,18 +289,19 @@ static u16 Tree(s32 x,s32 y,u16 floor,bool8 *rerender)
     x-=part%3;y-=part/3;
     for (i=0;i<9;i++) semantics[i]=AtlasTiles_Describe(x+(s32)(i%3),y+(s32)(i/3),&floors[i]);
     bool8 valid=AtlasVegetation_Valid(floors,semantics);
-    if(!valid && AtlasVegetation_HillFootprint(floors,semantics))
+    bool8 coastal=AtlasVegetation_CoastalFootprint53(semantics);
+    if((valid && coastal) || (!valid && AtlasVegetation_HillFootprint(floors,semantics)))
     {
         u16 halo[25],ignored;
         for(s32 dy=-1;dy<=3;dy++)for(s32 dx=-1;dx<=3;dx++)
             halo[(dy+1)*5+dx+1]=dx>=0 && dx<3 && dy>=0 && dy<3?semantics[dy*3+dx]:AtlasTiles_Describe(x+dx,y+dy,&ignored);
-        valid=AtlasVegetation_HillHalo(halo);
+        valid=coastal?AtlasVegetation_CoastalHalo53(halo):AtlasVegetation_HillHalo(halo);
     }
-    if(!valid && AtlasVegetation_HighlandHaloRequired49(semantics[part]))
+    if(!valid && (coastal || AtlasVegetation_HighlandHaloRequired49(semantics[part])))
     {
-        // A rejected raised proposal cannot turn a real cliff into an
-        // open grassy cell. Preserve the temporary mouth-owner marker and
-        // let the caller resolve the real floor, cliff and cave stencil.
+        // Rejected low-beach proposals must still render real grass/sand
+        // borders; rejected raised proposals must not erase a real cliff.
+        // Preserve the temporary mouth marker and resolve the true stencil.
         *rerender=TRUE;
         return AtlasVegetation_RejectRaised49(floor);
     }

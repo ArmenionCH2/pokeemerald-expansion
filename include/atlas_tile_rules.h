@@ -263,8 +263,10 @@ static inline unsigned AtlasRules_Crown(const u16 entries[9], const u16 floors[9
             || (floors[i] & 0xFC00) != PACK_ELEVATION(3)) return ATLAS_BAD_FLAGS;
         cells[i] = halo[6 + (i / 3) * 5 + i % 3];
     }
-    if (!AtlasVegetation_Valid(floors, cells)
-        && !(AtlasVegetation_HillFootprint(floors, cells) && AtlasVegetation_HillHalo(halo)))
+    if (AtlasVegetation_CoastalFootprint53(cells)
+        ? !(AtlasVegetation_Valid(floors,cells) && AtlasVegetation_CoastalHalo53(halo))
+        : !AtlasVegetation_Valid(floors,cells)
+            && !(AtlasVegetation_HillFootprint(floors,cells) && AtlasVegetation_HillHalo(halo)))
         return ATLAS_WRONG_DOMAIN;
     unsigned issue = ATLAS_TILE_OK;
     for (unsigned i = 0; i < 9; i++)
