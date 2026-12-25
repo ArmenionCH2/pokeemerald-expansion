@@ -1041,6 +1041,117 @@ historical physical fingerprint now freezes 48 generations (153,600
 physical terrain records); all relevant host and native asset
 regressions passed. No physical GBA hardware claim.
 
+### Generation 52 efficient beach-to-inland cover
+
+Gen51's rejected lower-beach experiment was visually successful but
+repeated expensive raw terrain and full shear probes for every candidate
+coastal tile. Native CB2_LoadMap2 stayed in state0 for 728–742 frames
+and total settle reached 823–831 (>600); it was correctly omitted from
+Gen51. Gen52 makes the same conservative bounded clearance policy
+cheap, rather than weakening actual native timing guards or adding a
+new per-cell distance field.
+
+* Only ordinary moist dry coastal cells eligible for Gen51 cover,
+  elevation121–122 and moisture>=105, use a 3–6 tile radius
+  selected by the existing coherent 96/20-tile noise fields. The
+  original center must be dry and have real macro sea context.
+  Each of four square corners must have both original raw and
+  full-shear raw dry datum; a possibly wet protected or shaped
+  margin remains sand. Cold, desert, wetland, lake, river-owned
+  and special rock coast exclusions retain their previous policy.
+  This is a conservative material clearance, not a replacement
+  for the physical terrain or native water-depth query.
+* The existing Plan integer sample owns an exact half-open coordinate
+  rectangle. Intersect that rectangle with the true Noise3 raw
+  fractional bins (integer ceiling boundaries, including shortened
+  last longitude cell and signed latitude). Eight small cached
+  rectangles store only the exact raw dry and sea-context booleans.
+  Rectangle lookup order changes cost, not output. A plateau covering
+  the entire halo plus +/-16 shear proves clearance from a single
+  exact dry rectangle; otherwise check the four original/warped
+  corners. Two direct mapped packed axis caches (64 X, 16 Y) reuse
+  the exact existing coast shears. The invalid sentinel cannot match
+  the signed y=-1 coordinate because the packed shift is validated.
+  Plan sample revision, seed and generation invalidate the transient
+  caches, including repeated same-seed plan rebuilding. No river
+  bucket state, underlying geographic asset, save format or
+  streamer ownership is cached or changed.
+* Green eligible moist low e121–124 receives existing native
+  TallCover with an elevation/moisture-sensitive threshold that
+  is slightly sparser on the lower meadow. No new solid objects,
+  partial tree placement, graphics slots or movement restrictions.
+  Existing upper-beach rules and historical ground/material
+  behavior remain exact. Native sand/grass border stencil and
+  existing foreground rules derive from the resulting green floor.
+
+Independent raw oracle ASan/UBSan: 22,464 exact uncached direct
+queries, 112,320 exact cached rectangle edges/corners/centers,
+48,582 clearance comparisons, 12,291 signed/seam axis checks over
+three plan builds including same-seed reentry and invalidation.
+Native asset/provenance, object script and emulator lock passed.
+Host cold ready-ring Coast3/4 ~0.63/0.62ms vs Gen51 ~0.50ms;
+the rejected probe variant was ~0.94–0.98ms. These are host CPU
+measurements, not native frame timings.
+
+Immutable Gen51 acceptance baseline: 26 actual 81x81 coast and
+protected geography windows (170,586 geographic cells), 10,400
+detailed native terrain/art receipts. Gen52 terrain/hydrology
+geometry stays exact; four moist coast sites gained 9,175 connected
+green cells and 3,410 native meadow parts, zero new green directly
+touches water in surveyed windows. One isolated candidate out of
+9,175; no new solid tree/obstacle. Actual seed2928217779 Coast3
+3,461 old sand -> 548 sand + 2,913 green; Coast4 4,362 sand ->
+1,221 sand + 3,141 green. Seed1571784640 Coast5/6 actual windows
+848 and 2,273 new green respectively. Arid/frozen/polar and
+protected rocky, lake, waterfall, rapid, river and mouth-flank
+windows remain exact. 160 warm steps/eight seams, 1,476 cold
+ready replays, no frontier waits. Actual cardinal sea-to-new-meadow
+transects: 381 total, 301 have at most 12 sand tiles, measured
+widths range 2–31; wider natural beaches remain rather than enforcing
+one constant narrow band. Comparable sanitizer host cold-ring means
+3.543ms Gen51 and 3.847ms Gen52 (+8.6%).
+
+Final ARM ROM SHA256
+`c8e5e28199fdafabfa55de32cbc1e274e3f7d000c81546313e5b5e2f3502bea2`,
+ELF `4d4dd0658092aa89b5e2f31c82c53ab9a0a02c2ef1c8f6a69c7276d73ba55ca9`.
+EWRAM 259,092/262,144 B (+500, 3,052 free); IWRAM
+28,760/32,768 B unchanged. ROM 27,109,800/33,554,432 B (+1,680).
+Linked roster remains 500 species. No physical GBA hardware claim.
+
+An independent native diagnostic of the exact release measured
+CB2_LoadMap2 state0 coast visits1–4 at 317, 219, 355, 339
+emulated frames. Actual Gen51 Coast3/4 baseline 325/304 vs
+Gen52 355/339 (+30/+35 frames) instead of rejected 742/728.
+All strict native settle limits passed; the full GEO search time is
+separate from the map load. Both actual paired Gen51/52 controller
+tours passed normal dive, shallow rejection, auto ascent, save/
+Continue and exact dry return; Gen52 cold Continue 24.243s each,
+Gen51 23.741/23.875s, all within 30s budget. Actual natural beach
+material and geometry proof is paired at same world coordinates.
+No new physical land/water/collision geometry was introduced.
+Exact same-coordinate native visual receipts:
+* Seed2928217779 Coast4 actual natural landing (11408750,2340755):
+  old 95 sand -> 69 sand/26 green (24 tall). Six actual east
+  strides from the shared dry viewpoint to (11408753,2340755)
+  show 113 sand -> 60 sand/53 green (43 tall).
+* Seed1571784640 Coast6 (11107467,2340755): 99 sand -> 71 sand/
+  28 green (23 tall). Three real west strides inland to
+  (11107465,2340757) show 101 sand -> 64 sand/37 green (35 tall).
+  On all paired scenes native geometry hashes are equal. The
+  actual sea contacts remain sand; observed nearest new green
+  distance is five or six. Both added inland walks return to the
+  exact dry origin, with no new collision.
+
+Exact native current aquatic movement, independent underwater
+wildlife, dive, map-revamp, elevated-waterfall and cave-landform
+regressions passed. The cave route restores all 400 original surface
+entries. Historical Gen51/50 coast and Gen50/49 water tours stay in
+CI, alongside both new paired RTC beach tours.
+Full native smoke 278 PASS receipts including ARM observer ABI,
+29 saves and 29 cold Continues. Historical physical fingerprint
+now freezes 49 generations (156,800 physical terrain records).
+No physical hardware claim.
+
 ### River crossing inspector
 
 GEO TP targets 50 (west) and 51 (north) sample up to three points per

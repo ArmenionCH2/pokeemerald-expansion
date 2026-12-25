@@ -200,7 +200,14 @@ deterministic physical coastlines, not water or cliff decorations. Existing
 river mouths, lakes, high rock coasts and special terrain retain their
 established geography.
 
-Existing generation-3 through generation-50 worlds keep their original
+Generation 52 narrows ordinary moist sandy beaches and grows connected
+inland grassy patches with native meadow detail. A bounded transient cache
+reuses exact quantized terrain samples and coast shears, avoiding the
+expensive repeated terrain probes that exceeded hardware timing in Gen51.
+Dry deserts, wetland margins, cold and protected coasts retain their
+existing rules; the actual land, water and traversal geometry is unchanged.
+
+Existing generation-3 through generation-51 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

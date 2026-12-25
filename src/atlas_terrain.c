@@ -13,6 +13,7 @@
 #include "atlas_landscape.h"
 #include "atlas_mountain_cover49.h"
 #include "atlas_beach_cover51.h"
+#include "atlas_beach_vegetation52.h"
 #include "constants/metatile_labels.h"
 
 /* Geographic generation 1 for box 3, not the missing historical generator. */
@@ -32,6 +33,30 @@ static EWRAM_DATA struct {
 } sVolcanoCache={0},sMesaCache={0},sKarstCache={0};
 static EWRAM_DATA struct {s32 x,y;struct AtlasMesa value;bool8 valid;} sMesaLast={0};
 static EWRAM_DATA struct {s32 x,y;struct AtlasKarst value;bool8 valid,active;} sKarstLast={0};
+
+/* Gen52 beach clearance memoizes only the exact raw datum, never the final
+ * land/water geometry or a prepared river state. Every value has a verified
+ * half-open coordinate rectangle; misses use the old conservative probe.
+ * The two shear arrays pack signed coordinate keys and shifts in one word.
+ * No per-cell distance field, save state, or streamer ownership change. */
+enum { BEACH_RAW52_COUNT=8, BEACH_XWAVE52_COUNT=64, BEACH_YWAVE52_COUNT=16 };
+struct BeachRaw52 {s32 x0,x1,y0,y1; bool8 dry, seaContext;};
+static EWRAM_DATA struct BeachRaw52 sBeachRaw52[BEACH_RAW52_COUNT]={0};
+static EWRAM_DATA u32 sBeachXWave52[BEACH_XWAVE52_COUNT]={0};
+static EWRAM_DATA u32 sBeachYWave52[BEACH_YWAVE52_COUNT]={0};
+static EWRAM_DATA u32 sBeachRevision52=0,sBeachSeed52=0;
+static EWRAM_DATA u16 sBeachGeneration52=0;
+static EWRAM_DATA u8 sBeachRawCount52=0,sBeachReplace52=0,sBeachLast52=0;
+static void BeachReset52(void)
+{
+    sBeachRawCount52=sBeachReplace52=sBeachLast52=0;
+    memset(sBeachXWave52,0xff,sizeof(sBeachXWave52));
+    memset(sBeachYWave52,0xff,sizeof(sBeachYWave52));
+    sBeachRevision52=gAtlasPlanSampleRevision;
+    sBeachSeed52=gAtlasWorldSeed;
+    sBeachGeneration52=AtlasWorld_Generation();
+}
+
 void AtlasTerrain_SetSeed(u32 seed)
 {
     gAtlasWorldSeed = seed;
@@ -39,6 +64,7 @@ void AtlasTerrain_SetSeed(u32 seed)
     sVolcanoCache.valid=sMesaCache.valid=sMesaLast.valid=sKarstCache.valid=sKarstLast.valid=FALSE;
     AtlasTiles_Reset();
     AtlasPlan_ResetSample();
+    BeachReset52();
 }
 static const s32 sScales[14] = {2000000, 350000, 160000, 14000, 600000, 1200, 96, 128, 1024, 256, 80000, 20000, 32, 20};
 s32 AtlasTerrain_FloorDiv(s32 n, s32 d)
@@ -806,6 +832,102 @@ static bool8 TallCover(s32 x, s32 y, s32 threshold, u32 detail)
     return (margin + fringe) * 32 + local > 0;
 }
 
+/* Exact raw classification cache. Noise raw fractional bins are integer
+ * intervals; intersect with the planner's actual quantized sample rectangle.
+ * Use original unwarped coordinates (already wrapped) for the lookup.
+ * Even if the underlying height coincidentally repeats, no range is guessed. */
+static inline bool8 BeachContains52(const struct BeachRaw52 *r,s32 x,s32 y)
+{
+    return x>=r->x0 && x<r->x1 && y>=r->y0 && y<r->y1;
+}
+
+static const struct BeachRaw52 *BeachRaw52(s32 x,s32 y)
+{
+    if(sBeachRawCount52 && BeachContains52(&sBeachRaw52[sBeachLast52],x,y))
+        return &sBeachRaw52[sBeachLast52];
+    for(unsigned i=0;i<sBeachRawCount52;i++)
+        if(i!=sBeachLast52 && BeachContains52(&sBeachRaw52[i],x,y))
+        {
+            sBeachLast52=i; return &sBeachRaw52[i];
+        }
+    unsigned i;
+    if(sBeachRawCount52<BEACH_RAW52_COUNT)
+        i=sBeachRawCount52++;
+    else
+        {i=sBeachReplace52; sBeachReplace52=(i+1)%BEACH_RAW52_COUNT;}
+    struct BeachRaw52 *r=&sBeachRaw52[i];
+    struct AtlasPlanSample p;
+    AtlasPlan_SampleDetail(x,y,&p);
+    r->seaContext=!!AtlasPlan_SampleBounds(&r->x0,&r->x1,&r->y0,&r->y1);
+    int raw=(int)p.height+(Noise(x,y,3)-128)/16;
+    const struct NoiseCache *n=&sNoise[3];
+    unsigned wx=n->x1-n->x0,wy=sScales[3];
+    s32 nx0=n->x0+(s32)((n->rawX*wx+255)>>8);
+    s32 nx1=n->x0+(s32)(((n->rawX+1)*wx+255)>>8);
+    s32 ny0=n->y0+(s32)((n->rawY*wy+255)>>8);
+    s32 ny1=n->y0+(s32)(((n->rawY+1)*wy+255)>>8);
+    if(nx0>r->x0)r->x0=nx0;
+    if(nx1<r->x1)r->x1=nx1;
+    if(ny0>r->y0)r->y0=ny0;
+    if(ny1<r->y1)r->y1=ny1;
+    r->dry=!p.lake && raw>=ATLAS_PLAN_SEA;
+    sBeachLast52=i;
+    return r;
+}
+
+/* A direct memo of the two seed-keyed shear functions. It is only an
+ * optimization: misses evaluate the same Gen51 full wave exactly. */
+static inline s32 BeachWave52(s32 axis,bool8 periodic)
+{
+    u32 *slot=periodic?&sBeachXWave52[(unsigned)axis&(BEACH_XWAVE52_COUNT-1)]
+        :&sBeachYWave52[(unsigned)axis&(BEACH_YWAVE52_COUNT-1)];
+    u32 key=(u32)axis<<6,word=*slot;
+    if((word&~63u)==key && (word&63)<=32)return (int)(word&63)-16;
+    s32 shift=AtlasCoast51_Wave(gAtlasWorldSeed,axis,
+        periodic?0x48454144u:0x434F5645u,periodic);
+    *slot=key|(shift+16);
+    return shift;
+}
+
+static bool8 BeachCorner52(s32 x,s32 y)
+{
+    if(y< -ATLAS_WORLD_HALF_HEIGHT+16 || y>=ATLAS_WORLD_HALF_HEIGHT-16)
+        return FALSE;
+    x=Wrap(x);
+    const struct BeachRaw52 *r=BeachRaw52(x,y);
+    if(!r->dry)return FALSE;
+    // The entire possible shear displacement is already in the same dry
+    // plateau. No wave evaluation, second query, or new terrain sampling.
+    if(BeachContains52(r,x-16,y-16) && BeachContains52(r,x+16,y+16))
+        return TRUE;
+    s32 wx=x+BeachWave52(y,FALSE);
+    if(wx<0)wx+=ATLAS_WORLD_WIDTH;
+    if(wx>=ATLAS_WORLD_WIDTH)wx-=ATLAS_WORLD_WIDTH;
+    s32 wy=y+BeachWave52(wx,TRUE);
+    return BeachRaw52(wx,wy)->dry;
+}
+
+bool8 AtlasTerrain_BeachClear52(s32 x,s32 y,const struct AtlasCell *c,unsigned r)
+{
+    if(AtlasWorld_Generation()<52 || !gAtlasPlanReady || !c || c->moisture<105
+        || r<1 || r>8 || !AtlasBeachCover51_Eligible(c)
+        || y< -ATLAS_WORLD_HALF_HEIGHT+16 || y>=ATLAS_WORLD_HALF_HEIGHT-16)
+        return FALSE;
+    x=Wrap(x);
+    if(!sBeachRawCount52 || sBeachRevision52!=gAtlasPlanSampleRevision
+        || sBeachSeed52!=gAtlasWorldSeed || sBeachGeneration52!=AtlasWorld_Generation())BeachReset52();
+    const struct BeachRaw52 *center=BeachRaw52(x,y);
+    if(!center->dry || !center->seaContext)return FALSE;
+    // Common inland plateau: one exact dry rectangle proves all original
+    // and all possible sheared halo corners, with no off-center probes.
+    s32 halo=r+16;
+    if(y-(s32)r>= -ATLAS_WORLD_HALF_HEIGHT+16 && y+(s32)r<ATLAS_WORLD_HALF_HEIGHT-16
+        && BeachContains52(center,x-halo,y-halo) && BeachContains52(center,x+halo,y+halo))
+        return TRUE;
+    return BeachCorner52(x-r,y-r) && BeachCorner52(x+r,y-r)
+        && BeachCorner52(x-r,y+r) && BeachCorner52(x+r,y+r);
+}
+
 /* Local soil/snow cover is not a second biome classifier. Keep climate and
  * hydrology exactly as sampled; only feather the visual ground at the
  * margins where either cover is plausible. The existing 96- and 20-tile
@@ -817,7 +939,16 @@ static unsigned GroundEcotone(s32 x, s32 y, const struct AtlasCell *c)
     if (AtlasWorld_Generation() < 36) return 4;
     if (AtlasWorld_Generation()>=51 && AtlasBeachCover51_Eligible(c))
     {
-        if (c->elevation<=122) return 1;
+        if (c->elevation<=122)
+        {
+            if(AtlasWorld_Generation()>=52 && c->moisture>=105 && gAtlasPlanReady)
+            {
+                unsigned local=Noise(x,y,13),broad=Noise(x,y,6);
+                unsigned radius=3+(local>=96)+(local>=160)+(broad>=144);
+                if(AtlasTerrain_BeachClear52(x,y,c,radius))return 0;
+            }
+            return 1;
+        }
         return AtlasBeachCover51_Material(c,Noise(x,y,6),Noise(x,y,13));
     }
     if (c->landform == ATLAS_COAST && c->biome != ATLAS_WETLAND
@@ -931,11 +1062,14 @@ static u16 BaseTileLegacy(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
     {
         unsigned first = ecotone == 1 ? ATLAS_NATURE_SAND_FIRST
             : ecotone == 3 ? ATLAS_NATURE_SNOW_FIRST : ATLAS_NATURE_GRASS_FIRST;
-        // A humid upper beach carries coherent low meadow cover, never
+        // A humid green beach carries coherent low meadow cover, never
         // disjoint trees or solid objects in the sand. Clear-cover queries
         // see the same underlying grass, so border inspections agree.
-        if (!ecotone && !clearCover && c->elevation >= 125 && c->moisture >= 116
-            && TallCover(x, y, 158 + (145 - (int)c->moisture) / 4, detail))
+        s32 threshold=158+(145-(s32)c->moisture)/4;
+        if (!ecotone && !clearCover && c->moisture >= 116
+            && (c->elevation>=125 || (AtlasWorld_Generation()>=52
+                && AtlasBeachVegetation52_LowTallThreshold(c,&threshold)))
+            && TallCover(x,y,threshold,detail))
             return PACK_METATILE(METATILE_General_TallGrass) | PACK_ELEVATION(3);
         return PACK_METATILE(first + ((detail & 15) < 4 ? detail & 3 : 0)) | PACK_ELEVATION(3);
     }

@@ -4,7 +4,7 @@
 #define ATLAS_WORLD_WIDTH 40075000
 #define ATLAS_WORLD_HALF_HEIGHT 10001500
 #define ATLAS_WORLD_SIZE ATLAS_WORLD_WIDTH
-#define ATLAS_GENERATION_VERSION 51
+#define ATLAS_GENERATION_VERSION 52
 #define ATLAS_GENERATION_OCEAN_BALANCE 4
 #define ATLAS_GENERATION_LEGACY 3
 #define ATLAS_SAVE_MAGIC 0xA756
@@ -25,6 +25,8 @@ static inline bool8 AtlasLandform_IsOpenHydraulicShoulder(u8 landform)
 struct AtlasPlanSample;
 u8 AtlasTerrain_KnollRise(s32 x,s32 y,const struct AtlasPlanSample *plan,u8 ground);
 void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell);
+/* Gen52 conservative raw and full-shear clearance; no actual water fitting. */
+bool8 AtlasTerrain_BeachClear52(s32 x,s32 y,const struct AtlasCell *cell,unsigned radius);
 u16 AtlasTerrain_Tile(s32 x, s32 y);
 bool8 AtlasTerrain_Fill(u16 *map, s32 width, s32 height, s32 chunkX, s32 chunkY);
 bool8 AtlasTerrain_FindNewGameSpawn(s32 *x,s32 *y);

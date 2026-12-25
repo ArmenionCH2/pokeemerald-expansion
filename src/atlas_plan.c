@@ -69,7 +69,16 @@ EWRAM_DATA static bool8 sSampleValid = 0;
 EWRAM_DATA static u8 sSampleSeaContext = 0;
 EWRAM_DATA static u16 sSampleLakeNode = 0;
 
-void AtlasPlan_ResetSample(void) { sSampleValid = FALSE; }
+EWRAM_DATA u32 gAtlasPlanSampleRevision = 0;
+void AtlasPlan_ResetSample(void) { sSampleValid = FALSE; ++gAtlasPlanSampleRevision; }
+
+/* Last sample rectangle, already computed by the native interpolation.
+ * Caller must read this immediately after SampleDetail. No resampling. */
+u8 AtlasPlan_SampleBounds(s32 *x0,s32 *x1,s32 *y0,s32 *y1)
+{
+    *x0=sSampleX0; *x1=sSampleX1; *y0=sSampleY0; *y1=sSampleY1;
+    return sSampleSeaContext;
+}
 
 static u32 Mix(u32 n)
 {

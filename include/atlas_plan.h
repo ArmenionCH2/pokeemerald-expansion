@@ -47,6 +47,10 @@ bool8 AtlasPlan_ShapingOceans(void);
 void AtlasPlan_Sample(s32 x, s32 y, u8 *height, u8 *rain);
 void AtlasPlan_SampleDetail(s32 x, s32 y, struct AtlasPlanSample *sample);
 void AtlasPlan_ResetSample(void);
+/* Exact cached integer interpolation rectangle, valid immediately after the
+ * last SampleDetail call. Revision changes when backing data is invalidated. */
+extern u32 gAtlasPlanSampleRevision;
+u8 AtlasPlan_SampleBounds(s32 *x0,s32 *x1,s32 *y0,s32 *y1);
 /* Connected, equal-level lake identity (root node + 1), including its fitted
  * shoreline apron. Zero outside lake context. No terrain/water preparation. */
 u16 AtlasPlan_LakeId(s32 x,s32 y);
