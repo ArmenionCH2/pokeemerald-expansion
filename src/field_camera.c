@@ -7,6 +7,7 @@
 #include "atlas_cascade_art.h"
 #include "atlas_native_fall_art.h"
 #include "atlas_landscape_cliff_art.h"
+#include "atlas_mountain_art48.h"
 #include "atlas_hydraulic_banks.h"
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
@@ -374,6 +375,21 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
             return;
         }
     }
+    // Ordinary mountain ownership is sampled by its actual profile.
+    // Give genuine multi-cell cliffs the stock native crest/body/foot
+    // and side returns, after all protected cave/hydraulic art.
+    if(surface && AtlasWorld_Generation()>=48 && AtlasTiles_IsCliff(metatileId))
+    {
+        struct AtlasMountainArt48 art;
+        if(AtlasStream_MountainArt48(gBackupMapLayout.map,x,y,metatileId,&art))
+        {
+            u16 words[8];
+            AtlasMountainArt48_Words(&art,gTileset_General.metatiles,
+                gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,words);
+            DrawMetatile(METATILE_LAYER_TYPE_COVERED,words,offset);
+            return;
+        }
+    }
     // Small Route119-style falls match the stock lip/face/shadowed
     // receiving row using only resident General words. The packed Atlas
     // physical entry, behavior, depth and collision remain authoritative.
@@ -447,6 +463,22 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         metatileId -= GetNumMetatilesInPrimary(mapLayout);
     }
     metatiles += metatileId * NUM_TILES_PER_METATILE;
+    // Open high plateau gets the bright native rock top only underneath
+    // the normal material/grade/foliage composition. Preserve every
+    // actual signed slope/decoration selected by GroundOverlay.
+    u16 crown[NUM_TILES_PER_METATILE];
+    if(surface && AtlasWorld_Generation()>=48)
+    {
+        u16 id=MapGridGetMetatileIdAt(x,y);
+        struct AtlasMountainArt48 art;
+        if(AtlasMountainArt48_CrownId(id)
+           && AtlasStream_MountainCrown48(gBackupMapLayout.map,x,y,id,&art))
+        {
+            AtlasMountainArt48_Words(&art,gTileset_General.metatiles,
+                gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,crown);
+            metatiles=crown;
+        }
+    }
     u16 shaded[NUM_TILES_PER_METATILE];
     if (depth || warm || decorated || pine)
     {

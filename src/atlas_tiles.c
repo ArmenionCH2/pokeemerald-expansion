@@ -8,6 +8,7 @@
 #include "atlas_hydraulic.h"
 #include "atlas_hydraulic_banks.h"
 #include "atlas_cave_art.h"
+#include "atlas_mountain_art48.h"
 
 /* Compact semantics: geographic height, relief/pass, material and water type.
  * The streaming cache owns persistence; direct queries use the same selector. */
@@ -54,10 +55,11 @@ static u16 BoulderProposal(s32 x,s32 y,const struct AtlasCell *c,u16 floor,u8 ma
     if (meadow && !AtlasTerrain_GroveClearance(x,y)) return floor;
     return PACK_ELEVATION(3) | (rock ? ATLAS_SOLID_ROCK_BOULDER : ATLAS_SOLID_GRASS_BOULDER);
 }
-static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor)
+static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor,bool8 *ordinary48)
 {
     u8 surface;
-    u8 relief = AtlasMountain_Profile(x, y, c, &surface);
+    u8 relief = ordinary48?AtlasMountain_ProfileArt48(x,y,c,&surface,ordinary48):
+                          AtlasMountain_Profile(x,y,c,&surface);
     *floor = AtlasTerrain_BaseTile(x, y, c, !!(relief & 0x80));
     // A gen42 gorge wall owns the blocked rock-floor proposal and actual
     // terrain height. Its dedicated D8 stencil marker must not be lost
@@ -131,7 +133,16 @@ u16 AtlasTiles_DescribeBiome(s32 x, s32 y, u16 *floor, u8 *biome)
     struct AtlasCell c;
     AtlasTerrain_Sample(x, y, &c);
     *biome = c.biome;
-    return Describe(x, y, &c, floor);
+    return Describe(x, y, &c, floor,NULL);
+}
+u16 AtlasTiles_DescribeStream(s32 x,s32 y,u16 *floor,u8 *accent)
+{
+    struct AtlasCell c;
+    bool8 ordinary48=FALSE;
+    AtlasTerrain_Sample(x,y,&c);
+    u16 semantic=Describe(x,y,&c,floor,&ordinary48);
+    *accent=AtlasMountainArt48_Accent(semantic,c.biome,ordinary48);
+    return semantic;
 }
 u16 AtlasTiles_Describe(s32 x, s32 y, u16 *floor)
 {
@@ -381,7 +392,7 @@ u16 AtlasTiles_At(s32 x, s32 y, const struct AtlasCell *center)
 {
     u16 cells[9], floors[9], floor;
     s32 dx, dy;
-    cells[4]=Describe(x,y,center,&floor);
+    cells[4]=Describe(x,y,center,&floor,NULL);
     if (AtlasVegetation_IsTree(floor)) return Tree(x,y,floor);
     if (AtlasVegetation_IsBoulder(floor)) return Boulder(x,y,floor);
     if (AtlasVegetation_IsMarsh(floor))

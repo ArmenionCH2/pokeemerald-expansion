@@ -36,6 +36,13 @@ u16 AtlasTiles_DescribeBiome(s32 x, s32 y, u16 *floor, u8 *biome)
     return 0; /* Flat floor: no neighbor stencil needed. */
 }
 
+u16 AtlasTiles_DescribeStream(s32 x,s32 y,u16 *floor,u8 *accent)
+{
+    u8 biome;
+    u16 semantic=AtlasTiles_DescribeBiome(x,y,floor,&biome);
+    *accent=AtlasMountainArt48_Accent(semantic,biome,FALSE);
+    return semantic;
+}
 u16 AtlasTiles_Render(u16 floor, const u16 *cells)
 {
     (void)cells;

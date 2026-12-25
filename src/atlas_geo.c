@@ -333,7 +333,8 @@ static bool8 Candidate(u16 id)
     if(sType==ATLAS_GEO_LAND)return n->height>125 && n->height<180 && n->continent && n->continent!=sLastLand;
     if(sType==ATLAS_GEO_MOUNTAIN)return n->height>=195;
     if(sType==ATLAS_GEO_RIDGE)return n->height>=218;
-    if(sType==ATLAS_GEO_FOOTHILLS)return n->height>=172 && n->height<=184;
+    if(sType==ATLAS_GEO_FOOTHILLS)return AtlasWorld_Generation()>=48
+        ? n->height>=172 && n->height<=196 : n->height>=172 && n->height<=184;
     if(sType==ATLAS_GEO_TRIBUTARY)return AtlasWater_IsSmallRiver(id);
     if(MouthTarget())return n->height>=ATLAS_PLAN_SEA && n->runoff>=600 && n->parent!=id && n->parent<ATLAS_PLAN_COUNT && gAtlasPlan[n->parent].height<ATLAS_PLAN_SEA;
     if(sType==ATLAS_GEO_VALLEY)return n->height>=(AtlasWorld_Generation()>=9?ATLAS_PLAN_SEA:175) && n->runoff>=600 && n->parent!=id && n->parent<ATLAS_PLAN_COUNT;
@@ -1549,16 +1550,34 @@ nextFallCell:
     }
     if(sPhase==6)
     {
-        for(i=0;i<32 && sTrial<4096;i++)
+        bool8 foothill48=sType==ATLAS_GEO_FOOTHILLS && AtlasWorld_Generation()>=48;
+        unsigned limit=foothill48?256:4096;
+        if(foothill48 && !sTrial)
+        {
+            // The new mountain foot fades up from the real 179 datum.
+            // Don't exhaust a whole search on a macro node whose actual
+            // nearby ground cannot contain the first raised contour.
+            if(!Warm(sCX,sCY))return 0;
+            AtlasTerrain_Sample(sCX,sCY,&c);
+            bool8 ordinary;
+            AtlasMountain_ProfileArt48(sCX,sCY,&c,NULL,&ordinary);
+            if(c.waterform || c.elevation>194 || c.elevation<168
+                || (ordinary && c.elevation<183)){sPhase=0;return 0;}
+        }
+        for(i=0;i<32 && sTrial<limit;i++)
         {
             u16 trial=sTrial++;
-            x=sCX+((s32)(trial%64)-32)*8;y=sCY+((s32)(trial/64)-32)*8;
+            // Inspect a compact camera-scale foothill window per eligible
+            // macro node, then yield to another node. Legacy mountains
+            // retain the original broad 64x64 probe order exactly.
+            unsigned span=foothill48?16:64;
+            x=sCX+((s32)(trial%span)-(s32)span/2)*8;y=sCY+((s32)(trial/span)-(s32)span/2)*8;
             u8 probe=sType==ATLAS_GEO_FOOTHILLS?2:sType==ATLAS_GEO_RIDGE?1:
                 (sType==ATLAS_GEO_MOUNTAIN && AtlasWorld_Generation()>=35)?3:0;
             if(!AtlasMountain_Probe(x,y,probe))continue;
             sLX=x;sLY=y;sPhase=7;return 0;
         }
-        if(sTrial>=4096)sPhase=0;
+        if(sTrial>=limit)sPhase=0;
         return 0;
     }
     if(sPhase==7)

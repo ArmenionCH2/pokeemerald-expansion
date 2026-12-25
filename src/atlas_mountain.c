@@ -83,6 +83,89 @@ static s32 MountainHeight35(struct MountainField35 f,u8 elevation)
     return h;
 }
 
+/* Gen48 ordinary highlands use the slow connected ridge field rather than
+ * the former high-amplitude 20-tile scree component. The broad field
+ * bends the crest, varies the shoulders, and lowers a wide saddle; scree
+ * remains a material detail in tiles.c, not an elevation oscillator.
+ * Derive each nested tier and native walking height from this one field. */
+static struct MountainField35 MountainField48(s32 x,s32 y)
+{
+    x%=ATLAS_WORLD_WIDTH;if(x<0)x+=ATLAS_WORLD_WIDTH;
+    if(y< -ATLAS_WORLD_HALF_HEIGHT)y= -ATLAS_WORLD_HALF_HEIGHT;
+    if(y>=ATLAS_WORLD_HALF_HEIGHT)y=ATLAS_WORLD_HALF_HEIGHT-1;
+    s32 broad=AtlasTerrain_ReliefNoise(x,y,TRUE);
+    // Twice the 128-tile smooth carrier gives camera-scale shoulders,
+    // still several times the former scree-driven contour wavelength.
+    // World longitude wrapping keeps the transformed ridge periodic.
+    s32 local=AtlasTerrain_ReliefNoise(2*x+(broad-128)/8,2*y+(broad-128)/12,FALSE);
+    s32 crest=Abs(local-128),saddle=Abs(broad-128);
+    s32 ridge=128-crest;
+    return (struct MountainField35){ridge*7/4+(broad-128)/8-16,crest,saddle};
+}
+
+static s32 MountainHeight48(struct MountainField35 f)
+{
+    s32 h=f.raw;
+    if(h<0)return 0;
+    // Feather the low saddle without introducing a second steep contour.
+    if(f.saddleDistance<16)h=h*(40+f.saddleDistance)/56;
+    return h;
+}
+
+static s32 MountainRise48(struct MountainField35 f,u8 elevation)
+{
+    enum { FADE=18 };
+    s32 h=MountainHeight48(f);
+    unsigned weight=elevation>179?elevation-179:0;
+    return weight<FADE?h*(s32)weight/FADE:h;
+}
+
+/* Connected saddle routes. A shared control point at each parcel boundary
+ * supplies the center of a three-tile-wide traversable channel. Blending
+ * the offset between the two endpoints makes its turn gentle (at most one
+ * tile per cardinal step), including at the short date-line parcel. The
+ * winding lanes cross ridge contours; they do not change the height field
+ * or place road art across low ground. Only eligible raised mountain
+ * cells acquire a pass flag, with the actual grade judged by the engine. */
+static unsigned TrailAnchor48(unsigned col,s32 row,u32 salt)
+{
+    u32 h=gAtlasWorldSeed^(u32)col*0x9e3779b1u^(u32)row*0x85ebca77u^salt;
+    h=(h^(h>>16))*0x7feb352du;h^=h>>15;
+    return 20+h%24;
+}
+
+static unsigned TrailBend48(unsigned a,unsigned b,unsigned offset,unsigned span)
+{
+    unsigned t=offset*256/span;
+    unsigned smooth=(t*t*(768-2*t))>>16;
+    return (a*(256-smooth)+b*smooth)>>8;
+}
+
+static bool8 MountainTrail48(s32 x,s32 y)
+{
+    enum { CELL=64 };
+    x%=ATLAS_WORLD_WIDTH;if(x<0)x+=ATLAS_WORLD_WIDTH;
+    unsigned col=x/CELL,lx=x%CELL;
+    s32 row=AtlasTerrain_FloorDiv(y,CELL);
+    unsigned ly=y-row*CELL;
+    // Most cells cannot be within either lane. Avoid any anchor work on
+    // those ordinary rock slopes and preserve the streaming budget.
+    if(lx>=19 && lx<=44)
+    {
+        unsigned a=TrailAnchor48(col,row,0x54525648u),b=TrailAnchor48(col,row+1,0x54525648u);
+        if(Abs((s32)lx-(s32)TrailBend48(a,b,ly,CELL))<=1)return TRUE;
+    }
+    if(ly>=19 && ly<=44)
+    {
+        unsigned span=ATLAS_WORLD_WIDTH-col*CELL;
+        if(span>CELL)span=CELL;
+        unsigned next=(col*CELL+span==ATLAS_WORLD_WIDTH)?0:col+1;
+        unsigned a=TrailAnchor48(col,row,0x54524848u),b=TrailAnchor48(next,row,0x54524848u);
+        if(Abs((s32)ly-(s32)TrailBend48(a,b,lx,span))<=1)return TRUE;
+    }
+    return FALSE;
+}
+
 static bool8 OrdinaryMountain35(const struct AtlasCell *c)
 {
     return AtlasWorld_Generation()>=35 && c->waterform==ATLAS_DRY
@@ -199,7 +282,13 @@ u8 AtlasMountain_Relief(s32 x,s32 y,const struct AtlasCell *c)
 
 u8 AtlasMountain_Profile(s32 x,s32 y,const struct AtlasCell *c,u8 *surface)
 {
+    return AtlasMountain_ProfileArt48(x,y,c,surface,NULL);
+}
+
+u8 AtlasMountain_ProfileArt48(s32 x,s32 y,const struct AtlasCell *c,u8 *surface,bool8 *ordinary)
+{
     if (surface) *surface = 0; // No local override on protected landforms.
+    if (ordinary) *ordinary = FALSE;
     s32 local,broad,height,d;
     u8 tier,cap;
     bool8 pass;
@@ -249,23 +338,42 @@ u8 AtlasMountain_Profile(s32 x,s32 y,const struct AtlasCell *c,u8 *surface)
     if(c->valley==0)return 0x80;
     if (OrdinaryMountain35(c))
     {
-        struct MountainField35 f=MountainField35(x,y);
-        height=MountainHeight35(f,c->elevation);
+        bool8 massif=AtlasWorld_Generation()>=48 && c->elevation>=179;
+        struct MountainField35 f;
+        if(massif)
+        {
+            /* The true macro and pre-water cell heights remain unchanged.
+             * Start on the actual 179-unit foothill datum and fade in the
+             * entire ridge rise, rather than inheriting the older abrupt
+             * compressed surface near the 178/179 boundary. */
+            f=MountainField48(x,y);
+            height=MountainRise48(f,c->elevation);
+            if(ordinary)*ordinary=TRUE;
+        }
+        else
+        {
+            f=MountainField35(x,y);
+            height=MountainHeight35(f,c->elevation);
+        }
         tier=height>=132?3:height>=88?2:height>=48?1:0;
         // Preserve a smoothly sloped, traversable saddle. Its pass bit
         // indicates the same deliberate opening used by existing GEO.
-        pass=(f.saddleDistance<=2 && f.raw>=48) || (tier && f.crestDistance<=4);
+        pass=massif?(tier && (f.saddleDistance<=4 || f.crestDistance<=3))
+            :((f.saddleDistance<=2 && f.raw>=48) || (tier && f.crestDistance<=4));
         if(!pass && tier && c->landform==ATLAS_MOUNTAIN)
         {
             s32 cx,cy;
             x%=ATLAS_WORLD_WIDTH;
             if(x<0)x+=ATLAS_WORLD_WIDTH;
             bool8 horizontal=AtlasMountain_PassAxis(x,y,&cx,&cy);
-            pass=horizontal ? Abs(x-cx)<=20 && Abs(y-cy)<=1
-                            : Abs(y-cy)<=20 && Abs(x-cx)<=1;
+            unsigned span=massif?32:20;
+            pass=horizontal ? Abs(x-cx)<=(s32)span && Abs(y-cy)<=1
+                            : Abs(y-cy)<=(s32)span && Abs(x-cx)<=1;
         }
+        if(!pass && tier && massif)pass=MountainTrail48(x,y);
         if(surface && c->elevation>165)
-            *surface=165+(c->elevation-165)/4+height/4;
+            *surface=massif?179+(c->elevation-179)/4+height/4
+                :165+(c->elevation-165)/4+height/4;
         return (tier<<4)|(pass?0x80:0);
     }
     local=AtlasTerrain_ReliefNoise(x,y,FALSE);
@@ -311,8 +419,10 @@ bool8 AtlasMountain_Probe(s32 x,s32 y,u8 kind)
 {
     if (AtlasWorld_Generation()>=35)
     {
-        struct MountainField35 f=MountainField35(x,y);
-        if(kind==2)return f.raw>=80 && f.raw<=210;
+        struct MountainField35 f=AtlasWorld_Generation()>=48 && (kind==1 || kind==3)
+            ? MountainField48(x,y):MountainField35(x,y);
+        if(kind==2)return (f.raw>=80 && f.raw<=210)
+            || (AtlasWorld_Generation()>=48 && MountainField48(x,y).raw>=48);
         if(kind==3)return f.raw>=60 && f.saddleDistance>=3;
         if(kind)return f.raw>=132 && f.crestDistance>6 && f.saddleDistance>8;
         return f.saddleDistance<=2 && f.crestDistance<=28;
@@ -334,7 +444,20 @@ void AtlasMountain_Center(s32 x,s32 y,s32 *cx,s32 *cy)
 bool8 AtlasMountain_Foothill(s32 x,s32 y,const struct AtlasCell *c)
 {
     s32 score;
-    if(c->waterform || c->elevation<168 || c->elevation>189)return FALSE;
+    if(c->waterform || c->elevation<168
+        || c->elevation>(AtlasWorld_Generation()>=48?194:189))return FALSE;
+    if(AtlasWorld_Generation()>=48 && c->elevation>=179)
+    {
+        bool8 ordinary;
+        AtlasMountain_ProfileArt48(x,y,c,NULL,&ordinary);
+        if(ordinary)
+        {
+            score=MountainRise48(MountainField48(x,y),c->elevation);
+            // As before, find the low first contour, not a summit with
+            // merely the correct broad geographical elevation.
+            return score>=48 && score<88;
+        }
+    }
     if(OrdinaryMountain35(c))
     {
         score=MountainHeight35(MountainField35(x,y),c->elevation);

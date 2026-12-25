@@ -176,7 +176,13 @@ using the existing native underwater artwork. In a development build, choose
 water, then press A to dive. GEO Return retraces the previous inspection
 location. This is a terrain inspector destination, not ordinary travel.
 
-Existing generation-3 through generation-46 worlds keep their original
+Generation 48 reshapes ordinary dry highlands into broader, winding
+mountain ridges with connected native rock crowns, visible cliff faces and
+real graded trails. Macro geography, waterways and dedicated landforms retain
+their existing terrain rules. Try **Mountain** or **Mountain crossing** in
+GEO TP to inspect and climb the new terrain.
+
+Existing generation-3 through generation-47 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

@@ -16,6 +16,7 @@
 #include "atlas_plan.h"
 #include "atlas_slope.h"
 #include "atlas_tile_rules.h"
+#include "atlas_mountain_art48.h"
 
 /* One world-coordinate ring replaces three independently generated chunks.
  * 10,205 bytes: final/native entries and compact geographic semantics.
@@ -70,9 +71,8 @@ bool8 AtlasStream_HasHydraulics(void)
 
 static void SampleSlot(s32 index, s32 x, s32 y, u16 *floor)
 {
-    u8 biome;
-    PublishSemantic(index,AtlasTiles_DescribeBiome(x,y,floor,&biome));
-    unsigned tag = biome == ATLAS_JUNGLE ? 1 : biome == ATLAS_SAVANNA ? 2 : biome == ATLAS_WETLAND ? 3 : 0;
+    u8 tag;
+    PublishSemantic(index,AtlasTiles_DescribeStream(x,y,floor,&tag));
     unsigned shift = (index & 3)*2;
     u8 *byte = &sAccent[index >> 2];
     *byte = (*byte & ~(3 << shift)) | (tag << shift);
@@ -1396,6 +1396,63 @@ bool8 AtlasStream_ReadLocalSemantics(const u16 *map,s32 x,s32 y,u16 *entry,u16 *
     *semantics = sSemantics[at];
     return TRUE;
 }
+/* The ordinary profile owner was tagged at SampleSlot publication.
+ * Never recalculate geography during camera drawing. Outside the native
+ * map's 35x34 window, the ready stream's existing apron remains valid;
+ * if a visible map cell has changed, the stale tag cannot authorize art. */
+static bool8 MountainRead48(const u16 *map,s32 x,s32 y,struct AtlasMountainNeighbor48 *out)
+{
+    if(sMapY+y< -ATLAS_WORLD_HALF_HEIGHT || sMapY+y>=ATLAS_WORLD_HALF_HEIGHT)return FALSE;
+    s32 at=Index(sMapX+x,sMapY+y);
+    if(at<0 || !(sEntries[at]&READY))return FALSE;
+    u16 entry=sEntries[at]&0x3FFF;
+    if((u32)x<35 && (u32)y<34 && map[y*35+x]!=entry)return FALSE;
+    out->entry=entry;
+    out->semantic=sSemantics[at];
+    out->ordinary=AtlasMountainArt48_TagContext(out->semantic)
+        && (((sAccent[at>>2]>>(2*(at&3)))&3)==1);
+    return TRUE;
+}
+
+bool8 AtlasStream_MountainArt48(const u16 *map,s32 x,s32 y,u16 id,struct AtlasMountainArt48 *art)
+{
+    if(AtlasWorld_Generation()<48 || !sActive || !map || map!=sMap
+       || (u32)x>=35 || (u32)y>=34 || !art || !AtlasTiles_IsCliff(id))return FALSE;
+    struct AtlasMountainNeighbor48 center,near[4];
+    if(!MountainRead48(map,x,y,&center) || (center.entry&1023)!=id
+       || !AtlasMountainArt48_Wall(center))return FALSE;
+    static const s8 dx[]={0,1,0,-1},dy[]={-1,0,1,0};
+    for(unsigned i=0;i<4;i++)
+        if(!MountainRead48(map,x+dx[i],y+dy[i],&near[i]))return FALSE;
+    // A genuine connected face can be 1–4 physically solid cells wide
+    // down the screen. Trace only the same owned adjacent cliff, and
+    // insist on a real lower end before selecting its native front.
+    bool8 terminal=FALSE;
+    struct AtlasMountainNeighbor48 prev=center,next=near[2];
+    for(unsigned d=1;d<=4;d++)
+    {
+        if(AtlasMountainArt48_Lower(prev,next)){terminal=TRUE;break;}
+        if(d==4 || !AtlasMountainArt48_Connected(prev,next))break;
+        prev=next;
+        if(!MountainRead48(map,x,y+d+1,&next))break;
+    }
+    return AtlasMountainArt48_Select(center,near,terminal,art);
+}
+
+bool8 AtlasStream_MountainCrown48(const u16 *map,s32 x,s32 y,u16 id,struct AtlasMountainArt48 *art)
+{
+    if(AtlasWorld_Generation()<48 || !sActive || !map || map!=sMap
+       || (u32)x>=35 || (u32)y>=34 || !art || !AtlasMountainArt48_CrownId(id))return FALSE;
+    struct AtlasMountainNeighbor48 center,near[4];
+    if(!MountainRead48(map,x,y,&center) || (center.entry&1023)!=id
+       || !center.ordinary || (center.entry&0xC00)
+       || ((center.semantic>>4)&7)<2)return FALSE;
+    static const s8 dx[]={0,1,0,-1},dy[]={-1,0,1,0};
+    for(unsigned i=0;i<4;i++)
+        if(!MountainRead48(map,x+dx[i],y+dy[i],&near[i]))return FALSE;
+    return AtlasMountainArt48_Crown(center,near,art);
+}
+
 /* Read only sampled stencil data, with identical results before and
  * after intermediate faces become READY. No extra terrain sampling.
  * FALSE means defer: an unapplied ring edge cannot establish continuity. */

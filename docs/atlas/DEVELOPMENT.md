@@ -553,6 +553,152 @@ the existing Gen45/46 historical tours and the new Gen47 deep
 tour; the actual earlier failing save is a local reproduction
 not checked into the repository.
 
+### Generation 48 mountain massifs and native contours
+
+Original Emerald Mt. Pyre has broad native crown rows (070–071–072),
+connected front and lower terminals (078–079–07A), and genuine deeper
+faces (07C–0A9–091). Mt. Chimney and Jagged Pass have coherent warm rocky
+shelves; Route112/114 mix real mountain sides with forest and grass
+terraces. These are source reference forms, not imported map layouts.
+The old Atlas relief was a local mountain field with high-amplitude short
+scree, producing repeated thin contours on nearly uniform gray ground.
+Actual source-derived Gen47 mountain windows illustrate the issue.
+
+Generation48 changes only ordinary dry highland profiles. The existing
+slow ridge and saddle fields supply the broad bending envelope; the
+64-tile ridge carrier supplies connected crests and shoulders instead of
+scree-driven height oscillation. The original physical macro and
+pre-water field remain unchanged. The new local walking profile anchors
+at 179 and progressively rises into the full highland field. Actual
+178→179 boundary witnesses have unit height differences. Rock/snow
+thresholds remain based on physical local height and climate, and
+protected volcano, mesa, karst, canyon, cave, river/waterfall rules are
+retained. New-world cave candidate coordinates can legitimately change
+with natural surrounding slopes; older worlds preserve their geometry.
+
+Existing narrow pass reservations and continuous winding three-tile
+trail channels across ordinary highlands permit real climbing without
+a new movement exception. Shared boundary anchors connect across cells
+and longitude, no height override. Passage estimates use real tier and
+signed semantic grades, not arbitrary open faces. A local crop doesn't
+have to contain all four elevation tiers or a complete route to every
+summit; longer connected ridges may require finding the next approach.
+
+At terrain sampling time the new ordinary-profile owner reuses the
+existing two-bit context tag on genuine raised dry semantics (tiers
+1–3, including actual pass cells). Flat biome accent contexts never
+overlap these tags. The renderer validates ready current physical
+entries; it checks center and cardinal neighbors, and up to three
+further contiguous south cells for actual lower termination, selecting
+stock directionally lit General crown/side/front/foot art only on a
+physically solid cliff. Pass cells cannot become cliffs through art.
+The actual open rock/snow high tier2/3 crown uses native 071 only
+where at least two same-or-higher plateau neighbors support it. This
+includes valid open pass paths without changing their signed grade
+overlay. No new tile slots, VRAM, persistent map storage or per-draw
+terrain queries. Transparent lower surfaces use the neighboring
+material; existing palettes and native composition stay authoritative.
+
+The inspector's Gen48 foothill candidate admits macro heights172–196
+and actual e168–194, checks genuine first tier, compact 16×16
+probe windows (256 per node), and retains actual cliff, lower ground
+and 3×3 walkable landing requirements. This avoids wasting the whole
+bounded search on the new gradual activation foot; historical search
+order remains exact. ASan/UBSan actual GEO found 30/30 destinations
+(Mountain, Ridge, Pass, Cave, Foothills twice across three seeds);
+all six foothills e176–188, 114–1,636 yielding steps.
+
+**Host evidence:** Exact immutable Gen47 and older Gen35/42/45
+25,600 terrain/physical/art cells, 144,000 historical physical
+receipts through Gen47, and unchanged macro planner through Gen48.
+Final independent 37 local sampled sites changed 13,120 ordinary
+profiles and 4,937 physical native tiles; 7,537 protected profiles
+(including 3,097 hydraulic) and 1,873 water cells remained intact.
+23,422 eligible actual open pairs had maximum semantic height delta3,
+137 graded tier passages and zero sign/zero-grade problems. Nine
+actual activation boundaries had 68 open adjacent grade pairs,
+max delta1. Two real preserved elevated-waterfall sites retain twelve
+blocked falling-water cells and 61 swimmable pool cells.
+
+Five independent 80×80 real mountain windows (32,000 frozen cells)
+improve aggregate largest connected highland 14,383→21,433, crest
+3,765→10,209 (four of five improved), largest connected walk
+15,069→29,177; connected cliff component maximum sum 1,738→317
+with fewer small isolated groups. Three additional 160×160 actual
+windows (76,800 frozen cells) have largest grade-connected walk
+sum26,972→70,042, two all-tier sites. Actual 256×256 windows across
+all five sites contain connected tier0–3 paths; some smaller crops
+need a longer approach rather than crossing all tiers in-view.
+In one 65,536-cell wide window two same-tier3 ordinary open snow
+edge deltas5 (233→238 at seed0,32978395,3617289 east and234→239
+at 32978395,3617291 east) still produce reciprocal native +1/−1
+grades; four other large windows max≤4. This is not a universal
+height-delta≤4 guarantee. The 15,197,184 canonical/wrapped three-wide
+lane probes and 26,112 shared smooth cardinal joins passed under
+ASan/UBSan (64 seeds, including short final longitude parcel).
+
+46,400 actual ownership/context checks, 8,819 true raised-class
+tags,193 native wall selections and7,248 actual open crowns.
+80 warm movement samples across four seams,2,050 cold replay and
+160 apron exact art/tag/grade checks passed, zero waits. Pure
+semantic tests cover all65,536 words and2,359,296 contextual
+owner/biome/generation decisions, exact native face and floor
+word composition. No flat foliage context overlap. Pass-inclusive
+polish checked 473→1,184 real owned crowns in six current windows
+(708 actual high pass-floor crowns) with unchanged physical data.
+
+**Final linked native evidence:** ROM SHA256
+`f31618299c15c1b9e37c97f693d9f071dafd877965b4ff3f60ff3236db74a28b`,
+ELF `9e27c3cc60dc64501b03baacd32cdee0e6822bcead347fc2dc4b090d48508c81`.
+Fixed seed2928217779 ordinary native Mountain inspection visited
+two genuine mountains, actual uphill/downhill across two different
+tier transitions, two solid cliff contacts (48 held controller
+frames without displacement), sixteen reciprocal controller strides
+(six real signed animations) through the natural mountain crossing
+and exact return, native save and cold Continue25.265 emulated
+GBA seconds. 30 exact stock face cells and291 open crowns; 47
+linked source glyph checks and twelve authentic south/front
+roles in a genuine fourth-visit lower approach (15862900,1489315).
+Actual second lower-front view also reached through normal travel.
+
+Verified historical Gen47 replay against same final build, two
+genuine mountain sites, two up/down tier-crossings, two blocked
+cliffs, sixteen crossing strides, four signed animations and
+cold Continue24.612s. Exact same-coordinate comparison: both
+worlds' tenth genuine Mountain GEO visit landed (13775533,2340499),
+both walked five west controller strides to (13775528,2340499).
+Gen47 semantic height186–209, 27 cliffs with largest connected10;
+Gen48 height212–228, all eleven cliff cells connected, eight
+exact native south-face roles and106 verified open native crowns.
+This is actual emulator play, not coordinate injection or a
+static preview. The other numbered comparisons use separately
+qualified actual views in the same macro regions.
+
+A new cave geometry on final Gen48 revealed a pre-existing
+observer cadence problem: after actual cave entry, inside Save,
+cold Continue and exit, the first A press on selected outside
+Save was missed by the native Start-menu input scheduling.
+The save callback remained zero and save counter did not advance;
+actual timeout picture showed unchanged selected menu. Bounded
+observer-only retry while the real Start input handler still owns
+the selected Save action fixed it (second A accepted); original
+strict save confirm/overwrite counters remained. Actual cave
+outside Cold Continue25.784s and all400 restored surface entries
+passed. No gameplay/save change was necessary.
+
+Linked EWRAM 258,592/262,144 B (+4 relative to Gen47), IWRAM
+28,760/32,768 unchanged, ROM27,095,544/33,554,432 (+4,456 B).
+Exact final ROM also passed 276 native smoke receipts, 29 saves
+and29 cold Continues, plus dive, aquatic movement, independent
+underwater wildlife, map-revamp, elevated-waterfall and cave
+landform tours (strict corrected menu observer). Historical Gen47
+deep-ocean tour passed on the same final native ROM with the
+verified disposable New Game marker only, including actual
+submerged save/cold Continue and wildlife ownership. Linked
+500-species roster and ARM observer ABI passed. CI now includes
+Gen47 and current mountain/crossing and exact coordinate tours.
+Physical GBA hardware untested.
+
 ### River crossing inspector
 
 GEO TP targets 50 (west) and 51 (north) sample up to three points per
