@@ -75,7 +75,8 @@ static const u8 sBlooms[] = _("Warm flowering clearing");
 static const u8 sIsland[] = _("Island / island chain");
 static const u8 sGorge[] = _("Elevated river gorge");
 static const u8 sElevatedWaterfall[] = _("Elevated waterfall");
-static const u8 *const sLabels[]={sLand,sMountain,sLake,sRiver,sCoast,sVolcano,sReturn,sRidge,sValley,sFoothills,sMouth,sTributary,sForest,sDesert,sTundra,sWetland,sPlateau,sGrove,sSandEdge,sIsland,sEstuary,sFloodplain,sCreek,sDunes,sRockEdge,sSnowEdge,sMesa,sHeadwater,sSeaCliff,sRockSand,sSinkhole,sRockSnow,sCanyon,sBackswamp,sLevee,sDistributary,sBlooms,sPurpleBlooms,sGoldBlooms,sIceShore,sSandCorner,sRockCorner,sSnowCorner,sLowHills,sWoodedHills,sWaterfall,sRapids,sPass,sCave,sTaiga,sSwim,sSwimNS,sFord,sGorge,sElevatedWaterfall};
+static const u8 sDeepTrench[] = _("Deep ocean trench");
+static const u8 *const sLabels[]={sLand,sMountain,sLake,sRiver,sCoast,sVolcano,sReturn,sRidge,sValley,sFoothills,sMouth,sTributary,sForest,sDesert,sTundra,sWetland,sPlateau,sGrove,sSandEdge,sIsland,sEstuary,sFloodplain,sCreek,sDunes,sRockEdge,sSnowEdge,sMesa,sHeadwater,sSeaCliff,sRockSand,sSinkhole,sRockSnow,sCanyon,sBackswamp,sLevee,sDistributary,sBlooms,sPurpleBlooms,sGoldBlooms,sIceShore,sSandCorner,sRockCorner,sSnowCorner,sLowHills,sWoodedHills,sWaterfall,sRapids,sPass,sCave,sTaiga,sSwim,sSwimNS,sFord,sGorge,sElevatedWaterfall,sDeepTrench};
 static const u8 sX[] = _("X: ");
 static const u8 sY[] = _("  Y: ");
 static const u8 sArrow[] = _(">");
@@ -98,7 +99,7 @@ static u8 *Coordinate(u8 *dest, s32 value)
     return ConvertUIntToDecimalStringN(dest,value<0 ? 0u-(u32)value : (u32)value,STR_CONV_MODE_LEFT_ALIGN,8);
 }
 
-static unsigned GeoCount(void){return AtlasWorld_Generation()>=43?ATLAS_GEO_COUNT:AtlasWorld_Generation()==42?ATLAS_GEO_ELEVATED_WATERFALL:ATLAS_GEO_GORGE;}
+static unsigned GeoCount(void){return AtlasWorld_Generation()>=47?ATLAS_GEO_COUNT:AtlasWorld_Generation()>=43?ATLAS_GEO_DEEP_TRENCH:AtlasWorld_Generation()==42?ATLAS_GEO_ELEVATED_WATERFALL:ATLAS_GEO_GORGE;}
 
 static void Draw(void)
 {

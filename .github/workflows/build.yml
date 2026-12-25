@@ -70,7 +70,8 @@ jobs:
           python3 dev_scripts/test_atlas_emulator.py --tour cave-landform-visual
           ATLAS_CAVE_LANDFORM_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour cave-landform-visual
           python3 dev_scripts/test_atlas_emulator.py --generation 45 --tour underwater-polish-visual
-          python3 dev_scripts/test_atlas_emulator.py --tour underwater-polish-visual
+          python3 dev_scripts/test_atlas_emulator.py --generation 46 --tour underwater-polish-visual
+          python3 dev_scripts/test_atlas_emulator.py --tour deep-ocean-visual
       - name: Native Atlas smoke test
         run: python3 dev_scripts/test_atlas_emulator.py --smoke-rtc=1744718435000
       - name: Package AtlasGBA ROM

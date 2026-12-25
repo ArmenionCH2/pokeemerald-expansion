@@ -5,6 +5,7 @@
 #include "global.fieldmap.h"
 #include "sprite.h"
 #include "field_weather.h"
+#include "atlas_geo.h"
 #include "atlas_field_internal.h"
 
 #define OFFSET(type, field, expected) \
@@ -76,3 +77,10 @@ OFFSET(SaveBlock1, weather, 0x2e);
 OFFSET(Weather, currWeather, 528);
 OFFSET(Weather, nextWeather, 529);
 OFFSET(Weather, weatherChangeComplete, 531);
+
+// Actual native GEO result coordinates, node and menu selection.
+OFFSET(AtlasGeoResult, x, 0);
+OFFSET(AtlasGeoResult, y, 4);
+OFFSET(AtlasGeoResult, node, 10);
+OFFSET(AtlasGeoResult, type, 12);
+OFFSET(SaveBlock1, objectEvents, 0xa30);

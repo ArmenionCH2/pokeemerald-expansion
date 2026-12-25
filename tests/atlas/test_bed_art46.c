@@ -71,6 +71,49 @@ int main(void)
             }
     assert(weeds==128); // exact opaque native frame; half the source is background
     assert(choices==0xFFFF);
+    // Gen47 reuses the identical 36 native graphics, including middle
+    // and dark native palettes for the actual walkable low shelves.
+    // Exhaust all actual solid-support masks and second-ring masks.
+    unsigned deepFaces=0,darkFaces=0,deepSediment=0,abyss=0;
+    for(unsigned walls=0;walls<16;walls++)
+        for(unsigned far=0;far<16;far++)
+            for(unsigned q=0;q<4;q++)
+            {
+                unsigned palette;
+                unsigned g=AtlasBed47_DeepGlyph(walls,far,q,&palette);
+                unsigned vertical=q<2?1:4,side=q%2?2:8;
+                unsigned v=(walls&vertical)!=0,h=(walls&side)!=0;
+                if(v||h)
+                {
+                    unsigned oriented=q^(v?2:0)^(h?1:0);
+                    assert(g==(v?(h?16:8):12)+oriented);
+                    assert(palette==10);
+                    deepFaces++;
+                }
+                else if(walls)
+                {
+                    unsigned outerV=(walls&(q<2?4:1))!=0;
+                    unsigned outerH=(walls&(q%2?8:2))!=0;
+                    assert(g==(outerV?(outerH?16:8):12)+q);
+                    assert(palette==9);
+                    darkFaces++;
+                }
+                else if(far&(vertical|side))
+                {
+                    assert(g==2+(unsigned)(q==1||q==2));
+                    assert(palette==9);
+                    deepSediment++;
+                }
+                else
+                {
+                    assert(g==ATLAS_BED46_ABYSS && palette==9);
+                    abyss++;
+                }
+                CheckPalette(g,palette);
+                assert(palette!=11 && g<20);
+            }
+    assert(deepFaces==768 && darkFaces==192 && deepSediment==48 && abyss==16);
+    puts("PASS Gen47 1024 deep shelf support masks/quadrants, native mid/dark palette safety and open abyss fallback");
     puts("PASS Gen46 64 native directional mask quadrants, fixed 36-slot bank, valid native palette indices, source seaweed opacity");
     return 0;
 }

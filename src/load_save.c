@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_plan.h"
+#include "atlas_actor_save.h"
 #include "malloc.h"
 #include "berry_powder.h"
 #include "fake_rtc.h"
@@ -203,6 +204,7 @@ void SaveObjectEvents(void)
 {
     int i;
     u16 graphicsId;
+    bool8 atlasSave = AtlasWorld_SaveValid();
 
     for (i = 0; i < OBJECT_EVENTS_COUNT; i++)
     {
@@ -216,6 +218,10 @@ void SaveObjectEvents(void)
         // To avoid crash on vanilla, save follower as inactive
         if (gObjectEvents[i].localId == OBJ_EVENT_ID_FOLLOWER)
             gSaveBlock1Ptr->objectEvents[i].active = FALSE;
+        // Only copy an inactive placeholder for session-only Atlas wildlife.
+        // Keep the actual live actor, sprite and roster unchanged while saving.
+        if (AtlasActor_IsTransientSaveObject(atlasSave, &gObjectEvents[i]))
+            gSaveBlock1Ptr->objectEvents[i].active = FALSE;
     }
 }
 
@@ -223,6 +229,10 @@ void LoadObjectEvents(void)
 {
     int i;
     u16 graphicsId;
+    // The save slot and all save blocks have already been loaded. This
+    // validator reads the saved map, marker, generation and journal, not
+    // the still-uninitialized transient wildlife engine/roster.
+    bool8 atlasSave = AtlasWorld_SaveValid();
 
     for (i = 0; i < OBJECT_EVENTS_COUNT; i++)
     {
@@ -235,6 +245,11 @@ void LoadObjectEvents(void)
         if (gObjectEvents[i].spriteId != 127)
             gObjectEvents[i].graphicsId &= 0xFF;
         gObjectEvents[i].spriteId = 0;
+        // Older Atlas saves might contain active, now ownerless wildlife.
+        // Deactivate exact transient records after graphics decoding and
+        // before any native sprite exists. No live object teardown required.
+        if (AtlasActor_IsTransientSaveObject(atlasSave, &gObjectEvents[i]))
+            gObjectEvents[i].active = FALSE;
         // Try to restore saved inactive follower
         if (gObjectEvents[i].localId == OBJ_EVENT_ID_FOLLOWER &&
             !gObjectEvents[i].active &&

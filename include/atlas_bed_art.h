@@ -57,4 +57,38 @@ static inline unsigned AtlasBed46_FloorGlyph(unsigned substrate,unsigned q)
 {
     return (substrate==0?ATLAS_BED46_SAND:ATLAS_BED46_SEDIMENT)+(q==1||q==2);
 }
+/* Gen47 deep marine shoulders use the same source directional glyphs
+ * as the bright blocked rock, but the native middle palette (10) on
+ * the actual low passable apron. Source Emerald's 210 -> 23A, 211 ->
+ * 23F, and southern ledges use the native 11 -> 10 -> 9 palette family.
+ * A mask only marks physical cardinal support: walls are neighboring
+ * solid core; farWalls are a solid two cells away through wet open
+ * ground. A dark textured sediment transition is *never* a wall.
+ * No new resident graphics, no rotations of the stock directional art. */
+static inline unsigned AtlasBed47_DeepGlyph(unsigned walls,unsigned farWalls,
+                                           unsigned q,unsigned *palette)
+{
+    unsigned contact=AtlasBed46_Exposure(walls^15,q);
+    *palette=9;
+    if(contact)
+    {
+        // A shoulder faces AWAY from its solid neighbor. Select the
+        // opposite stock quadrant without flipping the light direction.
+        unsigned face=q^((contact&1)?2u:0u)^((contact&2)?1u:0u);
+        *palette=10;
+        return (contact==1?ATLAS_BED46_WALL_VERTICAL:
+                contact==2?ATLAS_BED46_WALL_SIDE:ATLAS_BED46_WALL_CORNER)+face;
+    }
+    unsigned low=AtlasBed46_Exposure(walls^15,q^3);
+    if(low)
+    {
+        // Same actual low apron, its outward half descends through the
+        // stock dark directional ramp (9), e.g. 255/257/25B in Emerald.
+        return (low==1?ATLAS_BED46_WALL_VERTICAL:
+                low==2?ATLAS_BED46_WALL_SIDE:ATLAS_BED46_WALL_CORNER)+q;
+    }
+    if(AtlasBed46_Exposure(farWalls^15,q))
+        return ATLAS_BED46_SEDIMENT+(q==1||q==2);
+    return ATLAS_BED46_ABYSS;
+}
 #endif

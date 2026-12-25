@@ -1382,11 +1382,33 @@ static void cancelGeoSearch(uint32_t savePointer)
 }
 static void featureColdContinue(unsigned type)
 {
-    const char *feature=type==54?"elevated-waterfall":type==50?"swim":type==49?"taiga":type==48?"cave":type==47?"mountain-pass":type==46?"rapids":type==45?"waterfall":type==44?"wooded-hills":type==43?"low-hills":type==41?"rock-corners":type==42?"snow-corners":type==40?"sand-corners":type==39?"ice":type==37?"purple-blooms":type==38?"gold-blooms":type==36?"blooms":type==17?"forest":type==3?"river":type==11?"tributary":type==35?"distributary":type==2?"lake":type==22?"creek":type==23?"dune":type==25?"snow":type==27?"headwater":type==28?"coast":type==30?"karst":type==31?"snowline":type==32?"canyon":type==33?"backswamp":type==34?"levee":"mesa";
+    const char *feature=type==55?"deep-ocean":type==54?"elevated-waterfall":type==50?"swim":type==49?"taiga":type==48?"cave":type==47?"mountain-pass":type==46?"rapids":type==45?"waterfall":type==44?"wooded-hills":type==43?"low-hills":type==41?"rock-corners":type==42?"snow-corners":type==40?"sand-corners":type==39?"ice":type==37?"purple-blooms":type==38?"gold-blooms":type==36?"blooms":type==17?"forest":type==3?"river":type==11?"tributary":type==35?"distributary":type==2?"lake":type==22?"creek":type==23?"dune":type==25?"snow":type==27?"headwater":type==28?"coast":type==30?"karst":type==31?"snowline":type==32?"canyon":type==33?"backswamp":type==34?"levee":"mesa";
     char label[80],path[120];
     unsigned char before[1456],after[1456];uint16_t tiles[117];
     uint32_t savePointer=symbol("gSaveBlock1Ptr"),journalPointer=symbol("gSaveBlock3Ptr");
+    // The deep witness explicitly saves while submerged, so the native
+    // save dialogue must finish without preemptively surfacing the player.
+    bool8 diveSave=type==55 && !!core->busRead16(core,symbol("sBreath"));
+    unsigned liveBefore=0;
+    if(type==55){
+        struct ActorView resident=actors();
+        liveBefore=!!(resident.mask&1)+!!(resident.mask&2)+!!(resident.mask&4);
+        assert(diveSave&&liveBefore);
+    }
     saveGame(1); // World Map is now available in caves, too.
+    if(type==55){
+        assert(diveSave&&core->busRead16(core,symbol("sBreath")));
+        uint32_t savedObjects=core->busRead32(core,savePointer)+0xa30;
+        unsigned savedWildlife=0,savedPlayer=0;
+        for(unsigned i=0;i<16;i++){
+            uint32_t o=savedObjects+i*36;
+            if(!(core->busRead8(core,o)&1))continue;
+            unsigned id=core->busRead8(core,o+8);
+            savedWildlife+=id>=100&&id<=102;savedPlayer+=id==255;
+        }
+        assert(!savedWildlife&&savedPlayer==1);
+        printf("PASS native save counter completed submerged: %u real wildlife before Save, no active synthetic wildlife in saved copy, player intact\n",liveBefore);
+    }
     unsigned savedGeneration=core->busRead16(core,symbol("sAtlasGenerationVersion"));
     uint16_t featureOwner=(type==2 || type==3 || type==11)?core->busRead16(core,symbol("sAtlasPlaceTracker")+6):0;
     if(type==2 || type==3 || type==11)assert(featureOwner);
@@ -3637,6 +3659,7 @@ presentationReport:;
 #include "emulator_linked_terrain.inc"
 #include "emulator_seabed.inc"
 #include "emulator_underwater_polish.inc"
+#include "emulator_deep_ocean.inc"
 #include "emulator_waterfall.inc"
 #include "emulator_gorge.inc"
 #include "emulator_elevated_waterfall.inc"
@@ -3678,6 +3701,8 @@ int main(int argc,char **argv)
     int waterfallVisual=argc==4 && !strcmp(argv[3],"--waterfall-visual");
     int seabedVisual=argc==4 && !strcmp(argv[3],"--seabed-visual");
     int underwaterPolish=argc==4 && !strcmp(argv[3],"--underwater-polish-visual");
+    int deepOcean=argc==4 && !strcmp(argv[3],"--deep-ocean-visual");
+    int deepOceanRestore=argc==4 && !strcmp(argv[3],"--deep-ocean-restore");
     int caveTourMode=argc==4 && !strcmp(argv[3],"--caves");
     int terrainLandVisual=argc==4 && !strcmp(argv[3],"--terrain-land-visual");
     int terrainWaterVisual=argc==4 && !strcmp(argv[3],"--terrain-water-visual");
@@ -3710,7 +3735,7 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
     {
         core->rtc.override=RTC_FIXED;
         core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
@@ -3800,6 +3825,8 @@ int main(int argc,char **argv)
     if(waterfallVisual){int result=waterfallVisualTour();core->deinit(core);return result;}
     if(seabedVisual){int result=seabedVisualTour();core->deinit(core);return result;}
     if(underwaterPolish){int result=underwaterPolishVisualTour();core->deinit(core);return result;}
+    if(deepOcean){int result=deepOceanVisualTour();core->deinit(core);return result;}
+    if(deepOceanRestore){int result=deepOceanRestoreTour();core->deinit(core);return result;}
     if(linkedTerrainVisual){int result=linkedTerrainVisualTour();core->deinit(core);return result;}
     if(rockFramesVisual){int result=rockFramesVisualTour();core->deinit(core);return result;}
     if(hydraulicVisual){int result=hydraulicVisualTour();core->deinit(core);return result;}

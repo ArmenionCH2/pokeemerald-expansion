@@ -133,7 +133,7 @@ static void upWeather(bool submerged)
         // live callback and complete surface weather cleanup strict at
         // every site; actual on-screen hardware is required in the suite,
         // not for every natural position.
-        if(settled&&(submerged?(!wet&&live&&(visible||upVisibleBubbleTests)):!live))break;
+        if(settled&&(submerged?(!wet&&live&&(visible||upVisibleBubbleTests||sbGen>=47)):!live))break;
         assert(!!core->busRead16(core,layerBreath)==submerged);
         sbFrames(0,1);
     }
@@ -338,6 +338,15 @@ static bool upContact(unsigned form,unsigned visit,unsigned kind)
         sbFrames(ttKeys[contact]|2,48);sbFrames(0,20);trWait();
         int ax,ay;trPosition(&ax,&ay,&lx,&ly);
         assert(ax==cx&&ay==cy&&core->busRead16(core,layerBreath));
+        if(sbGen>=47 && form==ATLAS_SEA && sbFloor(cx,cy)+32<ATLAS_PLAN_SEA){
+            // The player's actual last accepted tile is the passable low
+            // shoulder, directly before the blocked bright core.
+            assert(sbClass(cx,cy).relief==1&&!sbSolid(cx,cy));
+            unsigned lower[4];hyLayers(lx,ly,3,lower);unsigned middle=0;
+            for(unsigned q=0;q<4;q++)middle+=(lower[q]>>12)==10;
+            assert(middle);
+            printf("PASS real submerged shoulder traversal at (%d,%d) native bank10=%u quarters before collision\n",cx,cy,middle);
+        }
         upShot(form,visit,"03-solid-contact");
         assert(sbDive(false));checkBedWithFrames(0,sbFrames);sbPalette(false);
         assert(sbNativeStep(contact,tx,ty,true)&&!core->busRead16(core,layerBreath));

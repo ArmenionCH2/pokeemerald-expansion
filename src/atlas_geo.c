@@ -16,6 +16,7 @@
 #include "atlas_dune.h"
 #include "atlas_mesa.h"
 #include "atlas_karst.h"
+#include "atlas_bed_geometry.h"
 
 EWRAM_DATA struct AtlasGeoResult gAtlasGeoResult = {0};
 EWRAM_DATA u8 gAtlasGeoStatus = 0;
@@ -40,6 +41,7 @@ static bool8 SmallFallTarget(void){return sType==ATLAS_GEO_WATERFALL && AtlasWor
 static bool8 ElevatedFallTarget(void){return sType==ATLAS_GEO_ELEVATED_WATERFALL;}
 static bool8 PolishedFallTarget(void){return ElevatedFallTarget() && AtlasWorld_Generation()>=44;}
 static bool8 GorgeTarget(void){return sType==ATLAS_GEO_GORGE;}
+static bool8 TrenchTarget(void){return sType==ATLAS_GEO_DEEP_TRENCH;}
 
 /* A prepared gorge descriptor is canonical and cannot cross a bucket seam.
  * The two vectors describe its actual axial direction; inspect the shared
@@ -202,10 +204,13 @@ void AtlasGeo_Begin(u8 type)
          * atlas origin lies, rather than inheriting menu-ID dependent latitude. */
         sNext[ATLAS_GEO_ELEVATED_WATERFALL]=ATLAS_PLAN_WIDTH*(ATLAS_PLAN_HEIGHT/2-2)
             +gAtlasWorldSeed%ATLAS_PLAN_WIDTH;
+        sNext[ATLAS_GEO_DEEP_TRENCH]=ATLAS_PLAN_WIDTH*(ATLAS_PLAN_HEIGHT/2)
+            +gAtlasWorldSeed%ATLAS_PLAN_WIDTH;
         sLastLand=0;sSeed=gAtlasWorldSeed;sGeneration=AtlasWorld_Generation();sInitialized=TRUE;
     }
     sType=type;sPhase=0;sVisited=0;sDirection=0;sWork=0;
     gAtlasGeoStatus=type<ATLAS_GEO_COUNT && type!=ATLAS_GEO_RETURN?0:3;
+    if(TrenchTarget() && AtlasWorld_Generation()<47)gAtlasGeoStatus=3;
     if(ElevatedFallTarget() && AtlasWorld_Generation()<43)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_GORGE && AtlasWorld_Generation()<42)gAtlasGeoStatus=3;
     if(type==ATLAS_GEO_FORD && AtlasWorld_Generation()<32)gAtlasGeoStatus=3;
@@ -346,6 +351,98 @@ static bool8 Candidate(u16 id)
     if(sType==ATLAS_GEO_RIVER || SwimTarget())return n->height>=ATLAS_PLAN_SEA && n->runoff>=600 && n->parent!=id && n->parent<ATLAS_PLAN_COUNT;
     return n->height>=ATLAS_PLAN_SEA && n->height<145;
 }
+
+/* A deep-ocean inspection is a surface arrival, not a fabricated dive
+ * state. Sea-level terrain, native collision exceptions, normal breath
+ * and GEO Return remain authoritative. The existing Gen46 physical bed
+ * offers two-cell open parcel margins. Inspect their connected channel
+ * against both nearby rock shoulders, then validate the actual ordinary
+ * water ring from which a player can enter that channel with A. */
+static void TrenchNext(void)
+{
+    // Two channel orientations in each of nine neighboring parcels.
+    // The offset is tied to the macro sample, never a special world key.
+    static const s8 dx[]={0,1,0,-1,0,1,-1,1,-1};
+    static const s8 dy[]={0,0,1,0,-1,1,1,-1,-1};
+    if(sTrial>=2*sizeof(dx)/sizeof(dx[0])){sPhase=0;return;}
+    unsigned parcel=sTrial/2;
+    sDirection=sTrial++&1;
+    sLX=Wrap(AtlasTerrain_FloorDiv(sCX,ATLAS_BED46_GRID)*ATLAS_BED46_GRID
+        +dx[parcel]*ATLAS_BED46_GRID+(sDirection?ATLAS_BED46_GRID/2:0));
+    sLY=AtlasTerrain_FloorDiv(sCY+ATLAS_WORLD_HALF_HEIGHT,ATLAS_BED46_GRID)*ATLAS_BED46_GRID
+        -ATLAS_WORLD_HALF_HEIGHT+dy[parcel]*ATLAS_BED46_GRID+(sDirection?0:ATLAS_BED46_GRID/2);
+    sSceneAt=sSceneWalls=sSceneTarget=0;
+    sPhase=2;
+}
+
+static u8 TrenchStep(void)
+{
+    if(!gAtlasPlanReady){gAtlasGeoStatus=2;return 2;}
+    if(sPhase==0)
+    {
+        // Scan at most 24 macro nodes per frame, visiting each node once
+        // per request. A subsequent request resumes at the following node.
+        for(unsigned i=0;i<24;i++)
+        {
+            if(sVisited++>=ATLAS_PLAN_COUNT){gAtlasGeoStatus=2;return 2;}
+            sNode=sNext[sType]++;if(sNext[sType]>=ATLAS_PLAN_COUNT)sNext[sType]=0;
+            const struct AtlasPlanNode *n=&gAtlasPlan[sNode];
+            if(n->height>=ATLAS_PLAN_SEA-32 || !(n->continent&ATLAS_OCEAN_COMPONENT))continue;
+            sCX=(u32)(sNode%ATLAS_PLAN_WIDTH)*ATLAS_WORLD_WIDTH/ATLAS_PLAN_WIDTH;
+            sCY=(sNode/ATLAS_PLAN_WIDTH)*(2*ATLAS_WORLD_HALF_HEIGHT/(ATLAS_PLAN_HEIGHT-1))-ATLAS_WORLD_HALF_HEIGHT;
+            sTrial=0;sPhase=1;return 0;
+        }
+        return 0;
+    }
+    if(sPhase==1){TrenchNext();return 0;}
+    if(sPhase==2)
+    {
+        /* Camera-sized real bed silhouette first, before warming or reading
+         * any distant surface tiles. Four bounded pure probes/call. Both
+         * flanks must have substantial physical obstruction; the middle
+         * corridor must be three tiles wide and uninterrupted. */
+        if(sLY-5< -ATLAS_WORLD_HALF_HEIGHT || sLY+5>=ATLAS_WORLD_HALF_HEIGHT)
+        {sPhase=1;return 0;}
+        for(unsigned i=0;i<4;i++)
+        {
+            s32 dx=(s32)(sSceneAt%13)-6,dy=(s32)(sSceneAt/13)-4;
+            s32 x=Wrap(sLX+dx),y=sLY+dy;
+            struct AtlasPlanSample plan;AtlasPlan_SampleDetail(x,y,&plan);
+            if(plan.height>=ATLAS_PLAN_SEA-32){sPhase=1;return 0;}
+            bool8 solid=AtlasBed_SolidAt46(gAtlasWorldSeed,x,y,ATLAS_SEA,5,plan.height);
+            int along=sDirection?dy:dx;
+            if(solid)
+            {
+                if(along>=-1 && along<=1){sPhase=1;return 0;}
+                if(along<0)sSceneWalls++;else sSceneTarget++;
+            }
+            if(++sSceneAt>=13*9)
+            {
+                if(sSceneWalls<8 || sSceneTarget<8){sPhase=1;return 0;}
+                sSceneAt=0;sPhase=3;return 0;
+            }
+        }
+        return 0;
+    }
+    /* Inspect all ordinary sea cells in a 13x11 patch, including the
+     * entire square ring that supplies the stream's deep-water estimate.
+     * No collision override or injected tiles, only one prepared tile per
+     * yielding call. This rejects ice, actual shore, and non-marine water. */
+    s32 x=Wrap(sLX+(s32)(sSceneAt%13)-6),y=sLY+(s32)(sSceneAt/13)-5;
+    if(!ReadyPoint(x,y))return 0;
+    struct AtlasPlanSample plan;AtlasPlan_SampleDetail(x,y,&plan);
+    if(plan.height>=ATLAS_PLAN_SEA-32){sPhase=1;return 0;}
+    u16 floor,semantic=AtlasTiles_Describe(x,y,&floor);
+    if((semantic&3)!=ATLAS_SEA || !AtlasHydraulic_Swimmable(floor,semantic)
+        || !AtlasHydraulic_Swimmable(AtlasTerrain_Tile(x,y),semantic))
+    {sPhase=1;return 0;}
+    if(++sSceneAt<13*11)return 0;
+    gAtlasGeoResult.x=sLX;gAtlasGeoResult.y=sLY;
+    gAtlasGeoResult.landmass=gAtlasPlan[sNode].continent;gAtlasGeoResult.node=sNode;
+    gAtlasGeoResult.type=sType;gAtlasGeoResult.distance=0;
+    gAtlasGeoStatus=1;return 1;
+}
+
 u8 AtlasGeo_Step(void)
 {
     s32 x,y;
@@ -353,6 +450,7 @@ u8 AtlasGeo_Step(void)
     struct AtlasCell c;
     if(gAtlasGeoStatus)return gAtlasGeoStatus;
     if(++sWork>=ATLAS_GEO_SEARCH_STEPS){gAtlasGeoStatus=2;return 2;}
+    if(TrenchTarget())return TrenchStep();
     /* Generation42 terrain-first gorge inspection. The descriptor is
      * biome-independent real river geometry; no falling-water role or
      * artificial camera overlay is admitted as landscape evidence. */

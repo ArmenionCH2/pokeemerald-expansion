@@ -1029,6 +1029,14 @@ static struct InitialPlayerAvatarState *GetInitialPlayerAvatarState(void)
 
 static u8 GetAdjustedInitialTransitionFlags(struct InitialPlayerAvatarState *playerStruct, u16 metatileBehavior, enum MapType mapType)
 {
+    // A verified Atlas water landing (GEO or Continue) is a free swimmer,
+    // not a stock Surf mount. The normal 16x32 avatar owns the existing
+    // swim frame and movement exception. Let the authoritative ready ring
+    // qualify this arrival rather than guessing from a water metatile.
+    if (AtlasWorld_IsActive() && AtlasWorld_Generation() >= 47 && !AtlasWorld_InCave()
+        && AtlasStream_Swimmable(gBackupMapLayout.map,
+            gSaveBlock1Ptr->pos.x + MAP_OFFSET, gSaveBlock1Ptr->pos.y + MAP_OFFSET))
+        return PLAYER_AVATAR_FLAG_ON_FOOT;
     if (mapType != MAP_TYPE_INDOOR && FlagGet(FLAG_SYS_CRUISE_MODE))
         return PLAYER_AVATAR_FLAG_ON_FOOT;
     else if (mapType == MAP_TYPE_UNDERWATER)

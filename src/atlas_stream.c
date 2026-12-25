@@ -664,6 +664,51 @@ static void BedWords40(const u16 *map,s32 x,s32 y,u16 out[8],bool8 wet)
     }
 }
 
+/* Only used inside a confirmed deep center's ready radius-4 square.
+ * The center's BankDistance==5 has already tested every tile in it.
+ * A target one/two cardinal cells away and both its depth rings lie
+ * inside that square, so BedWall40's readiness and radius1/2 tests
+ * would be identical true. Preserve the exact per-target geometry,
+ * latitude/macro-height and river-ford predicates; do not approximate
+ * target depth using the center's sample at interpolation boundaries. */
+static bool8 BedDeepWall47(s32 x,s32 y)
+{
+    s32 at=Index(sMapX+x,sMapY+y);
+    if(at<0)return FALSE;
+    unsigned form=sSemantics[at]&3;
+    return BedSolidGeometry40(x,y,form)
+        && (form!=ATLAS_RIVER || !FordSpan(sMapX+x,sMapY+y,TRUE));
+}
+
+/* Deep troughs in the authored Emerald ocean place a traversable,
+ * darker directional shelf beneath a blocked raised plateau. Follow
+ * the real low apron first, then the dark open sediment immediately
+ * beyond it. The second visual tier requires a cardinal physical core
+ * exactly two cells away via a ready open cell; no separate speculative
+ * height map, no phantom walls and no extra persistent state. A bare
+ * unsupported abyss remains flat 0x256. */
+static void BedDeepWords47(s32 x,s32 y,unsigned walls,u16 out[8])
+{
+    unsigned farWalls=0;
+    if(!(walls&15))
+    {
+        static const s8 dx[]={0,1,0,-1},dy[]={-1,0,1,0};
+        for(unsigned i=0;i<4;i++)
+        {
+            s32 sx=x+dx[i],sy=y+dy[i],tx=sx+dx[i],ty=sy+dy[i];
+            if(BedDeepWall47(tx,ty) && !BedDeepWall47(sx,sy))
+                farWalls|=1u<<i;
+        }
+    }
+    for(unsigned q=0;q<4;q++)
+    {
+        unsigned palette;
+        unsigned base=AtlasBed47_DeepGlyph(walls,farWalls,q,&palette);
+        out[q]=(gAtlasBedWords46[base]&1023)|(palette<<12);
+        out[q+4]=0;
+    }
+}
+
 /* Gen46 retains the genuine physical bed and the original 36 slots,
  * but reads the native seabed as rock plateaus with directional faces,
  * open violet sediment and large complete native grass beds. No
@@ -687,6 +732,13 @@ static void BedWords46(const u16 *map,s32 x,s32 y,u16 out[8],bool8 wet,unsigned 
     // abyss (0x256) from normal violet sea floor (0x216 / 0x2A9).
     bool8 dark=wet && !solid && form==ATLAS_SEA && bed.tone==1;
     bool8 abyss=dark && BedFloorHeight40(BedWorldX40(x),sMapY+y,form)<ATLAS_PLAN_SEA-32;
+    if(abyss && AtlasWorld_Generation()>=47)
+    {
+        // Only genuine physical low relief may display a directional
+        // passable face. No extra palette uploads or graphics slots.
+        BedDeepWords47(x,y,bed.relief==1?walls:0,out);
+        return;
+    }
     unsigned floorPalette=abyss?9:dark?10:11;
     for(unsigned q=0;q<4;q++)
     {

@@ -419,6 +419,140 @@ the verified disposable marker only. ARM observer ABI and linked
 500-species roster passed. CI runs both historical and current
 five-site diving tours.
 
+### Generation 47 deep-ocean inspection and relief
+
+Original Route127 and Route128 layouts use connected bright solid
+rock, traversable middle-palette directional faces, dark lower
+shoulders and flat abyss. For example native west/east sequences
+210→23A→255→252→256 and 211→23F→257→254→256, and the south
+sequence 21E→243→25B→25B→256, demonstrate actual stepped rather
+than abrupt dark transitions. These are source metatile references,
+not imported authored layouts. The Seafloor Cavern source has a
+bright enclosed basin, so not every underwater area should be black.
+
+Generation47 retains the Gen46 physical terrain and all shallower
+art. A deep marine open shelf changes its directional art only at
+true low-relief support adjacent to solid rock, using existing
+36 resident glyph slots and native palette bank10 on inward
+quadrants and bank9 directional faces on the outward quadrants.
+Dark textured sediment follows support two cells away, then flat
+bank9 abyss. The center has already proved a ready-wet radius four,
+so supported neighbors use the same authoritative physical core
+predicate without redundant depth-ring scans.
+No new terrain capacity, save fields or graphical slots.
+
+The appended developer GEO destination 55 is generation47-only.
+It selects existing genuine macro-ocean floor deeper than 32 height
+units below the sea datum, not a fabricated trench. Up to 24 macro
+node probes or four local pure physical probes per step identify a
+ridge-flanked 13×9 viewport with eight or more solid cells on each
+side and a continuous three-cell-wide central channel. Finally the
+actual 13×11 ordinary seawater region is checked one prepared
+location per call, retaining the 4,096-step search bound. Arrival
+uses the existing ordinary surface swimming/Continue pathway, then
+A dives. The inspector retains its existing return mechanism.
+There is no special coordinate-specific world-generation rule or
+new global tectonic trench generator.
+
+The first actual native arrival found a stock-avatar issue: the
+ordinary native ocean metatile initialized the Surf avatar (flags
+40), which fails Atlas’s own on-foot swim policy. Gen47 now uses
+the existing 16×32 walking avatar for an active non-cave verified
+ready/swimmable Atlas landing, leaving native dry, hazardous,
+non-Atlas and historical transitions intact. The normal swim
+update owns tread/swim and A to dive. Isolated exact-source
+sanitizer testing covered 9,600 transition cases, including 152
+qualifying changes; other outputs matched immutable source.
+
+Host qualification found 18/18 real destinations (three visits
+per seed, six seeds), 190–440 yielding calls, 618–6,618 m. The
+seed1571784640 first two destinations are (26716660,212790),
+5310 m, and (27134120,212790), 5624 m, with 51 and 58 solid
+viewport cells respectively. Gen46 rejects destination55. Existing
+32 typed geographic destinations, 140,800 historical physical samples
+and macro checksums for generations through47 passed. Hardware
+performance and native field acceptance must be distinguished from
+host tests.
+
+The independent deep-ocean host contract froze 14,000 Gen46
+cells across 35 parcels with surface, bed and physical words;
+8,837 nonabyss cells and solid collision/art remain unchanged.
+5,163 actual abyss cells included 2,724 open diveable and 1,797
+solid cells, plus low shallow exceptions; 534 passable rims.
+978 changed open-art cells across twelve sites contributed
+1,125 medium, 795 dark directional shoulder, 1,014 supported
+sediment quadrants, and retained 7,014 flat abyss quadrants.
+Ten fully diveable parcels retain connected free corridors.
+80 warm steps across four seams and 2,050 exact cold replays
+plus 160 apron checks passed. Twelve genuine returned GEO sites
+(two per seed across six worlds) and 44,024 optimized vs original
+wall probes passed; native asset provenance and 1,024 art mask
+cases passed. No additional VRAM slots. A noisy isolated host
+O2 drawing benchmark measured approximately +6.4% aggregate
+time over four deep windows; it does not measure native frame
+time or physical GBA performance.
+
+The real submerged save/Continue test also exposed a pre-existing
+native persistence bug: an actual active local100 Frillish
+(0x4250) was stored in the ordinary object snapshot with sprite
+marker127. Cold Continue rebuilt its sprite without the transient
+Atlas ownership roster or resident track. This is not merely a
+frame-observer race. The normal flash SaveBlock1 copy now leaves
+exact session-only wildlife inactive without modifying the live
+object, sprite, or roster; restore deactivates such historical
+active records after graphics-byte decoding and before spawn.
+The filter requires a valid Atlas save, exact Atlas world map
+identity, reserved synthetic local ID, nonplayer, native NONE
+movement and exact species graphic flag. Normal game events and
+followers are unchanged. No change to saved schema or valid
+permanent data. The independent 66,573-case ASan/UBSan predicate
+contract covers all 16-bit graphics IDs and all local/map/movement
+byte values, player and non-Atlas identities. The original
+actual failing save is kept as an ignored local regression input.
+
+**Final linked native evidence:** ROM SHA256
+`24c10c05169202ac10fb99fa4c69b1c5c371cf1180291536dc5baff973c76118`,
+ELF `06fda4032fc99f4e9fb818b8cc164e8b70b8c89476bf665eaf90675593e5c1b1`.
+Both genuine inspected deep-ocean sites at seed1571784640
+landed with native on-foot flag plus actual free-swimming state,
+then dived by A. Every one of 117 visible cells in both
+views was actual deep marine (no plants), all 36 resident VRAM
+glyphs and 468 visible BG3 words/overlay matched linked source
+roles. There were four actual submerged strides, two passable
+low-shoulder traversals, two real solid collision/descent refusals,
+one independently moving same-life aquatic resident encounter
+(species592), manual and breath-expiry ascent, dry GEO Return and
+Coast escape after cold boot. Native weather/palettes/visible
+bubble and readable own avatar passed. GEO Return bookmarks are
+session-only and return to the immediately previous visit.
+
+An actual save while submerged with one live wild actor completed
+with positive breath; its saved native snapshot retained the
+player but no active synthetic wildlife. Cold Continue took
+20.527 emulated GBA seconds, restored the same surface coordinate
+and exact journal (permanent surface history3, underwater2);
+redive and auto-ascent worked. Independently replayed the genuine
+previously failing flash save with active local100, verified its
+1440 journal bytes unchanged, strict settled native ownership
+without the orphan, actual redive and ascent. The earlier input
+file remained byte-identical. These tests do not make individual
+wildlife persistent across cold boot.
+
+Final linked EWRAM 258,588/262,144 bytes (+4 vs Gen46), IWRAM
+28,760/32,768 unchanged, ROM 27,091,088/33,554,432 (+2,640 bytes);
+no extra VRAM slots or flash layout changes. The exact linked
+500-species roster and ARM observer ABI pass. Real GBA hardware
+remains untested. Historical Gen46 marker-only replay on the same
+final linked ROM passed all five natural prior sites, sixteen
+submerged strides, rock/plant contacts, two moving residents,
+weather, exact native art and cold Continue/redive. The exact final
+ROM also passed 276 native smoke receipts (29 saves and 29 cold
+Continues), plus separate dive, aquatic, underwater wildlife,
+map-revamp, elevated-waterfall and cave-landform tours. CI includes
+the existing Gen45/46 historical tours and the new Gen47 deep
+tour; the actual earlier failing save is a local reproduction
+not checked into the repository.
+
 ### River crossing inspector
 
 GEO TP targets 50 (west) and 51 (north) sample up to three points per

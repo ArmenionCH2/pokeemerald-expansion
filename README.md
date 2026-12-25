@@ -170,7 +170,13 @@ gauge; native underwater bubbles replace surface weather while
 submerged. Surface weather, swimming, existing save behavior and
 separate wildlife layers remain intact.
 
-Existing generation-3 through generation-45 worlds keep their original
+Generation 47 refines deep marine ridge shoulders and abyssal channels
+using the existing native underwater artwork. In a development build, choose
+**Deep ocean trench** on page ten of GEO TP to visit actual deep offshore
+water, then press A to dive. GEO Return retraces the previous inspection
+location. This is a terrain inspector destination, not ordinary travel.
+
+Existing generation-3 through generation-46 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.
