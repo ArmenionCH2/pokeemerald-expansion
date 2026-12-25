@@ -16,6 +16,7 @@ enum {
     ATLAS_SPATIAL_REINFORCEMENT = 4,
     ATLAS_SPATIAL_MAX_STRENGTH = 15,
     ATLAS_SPATIAL_MAX_VISITS = 15,
+    ATLAS_SPATIAL_MIN_DESTINATION_STRENGTH = 2, // 1 is visible gray, not precise enough to travel
 };
 
 struct AtlasSpatialPlace

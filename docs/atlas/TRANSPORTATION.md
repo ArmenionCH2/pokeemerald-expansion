@@ -884,3 +884,141 @@ fixed RTC1744718405000; last taiga Continue25.298s. Existing historical
 ground, native ramp, surface-water, submerged ride, ordinary dive,
 underwater ecosystem, Corviknight tree flight and Yanmega river flight
 all passed on the same ROM. CI includes the spatial native tour.
+
+## Fading individual memory map (Gen54 transport increment)
+
+The trusted spatial interaction opens a personal map instead of a simple
+destination list. It reuses the player atlas's terrain color conventions and
+local/overview zoom model while leaving the live field ownership and lock
+intact; the ordinary map's permanent discovery, pins, history and renderer
+remain separate. No geographic outline, generated map tile, route or player
+discovery is copied into a Pokémon's knowledge. Unknown/forgotten cells
+are opaque black, not transparent windows onto underlying gameplay.
+
+Personal place memory (the existing 396-byte ABI) and the new footprint
+are independent evidence. The footprint stores 48 exact *personally
+observed* terrain cells for each of up to four full immutable individual
+keys. Its 856-byte compact pool uses signed birth-relative coordinate
+offsets within ±127 tiles, wrap-safe longitude, bounded latitude and
+packed terrain/strength/visit/age/departure data. A stable currently
+owned native surface actor's settled exact cell must have a ready dry
+passable native entry and actual semantic terrain class. No guessed
+biomes, neighboring cells, hidden tracks, camera rectangle, or synthetic
+routes are added. Terrain classes are captured from the native entry
+and material/actual plant art, not generated on map open. Repeated idle
+frames do not replenish memory. Stronger familiar cells are protected
+against replacement by newly visited weak cells within the bounded pool.
+
+At the same active wildlife clock as destination memory, each strength
+point lasts 3600 unlocked active field ticks. Strength 4–15 uses full
+terrain color; 3 uses a muted version; 2 uses faded/gray spatial
+stippling; 1 is gray and too imprecise for travel; 0 is absent/black.
+A real departed visit reinforces familiarity. Paused, cave and unloaded
+field time remain excluded in this session-level prototype. Save layout
+is unchanged; cold Continue clears both personal memories as before.
+
+A selectable gold destination requires **both** an exact known
+destination record and matching personally observed footprint cell with
+strength at least two, plus original exact individual trust, current
+ready dry collision and adjacent vacant arrival pad, native capacity
+and ownership. Weak gray, expired, evicted and unsafe locations cannot
+be selected for travel. The final CB1 commit independently revalidates
+the same two memory records; the existing native atomic relocation,
+cancel, bounded arrival and save/load behavior remain intact.
+The cyan current-position marker is navigational, not evidence of an
+otherwise unobserved tile.
+
+This batch remains local remembered travel: personal memory is a bounded
+visited-tile atlas, not a permanent world-scale journal, and does not
+create a long-distance travel path or portal. Expanding the footprint
+across the globe requires persistent individual companion records,
+bounded adaptive compression and remote safe-arrival qualification.
+
+The in-field modal is a real native BG0 map window using the same terrain
+RGB values as the player atlas, with its own bank13 palette snapshot
+(64 bytes saved/restored from faded and unfaded buffers), 16-byte view
+transform, and unchanged 120-byte spatial selector ABI. Unknown black
+uses opaque palette index1 rather than transparent index0. The existing
+field popup and start/menu/message ownership are checked before drawing;
+the enlarged 26×15 window uses 12,480 bytes of the existing dynamic
+window heap, below the active message tile range. No map callback
+reinitializes the original native actor or screen before confirmation.
+Overview fits the known individual cells at a maximum two pixels per
+tile (bounded coarse stride when necessary); local and detail scale
+to four and eight pixels per tile, centered on the selected safe pin.
+The native species title, legend (Fresh/Fade/Gray/Lost), relative pin
+distance and controls fit the 240×160 display. D-pad cycles usable
+destination pins; L/R zoom, A confirm, B cancel.
+
+Host ASan/UBSan: 10,000 bounded randomized footprint transitions with
+independent observed-cell/class bitmaps; deterministic strength stages
+4→3→2→1→0, genuine revisit reinforcement, no stationary refresh,
+stronger-cell protection, 48-slot/4-key eviction, invalid classes,
+identity/world/layer/date-line/polar/local-offset bounds and exact
+Get/Find agreement. Existing 12,000 destination-memory transitions
+pass unchanged. Terrain/color adapter passed 7,168 invalid observation
+gates and 131,072 terrain/strength/alternate combinations. Selector/
+renderer completed 2,596 controlled checks (1,029 pad/local,17 pair,
+17 list,1,024 confirm,9 pending,256 fading pin and244 map render),
+including opaque black, phase glyphs, known-cell projection, coarse
+fit and revalidation. Prior roam, consent, behavior, encounters,
+native assets and emulator locking passed. Main player map source
+and save format unchanged.
+
+Final polished ARM ROM SHA256
+`3996aa3a6413113252f898d0bfdebe0a69f2d4137940c3a564bbfe71332846fc`,
+ELF `099e06463b59568e166420709c027f9b4251ae834020113b1cf2ce0178311696`.
+EWRAM 260544/262144 (+936 bytes, 1600 free), IWRAM 28752/32768
+unchanged, ROM27136104/33554432 (+4560 bytes). Linked 500 species,
+540 habitat memberships and existing calibrated overlays verified.
+
+Actual native qualification on exact polished ROM: fixed RTC
+1744718479000, seed1704718496, same natural Xatu resident4 from
+Low Hills visit5. All nine retained footprint cells matched actual
+native settled observations; ordinary player-only visited coordinate
+(25464320,3617516) was absent in Xatu's footprint and destination memory,
+and rendered opaque black at all three zooms. Actual BG0 packed window
+pixels and mGBA framebuffer matched the independent expected raster
+for 14,400 viewport pixels per observation across seven observations
+(100,800 pixels checked), including mixed fresh/faded green cells,
+map pin, actor marker, and opaque black; legend swatches matched.
+The real D-pad and L/R controls, menu read-only checks on both the
+permanent journal and individual memory, and B cancel passed.
+The natural menu had one safely selectable pin: multiple concurrent
+pins are host qualified, not yet observed as multiple selectable
+rows in this native route. Gray/expired data transitions were verified
+by the native aging supplement below; their actual on-screen aging
+was not recaptured after the Pokémon left the native actor roster.
+Another Xatu did not inherit this one's history or consent.
+Real confirmation transported resident4 to exact remembered
+(25464309,3617522) with player adjacent(25464309,3617523),
+native generation12→15 and ordinary movement. Return reinforced the
+destination strength3→7 visits1→2 and its actual exact footprint
+strength7→11 visits2→3. The ordinary permanent player atlas visually
+and structurally retained its independently discovered area. Cold
+Continue22.201s restored exact terrain, player position, seed and
+flash and cleared transient memories. Post-arrival optional immediate
+map request was declined naturally; no invented refreshed-map screenshot.
+No physical GBA device tested.
+
+Independent native aging/palette supplement on the same polished exact
+ROM: B cancel restored the saved palette bank13 byte-for-byte in both
+native unfaded/faded buffers and actual hardware palette RAM. After
+ordinary walking away to the player-only location, original Xatu
+was naturally culled throughout the aging observation. Its actual
+weak observed cell(25464308,3617521), one visit, faded 3→2 at 2850
+unlocked field frames (initial decay clock750), 2→1 at6450 and
+1→0/record absent at10050; no additional visits or native/game
+state writes. Genuine native memory expiry and no stationary
+re-observation are therefore independently verified; phase1 gray
+and phase0 opaque black color rendering are verified by the host
+raster tests, not fabricated in a native reopened map screenshot.
+Save and cold Continue22.167s also passed after the aging route.
+
+Final exact polished-ROM broad native smoke passed all 278 PASS receipts
+(including ARM observer ABI), 30 save and 30 cold Continue checks on
+fixed RTC1744718405000. Final taiga Continue25.298s. The historical
+ground, native ramp, surface-water, submerged carrying, ordinary dive,
+underwater ecosystem, Corviknight tree flight, and Yanmega river flight
+tours all passed on this same ROM. The successful aging/palette
+supplement is included in the standard spatial native CI tour.

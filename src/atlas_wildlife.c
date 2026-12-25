@@ -15,6 +15,7 @@
 #include "atlas_actor_spawn.h"
 #include "atlas_mount.h"
 #include "atlas_spatial_wildlife.h"
+#include "atlas_memory_map_colors.h"
 #include "atlas_field_internal.h"
 #include "atlas_transport_terrain.h"
 #include "atlas_tile_rules.h"
@@ -33,14 +34,17 @@
 // Position memory survives native culling, never written to flash.
 static EWRAM_DATA struct AtlasRoam sRoam = {0};
 static EWRAM_DATA struct AtlasSpatialMemory sSpatialMemory={0};
+static EWRAM_DATA struct AtlasSpatialFootprint sSpatialFootprint={0};
 // One explicit native relocation is awaiting admission. Its retained
 // anchor protects it from eviction; this is not a new permanent companion.
 static EWRAM_DATA u8 sSpatialArrivalResident=0,sSpatialArrivalWait=0;
 
 const struct AtlasSpatialMemory *AtlasWildlife_SpatialMemory(void){return &sSpatialMemory;}
+const struct AtlasSpatialFootprint *AtlasWildlife_SpatialFootprint(void){return &sSpatialFootprint;}
 void AtlasWildlife_ResetSpatial(void)
 {
     memset(&sSpatialMemory,0,sizeof(sSpatialMemory));
+    memset(&sSpatialFootprint,0,sizeof(sSpatialFootprint));
     sSpatialArrivalResident=sSpatialArrivalWait=0;
 }
 bool8 AtlasWildlife_SpatialSpecies(u16 species)
@@ -210,9 +214,14 @@ static bool8 SpatialDryPad(s16 x,s16 y,u16 *semantic)
 
 static void SpatialObserve(struct AtlasActorAdmissionRoster *r,const struct RoamView *v,u16 version)
 {
-    if (sSpatialMemory.seed!=gAtlasWorldSeed || sSpatialMemory.version!=version)
+    if (sSpatialMemory.seed!=gAtlasWorldSeed || sSpatialMemory.version!=version
+        || sSpatialFootprint.seed!=gAtlasWorldSeed || sSpatialFootprint.version!=version)
+    {
         AtlasSpatialMemory_Reset(&sSpatialMemory,gAtlasWorldSeed,version);
+        AtlasSpatialFootprint_Reset(&sSpatialFootprint,gAtlasWorldSeed,version);
+    }
     AtlasSpatialMemory_Advance(&sSpatialMemory,1);
+    AtlasSpatialFootprint_Advance(&sSpatialFootprint,1);
     if (v->layer!=ATLAS_LAYER_SURFACE)return;
     for (unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
     {
@@ -221,11 +230,22 @@ static void SpatialObserve(struct AtlasActorAdmissionRoster *r,const struct Roam
             || !AtlasWildlife_SpatialSpecies(a->key.species))continue;
         struct ObjectEvent *mon=AtlasField_Bound(a);
         if (!mon || mon->singleMovementActive || mon->heldMovementActive || mon->frozen
-            || mon->currentCoords.x!=mon->previousCoords.x || mon->currentCoords.y!=mon->previousCoords.y
-            || !SpatialDryPad(mon->currentCoords.x,mon->currentCoords.y,NULL))continue;
-        s32 x=AtlasRoam_X(v->px+mon->currentCoords.x-v->x);
-        s32 y=v->py+mon->currentCoords.y-v->y;
-        AtlasSpatialMemory_Observe(&sSpatialMemory,&a->key,x,y);
+            || mon->currentCoords.x!=mon->previousCoords.x || mon->currentCoords.y!=mon->previousCoords.y)continue;
+        s16 gx=mon->currentCoords.x,gy=mon->currentCoords.y;
+        u16 entry,sem;
+        if (!Loaded(gx,gy) || !AtlasStream_ReadLocalSemantics(gBackupMapLayout.map,gx,gy,&entry,&sem)
+            || (entry&0xC00) || (sem&3)!=ATLAS_DRY || MapGridGetCollisionAt(gx,gy)
+            || !AtlasField_SurfaceLayer(a->key.species,gx,gy,ATLAS_LAYER_SURFACE))continue;
+        s32 x=AtlasRoam_X(v->px+gx-v->x);
+        s32 y=v->py+gy-v->y;
+        // Store terrain only at the actual settled native actor tile; no
+        // map sampler, predicted route, player's sight radius or adjacent
+        // geography is consulted for this personal footprint.
+        u8 terrain=AtlasMemoryMap_Classify(entry,sem);
+        if (!terrain)continue;
+        AtlasSpatialFootprint_Observe(&sSpatialFootprint,&a->key,x,y,terrain);
+        if (SpatialDryPad(gx,gy,NULL))
+            AtlasSpatialMemory_Observe(&sSpatialMemory,&a->key,x,y);
     }
 }
 
@@ -541,10 +561,14 @@ bool8 AtlasWildlife_SpatialCanRelocate(struct AtlasActorHandle handle,const stru
     for (unsigned i=0;i<ATLAS_SPATIAL_PLACES;i++)
     {
         struct AtlasSpatialPlace place;
-        if (AtlasSpatialMemory_Get(&sSpatialMemory,key,i,&place) && place.strength
+        if (AtlasSpatialMemory_Get(&sSpatialMemory,key,i,&place)
+            && place.strength>=ATLAS_SPATIAL_MIN_DESTINATION_STRENGTH
             && place.x==companionX && place.y==companionY)remembered=TRUE;
     }
-    if (!remembered || (u32)x>=ATLAS_WORLD_WIDTH || (u32)companionX>=ATLAS_WORLD_WIDTH
+    struct AtlasSpatialFootprintCell footprint;
+    if (!remembered || !AtlasSpatialFootprint_Find(&sSpatialFootprint,key,companionX,companionY,&footprint)
+        || footprint.strength<ATLAS_SPATIAL_MIN_DESTINATION_STRENGTH
+        || (u32)x>=ATLAS_WORLD_WIDTH || (u32)companionX>=ATLAS_WORLD_WIDTH
         || y< -ATLAS_WORLD_HALF_HEIGHT || y>=ATLAS_WORLD_HALF_HEIGHT
         || companionY< -ATLAS_WORLD_HALF_HEIGHT || companionY>=ATLAS_WORLD_HALF_HEIGHT
         || Distance(AtlasRoam_Delta(x,companionX),y-companionY)!=1

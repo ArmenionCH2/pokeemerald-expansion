@@ -3,6 +3,8 @@
 #include "atlas_spatial_memory.h"
 #include "atlas_spatial_wildlife.h"
 #include "atlas_actor_runtime.h"
+#include "atlas_behavior.h"
+#include "atlas_memory_map_colors.h"
 #include "atlas_aquatic.h"
 #include "atlas_mount.h"
 #include "atlas_roam.h"
@@ -16,8 +18,10 @@
 #include "fieldmap.h"
 #include "field_message_box.h"
 #include "main.h"
+#include "map_name_popup.h"
 #include "menu.h"
 #include "palette.h"
+#include "pokemon.h"
 #include "script.h"
 #include "sound.h"
 #include "string_util.h"
@@ -41,7 +45,7 @@ static EWRAM_DATA struct AtlasSpatialMenu
     struct AtlasActorHandle handle;
     s32 originX,originY;
     struct SpatialChoice rows[ATLAS_SPATIAL_PLACES];
-    u8 count,cursor,active,windowId,waitRelease,status;
+    u8 count,cursor,active,windowId,waitRelease,status,zoom,paletteLoaded;
 } sSpatial={0};
 
 _Static_assert(ATLAS_SPATIAL_PLACES==4,"Four local remembered-place lines");
@@ -50,29 +54,50 @@ _Static_assert(__builtin_offsetof(struct AtlasSpatialMenu,rows)==32
     && __builtin_offsetof(struct AtlasSpatialMenu,count)==112
     && __builtin_offsetof(struct AtlasSpatialMenu,cursor)==113
     && __builtin_offsetof(struct AtlasSpatialMenu,active)==114
-    && __builtin_offsetof(struct AtlasSpatialMenu,windowId)==115,
+    && __builtin_offsetof(struct AtlasSpatialMenu,windowId)==115
+    && __builtin_offsetof(struct AtlasSpatialMenu,zoom)==118
+    && __builtin_offsetof(struct AtlasSpatialMenu,paletteLoaded)==119,
     "Spatial menu observer ABI");
 _Static_assert(sizeof(sSpatial)==120,"Bounded transient spatial menu budget");
 
-/* BG0 tiles 1..240 are separate from the field message window (0x194),
- * map name popup (0x107) and native standard border (0x214). The normal
- * scene, palette and callbacks stay loaded until a confirmed warp. */
+/* Field BG0 tiles 1..390 stay below the message-window tile 0x194.
+ * The inactive popup/start-menu ranges can be reused only after normal
+ * CB1 has removed the popup and locked the field. The native border uses
+ * bank 14; bank 13 is private UI space, not a terrain/dialogue palette.
+ * The 26x15 canvas uses 12,480 bytes of the existing window heap. */
 static const struct WindowTemplate sWindow =
 {
-    .bg=0,.tilemapLeft=3,.tilemapTop=4,.width=24,.height=10,
-    .paletteNum=15,.baseBlock=1
+    .bg=0,.tilemapLeft=2,.tilemapTop=2,.width=26,.height=15,
+    .paletteNum=13,.baseBlock=1
 };
-static const u8 sTitle[]=_("Remembered places");
-static const u8 sArrow[]=_(">");
-static const u8 sTravel[]=_("A: Travel    B: Back");
-static const u8 sEmpty[]=_("No nearby safe memories.");
-static const u8 sExplore[]=_("Explore nearby with it.");
-static const u8 sCancel[]=_("B: Back");
-static const u8 sChanged[]=_("Place unavailable. Try again.");
-static const u8 sFaint[]=_("Faint");
+#define SPATIAL_PALETTE_BANK 13
+#define VIEW_LEFT 4
+#define VIEW_TOP 14
+#define VIEW_WIDTH 200
+#define VIEW_HEIGHT 72
+#define VIEW_X (VIEW_LEFT+VIEW_WIDTH/2)
+#define VIEW_Y (VIEW_TOP+VIEW_HEIGHT/2)
+#define VIEW_ZOOM_MAX 2
+static EWRAM_DATA struct SpatialMapView
+{
+    s32 centerX,centerY;
+    u32 stride; // world tiles per pixel in overview, 1 in exact local views
+    u8 pixels,zoom,reserved[2]; // pixels per exact tile; stride>1 implies pixels==1
+} sSpatialView={0};
+_Static_assert(sizeof(sSpatialView)==16,"Spatial map transform observer ABI");
+static EWRAM_DATA u16 sSpatialPaletteBackup[2][16]={0};
+
+static const u8 sTitle[]=_("Personal memory");
+static const u8 sTitleSuffix[]=_("'s memory");
+static const u8 *const sZoomLabels[]={COMPOUND_STRING("OVERVIEW"),COMPOUND_STRING("LOCAL"),COMPOUND_STRING("DETAIL")};
+static const u8 sControls[]=_("D-pad Pin  L/R Zoom  A Go  B Back");
+static const u8 sNoPinControls[]=_("L/R Zoom    B Back");
+static const u8 sEmpty[]=_("No nearby safe pins.");
+static const u8 sChanged[]=_("Place unavailable. Choose again.");
+static const u8 sFaint[]=_("Fading");
 static const u8 sClear[]=_("Clear");
 static const u8 sStrong[]=_("Strong");
-static const u8 sColors[]={1,2,3};
+static const u8 sColors[]={ATLAS_MEMORY_MAP_BLACK,ATLAS_MEMORY_MAP_TEXT,ATLAS_MEMORY_MAP_BLACK};
 static void Task_Spatial(u8 taskId);
 
 bool8 AtlasSpatial_Active(void)
@@ -86,6 +111,7 @@ void AtlasSpatial_Reset(void)
     // dereference a window ID retained from an earlier field session.
     memset(&sSpatial,0,sizeof(sSpatial));
     sSpatial.windowId=WINDOW_NONE;
+    memset(&sSpatialView,0,sizeof(sSpatialView));
 }
 
 enum {SPATIAL_READY, SPATIAL_CHANGED, SPATIAL_COMMIT_PENDING};
@@ -117,6 +143,7 @@ static bool8 OwnsSource(void)
 {
     s32 x,y;
     return AtlasActor_SpawnKeyValid(&sSpatial.key)
+        && (!sSpatial.active || ArePlayerFieldControlsLocked())
         && sSpatial.key.layer==ATLAS_LAYER_SURFACE
         && gAtlasWorldSeed==sSpatial.key.worldSeed
         && AtlasWorld_Generation()==sSpatial.key.generationVersion
@@ -192,10 +219,22 @@ static bool8 SafePair(s32 cx,s32 cy,s32 px,s32 py)
         && AtlasWildlife_SpatialCanRelocate(sSpatial.handle,&sSpatial.key,px,py,cx,cy);
 }
 
+/* Both independent memory records must still be usable. A gray personal
+ * cell or a lost narrow footprint cannot become a selectable gold pin,
+ * even when the older destination slot has not yet expired. */
+static bool8 RememberedPin(const struct AtlasSpatialPlace *place)
+{
+    struct AtlasSpatialFootprintCell cell;
+    const struct AtlasSpatialFootprint *footprint=AtlasWildlife_SpatialFootprint();
+    return place && place->strength>=ATLAS_SPATIAL_MIN_DESTINATION_STRENGTH
+        && footprint && AtlasSpatialFootprint_Find(footprint,&sSpatial.key,place->x,place->y,&cell)
+        && cell.strength>=ATLAS_SPATIAL_FOOTPRINT_MIN_SELECT;
+}
+
 static bool8 FindPair(const struct AtlasSpatialPlace *place,unsigned index,struct SpatialChoice *row)
 {
     static const s8 dx[]={0,0,-1,1},dy[]={1,-1,0,0};
-    if (DistanceFromOrigin(place->x,place->y)<3)
+    if (!RememberedPin(place) || DistanceFromOrigin(place->x,place->y)<3)
         return FALSE;
     for (unsigned i=0;i<4;i++)
     {
@@ -242,36 +281,229 @@ static void Print(u8 x,u8 y,const u8 *text)
     AddTextPrinterParameterized3(sSpatial.windowId,FONT_SMALL,x,y,sColors,TEXT_SKIP_DRAW,text);
 }
 
+static bool8 ActorPosition(s32 *x,s32 *y)
+{
+    const struct ObjectEvent *a=AtlasBehavior_Owner(sSpatial.handle.slot,sSpatial.handle.generation);
+    if (!a || !a->active || !gSaveBlock1Ptr)return FALSE;
+    *x=AtlasRoam_X(sSpatial.originX+a->currentCoords.x-gSaveBlock1Ptr->pos.x-MAP_OFFSET);
+    *y=sSpatial.originY+a->currentCoords.y-gSaveBlock1Ptr->pos.y-MAP_OFFSET;
+    return *y>=-ATLAS_WORLD_HALF_HEIGHT && *y<ATLAS_WORLD_HALF_HEIGHT;
+}
+
+/* No procedural samples: fit the individual's actual live footprint
+ * coordinates only. Overview fits the complete bounded footprint; close
+ * views center the selected safe pin, or the observed carrier. */
+static void BuildView(const struct AtlasSpatialFootprint *footprint,s32 actorX,s32 actorY)
+{
+    sSpatialView.zoom=sSpatial.zoom;
+    sSpatialView.stride=1;
+    if (sSpatial.zoom)
+    {
+        sSpatialView.pixels=sSpatial.zoom==1?4:8;
+        if (sSpatial.cursor<sSpatial.count)
+        {
+            sSpatialView.centerX=sSpatial.rows[sSpatial.cursor].companionX;
+            sSpatialView.centerY=sSpatial.rows[sSpatial.cursor].companionY;
+        }
+        else
+        {
+            sSpatialView.centerX=actorX;sSpatialView.centerY=actorY;
+        }
+        return;
+    }
+    s32 minX=AtlasRoam_Delta(actorX,sSpatial.originX),maxX=minX;
+    s32 minY=actorY-sSpatial.originY,maxY=minY;
+    for (unsigned i=0;i<ATLAS_SPATIAL_FOOTPRINT_CELLS;i++)
+    {
+        struct AtlasSpatialFootprintCell cell;
+        if (!footprint || !AtlasSpatialFootprint_Get(footprint,&sSpatial.key,i,&cell))continue;
+        s32 dx=AtlasRoam_Delta(cell.x,sSpatial.originX),dy=cell.y-sSpatial.originY;
+        if(dx<minX)minX=dx;
+        if(dx>maxX)maxX=dx;
+        if(dy<minY)minY=dy;
+        if(dy>maxY)maxY=dy;
+    }
+    sSpatialView.centerX=AtlasRoam_X(sSpatial.originX+minX+(maxX-minX)/2);
+    sSpatialView.centerY=sSpatial.originY+minY+(maxY-minY)/2;
+    unsigned width=maxX-minX+1,height=maxY-minY+1;
+    const unsigned availableX=VIEW_WIDTH-12,availableY=VIEW_HEIGHT-12;
+    // Overview is never closer than 2 px/tile; local/detail then give
+    // visibly distinct 4/8 px/tile views even for a very small footprint.
+    if(width<=availableX/2 && height<=availableY/2)sSpatialView.pixels=2;
+    else
+    {
+        sSpatialView.pixels=1;
+        unsigned sx=(width+availableX-1)/availableX,sy=(height+availableY-1)/availableY;
+        sSpatialView.stride=sx>sy?sx:sy;
+        if(!sSpatialView.stride)sSpatialView.stride=1;
+    }
+}
+
+static s32 PixelOffset(s32 delta,const struct SpatialMapView *view)
+{
+    if(view->stride==1)return delta*view->pixels;
+    // Mathematical floor keeps opposite sides of the dateline consistent.
+    s32 stride=view->stride;
+    return delta<0?-(((-delta)+stride-1)/stride):delta/stride;
+}
+
+static bool8 Project(s32 x,s32 y,s32 *px,s32 *py)
+{
+    *px=VIEW_X+PixelOffset(AtlasRoam_Delta(x,sSpatialView.centerX),&sSpatialView);
+    *py=VIEW_Y+PixelOffset(y-sSpatialView.centerY,&sSpatialView);
+    return *px>=VIEW_LEFT && *px<VIEW_LEFT+VIEW_WIDTH
+        && *py>=VIEW_TOP && *py<VIEW_TOP+VIEW_HEIGHT;
+}
+
+static void MapRect(s32 x,s32 y,s32 width,s32 height,u8 color)
+{
+    // Clip terrain and marker art strictly to the opaque map viewport.
+    // Text/header/footer are never overwritten by an offscreen cell.
+    if(x<VIEW_LEFT){width-=VIEW_LEFT-x;x=VIEW_LEFT;}
+    if(y<VIEW_TOP){height-=VIEW_TOP-y;y=VIEW_TOP;}
+    if(x+width>VIEW_LEFT+VIEW_WIDTH)width=VIEW_LEFT+VIEW_WIDTH-x;
+    if(y+height>VIEW_TOP+VIEW_HEIGHT)height=VIEW_TOP+VIEW_HEIGHT-y;
+    if(width>0 && height>0)FillWindowPixelRect(sSpatial.windowId,PIXEL_FILL(color),x,y,width,height);
+}
+
+static void PaintCell(const struct AtlasSpatialFootprintCell *cell)
+{
+    s32 px,py;
+    if(!cell->strength || !Project(cell->x,cell->y,&px,&py))return;
+    u8 size=sSpatialView.pixels;
+    u8 color=AtlasMemoryMap_ColorStrength(cell->terrain,cell->strength,
+        size==1&&(((u32)cell->x^(u32)cell->y)&1));
+    if(color==ATLAS_MEMORY_MAP_BLACK)return; // invalid observation never paints
+    s32 x=px-size/2,y=py-size/2;
+    MapRect(x,y,size,size,color);
+    if(cell->strength==2 && size>1)
+    {
+        // Stable spatial checker, not temporal flicker. Two-pixel squares
+        // keep the dimmed stage recognizable at close zoom.
+        unsigned block=size>=4?2:1;
+        color=AtlasMemoryMap_ColorStrength(cell->terrain,cell->strength,TRUE);
+        for(unsigned j=0;j<size;j+=block)
+            for(unsigned i=0;i<size;i+=block)
+                if(((i/block)^(j/block))&1)MapRect(x+i,y+j,block,block,color);
+    }
+}
+
+/* Stronger actual records win a shared coarse overview pixel. Every
+ * footprint color comes from one exact individual's retained record;
+ * there is no geography query, interpolation or invented surrounding tile. */
+static void PaintFootprint(const struct AtlasSpatialFootprint *footprint)
+{
+    if(!footprint)return;
+    for(unsigned phase=ATLAS_FOOTPRINT_PHASE_GRAY;phase<=ATLAS_FOOTPRINT_PHASE_FULL;phase++)
+        for(unsigned i=0;i<ATLAS_SPATIAL_FOOTPRINT_CELLS;i++)
+        {
+            struct AtlasSpatialFootprintCell cell;
+            if(AtlasSpatialFootprint_Get(footprint,&sSpatial.key,i,&cell)
+                && AtlasSpatialFootprint_Phase(cell.strength)==phase)
+                PaintCell(&cell);
+        }
+}
+
+static void Pin(s32 x,s32 y,bool8 selected)
+{
+    s32 px,py;
+    if(!Project(x,y,&px,&py))return;
+    const u8 c=ATLAS_MEMORY_MAP_PIN;
+    if(!selected)
+    {
+        MapRect(px-1,py,3,1,c);MapRect(px,py-1,1,3,c);
+        return;
+    }
+    MapRect(px-3,py-3,7,1,c);MapRect(px-3,py+3,7,1,c);
+    MapRect(px-3,py-2,1,5,c);MapRect(px+3,py-2,1,5,c);
+    MapRect(px,py,1,1,ATLAS_MEMORY_MAP_TEXT);
+}
+
+static void DrawLegend(void)
+{
+    static const u8 *const labels[]={COMPOUND_STRING("Fresh"),COMPOUND_STRING("Fade"),
+        COMPOUND_STRING("Gray"),COMPOUND_STRING("Lost")};
+    static const u8 colors[]={ATLAS_MEMORY_MAP_FULL_FIRST,ATLAS_MEMORY_MAP_FADED_FIRST,
+        ATLAS_MEMORY_MAP_GRAY_INDEX,ATLAS_MEMORY_MAP_BLACK};
+    for(unsigned i=0;i<4;i++)
+    {
+        u8 x=3+51*i;
+        FillWindowPixelRect(sSpatial.windowId,PIXEL_FILL(i==3?ATLAS_MEMORY_MAP_TEXT:colors[i]),x,88,7,7);
+        if(i==3)FillWindowPixelRect(sSpatial.windowId,PIXEL_FILL(ATLAS_MEMORY_MAP_BLACK),x+1,89,5,5);
+        Print(x+10,86,labels[i]);
+    }
+}
+
 static void Draw(void)
 {
-    FillWindowPixelBuffer(sSpatial.windowId,PIXEL_FILL(1));
-    Print(3,0,sTitle);
-    for (unsigned i=0;i<sSpatial.count;i++)
+    // BG index 0 would expose the live field; every unknown pixel must
+    // be the opaque actual-black index 1 instead.
+    FillWindowPixelBuffer(sSpatial.windowId,PIXEL_FILL(ATLAS_MEMORY_MAP_BLACK));
+    const struct AtlasSpatialFootprint *footprint=AtlasWildlife_SpatialFootprint();
+    s32 actorX=sSpatial.originX,actorY=sSpatial.originY;
+    bool8 actor=ActorPosition(&actorX,&actorY);
+    BuildView(footprint,actorX,actorY);
+    PaintFootprint(footprint);
+    s32 px,py;
+    if(actor&&Project(actorX,actorY,&px,&py))
     {
-        const struct SpatialChoice *row=&sSpatial.rows[i];
-        s32 dx=AtlasRoam_Delta(row->companionX,sSpatial.originX),dy=row->companionY-sSpatial.originY;
-        u8 line[32];
-        u8 *end=ConvertUIntToDecimalStringN(line,DistanceFromOrigin(row->companionX,row->companionY),STR_CONV_MODE_LEFT_ALIGN,2);
-        end=StringCopy(end,COMPOUND_STRING(" steps "));
-        if (dy) end=StringCopy(end,dy<0?COMPOUND_STRING("N"):COMPOUND_STRING("S"));
-        if (dx) StringCopy(end,dx<0?COMPOUND_STRING("W"):COMPOUND_STRING("E"));
-        if (i==sSpatial.cursor) Print(3,13+12*i,sArrow);
-        Print(15,13+12*i,line);
-        Print(132,13+12*i,row->strength>=10?sStrong:row->strength>=5?sClear:sFaint);
+        MapRect(px-2,py,5,1,ATLAS_MEMORY_MAP_ACTOR);
+        MapRect(px,py-2,1,5,ATLAS_MEMORY_MAP_ACTOR);
     }
-    if (!sSpatial.count)
+    for(unsigned i=0;i<sSpatial.count;i++)
+        if(i!=sSpatial.cursor)Pin(sSpatial.rows[i].companionX,sSpatial.rows[i].companionY,FALSE);
+    if(sSpatial.cursor<sSpatial.count)
     {
-        Print(3,24,sEmpty);
-        Print(3,38,sExplore);
+        const struct SpatialChoice *row=&sSpatial.rows[sSpatial.cursor];
+        Pin(row->companionX,row->companionY,TRUE);
     }
-    Print(3,65,sSpatial.status==SPATIAL_CHANGED?sChanged:sSpatial.count?sTravel:sCancel);
+    u8 title[POKEMON_NAME_LENGTH+sizeof(sTitleSuffix)];
+    StringCopy(StringCopy(title,GetSpeciesName(sSpatial.key.species)),sTitleSuffix);
+    Print(3,0,GetStringWidth(FONT_SMALL,title,0)<136?title:sTitle);
+    Print(142,0,sZoomLabels[sSpatial.zoom]);
+    DrawLegend();
+    if(sSpatial.status==SPATIAL_CHANGED)
+        Print(3,96,sChanged);
+    else if(!sSpatial.count)
+        Print(3,96,sEmpty);
+    else
+    {
+        const struct SpatialChoice *row=&sSpatial.rows[sSpatial.cursor];
+        u8 line[40];
+        u8 *end=StringCopy(line,COMPOUND_STRING("Pin "));
+        end=ConvertUIntToDecimalStringN(end,sSpatial.cursor+1,STR_CONV_MODE_LEFT_ALIGN,1);
+        end=StringCopy(end,COMPOUND_STRING("/"));
+        end=ConvertUIntToDecimalStringN(end,sSpatial.count,STR_CONV_MODE_LEFT_ALIGN,1);
+        end=StringCopy(end,COMPOUND_STRING("   "));
+        end=ConvertUIntToDecimalStringN(end,DistanceFromOrigin(row->companionX,row->companionY),STR_CONV_MODE_LEFT_ALIGN,2);
+        end=StringCopy(end,COMPOUND_STRING(" steps  "));
+        StringCopy(end,row->strength>=10?sStrong:row->strength>=4?sClear:sFaint);
+        Print(3,96,line);
+    }
+    Print(3,106,sSpatial.count?sControls:sNoPinControls);
     PutWindowTilemap(sSpatial.windowId);
     CopyWindowToVram(sSpatial.windowId,COPYWIN_FULL);
 }
 
+static void LoadMapPalette(void)
+{
+    unsigned offset=BG_PLTT_ID(SPATIAL_PALETTE_BANK);
+    memcpy(sSpatialPaletteBackup[0],gPlttBufferUnfaded+offset,sizeof(sSpatialPaletteBackup[0]));
+    memcpy(sSpatialPaletteBackup[1],gPlttBufferFaded+offset,sizeof(sSpatialPaletteBackup[1]));
+    LoadPalette(AtlasMemoryMap_Palette,offset,sizeof(AtlasMemoryMap_Palette));
+    sSpatial.paletteLoaded=TRUE;
+}
+
 static void Close(u8 taskId,bool8 unlock)
 {
-    ClearStdWindowAndFrameToTransparent(sSpatial.windowId,TRUE);
+    if(sSpatial.paletteLoaded)
+    {
+        ClearStdWindowAndFrameToTransparent(sSpatial.windowId,TRUE);
+        unsigned offset=BG_PLTT_ID(SPATIAL_PALETTE_BANK);
+        memcpy(gPlttBufferUnfaded+offset,sSpatialPaletteBackup[0],sizeof(sSpatialPaletteBackup[0]));
+        memcpy(gPlttBufferFaded+offset,sSpatialPaletteBackup[1],sizeof(sSpatialPaletteBackup[1]));
+        sSpatial.paletteLoaded=FALSE;
+    }
     RemoveWindow(sSpatial.windowId);
     sSpatial.active=FALSE;
     sSpatial.status=SPATIAL_READY;
@@ -289,6 +521,7 @@ static bool8 Confirm(const struct SpatialChoice *row)
     return OwnsSource() && memory
         && AtlasSpatialMemory_Get(memory,&sSpatial.key,row->index,&place)
         && place.x==row->companionX && place.y==row->companionY
+        && RememberedPin(&place)
         && SafePair(row->companionX,row->companionY,row->playerX,row->playerY)
         && AtlasWildlife_SpatialRelocate(sSpatial.handle,&sSpatial.key,row->playerX,row->playerY,
                                         row->companionX,row->companionY);
@@ -297,17 +530,28 @@ static bool8 Confirm(const struct SpatialChoice *row)
 static void Task_Spatial(u8 taskId)
 {
     if (sSpatial.status==SPATIAL_COMMIT_PENDING)return;
-    if (!gTasks[taskId].data[0])
-    {
-        gTasks[taskId].data[0]=1;
-        SetStandardWindowBorderStyle(sSpatial.windowId,FALSE);
-        Draw();
-    }
     if (!OwnsSource())
     {
         PlaySE(SE_FAILURE);
         Close(taskId,TRUE);
         return;
+    }
+    if (!gTasks[taskId].data[0])
+    {
+        // CB1 normally hides the location popup immediately after menu
+        // acquisition. If a different native UI still owns these tiles,
+        // release our undrawn window rather than overwrite its canvas.
+        if(IsMapNamePopupActive() || GetMapNamePopUpWindowId()!=WINDOW_NONE
+            || GetStartMenuWindowId()!=WINDOW_NONE || !IsFieldMessageBoxHidden())
+        {
+            PlaySE(SE_FAILURE);
+            Close(taskId,TRUE);
+            return;
+        }
+        gTasks[taskId].data[0]=1;
+        LoadMapPalette();
+        SetStandardWindowBorderStyle(sSpatial.windowId,FALSE);
+        Draw();
     }
     if (JOY_NEW(B_BUTTON))
     {
@@ -321,9 +565,18 @@ static void Task_Spatial(u8 taskId)
         if (!(gMain.heldKeys&(A_BUTTON|R_BUTTON)))sSpatial.waitRelease=FALSE;
         return;
     }
-    if (sSpatial.count && (JOY_REPEAT(DPAD_UP) || JOY_REPEAT(DPAD_DOWN)))
+    if(JOY_NEW(L_BUTTON)||JOY_NEW(R_BUTTON))
     {
-        if (JOY_REPEAT(DPAD_UP))
+        u8 old=sSpatial.zoom;
+        if(JOY_NEW(L_BUTTON)) {if(sSpatial.zoom)sSpatial.zoom--;}
+        else if(sSpatial.zoom<VIEW_ZOOM_MAX)sSpatial.zoom++;
+        if(old!=sSpatial.zoom){PlaySE(SE_SELECT);Draw();}
+        return;
+    }
+    if (sSpatial.count && (JOY_REPEAT(DPAD_UP) || JOY_REPEAT(DPAD_DOWN)
+        || JOY_REPEAT(DPAD_LEFT) || JOY_REPEAT(DPAD_RIGHT)))
+    {
+        if (JOY_REPEAT(DPAD_UP)||JOY_REPEAT(DPAD_LEFT))
             sSpatial.cursor=sSpatial.cursor?sSpatial.cursor-1:sSpatial.count-1;
         else
             sSpatial.cursor=(sSpatial.cursor+1)%sSpatial.count;

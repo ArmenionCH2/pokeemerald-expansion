@@ -20,8 +20,10 @@ def extract(signature):
 functions = "\n".join(extract(signature) for signature in (
     "static bool8 LocalPoint(", "static bool8 Vacant(",
     "static bool8 DryPad(", "static unsigned DistanceFromOrigin(",
-    "static bool8 SafePair(", "static bool8 FindPair(",
-    "static void Populate(", "static bool8 Confirm(",
+    "static bool8 SafePair(", "static bool8 RememberedPin(", "static bool8 FindPair(",
+    "static void Populate(", "static void BuildView(", "static s32 PixelOffset(",
+    "static bool8 Project(", "static void MapRect(", "static void PaintCell(",
+    "static void PaintFootprint(", "static void Pin(", "static bool8 Confirm(",
     "bool8 AtlasSpatial_CommitPending("))
 out = root / "build/atlas-tests"
 out.mkdir(parents=True, exist_ok=True)
@@ -47,6 +49,21 @@ typedef int32_t s32;
 #define ATLAS_DRY 0
 #define ATLAS_LAYER_SURFACE 0
 #define ATLAS_SPATIAL_PLACES 4
+#define ATLAS_SPATIAL_MIN_DESTINATION_STRENGTH 2
+#define ATLAS_SPATIAL_FOOTPRINT_MIN_SELECT 2
+#define ATLAS_SPATIAL_FOOTPRINT_CELLS 48
+#define VIEW_LEFT 4
+#define VIEW_TOP 14
+#define VIEW_WIDTH 200
+#define VIEW_HEIGHT 72
+#define VIEW_X (VIEW_LEFT+VIEW_WIDTH/2)
+#define VIEW_Y (VIEW_TOP+VIEW_HEIGHT/2)
+#define ATLAS_MEMORY_MAP_BLACK 1
+#define ATLAS_MEMORY_MAP_TEXT 2
+#define ATLAS_MEMORY_MAP_PIN 15
+#define PIXEL_FILL(color) ((color)|((color)<<4))
+enum {ATLAS_FOOTPRINT_PHASE_BLACK,ATLAS_FOOTPRINT_PHASE_GRAY,ATLAS_FOOTPRINT_PHASE_DIM,
+      ATLAS_FOOTPRINT_PHASE_FADED,ATLAS_FOOTPRINT_PHASE_FULL};
 #define OBJECT_EVENTS_COUNT 16
 #define MAP_OFFSET 7
 #define PACK_ELEVATION(x) ((x)<<12)
@@ -56,6 +73,12 @@ struct AtlasActorSpawnKey {u16 species;};
 struct AtlasActorHandle {u32 generation;u16 slot;};
 struct AtlasSpatialPlace {s32 x,y;u8 strength,visits;};
 struct AtlasSpatialMemory {struct AtlasSpatialPlace rows[4];bool8 valid[4];};
+struct AtlasSpatialFootprintCell {s32 x,y;u8 terrain,strength,visits,age;};
+struct AtlasSpatialFootprint
+{
+    struct AtlasSpatialFootprintCell cells[ATLAS_SPATIAL_FOOTPRINT_CELLS];
+    bool8 valid[ATLAS_SPATIAL_FOOTPRINT_CELLS];
+};
 struct SpatialChoice
 {
     s32 companionX,companionY,playerX,playerY;
@@ -67,8 +90,34 @@ static struct AtlasSpatialMenu
     struct AtlasActorHandle handle;
     s32 originX,originY;
     struct SpatialChoice rows[ATLAS_SPATIAL_PLACES];
-    u8 count,cursor,active,windowId,waitRelease,status;
+    u8 count,cursor,active,windowId,waitRelease,status,zoom,paletteLoaded;
 } sSpatial;
+static struct SpatialMapView
+{
+    s32 centerX,centerY;
+    u32 stride;
+    u8 pixels,zoom,reserved[2];
+} sSpatialView;
+static u8 pixels[120][208];
+static unsigned paintCalls;
+static void FillWindowPixelRect(u8 windowId,u8 color,s32 x,s32 y,s32 width,s32 height)
+{
+    (void)windowId;
+    assert(x>=VIEW_LEFT&&y>=VIEW_TOP&&width>0&&height>0
+        && x+width<=VIEW_LEFT+VIEW_WIDTH&&y+height<=VIEW_TOP+VIEW_HEIGHT);
+    assert((color&15)==(color>>4));
+    for(s32 j=y;j<y+height;j++)for(s32 i=x;i<x+width;i++)pixels[j][i]=color&15;
+    paintCalls++;
+}
+static unsigned AtlasSpatialFootprint_Phase(unsigned strength)
+{return strength>15?0:strength>=4?4:strength;}
+static u8 AtlasMemoryMap_ColorStrength(u8 terrain,u8 strength,bool8 alternate)
+{
+    if(terrain<2||terrain>6||!strength||strength>15)return 1;
+    if(strength>=4)return 3+terrain-2;
+    if(strength==3||(strength==2&&!alternate))return 8+terrain-2;
+    return 13;
+}
 struct Coords {s16 x,y;};
 struct ObjectEvent {bool8 active;struct Coords currentCoords,previousCoords;};
 static struct ObjectEvent gObjectEvents[OBJECT_EVENTS_COUNT];
@@ -78,7 +127,8 @@ static bool8 ready[GRID_SIZE],nativeCollision[GRID_SIZE],stroke[GRID_SIZE];
 static u8 elevation[GRID_SIZE];
 static struct {const u16 *map;} gBackupMapLayout={entries};
 static struct AtlasSpatialMemory memory;
-static bool8 sourceValid,memoryExists,speciesValid,canRelocate,commitAllowed,commitBreakSource;
+static struct AtlasSpatialFootprint footprint;
+static bool8 sourceValid,memoryExists,footprintExists,speciesValid,canRelocate,commitAllowed,commitBreakSource;
 static unsigned canCalls,commitCalls,closeCalls,drawCalls,warpCalls,resetCalls;
 static bool8 closedUnlock;
 static u8 mockTask;
@@ -135,6 +185,30 @@ static bool8 AtlasSpatialMemory_Get(const struct AtlasSpatialMemory *m,
     if(!m->valid[index])return FALSE;
     *out=m->rows[index];return TRUE;
 }
+static const struct AtlasSpatialFootprint *AtlasWildlife_SpatialFootprint(void)
+{return footprintExists?&footprint:NULL;}
+static bool8 AtlasSpatialFootprint_Get(const struct AtlasSpatialFootprint *f,
+    const struct AtlasActorSpawnKey *key,unsigned index,struct AtlasSpatialFootprintCell *out)
+{
+    assert(f==&footprint&&key==&sSpatial.key&&index<ATLAS_SPATIAL_FOOTPRINT_CELLS);
+    if(!f->valid[index]||!f->cells[index].strength)return FALSE;
+    *out=f->cells[index];return TRUE;
+}
+static bool8 AtlasSpatialFootprint_Find(const struct AtlasSpatialFootprint *f,
+    const struct AtlasActorSpawnKey *key,s32 x,s32 y,struct AtlasSpatialFootprintCell *out)
+{
+    for(unsigned i=0;i<ATLAS_SPATIAL_FOOTPRINT_CELLS;i++)
+    {
+        struct AtlasSpatialFootprintCell cell;
+        if(AtlasSpatialFootprint_Get(f,key,i,&cell)&&cell.x==x&&cell.y==y){*out=cell;return TRUE;}
+    }
+    return FALSE;
+}
+static void Remember(unsigned index,s32 x,s32 y,u8 terrain,u8 strength)
+{
+    footprint.valid[index]=TRUE;
+    footprint.cells[index]=(struct AtlasSpatialFootprintCell){x,y,terrain,strength,1,0};
+}
 static bool8 OwnsSource(void){return sourceValid;}
 static bool8 AtlasWildlife_SpatialCanRelocate(struct AtlasActorHandle h,
     const struct AtlasActorSpawnKey *key,s32 x,s32 y,s32 cx,s32 cy)
@@ -162,6 +236,8 @@ static void AtlasWorld_Teleport(s32 x,s32 y)
 static void Reset(void)
 {
     memset(&sSpatial,0,sizeof sSpatial);memset(&memory,0,sizeof memory);
+    memset(&footprint,0,sizeof footprint);memset(&sSpatialView,0,sizeof sSpatialView);
+    memset(pixels,1,sizeof pixels);paintCalls=0;
     memset(gObjectEvents,0,sizeof gObjectEvents);
     memset(nativeCollision,0,sizeof nativeCollision);memset(stroke,0,sizeof stroke);
     for(unsigned i=0;i<GRID_SIZE;i++)
@@ -172,7 +248,7 @@ static void Reset(void)
     save.pos=(struct Coords){10,10};
     sSpatial.originX=100;sSpatial.originY=200;
     sSpatial.key.species=123;sSpatial.handle=(struct AtlasActorHandle){.generation=12,.slot=1};
-    sourceValid=memoryExists=speciesValid=canRelocate=commitAllowed=TRUE;
+    sourceValid=memoryExists=footprintExists=speciesValid=canRelocate=commitAllowed=TRUE;
     commitBreakSource=FALSE;closedUnlock=FALSE;mockTask=1;
     canCalls=commitCalls=closeCalls=drawCalls=warpCalls=resetCalls=0;
 }
@@ -220,6 +296,7 @@ static unsigned PairCases(void)
     {
         Reset();
         struct AtlasSpatialPlace p={105,200,7,2};
+        Remember(0,p.x,p.y,2,4);
         for(unsigned n=0;n<4;n++)
             if(mask&(1u<<n))ready[Offset(22+dx[n],17+dy[n])]=FALSE;
         struct SpatialChoice row={0};
@@ -248,7 +325,11 @@ static unsigned SelectorCases(void)
         const struct AtlasSpatialPlace p[4]={{107,200,4,1},{96,200,7,2},
             {100,204,6,1},{100,194,9,3}};
         memcpy(memory.rows,p,sizeof p);
-        for(unsigned i=0;i<4;i++)memory.valid[i]=!!(mask&(1u<<i));
+        for(unsigned i=0;i<4;i++)
+        {
+            memory.valid[i]=!!(mask&(1u<<i));
+            Remember(i,p[i].x,p[i].y,2,4);
+        }
         Populate();
         static const unsigned order[]={1,2,3,0};
         unsigned count=0;
@@ -268,17 +349,19 @@ static unsigned SelectorCases(void)
 static unsigned CommitCases(void)
 {
     unsigned cases=0;
-    for(unsigned mask=0;mask<128;mask++)
+    for(unsigned mask=0;mask<1024;mask++)
     {
         Reset();
         struct SpatialChoice row={105,200,105,201,7,2,1,0};
         sourceValid=!(mask&1);memoryExists=!(mask&2);
         memory.valid[1]=!(mask&4);
-        memory.rows[1]=(struct AtlasSpatialPlace){(mask&8)?106:105,200,7,2};
+        memory.rows[1]=(struct AtlasSpatialPlace){(mask&8)?106:105,200,(mask&128)?1:7,2};
+        Remember(0,105,200,2,(mask&256)?1:4);
+        footprintExists=!(mask&512);
         if(mask&16)ready[Offset(22,18)]=FALSE;
         canRelocate=!(mask&32);commitAllowed=!(mask&64);
         assert(Confirm(&row)==(mask==0));
-        assert(commitCalls==((mask&63)?0:1));
+        assert(commitCalls==((mask&~64u)?0:1));
         if(commitCalls)
         {
             assert(committedX==row.playerX&&committedY==row.playerY);
@@ -292,7 +375,7 @@ static void PreparePending(void)
 {
     Reset();
     memory.rows[1]=(struct AtlasSpatialPlace){105,200,7,2};
-    memory.valid[1]=TRUE;
+    memory.valid[1]=TRUE;Remember(0,105,200,2,4);
     Populate();assert(sSpatial.count==1);
     sSpatial.status=SPATIAL_COMMIT_PENDING;sSpatial.active=TRUE;
 }
@@ -323,11 +406,83 @@ static unsigned PendingCases(void)
     assert(!AtlasSpatial_CommitPending()&&commitCalls==1&&warpCalls==1);cases++;
     return cases;
 }
+static unsigned FadingPinCases(void)
+{
+    unsigned cases=0;
+    for(unsigned a=0;a<=15;a++)for(unsigned b=0;b<=15;b++)
+    {
+        Reset();
+        memory.rows[0]=(struct AtlasSpatialPlace){105,200,a,1};
+        memory.valid[0]=TRUE;Remember(0,105,200,2,b);
+        Populate();
+        assert(sSpatial.count==(a>=2&&b>=2));
+        assert(!commitCalls);
+        cases++;
+    }
+    return cases;
+}
+static unsigned MapRenderCases(void)
+{
+    unsigned cases=0;
+    for(unsigned zoom=0;zoom<=2;zoom++)
+    for(unsigned strength=0;strength<=15;strength++)
+    for(unsigned terrain=2;terrain<=6;terrain++)
+    {
+        Reset();sSpatial.zoom=zoom;
+        // Two genuine exact remembered cells separated by an unobserved
+        // patch. No procedural sampler is available to this fixture.
+        Remember(0,100,200,terrain,strength);
+        Remember(1,104,200,5,4);
+        BuildView(&footprint,100,200);
+        PaintFootprint(&footprint);
+        s32 px,py,qx,qy,unknownX,unknownY;
+        assert(Project(100,200,&px,&py)&&Project(104,200,&qx,&qy));
+        assert(Project(102,200,&unknownX,&unknownY));
+        assert(pixels[unknownY][unknownX]==1&&pixels[qy][qx]==6);
+        unsigned size=sSpatialView.pixels;
+        u8 primary=AtlasMemoryMap_ColorStrength(terrain,strength,FALSE);
+        unsigned observed=0,dim=0;
+        for(s32 j=py-(s32)size/2;j<py-(s32)size/2+(s32)size;j++)
+            for(s32 i=px-(s32)size/2;i<px-(s32)size/2+(s32)size;i++)
+            {
+                if(pixels[j][i]==primary)observed++;
+                else if(strength==2&&pixels[j][i]==13)dim++;
+                else assert(0);
+            }
+        assert(observed+dim==size*size);
+        if(strength==2)assert(dim>0&&observed>0);
+        // Exactly the authorized squares may contain terrain pixels.
+        for(unsigned y=0;y<120;y++)for(unsigned x=0;x<208;x++)
+        {
+            bool8 first=(s32)x>=px-(s32)size/2&&(s32)x<px-(s32)size/2+(s32)size
+                &&(s32)y>=py-(s32)size/2&&(s32)y<py-(s32)size/2+(s32)size;
+            bool8 second=(s32)x>=qx-(s32)size/2&&(s32)x<qx-(s32)size/2+(s32)size
+                &&(s32)y>=qy-(s32)size/2&&(s32)y<qy-(s32)size/2+(s32)size;
+            if(!first&&!second)assert(pixels[y][x]==1);
+        }
+        cases++;
+    }
+    Reset();sSpatial.originX=1;
+    Remember(0,ATLAS_WORLD_WIDTH-1,200,2,4);Remember(1,4,200,3,4);
+    BuildView(&footprint,1,200);PaintFootprint(&footprint);
+    s32 ax,ay,bx,by;
+    assert(Project(ATLAS_WORLD_WIDTH-1,200,&ax,&ay)&&Project(4,200,&bx,&by));
+    assert(bx>ax&&bx-ax==5*sSpatialView.pixels&&ay==by);cases++;
+    Reset();Remember(0,100,73,2,4);Remember(1,100,327,3,4);
+    BuildView(&footprint,100,200);PaintFootprint(&footprint);
+    assert(sSpatialView.stride>1&&sSpatialView.pixels==1);
+    assert(Project(100,73,&ax,&ay)&&Project(100,327,&bx,&by));
+    assert(pixels[ay][ax]==3&&pixels[by][bx]==4);cases++;
+    Pin(100,73,TRUE);assert(pixels[ay][ax]==2);cases++;
+    Reset();BuildView(NULL,100,200);PaintFootprint(NULL);assert(!paintCalls);cases++;
+    return cases;
+}
 int main(void)
 {
     unsigned pads=NativePadCases(),pairs=PairCases(),rows=SelectorCases(),commits=CommitCases(),pending=PendingCases();
-    printf("PASS spatial selector: %u pad/local, %u pair, %u list, %u confirmation, %u deferred commit checks (controlled native mocks)\n",
-           pads,pairs,rows,commits,pending);
+    unsigned fading=FadingPinCases(),map=MapRenderCases();
+    printf("PASS spatial selector: %u pad/local, %u pair, %u list, %u confirmation, %u deferred commit, %u fading pin, %u map render checks (controlled native mocks)\n",
+           pads,pairs,rows,commits,pending,fading,map);
     return 0;
 }
 ''')

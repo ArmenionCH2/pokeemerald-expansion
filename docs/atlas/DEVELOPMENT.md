@@ -95,6 +95,17 @@ Continue passed on the hardened ARM ROM. No saved fields or global map
 reveal. Long-distance travel, permanent companion memory, autonomous self
 teleport and portals are separate future work.
 
+## Transportation: fading personal memory map
+
+The Gen54 spatial selector now shows each trusted Xatu's own observed
+terrain footprint with fade stages and safe pins, reusing player atlas
+terrain colors but never the permanent player discovery journal. See
+[personal map implementation and native evidence](TRANSPORTATION.md#fading-individual-memory-map-gen54-transport-increment).
+Exact native raster/framebuffer, three zooms, player-only black area,
+cancel/arrival and genuine memory reinforcement passed. No save schema
+changes. EWRAM headroom is now 1600 bytes; long-distance persistent
+memory expansion must respect this measured limit.
+
 ## Checking premade tile groups
 
 Before assigning an Atlas terrain role, inspect a premade map at gameplay
