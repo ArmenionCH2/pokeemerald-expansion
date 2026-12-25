@@ -33,6 +33,15 @@ def source_bodies():
     return bodies
 
 
+def teleport_learnsets():
+    # Source evidence for the reviewed current Gen9 level-up move. A psychic
+    # type, sprite size or unrelated species do not establish teleportation.
+    # This is an additional guard, not automatic passenger entitlement.
+    text = (ROOT / "src/data/pokemon/level_up_learnsets/gen_9.h").read_text()
+    sets = re.findall(r"static const struct LevelUpMove (\w+)\[\]\s*=\s*\{(.*?)\};", text, re.S)
+    return {name for name, body in sets if re.search(r"LEVEL_UP_MOVE\(\s*\d+\s*,\s*MOVE_TELEPORT\s*\)", body)}
+
+
 def dimension(body, field, species):
     # Conditional, nonliteral or duplicate source dimensions require human
     # review before extending the generator; never silently choose a branch.
@@ -65,6 +74,7 @@ def rows(path=SOURCE):
     land, aquatic = catalogue()
     active = {ids[r["species"]] for r in land + aquatic}
     bodies = source_bodies()
+    teleport = teleport_learnsets()
     result = []
     seen = set()
     with path.open(newline="") as f:
@@ -91,14 +101,17 @@ def rows(path=SOURCE):
                      for n in ("ground_pace", "water_pace", "sky_pace")]
             draft = bounded(source["min_water_depth_m"], 0, 255, "min_water_depth_m", species)
             dive = bounded(source["max_dive_depth_m"], 0, 255, "max_dive_depth_m", species)
+            if abilities & MODES["SPATIAL"]:
+                learnsets = re.findall(r"\.levelUpLearnset\s*=\s*(\w+)", body)
+                if len(learnsets) != 1 or learnsets[0] not in teleport:
+                    raise ValueError(f"{species}: missing reviewed level-up Teleport source")
             if (not abilities or carrying & ~abilities
                 or bool(carrying) != bool(capacity)
                 or bool(draft) != bool(abilities & MODES["WATER"])
                 or (dive and (not carrying & MODES["WATER"] or dive < max(3, draft)))
                 or (traction and not abilities & MODES["GROUND"])
                 or any(bool(pace) != bool(abilities & MODES[mode])
-                       for mode, pace in zip(("GROUND", "WATER", "SKY"), paces))
-                or abilities & MODES["SPATIAL"]): # destination memory still unimplemented
+                       for mode, pace in zip(("GROUND", "WATER", "SKY"), paces))):
                 raise ValueError(f"{species}: inconsistent capability, capacity, pace, traction or depth")
             result.append((ids[species], species, height, width, length, mass,
                            capacity, abilities, carrying, traction, *paces, draft, dive))

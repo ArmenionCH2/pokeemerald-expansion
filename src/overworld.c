@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_actor_runtime.h"
 #include "atlas_world.h"
+#include "atlas_spatial.h"
 #include "atlas_swim.h"
 #include "atlas_place.h"
 #include "overworld.h"
@@ -1670,6 +1671,10 @@ static void DoCB1_Overworld(u16 newKeys, u16 heldKeys)
 {
     struct FieldInput inputStruct;
 
+    // A spatial request may have been confirmed by the previous CB2 task.
+    // Resolve it before any old-field input/movement and outside CB2's
+    // native sprite/camera reconciliation transaction.
+    if (AtlasSpatial_CommitPending())return;
     UpdatePlayerAvatarTransitionState();
     FieldClearPlayerInput(&inputStruct);
     FieldGetPlayerInput(&inputStruct, newKeys, heldKeys);

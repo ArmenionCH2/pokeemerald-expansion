@@ -182,12 +182,71 @@ static void SkyCarry(void)
     }
 }
 
+/* The move is separate from physical passenger carrying. The reviewed
+ * spatial policy requires source authorization and a verified known
+ * destination. A successful spatial result has no stride pace. */
+static void SpatialCarry(void)
+{
+    struct AtlasTransportProfile p=Get(SPECIES_XATU);
+    assert(p.heightDm==15 && p.massHg==150 && p.widthDm==6 && p.lengthDm==10);
+    assert(p.abilities==ATLAS_TRANSPORT_SPATIAL && p.carryModes==ATLAS_TRANSPORT_SPATIAL && p.carryHg==850);
+    assert(!p.skyPace && !p.waterPace && !p.groundPace);
+    struct AtlasTransportBody rider={14,4,3,450};
+    struct AtlasTransportTerrain t={
+        .clearanceWidthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .clearanceLengthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .clearanceHeightDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .supportHg=ATLAS_TRANSPORT_SUPPORT_UNLIMITED,
+        .flags=ATLAS_TRANSPORT_VERIFIED|ATLAS_TRANSPORT_DRY|ATLAS_TRANSPORT_KNOWN_DESTINATION};
+    struct AtlasTransportResult r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SPATIAL);
+    assert(r.state==ATLAS_TRANSPORT_COMFORTABLE && !r.pace);
+    const unsigned flags=t.flags;
+    t.flags=flags&~ATLAS_TRANSPORT_KNOWN_DESTINATION;
+    r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SPATIAL);
+    assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_DESTINATION);
+    t.flags=flags&~ATLAS_TRANSPORT_DRY;
+    r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SPATIAL);
+    assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_DOMAIN);
+    t.flags=flags|ATLAS_TRANSPORT_TERRAIN_BLOCKED;
+    r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SPATIAL);
+    assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_BLOCKED_TERRAIN);
+    t.flags=flags&~ATLAS_TRANSPORT_VERIFIED;
+    r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SPATIAL);
+    assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    t.flags=flags;
+    rider.massHg=p.carryHg+1;
+    r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SPATIAL);
+    assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_OVERLOAD);
+    rider.massHg=p.carryHg;
+    r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SPATIAL);
+    assert(r.state==ATLAS_TRANSPORT_IMPRACTICAL && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_LOAD_MARGIN);
+    rider.massHg=450;
+    t.supportHg=p.massHg+rider.massHg-1;
+    r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SPATIAL);
+    assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_SUPPORT);
+    t.supportHg=ATLAS_TRANSPORT_SUPPORT_UNLIMITED;
+    const u16 selfOnly[]={SPECIES_NATU,SPECIES_CLAYDOL};
+    for(unsigned i=0;i<sizeof(selfOnly)/sizeof(selfOnly[0]);i++)
+    {
+        p=Get(selfOnly[i]);
+        assert(p.abilities==ATLAS_TRANSPORT_SPATIAL && !p.carryModes && !p.carryHg);
+        r=AtlasTransport_EvaluateSelf(&p,&t,ATLAS_TRANSPORT_SPATIAL);
+        assert(r.state==ATLAS_TRANSPORT_COMFORTABLE && !r.pace);
+        r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SPATIAL);
+        assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_CAPABILITY);
+    }
+    p=Get(SPECIES_CYCLIZAR);
+    r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SPATIAL);
+    assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_CAPABILITY);
+}
+
 int main(void)
 {
-    unsigned count = 0, ground = 0, water = 0, sky = 0, noncarrier = 0, dive = 0;
+    unsigned count = 0, ground = 0, water = 0, sky = 0, spatial = 0, spatialSelf = 0, noncarrier = 0, dive = 0;
     ExactProfiles();
     OrganicCarry();
     SkyCarry();
+    SpatialCarry();
     for (u32 id = 0; id <= 65535; id++)
     {
         struct AtlasTransportProfile p = {0};
@@ -198,16 +257,19 @@ int main(void)
             continue;
         }
         assert(AtlasTransport_ProfileValid(&p) && id < NUM_SPECIES);
-        assert(!(p.abilities & ATLAS_TRANSPORT_SPATIAL)); // unimplemented destination memory
+        assert(!!(p.abilities & ATLAS_TRANSPORT_SPATIAL) == (id==SPECIES_XATU || id==SPECIES_NATU || id==SPECIES_CLAYDOL));
+        assert(!!(p.carryModes & ATLAS_TRANSPORT_SPATIAL) == (id==SPECIES_XATU));
         count++;
         ground += !!(p.carryModes & ATLAS_TRANSPORT_GROUND);
         water += !!(p.carryModes & ATLAS_TRANSPORT_WATER);
         sky += !!(p.carryModes & ATLAS_TRANSPORT_SKY);
+        spatial += !!(p.carryModes & ATLAS_TRANSPORT_SPATIAL);
+        spatialSelf += !!(p.abilities & ATLAS_TRANSPORT_SPATIAL);
         noncarrier += !p.carryModes;
         dive += !!p.maxDiveDepthM;
         assert(p.maxDiveDepthM == (id == SPECIES_FLOATZEL ? 12 : id == SPECIES_LAPRAS ? 80 : id == SPECIES_MANTINE ? 60 : 0));
     }
-    assert(count == 44 && ground == 11 && water == 3 && sky == 3 && noncarrier == 27 && dive == 3);
-    printf("PASS transport profile: %u reviewed active species, %u ground/%u water/%u sky passenger estimates, %u noncarriers; 65536 lookup IDs checked\n",count,ground,water,sky,noncarrier);
+    assert(count == 47 && ground == 11 && water == 3 && sky == 3 && spatial == 1 && spatialSelf == 3 && noncarrier == 29 && dive == 3);
+    printf("PASS transport profile: %u reviewed active species, %u ground/%u water/%u sky/%u spatial passenger estimates, %u noncarriers; 65536 lookup IDs checked\n",count,ground,water,sky,spatial,noncarrier);
     return 0;
 }

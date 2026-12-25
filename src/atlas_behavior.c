@@ -28,6 +28,8 @@
 #include "atlas_relations.h"
 #include "atlas_ride_trust.h"
 #include "atlas_mount.h"
+#include "atlas_spatial.h"
+#include "atlas_spatial_wildlife.h"
 // Compile the very same isolated rule exercised by the host contract.
 #include "../tools/atlas-rules/response/rule.c"
 #include "../tools/atlas-rules/claim/rule.c"
@@ -49,6 +51,8 @@ void AtlasBehavior_ResetRideTrust(void)
 {
     memset(&sRideTrust,0,sizeof(sRideTrust));
     memset(sWild.rideSprintAlarm,0,sizeof(sWild.rideSprintAlarm));
+    AtlasWildlife_ResetSpatial();
+    AtlasSpatial_Reset();
 }
 
 static void RideTrustTick(struct AtlasActorAdmissionRoster *r,const struct ObjectEvent *p)
@@ -804,6 +808,39 @@ static u8 RideAttemptMood(struct AtlasTransportResult result,bool8 calm,u8 hp)
     return FOLLOWER_EMOTION_PENSIVE;
 }
 
+/* Recheck the living individual when the player commits a remembered
+ * destination. The active spatial selector owns the sole allowed input
+ * lock. Trust consumes no additional point or request while browsing. */
+bool8 AtlasBehavior_SpatialWilling(struct AtlasActorHandle h,const struct AtlasActorSpawnKey *key)
+{
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if (!r || !key || h.slot>=ATLAS_ACTOR_ROSTER_CAPACITY || !AtlasWorld_IsActive()
+        || AtlasWorld_InCave() || AtlasSwim_Submerged() || AtlasMount_Active()
+        || (ArePlayerFieldControlsLocked()&&!AtlasSpatial_Active())
+        || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT
+        || !AtlasWildlife_SpatialSpecies(key->species))return FALSE;
+    struct AtlasActorAdmissionSlot *slot=&r->slots[h.slot];
+    struct Brain *b=&sWild.brains[h.slot];
+    struct ObjectEvent *a=AtlasField_Bound(slot);
+    struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
+    if (!p->active || !p->isPlayer || !a || slot->generation!=h.generation
+        || b->generation!=h.generation || !AtlasActor_SpawnKeyEquals(&slot->key,key)
+        || key->layer!=ATLAS_LAYER_SURFACE
+        || p->singleMovementActive || p->currentCoords.x!=p->previousCoords.x
+        || p->currentCoords.y!=p->previousCoords.y || gPlayerAvatar.tileTransitionState==T_TILE_TRANSITION
+        || sWild.running || sWild.rideSprintAlarm[h.slot] || a->singleMovementActive
+        || a->heldMovementActive || a->frozen || sRetreat[h.slot].remaining
+        || sForage.actor[h.slot].avoid || sForage.actor[h.slot].interest
+        || sRivalry[h.slot].mode || b->fear || b->noise || b->intent.priority>INTENT_ALERT
+        || AtlasField_Encounter(h.slot) || AtlasDuel_Health(key).hp!=ATLAS_FIELD_MAX_HP
+        || Distance(a->currentCoords.x-p->currentCoords.x,a->currentCoords.y-p->currentCoords.y)!=1
+        || !AtlasField_Dry(p->currentCoords.x,p->currentCoords.y)
+        || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)
+        || !AtlasField_ClearLane(a->currentCoords.x,a->currentCoords.y,
+            p->currentCoords.x-a->currentCoords.x,p->currentCoords.y-a->currentCoords.y,a,p))return FALSE;
+    return AtlasRideTrust_Points(&sRideTrust,key)>=ATLAS_RIDE_TRUST_REQUIRED;
+}
+
 // An explicit greet is not a capture or command. Action priority belongs to
 // existing care/duel handling for ordinary A; the field passes A+R as a
 // separate voluntary ride request. No target means ordinary field input.
@@ -838,7 +875,8 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
         if(!a || slot->generation!=b->generation || slot->key.layer!=layer
          || a->currentCoords.x!=tx || a->currentCoords.y!=ty)continue;
         if (distance>1 && !diving && (!skyGreeting || !AtlasField_Dry(tx,ty)
-            || !AtlasMount_CanRideSpeciesSky(slot->key.species)))continue;
+            || (!AtlasMount_CanRideSpeciesSky(slot->key.species)
+                && !AtlasWildlife_SpatialSpecies(slot->key.species))))continue;
         // Ordinary swimmer A remains dive/ascent input unless the
         // facing individual is a candidate carrier in the exact medium.
         // An explicit request can ask a nearby noncarrier for a refusal;
@@ -877,6 +915,17 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
         {
             consent=AtlasRideTrust_Request(&sRideTrust,&key,calm && v.hp==ATLAS_FIELD_MAX_HP);
             if(consent==ATLAS_RIDE_TRUST_WAIT)return TRUE;
+            // Spatial consent is separate from mounted movement: zero
+            // spatial pace is intentional, the selector supplies the
+            // exact known safe destination before any relocation.
+            if (!diving && !water && AtlasWildlife_SpatialSpecies(key.species))
+            {
+                struct AtlasActorHandle handle={.slot=i,.generation=generation};
+                if(consent==ATLAS_RIDE_TRUST_READY && AtlasBehavior_SpatialWilling(handle,&key)
+                    && AtlasSpatial_Begin(handle,&key))return TRUE;
+                if(AtlasBehavior_Owner(i,generation)==a)AtlasField_Signal(i,FOLLOWER_EMOTION_PENSIVE);
+                return TRUE;
+            }
             // Read-only fit check may explain refusal even before trust is
             // earned. Only exact individual consent authorizes commitment.
             struct AtlasTransportResult result=AtlasMount_Assess(i,generation);

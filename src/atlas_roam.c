@@ -175,6 +175,30 @@ bool8 AtlasRoam_ExcursionRelease(struct AtlasRoam *pool,struct AtlasTrack *t,s32
     return TRUE;
 }
 
+bool8 AtlasRoam_SpatialCommit(struct AtlasRoam *pool,struct AtlasTrack *t,s32 x,s32 y)
+{
+    const struct AtlasExcursionAnchor *found=FindAnchor(pool,t);
+    if (!found || (found->state!=ATLAS_EXCURSION_RESERVED_NEW && found->state!=ATLAS_EXCURSION_RESERVED_REUSE)
+        || !t->live || t->layer!=ATLAS_LAYER_SURFACE || !ValidPosition(x,y)
+        || !ValidPosition(t->x,t->y) || !Distance(t->x,t->y,x,y)
+        || Distance(t->x,t->y,x,y)>ATLAS_SPATIAL_LOCAL_RADIUS
+        || AtlasRoam_OccupiedLayer(pool,x,y,t->layer))return FALSE;
+    struct AtlasExcursionAnchor *a=&pool->excursions[found-pool->excursions];
+    t->x=a->x=x;t->y=a->y=y;
+    t->trail=t->steps=0;t->wait=ATLAS_RETRACE_TICKS;
+    t->live=FALSE;
+    a->state=ATLAS_EXCURSION_RETAINED;
+    return TRUE;
+}
+
+void AtlasRoam_SpatialArrived(struct AtlasRoam *pool,struct AtlasTrack *t)
+{
+    const struct AtlasExcursionAnchor *found=FindAnchor(pool,t);
+    if (found && found->state==ATLAS_EXCURSION_RETAINED && t->live
+        && Distance(t->x,t->y,t->homeX,t->homeY)<=6)
+        pool->excursions[found-pool->excursions]=(struct AtlasExcursionAnchor){0};
+}
+
 // Choose a replacement without changing the pool. Preserve the 50-track
 // surface budget until another layer is visited, then its original 10-track
 // residency floor. Both native actors and relocated anchors are protected.

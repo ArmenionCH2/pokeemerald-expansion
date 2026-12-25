@@ -3,6 +3,7 @@
 #include "atlas_swim.h"
 #include "atlas_behavior.h"
 #include "atlas_mount.h"
+#include "atlas_spatial.h"
 #include "atlas_duel.h"
 #include "battle_setup.h"
 #include "bike.h"
@@ -299,7 +300,7 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     if (input->pressedAButton && input->heldRideModifier)
     {
         if (AtlasBehavior_RideInteract(position.x,position.y,TRUE))
-            return FALSE;
+            return AtlasSpatial_Active();
         // A+R is an explicit carrier request on ordinary Atlas surface
         // water, even when no eligible individual is facing the swimmer.
         // Don't fall through to an unintended dive or care interaction.

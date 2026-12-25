@@ -69,6 +69,12 @@ bool8 AtlasRoam_ExcursionBegin(struct AtlasRoam *pool, struct AtlasTrack *t);
 bool8 AtlasRoam_ExcursionCancel(struct AtlasRoam *pool, struct AtlasTrack *t);
 bool8 AtlasRoam_ExcursionMove(struct AtlasRoam *pool, struct AtlasTrack *t, s32 x, s32 y);
 bool8 AtlasRoam_ExcursionRelease(struct AtlasRoam *pool, struct AtlasTrack *t, s32 x, s32 y);
+/* Distinct non-cardinal receipt after verified spatial consent, exact memory,
+ * safe arrival and native retirement. Never records an inferred trail.
+ * Arrival reservation stays retained until native re-admission succeeds. */
+#define ATLAS_SPATIAL_LOCAL_RADIUS 24
+bool8 AtlasRoam_SpatialCommit(struct AtlasRoam *pool,struct AtlasTrack *track,s32 x,s32 y);
+void AtlasRoam_SpatialArrived(struct AtlasRoam *pool,struct AtlasTrack *track);
 void AtlasRoam_Step(struct AtlasRoam *pool, struct AtlasTrack *track, bool8 awake,
                     unsigned elapsed, AtlasRoamPermit permit, void *context);
 struct AtlasTrack *AtlasRoam_Next(struct AtlasRoam *pool);

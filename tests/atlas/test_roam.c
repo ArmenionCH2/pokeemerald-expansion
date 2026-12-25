@@ -298,12 +298,54 @@ static void CheckExcursionBoundary(void)
     printf("PASS %u seam/pole/48-tile excursion boundary checks\n",checks);
 }
 
+static void CheckSpatialRelocation(void)
+{
+    struct AtlasRoam pool={0};
+    struct AtlasActorSpawnKey key=Birth(ATLAS_WORLD_WIDTH-2);
+    struct AtlasTrack *t=AtlasRoam_Attach(&pool,&key,key.worldX,0);
+    struct AtlasActorSpawnKey other=Birth(4);
+    assert(t && AtlasRoam_Attach(&pool,&other,4,0));
+    assert(!AtlasRoam_SpatialCommit(&pool,t,1,0)); // no reservation
+    assert(AtlasRoam_ExcursionBegin(&pool,t));
+    struct AtlasRoam snapshot=pool;
+    assert(!AtlasRoam_SpatialCommit(&pool,t,4,0)); // occupied
+    assert(!AtlasRoam_SpatialCommit(&pool,t,-1,0)); // noncanonical
+    assert(!AtlasRoam_SpatialCommit(&pool,t,100,0)); // beyond local envelope
+    assert(!AtlasRoam_SpatialCommit(&pool,t,1,ATLAS_WORLD_HALF_HEIGHT));
+    assert(!AtlasRoam_ExcursionMove(&pool,t,1,0)); // sky/ground still cardinal
+    assert(!memcmp(&pool,&snapshot,sizeof(pool)));
+    assert(AtlasRoam_ExcursionCancel(&pool,t));
+    assert(!AtlasRoam_ExcursionTracked(&pool,t));
+    assert(AtlasRoam_ExcursionBegin(&pool,t));
+    assert(AtlasRoam_SpatialCommit(&pool,t,1,0));
+    assert(!t->live && t->x==1 && t->y==0 && !t->trail && !t->steps);
+    assert(AtlasRoam_ExcursionTracked(&pool,t) && !AtlasRoam_ExcursionActive(&pool,t));
+    assert(!AtlasRoam_CanAttach(&pool,&key,key.worldX,key.worldY));
+    assert(AtlasRoam_Find(&pool,&key)==t && AtlasRoam_CanAttach(&pool,&key,1,0));
+    assert(AtlasRoam_Attach(&pool,&key,1,0)==t);
+    AtlasRoam_SpatialArrived(&pool,t);
+    assert(!AtlasRoam_ExcursionTracked(&pool,t));
+    struct AtlasActorSpawnKey retained=AtlasRoam_Key(&pool,t);
+    assert(AtlasActor_SpawnKeyEquals(&retained,&key));
+    assert(AtlasRoam_ExcursionBegin(&pool,t) && AtlasRoam_SpatialCommit(&pool,t,20,0));
+    assert(AtlasRoam_Attach(&pool,&key,20,0)==t);
+    AtlasRoam_SpatialArrived(&pool,t);
+    assert(AtlasRoam_ExcursionTracked(&pool,t)); // outlying territory retained
+    memset(&pool,0,sizeof(pool));
+    key.layer=ATLAS_LAYER_UNDERWATER;t=AtlasRoam_Attach(&pool,&key,key.worldX,0);
+    assert(t && AtlasRoam_ExcursionBegin(&pool,t));
+    assert(!AtlasRoam_SpatialCommit(&pool,t,1,0));
+    assert(AtlasRoam_ExcursionCancel(&pool,t));
+    puts("PASS spatial relocation reservation, wrap, occupied/out-of-range rejection, exact detached identity, no inferred trail and native re-admission");
+}
+
 int main(void)
 {
     CheckLayerPool();
     CheckExcursions();
     CheckDiveRetirement();
     CheckExcursionBoundary();
+    CheckSpatialRelocation();
     Crowd();
     struct AtlasRoam pool = {0};
     struct AtlasActorSpawnKey key = Birth(-1);

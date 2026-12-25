@@ -108,12 +108,15 @@ static uint32_t symbol(const char *name)
         }
     fprintf(stderr,"missing symbol %s\n",name);abort();
 }
+static bool8 spatialObserveFrames;
+static void spatialObserveFrame(void);
 static void frames(unsigned keys,unsigned count)
 {
     core->setKeys(core,keys);
     while(count--)
     {
         core->runFrame(core);elapsedFrames++;
+        if(spatialObserveFrames)spatialObserveFrame();
         if(caveDiscoveryObserved)mapObserveCaveFrame();
         if(profilingGeneration)
         {
@@ -3745,6 +3748,7 @@ presentationReport:;
 #include "emulator_transport_water.inc"
 #include "emulator_transport_dive.inc"
 #include "emulator_transport_sky.inc"
+#include "emulator_transport_spatial.inc"
 #include "emulator_terrain_richness.inc"
 #include "emulator_mountain_caves.inc"
 #include "emulator_transitions.inc"
@@ -3814,6 +3818,7 @@ int main(int argc,char **argv)
     int caveTourMode=argc==4 && !strcmp(argv[3],"--caves");
     int terrainLandVisual=argc==4 && !strcmp(argv[3],"--terrain-land-visual");
     int terrainWaterVisual=argc==4 && !strcmp(argv[3],"--terrain-water-visual");
+    int transportSpatial=argc==4 && !strcmp(argv[3],"--transport-spatial");
     int transportSkyWater=argc==4 && !strcmp(argv[3],"--transport-sky-water");
     int transportSky=transportSkyWater||(argc==4 && !strcmp(argv[3],"--transport-sky"));
     int transportDive=argc==4 && !strcmp(argv[3],"--transport-dive");
@@ -3848,10 +3853,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || transportWater || transportDive || transportSky || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || transportWater || transportDive || transportSky || transportSpatial || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=transportSkyWater ? 1744718405000LL : transportSky ? 1744718479000LL : (transportGround || transportWater || transportDive || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=transportSkyWater ? 1744718405000LL : (transportSky || transportSpatial) ? 1744718479000LL : (transportGround || transportWater || transportDive || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
         if(waterfallVisual||gorgeVisual||elevatedVisual||caveLandformVisual||mountainBiome||waterPolish||coastMorph||groveVisual||terrain54Visual)
         {
             const char *rtc=getenv(terrain54Visual?"ATLAS_TERRAIN54_RTC":groveVisual?"ATLAS_GROVE_RTC":beachVisual?"ATLAS_BEACH_RTC":coastMorph?"ATLAS_COAST_MORPH_RTC":waterPolish?"ATLAS_WATER_POLISH_RTC":mountainBiome?"ATLAS_MOUNTAIN_BIOME_RTC":caveLandformVisual?"ATLAS_CAVE_LANDFORM_RTC":elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
@@ -3956,6 +3961,7 @@ int main(int argc,char **argv)
     if(terrainTransitions){int result=terrainTransitionsTour();core->deinit(core);return result;}
     if(mountainCaveVisual){int result=mountainCaveVisualTour();core->deinit(core);return result;}
     if(terrainLandVisual||terrainWaterVisual){int result=terrainLandVisual?terrainLandVisualTour():terrainWaterVisualTour();core->deinit(core);return result;}
+    if(transportSpatial){int result=transportSpatialTour();core->deinit(core);return result;}
     if(transportSky){int result=transportSkyTour(transportSkyWater);core->deinit(core);return result;}
     if(transportDive){int result=transportDiveTour();core->deinit(core);return result;}
     if(transportWater){int result=transportWaterTour();core->deinit(core);return result;}

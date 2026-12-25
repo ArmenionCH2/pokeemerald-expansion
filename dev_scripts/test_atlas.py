@@ -14,6 +14,7 @@ groups = {
     'group actor_identity': ['group'],
     'transport': ['transport', 'mount_motion'],
     'actor_identity ride_trust': ['ride_trust'],
+    'actor_identity spatial_memory': ['spatial_memory'],
     'transport_profile transport': ['transport_profile'],
     ' '.join(world)+' cave transport_terrain': ['transport_terrain'],
     'vitals': ['vitals'],
@@ -90,6 +91,7 @@ for modules, cases in groups.items():
         print('PASS:', case, flush=True)
 subprocess.run(['python3', str(R / 'tests/atlas/test_object_script.py')], cwd=R, check=True)
 subprocess.run(['python3', str(R / 'tests/atlas/test_sky_native_space.py')], cwd=R, check=True)
+subprocess.run(['python3', str(R / 'tests/atlas/test_spatial_selector.py')], cwd=R, check=True)
 subprocess.run(['python3', str(R / 'tests/atlas/test_native_assets.py')], cwd=R, check=True)
 
 subprocess.run(['python3', str(R / 'tests/atlas/test_emulator_lock.py')], cwd=R, check=True)

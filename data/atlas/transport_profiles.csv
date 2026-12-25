@@ -43,3 +43,6 @@ ONIX,10,88,0,GROUND,NONE,1,1,0,0,0,0,Gen1 Dex describes directional tunneling; n
 EXCADRILL,6,9,0,GROUND,NONE,1,1,0,0,0,0,Gen5 Dex describes underground tunnels; existing surface self movement only and no new dig travel or terrain edit.
 NUMEL,5,9,0,GROUND,NONE,1,1,0,0,0,0,Gen3 Dex describes carrying a load of 220 pounds but boiling magma hump; passenger support not reviewed.
 TORKOAL,7,10,0,GROUND,NONE,1,1,0,0,0,0,Gen3 Dex coal energy; no passenger support inferred from shell or fire affinity.
+NATU,2,3,0,SPATIAL,NONE,0,0,0,0,0,0,Current Gen9 level-up learns Teleport at 10; tiny self-only spatial capability; passenger capacity intentionally unreviewed.
+XATU,6,10,850,SPATIAL,SPATIAL,0,0,0,0,0,0,Current Gen9 level-up learns Teleport at 1; mystic future sight and mature body motivate authored transported-load limit of 85kg; never literal physical strength or canonical passenger claim.
+CLAYDOL,10,10,0,SPATIAL,NONE,0,0,0,0,0,0,Current Gen9 level-up learns Teleport at 1; source lore describes psychic levitation; self-only spatial capability with passenger transport unreviewed.

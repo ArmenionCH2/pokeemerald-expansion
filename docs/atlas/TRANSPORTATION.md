@@ -755,3 +755,132 @@ checks. The earlier non-quiet candidate also passed broad smoke
 (266 PASS, 27 saves/Continues; seed-dependent opportunities differ).
 Both final combined native sky tours reran successfully on the exact
 quiet ROM. CI runs both tours using ordinary native game inputs.
+
+## Local remembered spatial carrying (Gen54 transport increment)
+
+This is the first gameplay teleport adapter, not a GEO shortcut or a
+global fast-travel system. The existing native transport policy treats
+SPATIAL success as a nonblocked zero-pace result. The active 500 roster
+was audited against current native Gen9 level-up Teleport data: Natu,
+Xatu and Claydol qualify as reviewed spatial self profiles. Only Xatu
+has a reviewed *gameplay estimate* for passenger transport (850hg
+transported load, not canonical muscle strength). Natu/Claydol
+self-teleport is profile data only; no autonomous teleport AI is
+implemented by this increment. The 18-byte profile ABI is unchanged.
+
+Individual memory is 396 bytes: four full immutable world/seed/version/
+birth/species/layer keys, four exact observed places each. The initial
+strength is four; every 3600 unlocked active wildlife ticks reduces
+strength by one. Genuine departure beyond two tiles and return to
+the exact remembered tile reinforces by four, capped at 15; stationary
+observation does not refresh familiarity. Place spacing is at least
+four Manhattan tiles. Weaker new observations cannot displace stronger
+familiar locations. Expiry and bounded eviction are independent of
+the player's permanent map history, pins and discovery. A native
+settled, genuinely owned, surface passenger-capable Pokémon on an
+exact ready passable dry pad is the only source of memories in this
+increment. No inferred home, player position, GEO result, offscreen
+prediction or intervening teleport path is treated as a visit.
+Cave and paused/unloaded field time do not advance this active
+wildlife clock. Memory and consent survive ordinary native culling
+within a session, not cold Continue.
+
+Ordinary A greets a reviewed spatial carrier from a clear cardinal lane
+within three tiles, under the existing calm/settlement criteria. R+A
+requires adjacency, three separately earned trust points, healthy
+willing exact individual and no current encounter. The in-field
+selector locks the existing field, displays up to four nearby safe
+remembered locations with direction/distance and strength, supports
+up/down, A confirmation and B cancellation. The opening R+A gesture
+must be released before confirmation. Empty memories show an empty
+state rather than inventing a destination. Every row is independently
+revalidated against its key, original memory slot and exact
+coordinates, current ready native dry collision/elevation, flat
+adjacent player pad, same medium, actual actor current/previous
+occupancy, detached resident occupancy, profile physical limits and
+the original source's exact live ownership/willingness.
+
+The destination is the **companion's actual personally observed tile**;
+the player arrives on a verified adjacent dry tile, at least three
+tiles from departure. First increment is local, both cells on the
+currently verified loaded grid and companion jump at most 24 Manhattan
+tiles. There are no arbitrary coordinates, underground/underwater
+teleports, automatic party travel, cross-world or unvisited destinations.
+A separate non-cardinal relocation receipt uses the existing reservation to protect the exact
+resident; ordinary walking/mount excursion movement retains its
+cardinal contract. Native retirement must succeed before the detached
+resident is relocated at the remembered tile; no synthetic birth or
+trail is created. Priority admission after the native reload attempts
+the same resident before it can wander, including adjacent arrival,
+with bounded retries; failure keeps the last committed relocated
+record, does not invent a replacement. Confirmation and warp execute
+in the next CB1 field input boundary, never from old-map RunTasks;
+therefore old native actors cannot be reconciled against a new save/
+stream origin. Cancellation changes no position or trust points.
+Cold Continue clears the transient menu, memories and trust without
+changing the save structure.
+
+Host: 12,000 randomized spatial memory transitions plus deterministic
+decay, reinforcement, eviction, seam, invalid identity/version/layer
+and malformed-coordinate checks passed. Exact pure spatial profile
+gates (known verified dry destination, payload, clearance/support,
+zero pace, self-only refusals), 47 reviewed profiles and 65,536 lookup
+IDs passed. Relocation reservation, collision/occupancy/range and
+surface layer refusal, dateline relocation without inferred trail,
+same-key detach/reattach and retained anchor tests passed. Extracted
+native selector tests passed 1,200 controlled cases, including exact
+pad, coordinates, adjacent pair, list formation, stale memory,
+failed relocation, cancel and CB1 pending transaction.
+
+Actual native qualification: the hardened exact ROM SHA256
+`ae0072d6c728d7694c7ea9ff30f4d915c6f205563ccdc1b6570e8b2684a334a8`,
+ELF `e365f7bac861a8f2d1d6f8a769023a4cdf8dc03c9f88150f722cf9d52730d388`.
+EWRAM 259608/262144 (+520 bytes); IWRAM 28752/32768 (-8);
+ROM 27131544/33554432 (+8944 bytes vs sky carrying).
+All 500 species (428 land,72 aquatic) and the exact linked selector
+memberships remain intact.
+
+Fixed RTC1744718479000, Gen54 seed1704718496, ordinary Low Hills GEO43
+visit5 landing(25464308,3617524), original bold Xatu birth
+(25464309,3617522), resident4. Native actual settled observations
+recorded distinct sites including (25464310,3617519) and
+(25464310,3617515); the independently walked player-only location
+(25464320,3617516) did not enter the Xatu's memories. An independent
+same-species resident19 did not share the chosen memory. The distant
+R+A and adjacent one-point request refused; three separate quiet
+range3 A greetings earned consent. Real selector listed the exact
+observed (25464309,3617522), strength3 from initial4 after active
+decay, with verified adjacent player pad(25464309,3617523).
+Cancellation preserved source/player/trust. Confirming via actual
+A transported the original resident4, native generation12→15,
+with actual hardware OAM visible at remembered tile after four
+neutral frames. Player arrived at the listed adjacent pad; ordinary
+walking resumed. Save0→1 and cold Continue22.201s restored exact
+terrain, position, seed and flash, and cleared transient memory
+and trust. No injected native game state, no hidden teleports
+in the test; ordinary GEO used only to reach the natural test habitat.
+No physical GBA test yet.
+
+The initial real run proved memory observations but lost the roaming
+target after the player-only trip; observer now follows its last
+actually witnessed location rather than pretending a mobile animal
+stays at its birth site. The subsequent pre-hardening gameplay route
+passed. Source review identified that invoking map reload inside
+RunTasks could mix new coordinates with old native actors before
+camera/wildlife publication. Hardened CB1 transaction and strict
+native pad revalidation repeated the actual route successfully.
+
+Final strict native Xatu observer also verified the selected memory was
+genuinely departed, followed by same-individual native arrival
+reinforcement strength3→7, visits1→2 and departure reset. Decay4→3
+occurred without an extra visit. A separate Xatu did not inherit
+the selected memory or ride consent. Only one currently safe menu
+row was available on this natural route; multiple selectable rows
+are qualified by controlled host cases, not yet naturally observed.
+
+Exact hardened-ROM broader regression completed with 278 PASS receipts
+(including ARM observer ABI), 30 saves and 30 cold Continue checks on
+fixed RTC1744718405000; last taiga Continue25.298s. Existing historical
+ground, native ramp, surface-water, submerged ride, ordinary dive,
+underwater ecosystem, Corviknight tree flight and Yanmega river flight
+all passed on the same ROM. CI includes the spatial native tour.

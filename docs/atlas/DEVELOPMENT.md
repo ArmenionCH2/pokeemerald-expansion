@@ -83,6 +83,18 @@ landing refusals, exact identity release and save/Continue passed.
 No additional linked runtime RAM or saved fields. Braviary and outdoor
 airspace policy are host/source qualified; physical hardware untested.
 
+## Transportation: individual remembered spatial travel
+
+The Gen54 local spatial adapter adds bounded exact individual visited-place
+memory with gradual decay and genuine repeat reinforcement, plus the
+trusted Xatu in-field selector. See [remembered spatial carrying and
+acceptance](TRANSPORTATION.md#local-remembered-spatial-carrying-gen54-transport-increment).
+Natural Xatu memory from native walking, player-only exclusion, consent,
+real safe arrival preserving the exact Xatu, cancellation, and cold
+Continue passed on the hardened ARM ROM. No saved fields or global map
+reveal. Long-distance travel, permanent companion memory, autonomous self
+teleport and portals are separate future work.
+
 ## Checking premade tile groups
 
 Before assigning an Atlas terrain role, inspect a premade map at gameplay
