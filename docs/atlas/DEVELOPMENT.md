@@ -43,6 +43,16 @@ production birth geography. The [specialized habitat guide](SPECIALIZED_HABITATS
 documents the five-species volcanic overlay and its deterministic fallback.
 Use the actual-world selector for geographic proofs, not the worldless basin API.
 
+## Transportation: native mounted climbing
+
+The Gen54 transport increment adds real reciprocal native ramp movement
+to voluntary ground riding, without changing geographic or save versions.
+See [implementation and native acceptance](TRANSPORTATION.md#mounted-native-ramps-gen54-transport-increment)
+and the [next surface-water integration audit](TRANSPORT_TRANSITIONS.md#surface-water-integration-audit-gen54).
+The exact current native Stantler ramp, solid-cliff refusal, same-identity
+release and cold Continue passed; physical GBA hardware remains untested.
+No extra runtime RAM.
+
 ## Checking premade tile groups
 
 Before assigning an Atlas terrain role, inspect a premade map at gameplay

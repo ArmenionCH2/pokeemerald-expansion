@@ -1,0 +1,138 @@
+#include "global.h"
+#include "atlas_mount_motion.h"
+#include <assert.h>
+#include <stdio.h>
+
+static const struct AtlasTransportBody sRider={14,4,3,450};
+static const unsigned sReady=ATLAS_TRANSPORT_READ_VALID|ATLAS_TRANSPORT_READ_DRY
+    |ATLAS_TRANSPORT_READ_FLOOR_KNOWN|ATLAS_TRANSPORT_READ_CORRIDOR_KNOWN;
+
+static struct AtlasTransportProfile Profile(unsigned traction)
+{
+    return (struct AtlasTransportProfile){.heightDm=14,.widthDm=7,.lengthDm=16,
+        .massHg=712,.carryHg=850,.abilities=ATLAS_TRANSPORT_GROUND,
+        .carryModes=ATLAS_TRANSPORT_GROUND,.traction=traction,.groundPace=2};
+}
+
+static void Blocked(struct AtlasTransportResult r,s8 grade,u16 reason)
+{
+    assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && !grade);
+    assert(r.reaction==ATLAS_TRANSPORT_REACTION_STOP && (r.reasons&reason));
+}
+
+static unsigned Policy(void)
+{
+    unsigned cases=0;
+    // Every possible native readout flag combination, signed grade,
+    // corridor width and traction from low to sure-footed. Independent
+    // expected admission uses the defined gate semantics, not art IDs.
+    for (unsigned flags=0;flags<4096;flags++)
+    for (int incline=-2;incline<=2;incline++)
+    for (unsigned width=0;width<5;width++)
+    for (unsigned traction=0;traction<4;traction++)
+    {
+        struct AtlasTransportProfile p=Profile(traction);
+        struct AtlasTransportReadout read={.flags=flags,.grade=incline,.corridorWidth=width};
+        bool8 gradeKnown=!!(flags&ATLAS_TRANSPORT_READ_GRADE_KNOWN);
+        bool8 levelKnown=!!(flags&ATLAS_TRANSPORT_READ_LEVEL_MODEL);
+        bool8 hazard=!!(flags&(ATLAS_TRANSPORT_READ_BLOCKED|ATLAS_TRANSPORT_READ_CAVE
+                       |ATLAS_TRANSPORT_READ_SWIM|ATLAS_TRANSPORT_READ_FORD|ATLAS_TRANSPORT_READ_ICE));
+        unsigned magnitude=incline<0?-incline:incline;
+        bool8 allowed=(flags&sReady)==sReady && !hazard && (gradeKnown||levelKnown)
+                      && (gradeKnown||!incline) && magnitude<=1 && magnitude<=traction
+                      && width>=1 && width<=3;
+        s8 receipt=99;
+        struct AtlasTransportResult r=AtlasMount_GroundPolicy(&sRider,&p,&read,&receipt);
+        assert(allowed==(r.state!=ATLAS_TRANSPORT_BLOCKED));
+        assert(receipt==(allowed?incline:0));
+        assert((!!r.pace)==allowed);
+        if (allowed)
+        {
+            bool8 marginal=incline && magnitude==traction;
+            // A 7dm body in a 10dm lane and 450hg rider on an 850hg
+            // capacity are below their respective 75% strain thresholds.
+            assert(r.state==(marginal?ATLAS_TRANSPORT_IMPRACTICAL:ATLAS_TRANSPORT_COMFORTABLE));
+            assert(r.reasons==(marginal?ATLAS_TRANSPORT_REASON_INCLINE_MARGIN:0));
+            assert(r.pace==(marginal?1:2));
+            assert(r.reaction==(marginal?ATLAS_TRANSPORT_REACTION_STRAIN:ATLAS_TRANSPORT_REACTION_READY));
+        }
+        else assert(r.reaction==ATLAS_TRANSPORT_REACTION_STOP);
+        r=AtlasMount_GroundPolicy(&sRider,&p,&read,NULL);
+        assert((r.state!=ATLAS_TRANSPORT_BLOCKED)==(allowed&&!incline));
+        cases+=2;
+    }
+    struct AtlasTransportProfile p=Profile(3);
+    struct AtlasTransportReadout read={.flags=sReady|ATLAS_TRANSPORT_READ_GRADE_KNOWN,.grade=1,.corridorWidth=1};
+    s8 receipt=99;
+    p.widthDm=11;
+    struct AtlasTransportResult r=AtlasMount_GroundPolicy(&sRider,&p,&read,&receipt);
+    Blocked(r,receipt,ATLAS_TRANSPORT_REASON_CLEARANCE);
+    read.corridorWidth=2;
+    r=AtlasMount_GroundPolicy(&sRider,&p,&read,&receipt);
+    assert(r.state!=ATLAS_TRANSPORT_BLOCKED && receipt==1);
+    p.carryHg=449;
+    r=AtlasMount_GroundPolicy(&sRider,&p,&read,&receipt);
+    Blocked(r,receipt,ATLAS_TRANSPORT_REASON_OVERLOAD);
+    p.carryHg=0;p.carryModes=0;
+    r=AtlasMount_GroundPolicy(&sRider,&p,&read,&receipt);
+    Blocked(r,receipt,ATLAS_TRANSPORT_REASON_CAPABILITY);
+    r=AtlasMount_GroundPolicy(&sRider,&p,NULL,&receipt);
+    Blocked(r,receipt,ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    return cases+5;
+}
+
+static unsigned Motion(void)
+{
+    const s8 rise[]={0,0,1,1,0,-1,-2,-3,-4,-4,-4,-3,-2,-1,-1,0,0};
+    const s8 fall[]={0,0,-1,-1,-1,0,0,1,2,3,3,2,1,0,-1,0,0};
+    unsigned cases=0;
+    // Native action fields may belong to a different action at touchdown
+    // or cancellation. In particular stale negative offsets cannot leak
+    // into a later ordinary stride or be accidentally applied twice.
+    for (unsigned action=0;action<256;action++)
+    for (int step=-1;step<=3;step++)
+    for (int grade=-2;grade<=2;grade++)
+    for (int pixels=-1;pixels<=17;pixels++)
+    {
+        bool8 valid=action>=MOVEMENT_ACTION_WALK_SLOW_STAIRS_DOWN
+                    && action<=MOVEMENT_ACTION_WALK_SLOW_STAIRS_RIGHT
+                    && step==1 && pixels>=0 && pixels<16;
+        s8 expected=valid?(grade==1?rise[pixels]:grade==-1?fall[pixels]:0):0;
+        assert(AtlasMount_ClimbOffset(action,step,grade,pixels)==expected);
+        cases++;
+    }
+    for (unsigned action=MOVEMENT_ACTION_WALK_SLOW_STAIRS_DOWN;
+         action<=MOVEMENT_ACTION_WALK_SLOW_STAIRS_RIGHT;action++)
+    for (int grade=-1;grade<=1;grade+=2)
+    {
+        unsigned pixels=0, ticks=0;
+        s16 rider=-12;
+        while (pixels<16)
+        {
+            unsigned before=pixels;
+            if (grade<0 || AtlasClimb_Advance(ticks))pixels++;
+            ticks++;
+            // Apply native additive progression followed by the mount's
+            // absolute projection. It must preserve the same native Y2
+            // plus the rider seat height, even through paused ascent ticks.
+            rider+=AtlasClimb_Offset(grade,pixels)-AtlasClimb_Offset(grade,before);
+            s8 carrier=AtlasMount_ClimbOffset(action,pixels==16?2:1,grade,pixels);
+            assert(rider==carrier-12);
+            rider=carrier-12;
+            // Unexpected carrier retirement releases only the seat height;
+            // native cancellation can then undo the still-present offset.
+            assert(carrier-AtlasClimb_Offset(grade,pixels)==0);
+            cases++;
+            assert(ticks<=27);
+        }
+        assert(ticks==(grade>0?27:16) && rider==-12);
+    }
+    return cases;
+}
+
+int main(void)
+{
+    unsigned policy=Policy(), motion=Motion();
+    printf("mount motion: %u checked terrain/traction/boarding gates; %u native stair offset/action/cadence checks\n",policy,motion);
+    return 0;
+}

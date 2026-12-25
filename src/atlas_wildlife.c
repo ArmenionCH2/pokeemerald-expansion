@@ -215,7 +215,8 @@ bool8 AtlasWildlife_MountPosition(const struct AtlasActorSpawnKey *key)
     bool8 cardinal=(action>=MOVEMENT_ACTION_WALK_NORMAL_DOWN && action<=MOVEMENT_ACTION_WALK_NORMAL_RIGHT)
         || (action>=MOVEMENT_ACTION_WALK_FAST_DOWN && action<=MOVEMENT_ACTION_WALK_FAST_RIGHT)
         || (action>=MOVEMENT_ACTION_WALK_FASTER_DOWN && action<=MOVEMENT_ACTION_WALK_FASTER_RIGHT)
-        || (action>=MOVEMENT_ACTION_RIDE_WATER_CURRENT_DOWN && action<=MOVEMENT_ACTION_RIDE_WATER_CURRENT_RIGHT);
+        || (action>=MOVEMENT_ACTION_RIDE_WATER_CURRENT_DOWN && action<=MOVEMENT_ACTION_RIDE_WATER_CURRENT_RIGHT)
+        || (action>=MOVEMENT_ACTION_WALK_SLOW_STAIRS_DOWN && action<=MOVEMENT_ACTION_WALK_SLOW_STAIRS_RIGHT);
     s32 gx,gy;
     if (!AtlasDiscovery_OccupiedTile(p->previousCoords.x,p->previousCoords.y,
         p->currentCoords.x,p->currentCoords.y,sx,sy,cardinal,

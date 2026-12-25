@@ -3752,7 +3752,8 @@ int main(int argc,char **argv)
     int caveTourMode=argc==4 && !strcmp(argv[3],"--caves");
     int terrainLandVisual=argc==4 && !strcmp(argv[3],"--terrain-land-visual");
     int terrainWaterVisual=argc==4 && !strcmp(argv[3],"--terrain-water-visual");
-    int transportGround=argc==4 && !strcmp(argv[3],"--transport-ground");
+    int transportRamp=argc==4 && !strcmp(argv[3],"--transport-ramp");
+    int transportGround=argc==4 && (!strcmp(argv[3],"--transport-ground")||transportRamp);
     int habitatVolcano=argc==4 && !strcmp(argv[3],"--habitat-volcano");
     int mapV2Fixture=argc==4 && !strcmp(argv[3],"--map-v2-continue-fixture");
     int waterFood=argc==4 && !strcmp(argv[3],"--water-food");
@@ -3889,7 +3890,7 @@ int main(int argc,char **argv)
     if(terrainTransitions){int result=terrainTransitionsTour();core->deinit(core);return result;}
     if(mountainCaveVisual){int result=mountainCaveVisualTour();core->deinit(core);return result;}
     if(terrainLandVisual||terrainWaterVisual){int result=terrainLandVisual?terrainLandVisualTour():terrainWaterVisualTour();core->deinit(core);return result;}
-    if(transportGround){int result=transportGroundTour();core->deinit(core);return result;}
+    if(transportGround){int result=transportGroundTour(transportRamp);core->deinit(core);return result;}
     if(habitatVolcano){int result=volcanoHabitatTour();core->deinit(core);return result;}
     if(mapV2Fixture){mapV2ContinueFixture(sav1);core->deinit(core);return 0;}
     if(rally){int result=rallyTour(rallyFixture);core->deinit(core);return result;}

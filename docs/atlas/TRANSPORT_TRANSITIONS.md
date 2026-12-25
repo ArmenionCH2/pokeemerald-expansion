@@ -1,13 +1,14 @@
-# Next transportation transitions (design, not implemented)
+# Transportation transitions: native ramps and next domains
 
-Baseline examined: master 7b02196c; existing property-driven transport and
-ground-riding pilot in [TRANSPORTATION.md](TRANSPORTATION.md). Long ground
-travel/lifecycle changes are a separate integration batch. Do not infer
-playable climbing, swimming mounts, or fish flailing from the pure profiles.
+Historical design baseline: master 7b02196c. The shared property-driven
+transport and extended ground excursions are in [TRANSPORTATION.md](TRANSPORTATION.md).
+The ramp implementation below extends those excursions without changing
+world generation or saves. Water, sky, and self-locomotion proposals remain
+separate; do not infer gameplay from pure profiles.
 
 ## Climb first: ordinary native walkable ramps
 
-Today `src/atlas_mount.c:GroundResult` rejects every nonzero known
+At the design baseline, `src/atlas_mount.c:GroundResult` rejected every nonzero known
 grade even though `AtlasTransport_Evaluate` already distinguishes
 traction failure and incline strain. `src/atlas_transport_terrain.c`
 requires a ready, exact loaded tile and reads actual native grade;
@@ -38,13 +39,14 @@ authorize crossing a blocked face. Other unsupported art (including
 the separate pass-floor detail IDs) keeps its existing behavior. Saved
 world generations 35 and earlier retain their original grade contract.
 
-The mounted and wildlife movement adapters still refuse nonzero native
-grades pending their own verified animation and collision integration.
+Before the mounted-ramp increment, both mounted and wildlife movement
+adapters refused nonzero native grades. Autonomous wildlife still uses that
+conservative policy.
 Consequently some newly classified dune paths are now conservatively
 avoided by wildlife. Flat traversable regions are not proof of universal
 animal or mounted mobility.
 
-Proposed increment:
+Original integration plan:
 
 1. Retain the existing side-effect-free native collision check;
    distinguish known +/-1 ramp from verified level model. Reject unknown,
@@ -140,6 +142,36 @@ it must preserve orientation, occupancy and exact identity and refuse
 invalid terrain without repositioning either participant. No automatic
 land-to-water carrier switch from current reviewed data.
 
+### Surface-water integration audit (Gen54)
+
+The existing pin/excursion ownership is surface-layer and medium-agnostic.
+It can retain the exact same individual across streaming. Do not create a
+second aquatic ownership system. Floatzel has an authored 8dm body width,
+1m draft, 110kg passenger capacity and pace 3, with a native 32x32
+overworld sprite. Prior presentation receipts prove a compatible actor
+sheet, not a natural water ride.
+
+* Read both wet endpoints and the perpendicular ready-water stencil.
+  Keep side depths as measurements rather than counts independent of
+  carrier draft. Ordinary water retains its raw walk-collision bit; the
+  exact native swim exception is required, not general collision bypass.
+* The existing mount session has padding before its origin coordinates
+  that may hold a mode without increasing its 28-byte budget. The same
+  mode-aware feasibility policy should govern boarding, movement and
+  release. Exact surface habitat and vacancy checks still apply.
+* Ordinary A greeting on water must not steal the existing dive action
+  when no eligible adjacent aquatic individual is present. R+A can
+  explicitly request boarding. Preserve consent for the exact resident.
+* Swim presentation runs before the mount update, after native animation.
+  On entering water riding, restore the native trainer frame once and
+  relinquish swim-frame ownership; on leaving, ordinary swim graphics
+  and stroke state must resume. An active water rider cannot dive.
+* Preserve the original safety contract: failed dismount retains the
+  individual, sprite and rider; menu/save opens only after safe release.
+  Natural Floatzel board, wet strides, forbidden dry/ford/rapids,
+  identity-preserving release, normal swimming, return ashore, and cold
+  Continue are the next acceptance route.
+
 ## Organically weak self locomotion
 
 `EvaluateSelf` correctly does not require passenger capacity.
@@ -165,5 +197,5 @@ identity and collision authoritative. Measure a bounded flail motion
 and energy/condition effects in actual native play before calling it
 implemented.
 
-No profile, native runtime, generation or save edits are made by this
-design note. Verification is source audit only.
+The surface-water and self-locomotion sections remain design-only. Native
+water/sky/spatial travel is not implemented by the mounted-ramp increment.

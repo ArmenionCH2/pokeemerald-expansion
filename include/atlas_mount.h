@@ -13,9 +13,11 @@ struct AtlasTransportResult AtlasMount_Assess(unsigned slot, u32 generation);
 struct AtlasTransportResult AtlasMount_Try(unsigned slot, u32 generation);
 bool8 AtlasMount_Active(void);
 bool8 AtlasMount_Dismount(void);
-/* Returns 0 for a refused step; otherwise the validated native pace.
+/* Returns 0 for a refused step; otherwise the validated native flat pace.
+ * An accepted signed native grade (+1/-1) selects the normal stair action
+ * instead of the flat pace. Zero on refusal and on accepted level ground.
  * Called before any move setup, after the ordinary stream/collision gate. */
-u8 AtlasMount_Step(u8 direction);
+u8 AtlasMount_Step(u8 direction,s8 *grade);
 void AtlasMount_Update(void);
 void AtlasMount_OnNativeClear(void);
 

@@ -1882,15 +1882,18 @@ static void OverworldBasic(void)
 {
     ScriptContext_RunScript();
     RunTasks();
+    // Sprite motion, camera rebasing, mounted presentation and the OAM
+    // buffer belong to one field publication. Native observers must not
+    // mistake an interrupted update for a committed sprite mismatch.
+    sAtlasCameraUpdating = TRUE;
     AnimateSprites();
     AtlasWorld_Tick();
     AtlasLocation_Tick();
-    sAtlasCameraUpdating = TRUE;
     CameraUpdate();
     AtlasWildlife_Tick();
-    sAtlasCameraUpdating = FALSE;
     UpdateCameraPanning();
     BuildOamBuffer();
+    sAtlasCameraUpdating = FALSE;
     UpdatePaletteFade();
     UpdateTilesetAnimations();
     DoScheduledBgTilemapCopiesToVram();

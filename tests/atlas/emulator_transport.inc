@@ -311,7 +311,205 @@ static unsigned mountTestHoldSouth(uint32_t mount,uint32_t pin,unsigned resident
     printf("PASS sustained SOUTH D-pad: four consecutive native strides, four exact pin receipts, no duplication\n");
     return commits;
 }
-static int transportGroundTour(void)
+
+/* Independent natural plateau witness in Generation 54. The host stream
+ * survey established exact rock-floor grade and adjacent cliff words.
+ * This observer merely reads terrain and uses real native keys. */
+static bool mtRampRing(int wx,int wy,unsigned *entry,unsigned *sem)
+{
+    int dx=wx-((int32_t)core->busRead32(core,symbol("sCenterX"))-24);
+    int dy=wy-((int32_t)core->busRead32(core,symbol("sCenterY"))-24);
+    if(dx<0||dx>=49||dy<0||dy>=49)return false;
+    unsigned at=((dy+core->busRead8(core,symbol("sPY")))%49)*49+
+                (dx+core->busRead8(core,symbol("sPX")))%49;
+    unsigned e=core->busRead16(core,symbol("sEntries")+2*at);
+    if(!(e&0x8000))return false;
+    *entry=e&0x3fff;*sem=core->busRead16(core,symbol("sSemantics")+2*at);
+    int lx=huntDelta(wx,(int32_t)core->busRead32(core,rivalryMapX));
+    int ly=wy-(int32_t)core->busRead32(core,rivalryMapY);
+    if(lx<0||lx>=35||ly<0||ly>=34)return false;
+    return *entry==core->busRead16(core,core->busRead32(core,layerMap+8)+2*(ly*35+lx));
+}
+/* This route occupies plain rock floors of the same tier. The actual
+ * signed four-height grade is independently observable from semantics. */
+static bool mtRampEdge(int x,int y,int d,int *grade)
+{
+    unsigned a,b,s,t;
+    if(!mtRampRing(x,y,&a,&s)||!mtRampRing(x+mtDx[d],y+mtDy[d],&b,&t))return false;
+    if(((a|b)&0xc00)||((s|t)&3))return false;
+    *grade=0;
+    if(!((s^t)&0xff70))return true;
+    if((a&1023)<431||(a&1023)>434||(b&1023)<431||(b&1023)>434
+       ||(s&12)!=8||(t&12)!=8||((s^t)&0x70))return false;
+    *grade=(int)(t>>10)-(int)(s>>10);
+    return *grade>=-1&&*grade<=1;
+}
+/* Bounded pathfinding in actual ready loaded terrain. No actor or player
+ * memory writes. Replan after each exact committed native stride. */
+static int mtRampRoute(int gx,int gy)
+{
+    int px,py;mountTestWorld(&px,&py);
+    int sx=(int16_t)core->busRead16(core,mountTestPlayer()+0x10);
+    int sy=(int16_t)core->busRead16(core,mountTestPlayer()+0x12);
+    int q[1190],seen[1190],first[1190],head=0,tail=0;
+    for(int i=0;i<1190;i++)seen[i]=-1;
+    int start=sy*35+sx,best=start,score=mountTestDistance(px,py,gx,gy);
+    assert(sx>=0&&sx<35&&sy>=0&&sy<34);
+    q[tail++]=start;seen[start]=0;first[start]=0;
+    struct ActorView av=actors();
+    while(head<tail){
+        int at=q[head++],x=at%35,y=at/35;
+        int wx=huntX(x),wy=huntY(y);
+        int cost=mountTestDistance(wx,wy,gx,gy);
+        if(cost<score){score=cost;best=at;}
+        if(!cost)break;
+        for(int d=1;d<=4;d++){
+            int nx=x+mtDx[d],ny=y+mtDy[d],grade;
+            if(nx<1||nx>=34||ny<1||ny>=33||seen[ny*35+nx]>=0||
+               abs(nx-sx)>14||abs(ny-sy)>14||
+               !mtRampEdge(wx,wy,d,&grade))continue;
+            if(at==start){
+                bool occupied=false;for(unsigned i=0;i<3;i++)
+                    if((av.mask&(1u<<i))&&av.x[i]==nx&&av.y[i]==ny)occupied=true;
+                if(occupied)continue;
+            }
+            int next=ny*35+nx;
+            seen[next]=seen[at]+1;first[next]=at==start?d:first[at];
+            q[tail++]=next;
+        }
+    }
+    return first[best];
+}
+static void mtRampTo(uint32_t mount,uint32_t pin,unsigned resident,unsigned sid,int gx,int gy)
+{
+    for(unsigned n=0;n<60;n++){
+        mountTestWaitSettled();
+        int px,py;mountTestWorld(&px,&py);
+        if(px==gx&&py==gy)return;
+        int d=mtRampRoute(gx,gy);
+        if(!d){frames(0,12);continue;}
+        if(!mountTestRideStep(d,px,py))continue;
+        mountTestRideReceipt(mount,pin,resident,sid,px+mtDx[d],py+mtDy[d]);
+    }
+    assert(!"Natural mounted ramp route was not reached");
+}
+/* Observe the actual movement action, signed grade and both sprite
+ * displacements, including the intermediate hardware-visible lift. */
+static void mtRampStride(uint32_t mount,uint32_t pin,unsigned resident,unsigned sid,
+                         int d,int px,int py,int grade)
+{
+    assert(grade==1||grade==-1);
+    int expectedGrade;
+    assert(mtRampEdge(px,py,d,&expectedGrade)&&expectedGrade==grade);
+    const int16_t rise[]={0,0,1,1,0,-1,-2,-3,-4,-4,-4,-3,-2,-1,-1,0,0};
+    const int16_t fall[]={0,0,-1,-1,-1,0,0,1,2,3,3,2,1,0,-1,0,0};
+    unsigned seen=0,active=0,lastTick=0,maxPixel=0;
+    int min=0,max=0,x=px,y=py;
+    bool began=false,visible=false;
+    unsigned start=elapsedFrames;
+    for(unsigned f=0;f<120;f++){
+        frames(began?0:mtDirKey[d],1);
+        // Observe the entire native field presentation transaction,
+        // not a partial AnimateSprites/CameraUpdate/BuildOamBuffer state.
+        // A long field update may span VBlanks. Natural CPU execution
+        // reaches marker clear; no registers, keys or game data are written.
+        if(mountTestBusy()){
+            uint32_t frame=core->frameCounter(core);
+            unsigned count=0;
+            while(mountTestBusy()&&count<250000){
+                core->step(core);count++;
+                assert(core->frameCounter(core)-frame<=2);
+            }
+            assert(!mountTestBusy()&&count<250000);
+            elapsedFrames+=core->frameCounter(core)-frame;
+            printf("Ramp observer waited %u native instructions/%u display frames for full field presentation\n",
+                   count,core->frameCounter(core)-frame);
+        }
+        uint32_t p=mountTestPlayer();
+        mountTestWorld(&x,&y);
+        if(x!=px||y!=py)began=true;
+        assert(core->busRead8(core,mount+17)&&core->busRead8(core,mount+16)==sid&&core->busRead8(core,pin)==resident);
+        uint32_t carrier=spritesAddr+sid*0x44,rider=spritesAddr+0x44*core->busRead8(core,p+0x23);
+        unsigned action=core->busRead8(core,p+0x1c);
+        unsigned phase=core->busRead16(core,rider+0x32),pixels=core->busRead16(core,rider+0x38);
+        int sg=(int16_t)core->busRead16(core,rider+0x3c);
+        if(action==0xA5+d&&phase==1&&sg==grade&&pixels<16){
+            int co=(int16_t)core->busRead16(core,carrier+0x26),ro=(int16_t)core->busRead16(core,rider+0x26);
+            int off=(grade>0?rise:fall)[pixels];
+            if(co!=off||ro!=off-12)
+                fprintf(stderr,"Committed ramp presentation mismatch: action=%02x pixel=%u grade=%d carrier=%d rider=%d expected=%d\n",
+                    action,pixels,sg,co,ro,off);
+            assert(co==off&&ro==off-12);
+            assert(core->busRead16(core,carrier+0x20)==core->busRead16(core,rider+0x20));
+            assert(core->busRead16(core,carrier+0x22)==core->busRead16(core,rider+0x22));
+            seen|=1u<<pixels;
+            if(pixels>maxPixel)maxPixel=pixels;
+            active++;
+            if(grade>0){
+                unsigned tick=core->busRead16(core,rider+0x36);
+                assert(tick>=lastTick&&tick<=27);lastTick=tick;
+            }
+            if(co<min)min=co;if(co>max)max=co;
+            if(!visible && ((grade>0&&co==-4)||(grade<0&&co==3))&&
+               presentationOam(carrier,symbol("sOamTables_32x32"),core->busRead16(core,carrier),core->busRead16(core,carrier+2),core->busRead16(core,carrier+4))){
+                visible=true;shot(grade>0?"build/atlas-emulator/transport-ramp-ascent.ppm":"build/atlas-emulator/transport-ramp-descent.ppm");
+            }
+        }
+        if(began&&mountTestSettled())break;
+    }
+    frames(0,2);mountTestWaitSettled();
+    assert(began&&huntDelta(x,px)==mtDx[d]&&y-py==mtDy[d]);
+    assert(visible&&maxPixel==15&&seen==0xfffeu);
+    assert(grade>0?(min==-4&&max==1&&lastTick==26):(min==-1&&max==3));
+    uint32_t rider=spritesAddr+0x44*core->busRead8(core,mountTestPlayer()+0x23);
+    assert(core->busRead16(core,rider+0x38)==16);
+    if(grade>0)assert(core->busRead16(core,rider+0x36)==27);
+    assert(!core->busRead16(core,rider+0x3c));
+    mountTestRideReceipt(mount,pin,resident,sid,x,y);
+    assert(!core->busRead16(core,spritesAddr+sid*0x44+0x26));
+    printf("PASS native mounted %s (%d,%d)->(%d,%d) exact %d..%d rise/fall, %u active samples, pixel mask=%04x, elapsed=%u\n",
+        grade>0?"ascent":"descent",px,py,x,y,min,max,active,seen,elapsedFrames-start);
+}
+static int transportRampFinish(uint32_t mount,uint32_t pin,unsigned resident,unsigned sid)
+{
+    const int rx=4591858,ry=3617476,cx=4591840,cy=3617476;
+    mtRampTo(mount,pin,resident,sid,rx,ry);
+    unsigned a,b,s,t;
+    assert(mtRampRing(rx,ry,&a,&s)&&mtRampRing(rx-1,ry,&b,&t));
+    assert(a==0x31b2&&b==0x31af&&s==0xb708&&t==0xb808);
+    printf("Natural ramp receipt (%d,%d) %04x/%04x -> (%d,%d) %04x/%04x\n",rx,ry,a,s,rx-1,ry,b,t);
+    mtRampStride(mount,pin,resident,sid,3,rx,ry,1);
+    mtRampStride(mount,pin,resident,sid,4,rx-1,ry,-1);
+    // Route to the independently sampled solid cliff, with native keys
+    // only. The held direction cannot skip or dismount at the obstacle.
+    mtRampTo(mount,pin,resident,sid,cx,cy);
+    assert(mtRampRing(cx,cy,&a,&s)&&mtRampRing(cx-1,cy,&b,&t));
+    assert(a==0x31b2&&b==0x359a&&s==0xc008&&t==0xc118);
+    frames(32,48);frames(0,4);mountTestWaitSettled();
+    mountTestRideReceipt(mount,pin,resident,sid,cx,cy);
+    shot("build/atlas-emulator/transport-ramp-cliff-refusal.ppm");
+    printf("PASS solid cliff refusal held for 48 frames at (%d,%d), unchanged mounted identity\n",cx,cy);
+    // Return to the original ramp's lower flat landing, then release.
+    mtRampTo(mount,pin,resident,sid,rx,ry);
+    frames(1,2);frames(0,24);
+    assert(!core->busRead8(core,mount+17)&&!core->busRead8(core,pin));
+    struct LayerView v;struct ActorView av;
+    assert(mountTestRead(&v,&av)&&mountTestTarget(&v)>=0&&layerFind(&v,sMountTestKey)==resident);
+    uint32_t rider=spritesAddr+0x44*core->busRead8(core,mountTestPlayer()+0x23);
+    assert(!core->busRead16(core,rider+0x26));
+    shot("build/atlas-emulator/transport-ramp-release.ppm");
+    int px,py;mountTestWorld(&px,&py);assert(px==rx&&py==ry);
+    printf("PASS safe A release, same Stantler birth identity, native neutral rider offset\n");
+    featureColdContinue(16);
+    mountTestWorld(&px,&py);assert(px==rx&&py==ry);
+    assert(!core->busRead8(core,mount+17)&&!core->busRead8(core,pin)&&!mtPoints());
+    printf("PASS native save and cold Continue after mounted ramp and cliff route\n");
+    return 0;
+}
+
+static void trInit(void);
+static bool gvGeo(unsigned type);
+static int transportGroundTour(bool ramp)
 {
     assert(core->busRead32(core,symbol("gAtlasWorldSeed"))==2928217779u);
     assert(core->busRead8(core,symbol("sAtlasHabitatFixtureMode"))==0);
@@ -323,9 +521,19 @@ static int transportGroundTour(void)
     mtSave=symbol("gSaveBlock1Ptr");mtAvatar=symbol("gPlayerAvatar");
     mtBrain=symbol("sWild");
     uint32_t mount=symbol("sMount"),pin=symbol("sMountedResident");
-    for(unsigned i=0;i<5;i++)foodGeo(16);
     uint32_t geo=symbol("gAtlasGeoResult");
-    assert(core->busRead32(core,geo)==4591863 && core->busRead32(core,geo+4)==3617476);
+    if(ramp){
+        const unsigned landings[]={1669727,3339519,3756967,4174415,4591871};
+        trInit();
+        for(unsigned i=0;i<5;i++){
+            assert(gvGeo(16));
+            assert(core->busRead32(core,geo)==landings[i]&&core->busRead32(core,geo+4)==3617476);
+            printf("Current natural plateau visit %u: %u,%u\n",i+1,landings[i],3617476);
+        }
+    }else{
+        for(unsigned i=0;i<5;i++)foodGeo(16);
+        assert(core->busRead32(core,geo)==4591863&&core->busRead32(core,geo+4)==3617476);
+    }
     int slot=mountTestApproach(220,false);
     if(slot<0){fprintf(stderr,"Stantler approach unobserved\n");return 3;}
     printf("Natural Stantler adjacent after ordinary approach: slot=%d frame=%u\n",slot,elapsedFrames);
@@ -414,13 +622,15 @@ static int transportGroundTour(void)
     printf("PASS natural mount after three deliberate greetings: carrier sprite=%u resident=%u\n",sid,core->busRead8(core,pin));
     shot("build/atlas-emulator/transport-mounted.ppm");
     int px,py;mountTestWaitSettled();mountTestWorld(&px,&py);
+    if(ramp)return transportRampFinish(mount,pin,core->busRead8(core,pin),sid);
     // The observed natural approaches have different
     // boarding positions because native wildlife schedules can change.
     // All are in the independently qualified flat plateau component.
     bool westernBoarding=px==4591857&&py==3617475;
     bool easternBoarding=px==4591863&&py==3617473;
     bool farEasternBoarding=px==4591865&&py==3617473;
-    assert(westernBoarding||easternBoarding||farEasternBoarding||(px==4591860&&py==3617474));
+    bool centralBoarding=px==4591859&&py==3617475;
+    assert(westernBoarding||easternBoarding||farEasternBoarding||centralBoarding||(px==4591860&&py==3617474));
     assert(core->busRead32(core,mount+20)==(uint32_t)px&&core->busRead32(core,mount+24)==(uint32_t)py);
     unsigned resident=core->busRead8(core,pin);
     mountTestRideReceipt(mount,pin,resident,sid,px,py);
@@ -434,11 +644,16 @@ static int transportGroundTour(void)
     // resident from two tiles farther east. Both added west tiles have
     // independently sampled dry rock floor/terrace semantics 0xC518.
     static const int farEastBoardDirections[]={3,3,1,3,3,3,1,3,3,3,1,1,1,1,4,1,4,1};
+    // Full field-publication observation yields a fifth legitimate boarding
+    // tile in the same historical component. Independent Gen34 ready stream
+    // confirms x=4591857..4591860 at y=3617475 all entry31af/semanticc618.
+    static const int centralBoardDirections[]={4,3,3,3,1,1,1,1,4,1,4,1};
     const int *directions=westernBoarding?westBoardDirections:easternBoarding?eastBoardDirections:
-                          farEasternBoarding?farEastBoardDirections:oldBoardDirections;
+                          farEasternBoarding?farEastBoardDirections:centralBoarding?centralBoardDirections:oldBoardDirections;
     unsigned routeLen=westernBoarding?sizeof(westBoardDirections)/sizeof(*westBoardDirections):
                      easternBoarding?sizeof(eastBoardDirections)/sizeof(*eastBoardDirections):
-                     farEasternBoarding?sizeof(farEastBoardDirections)/sizeof(*farEastBoardDirections):sizeof(oldBoardDirections)/sizeof(*oldBoardDirections);
+                     farEasternBoarding?sizeof(farEastBoardDirections)/sizeof(*farEastBoardDirections):
+                     centralBoarding?sizeof(centralBoardDirections)/sizeof(*centralBoardDirections):sizeof(oldBoardDirections)/sizeof(*oldBoardDirections);
     s32 cx0,cy0;mountTestChunk(&cx0,&cy0);
     int moved=0,crossedX=0,crossedY=0;
     for(unsigned i=0;i<routeLen;i++){
@@ -462,7 +677,7 @@ static int transportGroundTour(void)
         s32 cx,cy;mountTestChunk(&cx,&cy);
         assert(cx==px/20&&cy==py/20);
         if(cx!=cx0&&!crossedX){
-            assert(cx==cx0+(westernBoarding?1:-1));
+            assert(cx==cx0+((westernBoarding||centralBoarding)?1:-1));
             crossedX=1;shot("build/atlas-emulator/transport-chunk-x.ppm");
         }
         if(cy!=cy0&&!crossedY){

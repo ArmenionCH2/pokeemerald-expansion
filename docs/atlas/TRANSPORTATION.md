@@ -132,8 +132,9 @@ Manhattan tiles of its birthplace to reserve a legal release near its
 existing territory; longer journeys require actual companion ownership and
 safe handoff across world streaming. Dismount rejection keeps the carrier
 until a valid release is possible. Save and terrain generation formats are
-unchanged. The current actual success path is flat, dry, surface ground
-travel only, not full land climbing or water/sky/spatial travel.
+unchanged. The initial verified success path was flat, dry, surface ground
+travel only. Later increments extend this pilot; see the mounted-ramp
+section below and [transport transitions](TRANSPORT_TRANSITIONS.md).
 
 Run focused host contracts:
 ```sh
@@ -240,9 +241,10 @@ reset on cold Continue/New Game, and a fifth distinct relocated individual
 cannot receive an anchor until one is freed. No persistent save fields
 or terrain versions changed.
 
-Further proposals for climbing, swimmer carrier transitions and general
+Further proposals for swimmer carrier transitions and general
 self-locomotion reactions are in [transition design](TRANSPORT_TRANSITIONS.md).
-They are source-audited designs, not claimed playable features.
+Only the native ramp increment is implemented here; water/sky/spatial
+and self-locomotion proposals remain source-audited designs.
 
 ### Extended excursion verification
 
@@ -321,3 +323,91 @@ independent layers, pins, map and native Continue (21.447s).
 The repaired observer waited 23,955 instructions at the former failure
 frame 5073, without extra display frames (max observed 59,142).
 The complete fixed-RTC broad smoke subsequently passed **on the exact final token-enabled ROM** as well (exit 0, all 29 native saves and Continue operations). At frame 235157, the native cave journal grew from 36 to 40 bytes against its 967-byte budget (964 - 36 + 40 = 968), evicting exactly the minimum oldest 23-byte surface record, leaving 945 bytes. Forty exact cave writes preserved every surviving exact record and all permanent layer masks; cave Continue (18.769s), ladder return, separate archive and final taiga Continue (22.067s) all passed. The focused map-revamp observer used 14 bounded publication waits, maximum 59,142 native instructions within the same display frame, with 21/21 positions and peak seven new tiles per display frame.
+
+## Mounted native ramps (Gen54 transport increment)
+
+Ground riders may now traverse **ordinary native walkable ramps** with
+verified signed grades of +1 or -1. The mounted gate shares the existing
+ready-grid, collision, clearance and physical carrying policy. Grade is a
+signed native movement receipt, not an estimate from the artwork. Boarding
+and dismount still require verified level dry terrain; unknown,
+obstructed, aquatic, ford, ice and cave conditions remain refused.
+The 48-tile excursion and immutable birth identity remain unchanged.
+
+The exact accepted grade chooses the existing native 27-motion-tick ascent
+or 16-motion-tick descent. Carrier height is the native climb displacement;
+the rider is always raised by twelve pixels relative to that carrier at
+committed presentation. Both return to their ordinary offsets on touchdown.
+The original held-cardinal ownership receipt now recognizes the stair action
+range. No species-specific paths, new save fields, or new terrain generation.
+The existing volatile field transaction marker covers native sprite
+movement, camera/wildlife synchronization and OAM-buffer publication so an
+observer can distinguish interrupted work from a committed sprite mismatch;
+the marker is not a hardware double buffer and does not change field actions.
+Run `python3 dev_scripts/test_atlas.py --case mount_motion` and the
+current-generation `--tour transport-ramp` native acceptance.
+
+Host sanitizer checks passed 819,205 terrain/readout/traction/boarding
+cases and 121,772 native action/offset/cadence checks. Generic transport,
+44 reviewed profile lookups, trust, roaming, terrain readout, slopes,
+highland and mountain contracts passed. Provenance, native assets and
+emulator lock also passed. The linked roster remains 500 species and
+the ARM image consumes 259,088/262,144 B EWRAM, 28,760/32,768 B IWRAM,
+27,116,392/33,554,432 B ROM (+344 ROM bytes, unchanged RAM).
+
+Native acceptance used the exact final production ROM SHA-256
+`4d790b79e672ac59e82ba95bbe30f3679f2a52d9ccf860236e051459450553c9`
+(ELF `a9c6d63aa8cc30f6688ffbfbbd1fe14f090f5940e726ee5a7271b1045eb7effe`).
+Fixed RTC 1744718405000, seed 2928217779, current Gen54 plateau GEO16
+visit 5 lands at (4591871,3617476), eight tiles east of the historical
+Gen34 landing; the same Stantler birth (4591862,3617472) remains legal.
+Ordinary R+A refused unearned consent, then three separate A greetings
+earned points 1, 2, 3; the trainer mounted at (4591861,3617469) with
+exact resident 11 and carrier sprite 5. The natural ramp from
+(4591858,3617476) to (4591857,3617476) has exact native entry and semantic
+words 31b2/b708 → 31af/b808. Both directions traversed with actual keys,
+each motion pixel 1–15 observed (mask fffe), exact ascent lift -4..+1
+and descent -1..+3, 27 native ascent motion ticks and 16 descending pixels;
+native sprite ownership and relative offset were checked throughout.
+A genuine 359a cliff at (4591839,3617476) refused 48 held input frames
+at adjacent (4591840,3617476). Ordinary A released the same birth identity,
+neutral rider offset restored, save counter 0→1, cold Continue 25.533s
+with identical position, terrain, seed and valid local discovery. No test
+game-state writes and no physical GBA qualification.
+
+During the first natural trial the display boundary interrupted the native
+sprite advance before carrier publication (rider already -11, carrier
+still 0 at pixel 2). The old camera-only marker missed this phase. The
+expanded field marker allows the observer to wait for bounded real native
+execution and then assert the exact same motion contract. On the final run
+13 logged waits completed within at most one additional display boundary,
+maximum 188,780 native CPU instructions. Actual OAM receipts and screenshots
+were captured at the ascent/descent extrema. The native motion policy was
+not changed to satisfy the observer. The test is in CI; the older historical
+ground tour remains separate.
+
+This qualifies local ground climbing, not autonomous wildlife climbing,
+long-distance companion ownership, water/sky/spatial rides or final
+seated artwork. Next: surface-water carrying with Floatzel, using the same
+consent, capability and ownership model and native swimming collision.
+
+The historical Gen34 flat-ground regression passed on the final source ROM
+through the verified disposable replay. The broadened marker altered
+observer timing and the naturally consenting individual boarded from
+(4591859,3617475), an exact independently sampled flat component
+(entry31af, semantic c618). The observer added only this newly witnessed
+start route, retaining the original endpoint, both chunk rebase checks,
+four consecutive held south strides and full identity assertions.
+Twelve actual strides retained resident14 and sprite4 to
+(4591859,3617481), safely released the original Stantler at
+(4591859,3617482), restored map and foot controls, and passed save0→1
+and cold Continue21.498s. Transient consent/anchor cleared normally.
+
+Full fixed-RTC native smoke also completed on the exact final ROM, with
+283 gameplay receipts plus ARM observer ABI, 30 successful saves and
+30 cold Continues (including initial Continue), final taiga Continue
+25.985s. The real cave-discovery pressure journal grew 52→56 bytes and
+evicted exactly the minimum oldest 23-byte surface prefix; 36 cave writes,
+all surviving journal records and permanent histories remained intact.
+The broad result did not require changes to ordinary unmounted movement,
+save storage or the terrain-generation contract.

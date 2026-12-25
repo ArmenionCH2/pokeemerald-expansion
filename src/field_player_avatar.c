@@ -857,10 +857,16 @@ static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
         // ledge jumping, boulder pushing or shoreline mode changes.
         if (CheckForPlayerAvatarStaticCollision(direction) != COLLISION_NONE)
             return;
-        u8 pace=AtlasMount_Step(direction);
+        s8 grade;
+        u8 pace=AtlasMount_Step(direction, &grade);
         if (!pace)return;
         ResetSpinTimer();
         gPlayerAvatar.creeping=FALSE;
+        if (grade)
+        {
+            PlayerWalkSlowStairs(direction);
+            return;
+        }
         switch (pace)
         {
         case 1: PlayerWalkNormal(direction);break;

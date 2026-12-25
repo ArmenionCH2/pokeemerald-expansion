@@ -1,0 +1,64 @@
+#ifndef GUARD_ATLAS_MOUNT_MOTION_H
+#define GUARD_ATLAS_MOUNT_MOTION_H
+
+#include "atlas_transport.h"
+#include "atlas_transport_terrain.h"
+#include "atlas_climb.h"
+#include "constants/event_object_movement.h"
+
+static inline struct AtlasTransportResult AtlasMount_Stop(u16 reason)
+{
+    return (struct AtlasTransportResult){reason,ATLAS_TRANSPORT_BLOCKED,ATLAS_TRANSPORT_REACTION_STOP,0};
+}
+
+/* Pure adapter for the exact ready native readout, after the caller's
+ * ordinary native collision check. A null grade receipt means boarding,
+ * never a graded approach. Equal verified ordinal model cells can remain
+ * flat even where the native ramp domain does not support their artwork. */
+static inline struct AtlasTransportResult AtlasMount_GroundPolicy(
+    const struct AtlasTransportBody *rider,const struct AtlasTransportProfile *profile,
+    const struct AtlasTransportReadout *read,s8 *grade)
+{
+    if (grade)*grade=0;
+    if (!read || !(read->flags&ATLAS_TRANSPORT_READ_VALID))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    unsigned flags=read->flags;
+    if (!(flags&ATLAS_TRANSPORT_READ_DRY)
+        || (flags&(ATLAS_TRANSPORT_READ_FORD|ATLAS_TRANSPORT_READ_SWIM|ATLAS_TRANSPORT_READ_ICE|ATLAS_TRANSPORT_READ_CAVE)))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_DOMAIN);
+    if (flags&ATLAS_TRANSPORT_READ_BLOCKED)
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_BLOCKED_TERRAIN);
+    if (!(flags&ATLAS_TRANSPORT_READ_FLOOR_KNOWN) || !(flags&ATLAS_TRANSPORT_READ_CORRIDOR_KNOWN)
+        || !(flags&(ATLAS_TRANSPORT_READ_GRADE_KNOWN|ATLAS_TRANSPORT_READ_LEVEL_MODEL)))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    if ((read->grade && !(flags&ATLAS_TRANSPORT_READ_GRADE_KNOWN))
+        || read->grade < -1 || read->grade > 1 || read->corridorWidth>3)
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    if (read->grade && !grade)
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_INCLINE);
+    if (!read->corridorWidth)
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_CLEARANCE);
+    struct AtlasTransportTerrain t={
+        .clearanceWidthDm=read->corridorWidth*10,
+        .clearanceLengthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .clearanceHeightDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .supportHg=ATLAS_TRANSPORT_SUPPORT_UNLIMITED,
+        .grade=read->grade,
+        .flags=ATLAS_TRANSPORT_VERIFIED|ATLAS_TRANSPORT_DRY|ATLAS_TRANSPORT_GRADE_KNOWN,
+    };
+    struct AtlasTransportResult r=AtlasTransport_Evaluate(rider,profile,&t,ATLAS_TRANSPORT_GROUND);
+    if (grade && r.state!=ATLAS_TRANSPORT_BLOCKED && r.pace)*grade=read->grade;
+    return r;
+}
+
+/* Read-only projection of UpdateWalkSlowStairs native sprite data. The
+ * exact action guard is shared with its ClearClimbOffset cancellation;
+ * no unrelated action may retain a stale offset despite reusing fields. */
+static inline s8 AtlasMount_ClimbOffset(unsigned action,s16 actionStep,s16 grade,s16 pixels)
+{
+    if (actionStep!=1 || action<MOVEMENT_ACTION_WALK_SLOW_STAIRS_DOWN
+        || action>MOVEMENT_ACTION_WALK_SLOW_STAIRS_RIGHT
+        || (grade!=-1 && grade!=1) || pixels<0 || pixels>=16)return 0;
+    return AtlasClimb_Offset(grade,pixels);
+}
+#endif

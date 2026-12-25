@@ -12,7 +12,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 world = ['terrain','mountain','tiles','tiles_data','stream','plan','climate','region','habitat','water','geo','ocean']
 groups = {
     'group actor_identity': ['group'],
-    'transport': ['transport'],
+    'transport': ['transport', 'mount_motion'],
     'actor_identity ride_trust': ['ride_trust'],
     'transport_profile transport': ['transport_profile'],
     ' '.join(world)+' cave transport_terrain': ['transport_terrain'],
