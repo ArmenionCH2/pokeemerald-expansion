@@ -9,6 +9,7 @@
 #include "atlas_hydraulic_banks.h"
 #include "atlas_cave_art.h"
 #include "atlas_mountain_art48.h"
+#include "atlas_mountain_cover49.h"
 
 /* Compact semantics: geographic height, relief/pass, material and water type.
  * The streaming cache owns persistence; direct queries use the same selector. */
@@ -58,9 +59,25 @@ static u16 BoulderProposal(s32 x,s32 y,const struct AtlasCell *c,u16 floor,u8 ma
 static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor,bool8 *ordinary48)
 {
     u8 surface;
-    u8 relief = ordinary48?AtlasMountain_ProfileArt48(x,y,c,&surface,ordinary48):
-                          AtlasMountain_Profile(x,y,c,&surface);
-    *floor = AtlasTerrain_BaseTile(x, y, c, !!(relief & 0x80));
+    bool8 localOwner=FALSE;
+    bool8 gen49=AtlasWorld_Generation()>=49;
+    bool8 *owner=ordinary48?ordinary48:gen49?&localOwner:NULL;
+    u8 relief = owner?AtlasMountain_ProfileArt48(x,y,c,&surface,owner):
+                      AtlasMountain_Profile(x,y,c,&surface);
+    u8 cover=ATLAS_COVER49_KEEP;
+    if(gen49 && *owner)
+        cover=AtlasMountainCover49_Select(c,surface,relief,TRUE,AtlasTerrain_ScreeNoise(x,y));
+    bool8 caveProposal=FALSE;
+    if (c->landform == ATLAS_MOUNTAIN && c->valley == 255 && relief >= 0x10 && relief <= 0x30
+        && AtlasWorld_Generation() >= 30 && y > -ATLAS_WORLD_HALF_HEIGHT + 3 && y < ATLAS_WORLD_HALF_HEIGHT - 4)
+    {
+        s32 wrapped=x%ATLAS_WORLD_WIDTH;if(wrapped<0)wrapped+=ATLAS_WORLD_WIDTH;
+        caveProposal=wrapped==AtlasCave_Column(wrapped,gAtlasWorldSeed);
+    }
+    bool8 clearCover=!!(relief&0x80);
+    if(cover!=ATLAS_COVER49_KEEP && (!(relief&0x70) || (relief&0x70)>0x20 || caveProposal))clearCover=TRUE;
+    *floor = gen49?AtlasTerrain_BaseTileMaterial49(x,y,c,clearCover,cover)
+                  :AtlasTerrain_BaseTile(x,y,c,clearCover);
     // A gen42 gorge wall owns the blocked rock-floor proposal and actual
     // terrain height. Its dedicated D8 stencil marker must not be lost
     // to biome snow/sand, ordinary surface shading or boulder selection.
@@ -73,18 +90,18 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor,bool8 *o
     {
         x %= ATLAS_WORLD_WIDTH;
         if (x < 0) x += ATLAS_WORLD_WIDTH;
-        if (x == AtlasCave_Column(x, gAtlasWorldSeed)) *floor |= PACK_COLLISION(2);
+        if (caveProposal) *floor |= PACK_COLLISION(2);
     }
-    u8 material=Material(c);
+    u8 material=cover!=ATLAS_COVER49_KEEP?cover:Material(c);
     u16 id=*floor&1023;
     // Only unprotected flat ground can participate in a complete run.
     if (id == ATLAS_NATURE_MARSH_GRASS && relief)
         *floor = (*floor & ~1023) | ATLAS_NATURE_GRASS_FIRST;
-    if(AtlasWorld_Generation()>=27 && id>=ATLAS_NATURE_SAND_FIRST && id<ATLAS_NATURE_SAND_FIRST+4)material=1;
+    if(cover==ATLAS_COVER49_KEEP && AtlasWorld_Generation()>=27 && id>=ATLAS_NATURE_SAND_FIRST && id<ATLAS_NATURE_SAND_FIRST+4)material=1;
     // Generation36's ecotone floors own their actual local material;
     // preserve the biome for habitat, and match the prepared stencil and
     // shore/corner artwork to the floor rather than the broad biome label.
-    if (AtlasWorld_Generation() >= 36 && !c->waterform)
+    if (cover==ATLAS_COVER49_KEEP && AtlasWorld_Generation() >= 36 && !c->waterform)
     {
         if ((id >= ATLAS_NATURE_GRASS_FIRST && id < ATLAS_NATURE_GRASS_FIRST + 4)
             || id == METATILE_General_TallGrass) material = 0;
@@ -97,12 +114,13 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor,bool8 *o
         && (c->landform == ATLAS_HILL || c->landform == ATLAS_MOUNTAIN);
     // Reuse the existing volcanic material check for the shifted snowline
     // and boulder veto (only dry shoulders are eligible for either).
-    bool8 bareVolcano = (c->biome != ATLAS_TUNDRA || dryShoulder) && AtlasVolcano_Bare(x,y);
+    bool8 bareVolcano = cover==ATLAS_COVER49_KEEP
+        && (c->biome != ATLAS_TUNDRA || dryShoulder) && AtlasVolcano_Bare(x,y);
     if(c->biome!=ATLAS_TUNDRA && bareVolcano)material=2;
     // Exposed shoulders use native rock floors and the same material
     // masks as their cliff faces. Preserve cave candidates and entrances.
     int rockLine = 188, snowLine = 220;
-    if (dryShoulder && !bareVolcano)
+    if (cover==ATLAS_COVER49_KEEP && dryShoulder && !bareVolcano)
     {
         // Diffuse scree and snowline around actual raised ground. This only
         // changes the facing and floor palette; the physical profile,
@@ -111,7 +129,8 @@ static u16 Describe(s32 x, s32 y, const struct AtlasCell *c, u16 *floor,bool8 *o
         rockLine += shift;
         snowLine += shift;
     }
-    if (surface >= rockLine || (surface && c->landform == ATLAS_MOUNTAIN && c->biome == ATLAS_TUNDRA))
+    if (cover==ATLAS_COVER49_KEEP
+        && (surface >= rockLine || (surface && c->landform == ATLAS_MOUNTAIN && c->biome == ATLAS_TUNDRA)))
     {
         bool8 cap = c->biome == ATLAS_TUNDRA && surface >= snowLine;
         material = cap ? 3 : 2;
@@ -260,10 +279,11 @@ static u16 Boulder(s32 x,s32 y,u16 floor)
     for (unsigned i=0;i<9;i++) cells[i]=halo[(1+i/3)*5+1+i%3];
     return AtlasTiles_Render(AtlasVegetation_BoulderBase(floor),cells);
 }
-static u16 Tree(s32 x,s32 y,u16 floor)
+static u16 Tree(s32 x,s32 y,u16 floor,bool8 *rerender)
 {
     u16 floors[9],semantics[9];unsigned i;
     u16 part=AtlasVegetation_Part(floor);
+    *rerender=FALSE;
     x-=part%3;y-=part/3;
     for (i=0;i<9;i++) semantics[i]=AtlasTiles_Describe(x+(s32)(i%3),y+(s32)(i/3),&floors[i]);
     bool8 valid=AtlasVegetation_Valid(floors,semantics);
@@ -273,6 +293,14 @@ static u16 Tree(s32 x,s32 y,u16 floor)
         for(s32 dy=-1;dy<=3;dy++)for(s32 dx=-1;dx<=3;dx++)
             halo[(dy+1)*5+dx+1]=dx>=0 && dx<3 && dy>=0 && dy<3?semantics[dy*3+dx]:AtlasTiles_Describe(x+dx,y+dy,&ignored);
         valid=AtlasVegetation_HillHalo(halo);
+    }
+    if(!valid && AtlasVegetation_HighlandHaloRequired49(semantics[part]))
+    {
+        // A rejected raised proposal cannot turn a real cliff into an
+        // open grassy cell. Preserve the temporary mouth-owner marker and
+        // let the caller resolve the real floor, cliff and cave stencil.
+        *rerender=TRUE;
+        return AtlasVegetation_RejectRaised49(floor);
     }
     return AtlasVegetation_Result(floor,valid);
 }
@@ -393,7 +421,12 @@ u16 AtlasTiles_At(s32 x, s32 y, const struct AtlasCell *center)
     u16 cells[9], floors[9], floor;
     s32 dx, dy;
     cells[4]=Describe(x,y,center,&floor,NULL);
-    if (AtlasVegetation_IsTree(floor)) return Tree(x,y,floor);
+    if (AtlasVegetation_IsTree(floor))
+    {
+        bool8 rerender;
+        floor=Tree(x,y,floor,&rerender);
+        if(!rerender)return floor;
+    }
     if (AtlasVegetation_IsBoulder(floor)) return Boulder(x,y,floor);
     if (AtlasVegetation_IsMarsh(floor))
     {
@@ -424,9 +457,18 @@ void AtlasTiles_FillRow(u16 *dest, s32 x, s32 y, u16 width)
         u16 floor = floors[1][col+1];
         if (AtlasVegetation_IsMarsh(floor))
             dest[col] = AtlasVegetation_Marsh(floor, floors[0][col+1], floors[2][col+1]);
+        else if(AtlasVegetation_IsTree(floor))
+        {
+            bool8 rerender;
+            dest[col]=Tree(x+col,y,floor,&rerender);
+            if(rerender)
+            {
+                floor=dest[col];
+                dest[col]=AtlasTiles_Render(floor,nine);
+            }
+        }
         else
-            dest[col] = AtlasVegetation_IsTree(floor) ? Tree(x+col,y,floor) :
-                        AtlasVegetation_IsBoulder(floor) ? Boulder(x+col,y,floor) : AtlasTiles_Render(floor, nine);
+            dest[col] = AtlasVegetation_IsBoulder(floor) ? Boulder(x+col,y,floor) : AtlasTiles_Render(floor, nine);
         if (AtlasWorld_Generation() >= 38 && !AtlasVegetation_IsTree(floor) && !AtlasVegetation_IsMarsh(floor)
             && !AtlasVegetation_IsBoulder(floor)
             && (AtlasCaveArt_Shoulder(dest[col],nine[4]) || (AtlasWorld_Generation()==38 && AtlasCaveArt_CapCandidate(dest[col],nine[4]))
@@ -435,6 +477,7 @@ void AtlasTiles_FillRow(u16 *dest, s32 x, s32 y, u16 width)
         {
             u16 proposals[9];
             for (dy=0;dy<3;dy++)for (dx=0;dx<3;dx++) proposals[dy*3+dx]=floors[dy][col+dx];
+            proposals[4]=floor;
             dest[col]=CaveShoulder(x+col,y,dest[col],nine,proposals);
         }
     }

@@ -1,6 +1,7 @@
 #ifndef GUARD_ATLAS_CLIMB_H
 #define GUARD_ATLAS_CLIMB_H
 #include "atlas_slope.h"
+#include "constants/metatile_labels.h"
 
 // Signed grade for a single cardinal player step, after engine collision.
 s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nextX, s32 nextY);
@@ -50,6 +51,14 @@ static inline bool8 AtlasClimb_OrdinaryCell(u16 entry, u16 semantic)
         || (semantic & 0x70) > 0x30) return FALSE;
     unsigned id = entry & 1023, material = (semantic >> 2) & 3;
     if (AtlasSlope_Material(id) == material) return TRUE;
+    // New raised grass shoulders support their existing low cover without
+    // losing the real reciprocal walking grade. Exact native floor roles
+    // only; actors, trees, cliffs and mixed material keep the old domain.
+    if (AtlasWorld_Generation()>=49 && material==0 && (semantic>>8)>164
+        && ((semantic&0xF0)==0x10 || (semantic&0xF0)==0x20)
+        && (id==METATILE_General_TallGrass
+            || (id>=ATLAS_UNDERGROWTH_FIRST && id<ATLAS_UNDERGROWTH_FIRST+ATLAS_UNDERGROWTH_COUNT)))
+        return TRUE;
     switch (material)
     {
     case 1: return AtlasTiles_IsSandBorder(id);

@@ -91,7 +91,16 @@ static inline bool8 AtlasCaveArt_Face(u16 entry,u16 center)
 }
 static inline bool8 AtlasCaveArt_RawFace(u16 floor,const u16 cells[9])
 {
-    if (AtlasVegetation_IsTree(floor) || AtlasVegetation_IsMarsh(floor) || AtlasVegetation_IsBoulder(floor))
+    if (AtlasVegetation_IsTree(floor))
+    {
+        if (!AtlasVegetation_HighlandHaloRequired49(cells[4])) return FALSE;
+        // A raised crown cannot pass its same-tier 5x5 halo when this
+        // very 3x3 stencil owns a real cliff. Resolve that rejected raw
+        // proposal exactly as READY terrain does; a valid flat crown
+        // still cannot satisfy the native solid-face predicate below.
+        floor=AtlasVegetation_RejectRaised49(floor);
+    }
+    if (AtlasVegetation_IsMarsh(floor) || AtlasVegetation_IsBoulder(floor))
         return FALSE;
     return AtlasCaveArt_Face(AtlasTiles_Render(floor,cells),cells[4]);
 }

@@ -182,7 +182,13 @@ real graded trails. Macro geography, waterways and dedicated landforms retain
 their existing terrain rules. Try **Mountain** or **Mountain crossing** in
 GEO TP to inspect and climb the new terrain.
 
-Existing generation-3 through generation-47 worlds keep their original
+Generation 49 gives ordinary mountain slopes and terraces climate-dependent
+green vegetation, exposed rock and alpine snow. Complete native trees grow
+only where their footprints fit actual safe terraces; rock and snow lines
+retain their native transitions and physical cliffs. The previous mountain
+geography and climbing routes remain intact.
+
+Existing generation-3 through generation-48 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

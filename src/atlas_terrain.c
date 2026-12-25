@@ -10,6 +10,7 @@
 #include "atlas_coast.h"
 #include "atlas_karst.h"
 #include "atlas_landscape.h"
+#include "atlas_mountain_cover49.h"
 #include "constants/metatile_labels.h"
 
 /* Geographic generation 1 for box 3, not the missing historical generator. */
@@ -799,7 +800,7 @@ bool8 AtlasTerrain_GroveClearance(s32 x,s32 y)
         if(GroveFloor(Wrap(x+dx),y+dy,75))return FALSE;
     return TRUE;
 }
-u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCover)
+static u16 BaseTileLegacy(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCover)
 {
     u16 id;
     u32 detail;
@@ -913,6 +914,68 @@ u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
     }
 
     return PACK_METATILE(id) | PACK_ELEVATION(3);
+}
+
+// The material selector already proved ordinary mountain ownership and
+// selected a soil cover. Green shoulders can carry entire native vegetation
+// proposals; rocky scree, dry sand, snow and passes carry only their floor.
+// No new field, object, sprite or terrain lookup is required here.
+u16 AtlasTerrain_BaseTileMaterial49(s32 x,s32 y,const struct AtlasCell *c,bool8 clearCover,u8 material)
+{
+    if(AtlasWorld_Generation()<49 || material>=4 || c->waterform || c->valley!=255
+        || (c->landform!=ATLAS_MOUNTAIN && c->landform!=ATLAS_HILL))
+        return BaseTileLegacy(x,y,c,clearCover);
+    x=Wrap(x);
+    u32 detail=Hash(x,y,0x47524E44);
+    unsigned variant=(detail&15)<4?detail&3:0;
+    static const u16 first[]={ATLAS_NATURE_GRASS_FIRST,ATLAS_NATURE_SAND_FIRST,
+                              ATLAS_ROCK_FLOOR_FIRST,ATLAS_NATURE_SNOW_FIRST};
+    u16 floor=PACK_METATILE(first[material]+variant)|PACK_ELEVATION(3);
+    if(material!=0 || clearCover)return floor;
+
+    bool8 woods=(c->biome==ATLAS_FOREST || c->biome==ATLAS_JUNGLE || c->biome==ATLAS_TAIGA);
+    if(woods && c->temperature>=45 && c->moisture>=90)
+    {
+        // Reuse the broad 96-tile cover field to group the independent
+        // 5-tile grove owners into forested shoulders and open meadows.
+        // Never exceed the existing 75% grove-clearance proof. A native
+        // crown is still resolved only after the full footprint and halo.
+        unsigned density=c->biome==ATLAS_JUNGLE?65:c->biome==ATLAS_FOREST?55:40;
+        unsigned regional=Noise(x,y,6);
+        if(regional<104)density/=3;
+        else if(regional>=152)density+=10;
+        u16 grove=GroveFloor(x,y,density);
+        if(grove)return grove;
+    }
+    if(c->moisture>=100 && c->temperature>=45 && (woods || c->biome==ATLAS_GRASSLAND))
+    {
+        s32 threshold=c->biome==ATLAS_JUNGLE?137:c->biome==ATLAS_FOREST?150:
+                      c->biome==ATLAS_TAIGA?165:172;
+        if(TallCover(x,y,threshold,detail))return PACK_METATILE(METATILE_General_TallGrass)|PACK_ELEVATION(3);
+        // Native low shrubs cluster in the humid understory, leaving
+        // grassy approach lanes open without inventing solid obstacles.
+        if((c->biome==ATLAS_FOREST || c->biome==ATLAS_JUNGLE)
+            && c->temperature>=85 && c->moisture>=132
+            && ((detail>>8)&31)<(Noise(x,y,6)>=96?4u:1u))
+            return PACK_METATILE(ATLAS_UNDERGROWTH_FIRST+((detail>>13)&1))|PACK_ELEVATION(3);
+    }
+    return floor;
+}
+
+u16 AtlasTerrain_BaseTile(s32 x,s32 y,const struct AtlasCell *c,bool8 clearCover)
+{
+    if(AtlasWorld_Generation()>=49 && !c->waterform && c->valley==255
+        && (c->landform==ATLAS_HILL || c->landform==ATLAS_MOUNTAIN))
+    {
+        u8 surface;
+        bool8 ordinary;
+        u8 relief=AtlasMountain_ProfileArt48(x,y,c,&surface,&ordinary);
+        u8 material=AtlasMountainCover49_Select(c,surface,relief,ordinary,AtlasTerrain_ScreeNoise(x,y));
+        if(material!=ATLAS_COVER49_KEEP)
+            return AtlasTerrain_BaseTileMaterial49(x,y,c,clearCover || (relief&0x80)
+                || !(relief&0x70) || (relief&0x70)>0x20,material);
+    }
+    return BaseTileLegacy(x,y,c,clearCover);
 }
 u16 AtlasTerrain_Tile(s32 x, s32 y)
 {

@@ -84,3 +84,10 @@ OFFSET(AtlasGeoResult, y, 4);
 OFFSET(AtlasGeoResult, node, 10);
 OFFSET(AtlasGeoResult, type, 12);
 OFFSET(SaveBlock1, objectEvents, 0xa30);
+
+/* Mountain climate witness reads the immutable native macro plan. */
+#include "atlas_plan.h"
+SIZE(AtlasPlanNode, 12);
+OFFSET(AtlasPlanNode, height, 8);
+OFFSET(AtlasPlanNode, rain, 9);
+OFFSET(AtlasPlanNode, humidity, 10);

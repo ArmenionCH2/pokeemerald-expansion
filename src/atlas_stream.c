@@ -17,6 +17,7 @@
 #include "atlas_slope.h"
 #include "atlas_tile_rules.h"
 #include "atlas_mountain_art48.h"
+#include "atlas_mountain_art49.h"
 
 /* One world-coordinate ring replaces three independently generated chunks.
  * 10,205 bytes: final/native entries and compact geographic semantics.
@@ -1414,6 +1415,19 @@ static bool8 MountainRead48(const u16 *map,s32 x,s32 y,struct AtlasMountainNeigh
     return TRUE;
 }
 
+static bool8 MountainCrownRead(const u16 *map,s32 x,s32 y,u16 id,struct AtlasMountainArt48 *art)
+{
+    struct AtlasMountainNeighbor48 center,near[4];
+    if(!MountainRead48(map,x,y,&center) || (center.entry&1023)!=id
+       || !center.ordinary || (center.entry&0xC00)
+       || ((center.semantic>>4)&7)<2)return FALSE;
+    static const s8 dx[]={0,1,0,-1},dy[]={-1,0,1,0};
+    for(unsigned i=0;i<4;i++)
+        if(!MountainRead48(map,x+dx[i],y+dy[i],&near[i]))return FALSE;
+    return AtlasWorld_Generation()>=49?AtlasMountainArt49_Crown(center,near,art):
+                                       AtlasMountainArt48_Crown(center,near,art);
+}
+
 bool8 AtlasStream_MountainArt48(const u16 *map,s32 x,s32 y,u16 id,struct AtlasMountainArt48 *art)
 {
     if(AtlasWorld_Generation()<48 || !sActive || !map || map!=sMap
@@ -1436,21 +1450,28 @@ bool8 AtlasStream_MountainArt48(const u16 *map,s32 x,s32 y,u16 id,struct AtlasMo
         prev=next;
         if(!MountainRead48(map,x,y+d+1,&next))break;
     }
-    return AtlasMountainArt48_Select(center,near,terminal,art);
+    if(!AtlasMountainArt48_Select(center,near,terminal,art))return FALSE;
+    if(AtlasWorld_Generation()>=49 && (art->floorMaterial==2 || art->floorMaterial==3))
+    {
+        // The transparent cliff joins the exact lower side, not an
+        // unrelated neighbor or a speculative terrain sample.
+        unsigned d=AtlasMountainArt49_LowerDirection(art->native);
+        if(d<4 && AtlasMountainArt48_CrownId(near[d].entry&1023))
+        {
+            struct AtlasMountainArt48 crown;
+            if(MountainCrownRead(map,x+dx[d],y+dy[d],near[d].entry&1023,&crown))
+                art->floorMaterial|=ATLAS_MOUNTAIN_CROWN_FLOOR49;
+        }
+    }
+    return TRUE;
 }
 
 bool8 AtlasStream_MountainCrown48(const u16 *map,s32 x,s32 y,u16 id,struct AtlasMountainArt48 *art)
 {
     if(AtlasWorld_Generation()<48 || !sActive || !map || map!=sMap
-       || (u32)x>=35 || (u32)y>=34 || !art || !AtlasMountainArt48_CrownId(id))return FALSE;
-    struct AtlasMountainNeighbor48 center,near[4];
-    if(!MountainRead48(map,x,y,&center) || (center.entry&1023)!=id
-       || !center.ordinary || (center.entry&0xC00)
-       || ((center.semantic>>4)&7)<2)return FALSE;
-    static const s8 dx[]={0,1,0,-1},dy[]={-1,0,1,0};
-    for(unsigned i=0;i<4;i++)
-        if(!MountainRead48(map,x+dx[i],y+dy[i],&near[i]))return FALSE;
-    return AtlasMountainArt48_Crown(center,near,art);
+       || (u32)x>=35 || (u32)y>=34 || !art
+       || !(AtlasWorld_Generation()>=49?AtlasMountainArt49_CrownId(id):AtlasMountainArt48_CrownId(id)))return FALSE;
+    return MountainCrownRead(map,x,y,id,art);
 }
 
 /* Read only sampled stencil data, with identical results before and
@@ -1558,8 +1579,15 @@ static void Render(s32 x, s32 y)
             }
             valid=AtlasVegetation_HillHalo(halo);
         }
-        entry=AtlasVegetation_Result(entry,valid);
-        goto ready;
+        if(valid || !AtlasVegetation_HighlandHaloRequired49(center))
+        {
+            entry=AtlasVegetation_Result(entry,valid);
+            goto ready;
+        }
+        // A rejected raised crown is just a ground-floor proposal. Resolve
+        // the original cliff and cave stencil below, never publish an open
+        // grassy tile on a real blocked face or lose its cave owner bit.
+        entry=AtlasVegetation_RejectRaised49(entry);
     }
     if (AtlasVegetation_IsBoulder(entry))
     {

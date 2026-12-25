@@ -699,6 +699,114 @@ submerged save/cold Continue and wildlife ownership. Linked
 Gen47 and current mountain/crossing and exact coordinate tours.
 Physical GBA hardware untested.
 
+### Generation 49 mountain biome transitions and terrace vegetation
+
+The visual goal is an Emerald-style mountain that reads as raised terrain,
+not a uniform brown field. Stock outdoor route art (including vegetated
+terraces) is the visual reference; Shoal Cave is indoor ice, not a model for
+outdoor alpine climate. Atlas retains its original deterministic geography
+and uses its own climate to place snow.
+
+* Ordinary dry mountain profiles use local slope height relative to the
+  macro datum, moisture, temperature and coherent scree variation to select
+  green/rock/snow/sheltered desert sand. Existing macro lapse is not counted
+  twice. Dry cold mountains stay rocky; sufficiently moist cold raised
+  terrain can accumulate snow. Dedicated hydrologic and special landforms
+  retain their own rules. No elevation, route, biome, habitat or save-format
+  changes.
+* Green forest, jungle and taiga terraces reuse native tree and understory
+  proposals with climate/density selection. A complete 3x3 native tree must
+  fit one grade band, with a safe 5x5 halo; no crown fragments on cliffs,
+  grades or cave mouths. Rejected proposals resolve back through the native
+  physical cliff/cave stencil rather than flattening a real wall.
+  The Gen49 climb classifier admits actual passable raised understory on
+  existing signed grades. Older generation rules are unchanged.
+* Native 071 rock/snow crown art replaces only compatible pure lower
+  material quadrants; mixed edge/upper quadrants remain exact stock art.
+  Transparent sides/heels use actual adjacent supported crown composition,
+  with existing stream floor-material storage. No new graphics slots,
+  palette banks or linked RAM.
+
+A discovered direct/streamed cave-face mismatch at seed42
+(36735418,-638414) was fixed by resolving rejected tree proposals in the
+raw-face path too. Direct, row, wrapped and streamed READY now agree.
+Optional rock-only cave caps may change when an ordinary rock terrace
+becomes grass; the actual verified mouths, jambs and approaches persist.
+This is not a change to cliff heights or a removed cave entrance.
+
+Evidence: nine paired 48x48 material survey windows (64,800 parity
+receipts); independent full paired audit froze 18,800 Gen48 cells against
+immutable baseline and another 51,200 historical cells. In the audited
+current cells 7,318 changed material, 1,657 protected water cells stayed
+exact, nine previously tree-hidden physical cliff faces were corrected,
+and two optional caps changed above retained portals. Actual cold ridge
+80x80 has 1,331 green, 3,764 rock, 1,305 snow, 536 material contacts,
+and exactly the same 565 native cliff cells. Tested 120 warmed steps,
+six seams, 3,075 cold replay matches and 240 boundary-role replays.
+Official ASan/UBSan coverage includes 12,800 exact climate selections,
+90 complete raised-tree parts (ten full native tree anchors), 330
+protected older tree parts, connected open perimeter routes and genuine
+blocked cliff edges; 181 mixed crown interiors and 36 true transparent
+cliff lower-crown roles. Independent pure art contract: 1,024 IDs x two materials, 472 compatible
+lower quadrant replacements, 1,032 retained mixed/upper quadrants,
+1,338 mixed reciprocal grade pairs, 56 transparent join compositions.
+Historical cave45 (including native entry guards) and waterfall44
+sanitizer checks passed.
+
+Exact ARM ROM SHA256
+`45220d5ae33b7c2affac9711ec5857b0a8f9e12ba5db1397c6befe422b35621f`,
+ELF `02cf2e0caae2031cbe200bddfc83506958becd821a42596b868de69daff8dfc2`.
+EWRAM 258,592/262,144 B; IWRAM 28,760/32,768 B; both unchanged.
+ROM 27,100,352/33,554,432 B (+4,808). Linked roster verified: 428
+land and 72 aquatic species.
+
+Actual native mGBA controller routes and verified historical Gen48
+replays, not injected coordinates:
+
+* seed2928217779 at (17115124,1063714): warm Mountain view changes
+  117 rock to 82 green/35 rock with same 19 physical cliffs; real
+  green-rock crossing and reciprocal signed grade, solid cliff blocks.
+  Genuine Ridge2 followed by three native WWS strides to
+  (15027891,1914905): 117 rock becomes 85 rock/32 snow with four
+  identical cliffs, native material crossing, save and cold Continue.
+* seed1571784640: first Mountain plus 35 native strides to
+  (40074776,638130) gives 117 green instead of 117 rock, same 20
+  connected cliffs, complete nine-cell native tree, actual tree and
+  separate cliff collision. The same exact controller route ran on
+  historical Gen48.
+* seed1704718496 at (35482832,212524): existing genuine snowy summit,
+  117 snow in both generations, 16 connected physical cliffs and 101
+  exact stock crowns in Gen49. Reciprocal climbing and solid cliff
+  contact passed. Snow itself is not new; a climate-driven mixed snowline is.
+
+Actual native screenshot comparisons were captured on the exact linked
+ROM, with historical replay at the same coordinates. The aquatic, dive,
+underwater, map-revamp, elevated-waterfall and cave-landform tours passed.
+The cave tour returned all 400 original surface entries exactly.
+A native snow-corner Continue revealed an observer error, not save loss:
+the actual persisted 1,456-byte SaveBlock3 journal restored exactly at
+creation stage3. Subsequent field discovery legitimately gained one
+local tile and demoted only the oldest detail record (967 to 948 bytes);
+permanent histories and pins remained identical. The regression now
+reconstructs the flash slot from all fourteen signed sectors by logical
+ID/counter and compares the entire saved journal before field startup,
+then checks valid local growth (Manhattan radius), unchanged retained bits,
+oldest-first pressure and unchanged pins/permanent history preservation.
+The retained-bit check is intentionally strict for these fixed inspection
+routes; a future route involving eviction and rediscovery of the same
+local record would require replaying individual discovery transactions.
+Full final native smoke passed 276 receipts, 29 native save completions
+and 29 cold Continues with exact flash checks; the only observed local
+growth was the snow-corner receipt. The final tighter Manhattan check
+also passed independent exact-flash snow-corner replay after normal
+settle and 600 neutral frames. No production save logic was changed.
+The selected ten supporting host sanitizer contracts and native asset
+and emulator-lock checks also passed. Exact final cave and historical
+Gen47 deep-ocean replay also passed the
+corrected physical flash observer, including submerged save/Continue.
+CI configuration adds current and historical mountain-biome tours for
+three fixed RTC seeds. Physical GBA remains untested.
+
 ### River crossing inspector
 
 GEO TP targets 50 (west) and 51 (north) sample up to three points per

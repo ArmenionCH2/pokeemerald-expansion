@@ -8,6 +8,7 @@
 #include "atlas_native_fall_art.h"
 #include "atlas_landscape_cliff_art.h"
 #include "atlas_mountain_art48.h"
+#include "atlas_mountain_art49.h"
 #include "atlas_hydraulic_banks.h"
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
@@ -384,8 +385,12 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         if(AtlasStream_MountainArt48(gBackupMapLayout.map,x,y,metatileId,&art))
         {
             u16 words[8];
-            AtlasMountainArt48_Words(&art,gTileset_General.metatiles,
-                gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,words);
+            if(AtlasWorld_Generation()>=49)
+                AtlasMountainArt49_CliffWords(&art,gTileset_General.metatiles,
+                    gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,words);
+            else
+                AtlasMountainArt48_Words(&art,gTileset_General.metatiles,
+                    gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,words);
             DrawMetatile(METATILE_LAYER_TYPE_COVERED,words,offset);
             return;
         }
@@ -471,12 +476,22 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
     {
         u16 id=MapGridGetMetatileIdAt(x,y);
         struct AtlasMountainArt48 art;
-        if(AtlasMountainArt48_CrownId(id)
+        bool8 modern=AtlasWorld_Generation()>=49;
+        if((modern?AtlasMountainArt49_CrownId(id):AtlasMountainArt48_CrownId(id))
            && AtlasStream_MountainCrown48(gBackupMapLayout.map,x,y,id,&art))
         {
-            AtlasMountainArt48_Words(&art,gTileset_General.metatiles,
-                gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,crown);
-            metatiles=crown;
+            if(modern)
+            {
+                if(AtlasMountainArt49_GroundWords(&art,id,metatiles,gTileset_General.metatiles,
+                    gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,crown))
+                    metatiles=crown;
+            }
+            else
+            {
+                AtlasMountainArt48_Words(&art,gTileset_General.metatiles,
+                    gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,crown);
+                metatiles=crown;
+            }
         }
     }
     u16 shaded[NUM_TILES_PER_METATILE];

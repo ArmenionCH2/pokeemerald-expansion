@@ -33,6 +33,8 @@ static void featureColdContinue(unsigned type);
 static void caveMapCheck(const char *path);
 static void mapCaveArchiveCheck(void);
 static void mapSnapshot(struct AtlasSaveState *state);
+static void mapSnapshotFlash(struct AtlasSaveState *state);
+static void mapCheckRestoreGrowth(const struct AtlasSaveState *before,const struct AtlasSaveState *after);
 static unsigned mapExactCount(const struct AtlasSaveState *state,unsigned layer);
 static void mapCheckHistoryLayer(const struct AtlasSaveState *a,const struct AtlasSaveState *b,unsigned layer);
 static void mapObserveCaveStart(const struct AtlasSaveState *initial);
@@ -1393,10 +1395,10 @@ static void cancelGeoSearch(uint32_t savePointer)
 }
 static void featureColdContinue(unsigned type)
 {
-    const char *feature=type==55?"deep-ocean":type==54?"elevated-waterfall":type==50?"swim":type==49?"taiga":type==48?"cave":type==47?"mountain-pass":type==46?"rapids":type==45?"waterfall":type==44?"wooded-hills":type==43?"low-hills":type==41?"rock-corners":type==42?"snow-corners":type==40?"sand-corners":type==39?"ice":type==37?"purple-blooms":type==38?"gold-blooms":type==36?"blooms":type==17?"forest":type==3?"river":type==11?"tributary":type==35?"distributary":type==2?"lake":type==22?"creek":type==23?"dune":type==25?"snow":type==27?"headwater":type==28?"coast":type==30?"karst":type==31?"snowline":type==32?"canyon":type==33?"backswamp":type==34?"levee":"mesa";
+    const char *feature=type==7?"mountain-ridge":type==55?"deep-ocean":type==54?"elevated-waterfall":type==50?"swim":type==49?"taiga":type==48?"cave":type==47?"mountain-pass":type==46?"rapids":type==45?"waterfall":type==44?"wooded-hills":type==43?"low-hills":type==41?"rock-corners":type==42?"snow-corners":type==40?"sand-corners":type==39?"ice":type==37?"purple-blooms":type==38?"gold-blooms":type==36?"blooms":type==17?"forest":type==3?"river":type==11?"tributary":type==35?"distributary":type==2?"lake":type==22?"creek":type==23?"dune":type==25?"snow":type==27?"headwater":type==28?"coast":type==30?"karst":type==31?"snowline":type==32?"canyon":type==33?"backswamp":type==34?"levee":"mesa";
     char label[80],path[120];
-    unsigned char before[1456],after[1456];uint16_t tiles[117];
-    uint32_t savePointer=symbol("gSaveBlock1Ptr"),journalPointer=symbol("gSaveBlock3Ptr");
+    struct AtlasSaveState persisted,before,after;uint16_t tiles[117];
+    uint32_t savePointer=symbol("gSaveBlock1Ptr");
     // The deep witness explicitly saves while submerged, so the native
     // save dialogue must finish without preemptively surfacing the player.
     bool8 diveSave=type==55 && !!core->busRead16(core,symbol("sBreath"));
@@ -1407,6 +1409,7 @@ static void featureColdContinue(unsigned type)
         assert(diveSave&&liveBefore);
     }
     saveGame(1); // World Map is now available in caves, too.
+    mapSnapshotFlash(&persisted);
     if(type==55){
         assert(diveSave&&core->busRead16(core,symbol("sBreath")));
         uint32_t savedObjects=core->busRead32(core,savePointer)+0xa30;
@@ -1423,12 +1426,13 @@ static void featureColdContinue(unsigned type)
     unsigned savedGeneration=core->busRead16(core,symbol("sAtlasGenerationVersion"));
     uint16_t featureOwner=(type==2 || type==3 || type==11)?core->busRead16(core,symbol("sAtlasPlaceTracker")+6):0;
     if(type==2 || type==3 || type==11)assert(featureOwner);
-    uint32_t save=core->busRead32(core,savePointer),journal=core->busRead32(core,journalPointer);
+    uint32_t save=core->busRead32(core,savePointer);
     uint16_t x=core->busRead16(core,save),y=core->busRead16(core,save+2);
     uint32_t map=core->busRead32(core,symbol("gBackupMapLayout")+8);
     for(int dy=-4;dy<=4;dy++)for(int dx=-6;dx<=6;dx++)
         tiles[(dy+4)*13+dx+6]=core->busRead16(core,map+(((int)y+7+dy)*35+(int)x+7+dx)*2);
-    bytes(journal,before,sizeof(before));
+    mapSnapshot(&before);
+    mapCheckRestoreGrowth(&persisted,&before);
     core->reset(core);unsigned began=0,frame;
     memset(generationProfile,0,sizeof(generationProfile));profilingGeneration=1;
     for(frame=0;frame<18000;frame++)
@@ -1438,17 +1442,22 @@ static void featureColdContinue(unsigned type)
         if(!began && core->busRead8(core,creationStateAddr)==1)began=elapsedFrames;
         if(frame>120 && core->busRead8(core,creationStateAddr)==3)break;
     }
-    assert(frame<18000 && began);settle();
+    assert(frame<18000 && began);
+    // The loader has restored the entire physical flash journal; field
+    // readiness has not yet admitted a new discovery transaction.
+    mapSnapshot(&after);
+    assert(!memcmp(&persisted,&after,sizeof(persisted)));
+    settle();
     assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==savedGeneration);
     unsigned ready=elapsedFrames-began;profilingGeneration=0;
     if(type==2 || type==3 || type==11){frames(0,300);assert(core->busRead16(core,symbol("sAtlasPlaceTracker")+6)==featureOwner);}
     snprintf(label,sizeof(label),"%s Continue",feature);printGenerationProfile(label);
     if(ready>=1791)fprintf(stderr,"%s Continue exceeded budget: %u frames %.3fs\n",feature,ready,ready/59.72750057);
     assert(ready<1791);
-    save=core->busRead32(core,savePointer);journal=core->busRead32(core,journalPointer);
+    save=core->busRead32(core,savePointer);
     assert(core->busRead16(core,save)==x && core->busRead16(core,save+2)==y);
-    bytes(journal,after,sizeof(after));assert(!memcmp(before,after,8));
-    assert(!memcmp(before+12,after+12,2) && !memcmp(before+15,after+15,sizeof(before)-15));
+    mapSnapshot(&after);
+    mapCheckRestoreGrowth(&persisted,&after);
     map=core->busRead32(core,symbol("gBackupMapLayout")+8);
     for(int dy=-4;dy<=4;dy++)for(int dx=-6;dx<=6;dx++)
         assert(tiles[(dy+4)*13+dx+6]==core->busRead16(core,map+(((int)y+7+dy)*35+(int)x+7+dx)*2));
@@ -1470,7 +1479,7 @@ static void featureColdContinue(unsigned type)
     // Give Continue the same post-load field frames as initial entry before
     // accepting the next START input. Keep these outside the readiness timer.
     frames(0,60);
-    printf("PASS native cold %s-area Continue: %.3fs, identical visible terrain/position/seed/discovery\n",feature,ready/59.72750057);
+    printf("PASS native cold %s-area Continue: %.3fs, identical visible terrain/position/seed and exact flash restore with valid local discovery\n",feature,ready/59.72750057);
 }
 // Fixed RTC, ordinary new game and keypad inputs only. Track the ARM Brain
 // layout alongside the native roster layout already inspected by actors().
@@ -3672,6 +3681,7 @@ presentationReport:;
 #include "emulator_underwater_polish.inc"
 #include "emulator_deep_ocean.inc"
 #include "emulator_mountain_landform.inc"
+#include "emulator_mountain_biome.inc"
 #include "emulator_waterfall.inc"
 #include "emulator_gorge.inc"
 #include "emulator_elevated_waterfall.inc"
@@ -3715,6 +3725,7 @@ int main(int argc,char **argv)
     int underwaterPolish=argc==4 && !strcmp(argv[3],"--underwater-polish-visual");
     int deepOcean=argc==4 && !strcmp(argv[3],"--deep-ocean-visual");
     int deepOceanRestore=argc==4 && !strcmp(argv[3],"--deep-ocean-restore");
+    int mountainBiome=argc==4 && !strcmp(argv[3],"--mountain-biome-visual");
     int mountainPair=argc==4 && !strcmp(argv[3],"--mountain-landform-pair");
     int mountainLandform=mountainPair||(argc==4 && !strcmp(argv[3],"--mountain-landform-visual"));
     int caveTourMode=argc==4 && !strcmp(argv[3],"--caves");
@@ -3749,13 +3760,13 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || mountainLandform || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
-        if(waterfallVisual||gorgeVisual||elevatedVisual||caveLandformVisual)
+        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        if(waterfallVisual||gorgeVisual||elevatedVisual||caveLandformVisual||mountainBiome)
         {
-            const char *rtc=getenv(caveLandformVisual?"ATLAS_CAVE_LANDFORM_RTC":elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
+            const char *rtc=getenv(mountainBiome?"ATLAS_MOUNTAIN_BIOME_RTC":caveLandformVisual?"ATLAS_CAVE_LANDFORM_RTC":elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
             if(rtc){
                 char *end;long long value=strtoll(rtc,&end,10);
                 assert(end!=rtc&&!*end&&value>0);core->rtc.value=value;
@@ -3841,6 +3852,7 @@ int main(int argc,char **argv)
     if(underwaterPolish){int result=underwaterPolishVisualTour();core->deinit(core);return result;}
     if(deepOcean){int result=deepOceanVisualTour();core->deinit(core);return result;}
     if(deepOceanRestore){int result=deepOceanRestoreTour();core->deinit(core);return result;}
+    if(mountainBiome){int result=mountainBiomeVisualTour();core->deinit(core);return result;}
     if(mountainLandform){int result=mountainPair?mountainLandformPairTour():mountainLandformVisualTour();core->deinit(core);return result;}
     if(linkedTerrainVisual){int result=linkedTerrainVisualTour();core->deinit(core);return result;}
     if(rockFramesVisual){int result=rockFramesVisualTour();core->deinit(core);return result;}

@@ -114,8 +114,10 @@ int main(void)
         0x449cbda2u,
         // Gen47 physical witness from immutable master c0c84d8e.
         0x77f9d26fu,
+        // Gen48 physical witness from immutable master 196237c9.
+        0x601092d0u,
     };
-    for(unsigned generation=3;generation<=47;generation++)
+    for(unsigned generation=3;generation<=48;generation++)
     {
         assert(AtlasWorld_SetGeneration(generation));
         assert(AtlasPlan_Begin(3833228140u));
@@ -129,6 +131,6 @@ int main(void)
     }
     assert(surface[ATLAS_DRY] && surface[ATLAS_RIVER] && surface[ATLAS_LAKE] && surface[ATLAS_SEA]);
     assert(cliffs && grades && depths && dives);
-    printf("PASS 45 historical generations (144000 physical tiles), dry=%u sea=%u river=%u lake=%u cliff=%u graded edges=%u swim depth=%u dive=%u ford=%u\n",
+    printf("PASS 46 historical generations (147200 physical tiles), dry=%u sea=%u river=%u lake=%u cliff=%u graded edges=%u swim depth=%u dive=%u ford=%u\n",
         surface[0],surface[1],surface[2],surface[3],cliffs,grades,depths,dives,fordCount);
 }

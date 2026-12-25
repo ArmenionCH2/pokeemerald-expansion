@@ -3,11 +3,14 @@
 #include "atlas_volcano.h"
 #include "atlas_mesa.h"
 #include "atlas_karst.h"
+#include "atlas_landscape.h"
 bool8 AtlasKarst_Sample(s32 x,s32 y,struct AtlasKarst *out){return FALSE;}
 bool8 AtlasMesa_Sample(s32 x,s32 y,struct AtlasMesa *out){return FALSE;}
 bool8 AtlasVolcano_Bare(s32 x,s32 y){return FALSE;}
 u16 AtlasWorld_Generation(void){return 3;}
 bool8 AtlasVolcano_Sample(s32 x,s32 y,struct AtlasVolcano *out){return FALSE;}
+bool8 AtlasTerrain_PreWaterProfile(s32 x,s32 y,struct AtlasGroundProfile *out){return FALSE;}
+bool8 AtlasTerrain_GroveClearance(s32 x,s32 y){return TRUE;}
 #include "atlas_tiles.h"
 #include <assert.h>
 #include <stdio.h>
@@ -23,6 +26,7 @@ void AtlasTerrain_Sample(s32 x,s32 y,struct AtlasCell*c){
  c->biome=(y%5==0)?ATLAS_DESERT:ATLAS_GRASSLAND;c->elevation=130;
 }
 u16 AtlasTerrain_BaseTile(s32 x,s32 y,const struct AtlasCell*c,bool8 clearCover){return 0x3001;}
+u16 AtlasTerrain_BaseTileMaterial49(s32 x,s32 y,const struct AtlasCell*c,bool8 clearCover,u8 material){return AtlasTerrain_BaseTile(x,y,c,clearCover);}
 int main(void){
  u16 row[35],a[35],b[35];struct AtlasCell c;unsigned m,mat,form,i;int x,y;
  for(form=1;form<=3;form++)for(mat=0;mat<4;mat++)for(m=0;m<256;m++){

@@ -54,6 +54,184 @@ static void mapCheckHistoryLayer(const struct AtlasSaveState *a,const struct Atl
 static unsigned readJournal16(const u8 *p) { return p[0] | (p[1]<<8); }
 static unsigned readJournal24(const u8 *p) { return readJournal16(p) | (p[2]<<16); }
 static uint32_t readJournal32(const u8 *p) { return readJournal24(p) | ((uint32_t)p[3]<<24); }
+
+/* Read the actual completed cartridge write, not a later live field
+ * snapshot. Expansion distributes SaveBlock3 in 116-byte logical chunks
+ * across fourteen rotating 4KiB flash sectors in each save slot. */
+static void mapSnapshotFlash(struct AtlasSaveState *state)
+{
+    void *clone=NULL;
+    size_t length=core->savedataClone(core,&clone);
+    assert(clone && length>=28*4096);
+    unsigned counter=core->busRead32(core,symbol("gSaveCounter")),seen=0;
+    const u8 *slot=(const u8 *)clone+(counter%2)*14*4096;
+    memset(state,0,sizeof(*state));
+    for(unsigned i=0;i<14;i++)
+    {
+        const u8 *sector=slot+i*4096;
+        unsigned id=readJournal16(sector+4084);
+        assert(id<14 && !(seen&(1u<<id)));
+        assert(readJournal32(sector+4088)==0x08012025u && readJournal32(sector+4092)==counter);
+        seen|=1u<<id;
+        unsigned at=id*116;
+        if(at<sizeof(*state))
+        {
+            unsigned size=sizeof(*state)-at;
+            if(size>116)size=116;
+            memcpy((u8 *)state+at,sector+3968,size);
+        }
+    }
+    free(clone);
+    assert(seen==0x3fff && state->magic==ATLAS_STATE_MAGIC && state->version==ATLAS_STATE_VERSION);
+}
+
+struct RestoreRecord {struct AtlasDiscoveryChunk key;unsigned offset,size;};
+static unsigned restoreRecords(const struct AtlasSaveState *state,struct RestoreRecord *records)
+{
+    unsigned at=0;
+    assert(state->count<=ATLAS_DISCOVERY_MAX_CHUNKS);
+    for(unsigned i=0;i<state->count;i++)
+    {
+        assert(at+7<=ATLAS_DISCOVERY_BYTES);
+        struct RestoreRecord *r=&records[i];
+        struct AtlasDiscoveryChunk *k=&r->key;
+        const u8 *p=state->journal+at;
+        k->layer=readJournal24(p)>>22;
+        assert(k->layer<ATLAS_DISCOVERY_LAYER_COUNT);
+        unsigned h=k->layer==ATLAS_DISCOVERY_CAVE?8:7;
+        assert(at+h<=ATLAS_DISCOVERY_BYTES);
+        k->x=readJournal24(p)&0x3fffff;
+        k->y=(s32)readJournal24(p+3)-ATLAS_WORLD_HALF_HEIGHT/20;
+        if(h==8)
+        {
+            assert(!(p[6]&0xe0));
+            k->x|=(u32)(p[6]&15)<<22;
+            k->y=(s32)(readJournal24(p+3)|((u32)(p[6]&16)<<20))-ATLAS_WORLD_HALF_HEIGHT;
+        }
+        assert(k->x>=0 && k->x<(h==8?ATLAS_WORLD_WIDTH:ATLAS_WORLD_WIDTH/20));
+        assert(k->y>=-(h==8?ATLAS_WORLD_HALF_HEIGHT:ATLAS_WORLD_HALF_HEIGHT/20)
+            && k->y<(h==8?ATLAS_WORLD_HALF_HEIGHT:ATLAS_WORLD_HALF_HEIGHT/20));
+        unsigned fmt=p[h-1],runs=fmt&127;
+        r->offset=at;r->size=h+(runs?runs*4:50);
+        assert(runs<=12 && fmt!=128 && at+r->size<=ATLAS_DISCOVERY_BYTES);
+        memset(k->tiles,0,50);
+        if(!fmt)memcpy(k->tiles,p+h,50);
+        else
+        {
+            unsigned previous=0;
+            for(unsigned j=0;j<runs;j++)
+            {
+                unsigned first=readJournal16(p+h+4*j),last=readJournal16(p+h+4*j+2);
+                assert(first<=last && last<400 && (!j || first>previous+1));
+                for(unsigned t=first;t<=last;t++)
+                {
+                    unsigned bit=(fmt&128)?(t%20)*20+t/20:t;
+                    k->tiles[bit/8]|=1u<<(bit%8);
+                }
+                previous=last;
+            }
+        }
+        assert(countBits(k->tiles,50));
+        for(unsigned j=0;j<i;j++)
+            assert(records[j].key.layer!=k->layer || records[j].key.x!=k->x || records[j].key.y!=k->y);
+        at+=r->size;
+    }
+    return at;
+}
+static unsigned restoreHistoryBit(s32 x,s32 y)
+{
+    assert(x>=0 && x<ATLAS_WORLD_WIDTH && y>=-ATLAS_WORLD_HALF_HEIGHT && y<ATLAS_WORLD_HALF_HEIGHT);
+    return ((u32)(y+ATLAS_WORLD_HALF_HEIGHT)*ATLAS_HISTORY_HEIGHT/(2u*ATLAS_WORLD_HALF_HEIGHT))*ATLAS_HISTORY_WIDTH
+        +(u32)x*ATLAS_HISTORY_WIDTH/ATLAS_WORLD_WIDTH;
+}
+
+/* After exact flash restoration, normal field startup can discover more
+ * local tiles and compact a full adaptive journal. Prove that only local
+ * detail grows, survivors keep all their bits on these fixed, stationary
+ * restore routes (not a universal guarantee after distant revisits), unchanged records preserve
+ * their byte order, eviction is oldest-first under bounded pressure, and
+ * permanent histories and pins are never lost or arbitrarily changed. */
+static void mapCheckRestoreGrowth(const struct AtlasSaveState *before,const struct AtlasSaveState *after)
+{
+    assert(before->magic==after->magic && before->seed==after->seed && before->version==after->version);
+    assert(!memcmp(before->journal+ATLAS_PIN_OFFSET,after->journal+ATLAS_PIN_OFFSET,
+                   ATLAS_JOURNAL_BYTES-ATLAS_PIN_OFFSET));
+    if(before->count==after->count && !memcmp(before->journal,after->journal,ATLAS_JOURNAL_BYTES))return;
+    struct RestoreRecord old[ATLAS_DISCOVERY_MAX_CHUNKS],next[ATLAS_DISCOVERY_MAX_CHUNKS];
+    unsigned oldUsed=restoreRecords(before,old),newUsed=restoreRecords(after,next);
+    bool8 present[ATLAS_DISCOVERY_MAX_CHUNKS]={0},touched[ATLAS_DISCOVERY_MAX_CHUNKS]={0};
+    u8 allowed[ATLAS_HISTORY_BYTES*ATLAS_DISCOVERY_LAYER_COUNT]={0};
+    uint32_t pointer=symbol("gSaveBlock1Ptr"),save=core->busRead32(core,pointer);
+    bool8 cave=!!caveAnchor(pointer);
+    unsigned layer=cave?ATLAS_DISCOVERY_CAVE:core->busRead16(core,symbol("sBreath"))?ATLAS_DISCOVERY_UNDERWATER:ATLAS_DISCOVERY_SURFACE;
+    s32 worldX,worldY;nativeWorldPosition(&worldX,&worldY,cave);
+    unsigned localX=core->busRead16(core,save),localY=core->busRead16(core,save+2);
+    unsigned gained=0,maxGrowth=0,unchangedOrder=0;bool8 newest=FALSE;
+    for(unsigned i=0;i<after->count;i++)
+    {
+        const struct AtlasDiscoveryChunk *k=&next[i].key;
+        unsigned match=before->count;
+        for(unsigned j=0;j<before->count;j++)
+            if(old[j].key.layer==k->layer && old[j].key.x==k->x && old[j].key.y==k->y){match=j;break;}
+        unsigned changed=0;
+        for(unsigned t=0;t<400;t++)
+        {
+            unsigned bit=1u<<(t%8),now=k->tiles[t/8]&bit;
+            unsigned was=match<before->count?old[match].key.tiles[t/8]&bit:0;
+            assert(!was || now);
+            if(!now)continue;
+            s32 x=k->layer==ATLAS_DISCOVERY_CAVE?k->x:k->x*20+(s32)(t%20);
+            s32 y=k->layer==ATLAS_DISCOVERY_CAVE?k->y:k->y*20+(s32)(t/20);
+            unsigned history=restoreHistoryBit(x,y);
+            unsigned hi=ATLAS_HISTORY_BYTES*k->layer+history/8,mask=1u<<(history%8);
+            assert(after->journal[ATLAS_HISTORY_OFFSET+hi]&mask);
+            if(was)continue;
+            assert(k->layer==layer);
+            s32 dx,dy;
+            if(cave)
+            {
+                assert(k->x==worldX && k->y==worldY);
+                dx=(s32)(t%20)-(s32)localX;dy=(s32)(t/20)-(s32)localY;
+            }
+            else
+            {
+                dx=x-worldX;dy=y-worldY;
+                if(dx>ATLAS_WORLD_WIDTH/2)dx-=ATLAS_WORLD_WIDTH;
+                if(dx< -ATLAS_WORLD_WIDTH/2)dx+=ATLAS_WORLD_WIDTH;
+            }
+            assert(abs(dx)+abs(dy)<=ATLAS_DISCOVERY_RADIUS_MAX);
+            allowed[hi]|=mask;changed++;gained++;
+        }
+        if(match<before->count)present[match]=TRUE;
+        if(!changed)
+        {
+            assert(match<before->count && !newest && match>=unchangedOrder);
+            unchangedOrder=match+1;
+            assert(old[match].size==next[i].size
+                && !memcmp(before->journal+old[match].offset,after->journal+next[i].offset,next[i].size));
+        }
+        else
+        {
+            newest=TRUE;
+            if(match<before->count)touched[match]=TRUE;
+            maxGrowth+=(k->layer==ATLAS_DISCOVERY_CAVE?58:57)-(match<before->count?old[match].size:0);
+        }
+    }
+    bool8 survivor=FALSE;unsigned removed=0,dropBytes=0,lastDrop=0;
+    for(unsigned i=0;i<before->count;i++)
+    {
+        if(touched[i])continue;
+        if(present[i])survivor=TRUE;
+        else {assert(!survivor);removed++;dropBytes+=old[i].size;lastDrop=old[i].size;}
+    }
+    if(removed)assert(gained && oldUsed+maxGrowth>ATLAS_DISCOVERY_BYTES+dropBytes-lastDrop);
+    for(unsigned i=0;i<sizeof(allowed);i++)
+    {
+        unsigned a=before->journal[ATLAS_HISTORY_OFFSET+i],b=after->journal[ATLAS_HISTORY_OFFSET+i];
+        assert((a&b)==a && !((b&~a)&~allowed[i]));
+    }
+    printf("PASS native restore local discovery: %u added exact tiles, oldest records demoted=%u, journal %u→%u bytes; permanent history and pins preserved\n",gained,removed,oldUsed,newUsed);
+}
 static unsigned mapExactCount(const struct AtlasSaveState *state,unsigned layer)
 {
     unsigned at=0,count=0;

@@ -88,6 +88,7 @@ extern const u8 gAtlasNatureMaskIndex[256],gAtlasGroundNotchIndex[256],gAtlasPai
 u16 AtlasTiles_Water(u8 mask, u8 material, u8 waterform);
 u16 AtlasTiles_At(s32 x, s32 y, const struct AtlasCell *center);
 u16 AtlasTerrain_BaseTile(s32 x, s32 y, const struct AtlasCell *cell, bool8 clearCover);
+u16 AtlasTerrain_BaseTileMaterial49(s32 x,s32 y,const struct AtlasCell *cell,bool8 clearCover,u8 material);
 void AtlasTiles_Reset(void);
 void AtlasTiles_FillRow(u16 *dest, s32 x, s32 y, u16 width);
 #endif
