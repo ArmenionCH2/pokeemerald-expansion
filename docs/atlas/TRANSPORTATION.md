@@ -1022,3 +1022,93 @@ ground, native ramp, surface-water, submerged carrying, ordinary dive,
 underwater ecosystem, Corviknight tree flight, and Yanmega river flight
 tours all passed on this same ROM. The successful aging/palette
 supplement is included in the standard spatial native CI tour.
+
+## Hierarchical personal memory: area is not a landing
+
+The existing adjacent, trusted surface Xatu interaction (hold **R**, press
+**A**) now opens REGION 1024 first. L/R changes the geographic scale;
+left/right chooses a safe gold pin; A confirms, B cancels. The cyan cross is
+the current carrier, not a destination. The permanent player atlas is separate.
+
+| View | Personally remembered evidence | What a mark means |
+|---|---|---|
+| REGION 1024 | Up to six 1,024×1,024 world-tile areas | Xatu visited somewhere in the outline. The interior is not surveyed. |
+| DISTRICT 128 | Up to six 128×128 areas | A more local visit, not an inferred path or known terrain. |
+| LOCAL 16 | Up to six 16×16 areas plus 48 exact observed tiles | Outline for familiarity; interior terrain pixels only at witnessed coordinates. |
+
+Four individual histories, each keyed by immutable birth identity, share one
+fixed 1,424-byte EWRAM pool (856 old + 568 new bytes). Seven-byte area records
+encode canonical longitude column, signed latitude row, bounded recency, visits
+and strength. The dateline wraps; final partial columns and polar rows are
+clipped, not duplicated. An observation can record a coarse area anywhere in
+the world without allocating full-world grids; the exact-tile cache remains
+within ±127 tiles of that individual's birthplace. Standing still, zooming,
+walking without the Pokémon, or toggling across a boundary by only one step
+cannot reinforce an area. Returning after a real departure of over one tile
+from the area's boundary gives +4 strength, capped at 15. On saturation each
+tier prefers to retain reinforced memories over new one-off sightings.
+
+Exact terrain loses one strength per 3,600 unlocked simulation ticks; local,
+district and region lose one per 7,200, 14,400 and 28,800 respectively. Strength
+4+ is fresh, 3 is faded, 2 is dithered, 1 is gray and 0 goes completely black.
+These are simulation ticks, not wall time. No lines, terrain, or eligibility
+are invented between observations. A coarse outline alone **never grants a
+teleport**: the separate destination memory and exact footprint must both be
+strong enough, the two live landing tiles must be safe, and the same
+individual must still be present and willing when the player confirms.
+No new save allocation/schema; personal memories and consent remain transient
+on cold Continue. This is not long-range teleport, persistent companion memory
+or a portal system.
+
+
+### Qualification and limits (Generation 54)
+
+- **Natural menu and landing:** Gen54, seed `1704718496`, normal new game,
+  fifth Low Hills destination, real wild Xatu born at `25464309,3617522`.
+  No injected actor, position, game-clock advance, memory write or trained save.
+  Three ordinary greetings earned consent. R+A opened this resident's map;
+  B canceled without moving either party. The hardware framebuffer and BG
+  window matched an independent 14,400-pixel raster at each of the three
+  scales. A player-only journal visit did not become a Xatu cell/destination.
+  The second same-species resident did not inherit consent or pins.
+- **Actual teleport:** the trainer reached `25464312,3617522` and the same
+  Xatu (resident 4) reappeared on its remembered adjacent tile
+  `25464312,3617521`. The exact memory strengthened from 3 to 7, visits
+  1 to 2; returning did not grant a second trainer-only memory. A later
+  optional re-open was declined by the live animal, not counted as a pass.
+- **Real forgetting:** a D-pad walk moved the trainer out of actor range.
+  During unattended normal field simulation, the tracked weak exact tile
+  reached zero at frame 9,180 of the observation; the initially fresh
+  local, district and regional area records respectively reached zero at
+  23,580, 52,380 and 109,980. These numbers include the clocks' starting
+  phase; the intervals are listed above. A cold Continue in 21.732 emulated
+  seconds preserved its permanent player map and position while starting a
+  fresh personal-memory session. The native scene occupied one real area
+  per tier, not an intercontinental excursion; wrap, multiple occupied areas,
+  independent owners and capacity pressure are additionally covered on host.
+- **Host:** 13 related transport/map/identity/save test cases passed,
+  including 10,000 randomized per-owner footprint transitions, 12,000
+  destination-memory transitions and 275 controlled render checks. The
+  selector's pad/pair/list/confirm/deferred/fading-pin checks also passed.
+  Full spatial and broad mGBA routes ran against the same ARM game executable.
+  The broad route reported 278 pass lines, 42 geography inspection landings,
+  30 saves and 29 cold restores. All eight separate old tours passed:
+  ground, mounted ramp, surface-water carrier, underwater carrier, free dive,
+  underwater residents, sky over land and sky over water. Both the baseline
+  and candidate inherited a Stantler script that stopped after a legitimate
+  boarding one tile south of its known route. The observer now joins the
+  same route via a real northward mounted stride; it still proves both
+  chunk seams, unchanged pin and sprite and cold Continue (21.180 s).
+- **Budget:** the matching baseline/candidate soundtrack-free ARM links used
+  260,544 → 261,112 bytes EWRAM (+568; 1,032 bytes remaining), 27,232
+  bytes IWRAM unchanged and 15,665,668 → 15,668,356 bytes of linked ROM
+  (+2,688). The soundtrack-free ROM digest was
+  `2948c0c4da556745b1b0aca66be846ab1d11bf01e9f7e0490d63392c5715ac12`.
+  These are test-build measurements, not full production ROM size/running
+  time on a physical cartridge. Audio assets, save ABI and terrain
+  generation are unchanged by this patch. Rerun with
+  `python3 dev_scripts/test_atlas_emulator.py --tour transport-spatial`;
+  the final natural region-expiry segment deliberately runs a long interval.
+- **Next:** cold-save individual companion memories require a separately
+  budgeted, versioned save design. Do not conflate Earth's permanent
+  exploration journal, these temporary personal areas and safe landing pins.

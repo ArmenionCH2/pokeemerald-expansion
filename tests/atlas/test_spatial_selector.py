@@ -21,8 +21,8 @@ functions = "\n".join(extract(signature) for signature in (
     "static bool8 LocalPoint(", "static bool8 Vacant(",
     "static bool8 DryPad(", "static unsigned DistanceFromOrigin(",
     "static bool8 SafePair(", "static bool8 RememberedPin(", "static bool8 FindPair(",
-    "static void Populate(", "static void BuildView(", "static s32 PixelOffset(",
-    "static bool8 Project(", "static void MapRect(", "static void PaintCell(",
+    "static void Populate(", "static void AreaBounds(", "static void BuildView(", "static s32 PixelOffset(",
+    "static bool8 Project(", "static void MapRect(", "static void AreaEdge(", "static void PaintAreas(", "static void PaintCell(",
     "static void PaintFootprint(", "static void Pin(", "static bool8 Confirm(",
     "bool8 AtlasSpatial_CommitPending("))
 out = root / "build/atlas-tests"
@@ -52,6 +52,10 @@ typedef int32_t s32;
 #define ATLAS_SPATIAL_MIN_DESTINATION_STRENGTH 2
 #define ATLAS_SPATIAL_FOOTPRINT_MIN_SELECT 2
 #define ATLAS_SPATIAL_FOOTPRINT_CELLS 48
+enum {ATLAS_AREA_LOCAL,ATLAS_AREA_NEIGHBORHOOD,ATLAS_AREA_REGION,ATLAS_AREA_TIERS};
+#define ATLAS_AREA_SLOTS 6
+#define ATLAS_MEMORY_MAP_GREEN 2
+#define ATLAS_MEMORY_MAP_GRAY_INDEX 13
 #define VIEW_LEFT 4
 #define VIEW_TOP 14
 #define VIEW_WIDTH 200
@@ -74,8 +78,10 @@ struct AtlasActorHandle {u32 generation;u16 slot;};
 struct AtlasSpatialPlace {s32 x,y;u8 strength,visits;};
 struct AtlasSpatialMemory {struct AtlasSpatialPlace rows[4];bool8 valid[4];};
 struct AtlasSpatialFootprintCell {s32 x,y;u8 terrain,strength,visits,age;};
+struct AtlasSpatialArea {s32 x,y;u16 side;u8 strength,visits;};
 struct AtlasSpatialFootprint
 {
+    struct AtlasSpatialArea areas[3][6];
     struct AtlasSpatialFootprintCell cells[ATLAS_SPATIAL_FOOTPRINT_CELLS];
     bool8 valid[ATLAS_SPATIAL_FOOTPRINT_CELLS];
 };
@@ -193,6 +199,12 @@ static bool8 AtlasSpatialFootprint_Get(const struct AtlasSpatialFootprint *f,
     assert(f==&footprint&&key==&sSpatial.key&&index<ATLAS_SPATIAL_FOOTPRINT_CELLS);
     if(!f->valid[index]||!f->cells[index].strength)return FALSE;
     *out=f->cells[index];return TRUE;
+}
+static bool8 AtlasSpatialFootprint_GetArea(const struct AtlasSpatialFootprint *f,
+    const struct AtlasActorSpawnKey *key,unsigned tier,unsigned i,struct AtlasSpatialArea *out)
+{
+    assert(f==&footprint && key==&sSpatial.key && tier<3 && i<6);
+    *out=f->areas[tier][i];return out->strength>0;
 }
 static bool8 AtlasSpatialFootprint_Find(const struct AtlasSpatialFootprint *f,
     const struct AtlasActorSpawnKey *key,s32 x,s32 y,struct AtlasSpatialFootprintCell *out)
@@ -424,7 +436,7 @@ static unsigned FadingPinCases(void)
 static unsigned MapRenderCases(void)
 {
     unsigned cases=0;
-    for(unsigned zoom=0;zoom<=2;zoom++)
+    for(unsigned zoom=2;zoom<=2;zoom++)
     for(unsigned strength=0;strength<=15;strength++)
     for(unsigned terrain=2;terrain<=6;terrain++)
     {
@@ -462,19 +474,50 @@ static unsigned MapRenderCases(void)
         }
         cases++;
     }
-    Reset();sSpatial.originX=1;
+    Reset();sSpatial.originX=1;sSpatial.zoom=2;
     Remember(0,ATLAS_WORLD_WIDTH-1,200,2,4);Remember(1,4,200,3,4);
     BuildView(&footprint,1,200);PaintFootprint(&footprint);
     s32 ax,ay,bx,by;
     assert(Project(ATLAS_WORLD_WIDTH-1,200,&ax,&ay)&&Project(4,200,&bx,&by));
     assert(bx>ax&&bx-ax==5*sSpatialView.pixels&&ay==by);cases++;
-    Reset();Remember(0,100,73,2,4);Remember(1,100,327,3,4);
-    BuildView(&footprint,100,200);PaintFootprint(&footprint);
-    assert(sSpatialView.stride>1&&sSpatialView.pixels==1);
-    assert(Project(100,73,&ax,&ay)&&Project(100,327,&bx,&by));
-    assert(pixels[ay][ax]==3&&pixels[by][bx]==4);cases++;
-    Pin(100,73,TRUE);assert(pixels[ay][ax]==2);cases++;
-    Reset();BuildView(NULL,100,200);PaintFootprint(NULL);assert(!paintCalls);cases++;
+    // Independently enumerate which pixels may light: area borders only.
+    for(unsigned z=0;z<3;z++)
+    for(unsigned st=0;st<=15;st++)
+    for(unsigned edge=0;edge<4;edge++)
+    {
+        Reset();sSpatial.zoom=z;
+        unsigned tier=2-z,side=16u<<(tier*3);
+        s32 startX=edge&1?(ATLAS_WORLD_WIDTH-1)&-(int)side:0;
+        s32 startY=edge&2?(-ATLAS_WORLD_HALF_HEIGHT)&-(int)side:0;
+        s32 x=startX+2,y=(startY < -ATLAS_WORLD_HALF_HEIGHT?-ATLAS_WORLD_HALF_HEIGHT:startY)+2;
+        struct AtlasSpatialArea a={startX,startY,side,st,1};
+        footprint.areas[tier][1]=a;
+        footprint.areas[(tier+1)%3][0]=(struct AtlasSpatialArea){0,0,16,12,2};
+        BuildView(&footprint,x,y);PaintAreas(&footprint);
+        assert(z==0?(sSpatialView.stride>=32&&sSpatialView.pixels==1):
+               z==1?(sSpatialView.stride==4&&sSpatialView.pixels==1):
+                     (sSpatialView.stride==1&&sSpatialView.pixels==4));
+        s32 x0,y0,x1,y1;
+        s32 lastX=startX+side-1,firstY=startY < -ATLAS_WORLD_HALF_HEIGHT?-ATLAS_WORLD_HALF_HEIGHT:startY;
+        if(lastX>=ATLAS_WORLD_WIDTH)lastX=ATLAS_WORLD_WIDTH-1;
+        (void)Project(startX,firstY,&x0,&y0);(void)Project(lastX,startY+side-1,&x1,&y1);
+        unsigned visible=0;
+        for(s32 j=VIEW_TOP;j<VIEW_TOP+VIEW_HEIGHT;j++)for(s32 i=VIEW_LEFT;i<VIEW_LEFT+VIEW_WIDTH;i++)
+        {
+            bool8 border=st&&j>=y0&&j<=y1&&i>=x0&&i<=x1&&(j==y0||j==y1||i==x0||i==x1);
+            unsigned expected=border?AtlasMemoryMap_ColorStrength(2,st,((i^j)&1)):1;
+            assert(pixels[j][i]==expected);visible+=border;
+        }
+        if(st)assert(visible);
+        // Only exact observations, not these area receipts, can enable a teleport pin.
+        Populate();assert(!sSpatial.count);
+        cases++;
+    }
+    Reset();sSpatial.zoom=0;footprint.areas[2][0]=(struct AtlasSpatialArea){0,0,1024,4,1};
+    footprint.areas[2][1]=(struct AtlasSpatialArea){ATLAS_WORLD_WIDTH & -1024,0,1024,4,1};
+    BuildView(&footprint,1,200);assert(sSpatialView.stride>=32&&sSpatialView.stride<64);
+    assert(Project(1,200,&ax,&ay));Pin(1,200,TRUE);assert(pixels[ay][ax]==2);cases++;
+    Reset();BuildView(NULL,100,200);PaintFootprint(NULL);PaintAreas(NULL);assert(!paintCalls);cases++;
     return cases;
 }
 int main(void)

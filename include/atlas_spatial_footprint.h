@@ -68,11 +68,28 @@ struct AtlasSpatialFootprintIndividual
     bool8 observed;
 };
 
+/* Packed byte fields are intentional: ARM APCS otherwise rounds record
+ * sizes to multiples of four. The geographic records contain no terrain. */
+enum { ATLAS_AREA_LOCAL, ATLAS_AREA_NEIGHBORHOOD, ATLAS_AREA_REGION, ATLAS_AREA_TIERS };
+enum { ATLAS_AREA_SLOTS=6 };
+struct AtlasAreaRecord { u8 col[3], row[3], strengthVisits; } __attribute__((packed));
+struct AtlasAreaOwner {
+    struct AtlasAreaRecord records[ATLAS_AREA_TIERS][ATLAS_AREA_SLOTS];
+    u8 departed[ATLAS_AREA_TIERS],observed;
+    s32 lastX,lastY;
+};
+struct AtlasSpatialArea {
+    s32 x,y;
+    u16 side;
+    u8 strength,visits;
+};
 struct AtlasSpatialFootprint
 {
     struct AtlasSpatialFootprintIndividual individuals[ATLAS_SPATIAL_FOOTPRINT_INDIVIDUALS];
     u32 seed;
     u16 version,decayClock;
+    struct AtlasAreaOwner area[ATLAS_SPATIAL_FOOTPRINT_INDIVIDUALS];
+    u16 areaClocks[ATLAS_AREA_TIERS];
 };
 
 _Static_assert(sizeof(struct AtlasSpatialFootprintCell)==12,"Footprint query ABI");
@@ -81,7 +98,11 @@ _Static_assert(__builtin_offsetof(struct AtlasSpatialFootprintRecord,terrainStre
 _Static_assert(sizeof(struct AtlasSpatialFootprintIndividual)==212,"Footprint individual ABI");
 _Static_assert(__builtin_offsetof(struct AtlasSpatialFootprintIndividual,cells)==16,"Footprint cell offset");
 _Static_assert(__builtin_offsetof(struct AtlasSpatialFootprintIndividual,lastDx)==208,"Footprint latest observation offset");
-_Static_assert(sizeof(struct AtlasSpatialFootprint)==856,"Footprint session budget");
+_Static_assert(sizeof(struct AtlasAreaRecord)==7,"Packed global area address");
+_Static_assert(sizeof(struct AtlasAreaOwner)==140,"Area owner budget");
+_Static_assert(__builtin_offsetof(struct AtlasSpatialFootprint,area)==856,"Preserve exact footprint prefix");
+_Static_assert(__builtin_offsetof(struct AtlasSpatialFootprint,areaClocks)==1416,"Area clock offset");
+_Static_assert(sizeof(struct AtlasSpatialFootprint)==1424,"Hierarchical footprint budget");
 _Static_assert(__builtin_offsetof(struct AtlasSpatialFootprint,seed)==848,"Footprint seed offset");
 _Static_assert(__builtin_offsetof(struct AtlasSpatialFootprint,version)==852,"Footprint version offset");
 
@@ -90,7 +111,7 @@ void AtlasSpatialFootprint_Advance(struct AtlasSpatialFootprint *pool,unsigned a
 /* Caller MUST observe a living settled surface actor's exact current
  * position and actual verified tile class. No inferred habitat, birthplace,
  * camera rectangle, missing terrain or unobserved coordinates. A location
- * outside the fixed birth-relative bounds is not representable. TRUE
+ * outside the fixed birth-relative bounds can still update its areas. TRUE
  * means a cell was recorded/reinforced; departure metadata may change
  * for another actually observed position even on FALSE. */
 bool8 AtlasSpatialFootprint_Observe(struct AtlasSpatialFootprint *pool,
@@ -105,6 +126,10 @@ bool8 AtlasSpatialFootprint_Get(const struct AtlasSpatialFootprint *pool,
 bool8 AtlasSpatialFootprint_Find(const struct AtlasSpatialFootprint *pool,
                                  const struct AtlasActorSpawnKey *key,s32 x,s32 y,
                                  struct AtlasSpatialFootprintCell *out);
+/* An aligned area means an actual visit somewhere inside, never detailed
+ * terrain, discovery or a valid landing. Partial world-edge bins clip. */
+bool8 AtlasSpatialFootprint_GetArea(const struct AtlasSpatialFootprint *pool,
+    const struct AtlasActorSpawnKey *key,unsigned tier,unsigned slot,struct AtlasSpatialArea *out);
 static inline unsigned AtlasSpatialFootprint_Phase(unsigned strength)
 {
     if(!strength || strength>ATLAS_SPATIAL_FOOTPRINT_MAX_STRENGTH)return ATLAS_FOOTPRINT_PHASE_BLACK;

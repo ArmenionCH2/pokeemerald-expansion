@@ -140,7 +140,7 @@ static void ExactIdentityAndBounds(void)
     AtlasSpatialFootprint_Advance(&m,0);
     AtlasSpatialFootprint_Advance(NULL,UINT_MAX);
     AtlasSpatialFootprint_Reset(NULL,42,54);
-    assert(!memcmp(&m,&before,sizeof(m)));
+    assert(!memcmp(&m,&before,__builtin_offsetof(struct AtlasSpatialFootprint,area)));
 
     AtlasSpatialFootprint_Reset(&m,43,54);
     Absent(&m,&key,-1,-ATLAS_WORLD_HALF_HEIGHT);
@@ -199,12 +199,84 @@ static void BoundedEviction(void)
     for(unsigned i=2;i<5;i++)Find(&m,&ids[i],1000+i,1000,2,4,1);
 }
 
+static unsigned Area(const struct AtlasSpatialFootprint *m,const struct AtlasActorSpawnKey *k,unsigned t,
+                     s32 x,s32 y,struct AtlasSpatialArea *found)
+{
+    unsigned n=0;
+    for(unsigned i=0;i<ATLAS_AREA_SLOTS;i++)
+    {
+        struct AtlasSpatialArea a={0};
+        if(!AtlasSpatialFootprint_GetArea(m,k,t,i,&a))continue;
+        assert(a.side==(16u<<(3*t)) && a.x%a.side==0 && a.y%(int)a.side==0 && a.visits);
+        if(x>=a.x && x<a.x+a.side && y>=a.y && y<a.y+a.side){*found=a;n++;}
+    }
+    assert(n<=1);return n;
+}
+static void AreaMemory(void)
+{
+    struct AtlasSpatialFootprint m;
+    struct AtlasActorSpawnKey k=Key(16,16,12),other=Key(17,16,12);
+    struct AtlasSpatialArea a;
+    for(unsigned t=0;t<3;t++)
+    {
+        unsigned side=16u<<(3*t);
+        AtlasSpatialFootprint_Reset(&m,42,54);
+        s32 x=(s32)side-1,y=-1;
+        (void)AtlasSpatialFootprint_Observe(&m,&k,x,y,2);
+        assert(Area(&m,&k,t,x,y,&a)&&a.y==-(s32)side&&a.strength==4&&a.visits==1);
+        assert(!Area(&m,&other,t,x,y,&a));
+        // Crossing the edge by one tile and pacing cannot farm strength.
+        for(unsigned n=0;n<3;n++){
+            (void)AtlasSpatialFootprint_Observe(&m,&k,x+1,y,2);
+            (void)AtlasSpatialFootprint_Observe(&m,&k,x,y,2);
+        }
+        assert(Area(&m,&k,t,x,y,&a)&&a.strength==4&&a.visits==1);
+        (void)AtlasSpatialFootprint_Observe(&m,&k,x+2,y,2);
+        (void)AtlasSpatialFootprint_Observe(&m,&k,x,y,2);
+        assert(Area(&m,&k,t,x,y,&a)&&a.strength==8&&a.visits==2);
+        // A new weak pass cannot displace the reinforced address.
+        for(unsigned n=1;n<=7;n++)(void)AtlasSpatialFootprint_Observe(&m,&k,x+n*side,y,2);
+        assert(Area(&m,&k,t,x,y,&a)&&a.strength==8);
+    }
+    AtlasSpatialFootprint_Reset(&m,42,54);
+    (void)AtlasSpatialFootprint_Observe(&m,&k,16,16,2);
+    for(unsigned cycle=1;cycle<=16;cycle++){
+        AtlasSpatialFootprint_Advance(&m,7200);
+        for(unsigned t=0;t<3;t++){
+            int s=4-(int)(cycle/(1u<<t));
+            assert(Area(&m,&k,t,16,16,&a)==(s>0));
+            if(s>0)assert(a.strength==s);
+        }
+    }
+    (void)AtlasSpatialFootprint_Observe(&m,&k,17,16,2);
+    for(unsigned t=0;t<3;t++)assert(!Area(&m,&k,t,17,16,&a));
+    // The last partial longitude column and the signed polar row remain
+    // distinct from their neighboring regions, even across the seam.
+    (void)AtlasSpatialFootprint_Observe(&m,&k,-1,-ATLAS_WORLD_HALF_HEIGHT,2);
+    for(unsigned t=0;t<3;t++){
+        assert(Area(&m,&k,t,ATLAS_WORLD_WIDTH-1,-ATLAS_WORLD_HALF_HEIGHT,&a));
+        assert(a.x+a.side>=ATLAS_WORLD_WIDTH&&a.y<=-ATLAS_WORLD_HALF_HEIGHT&&a.strength==4);
+        assert(!Area(&m,&k,t,0,-ATLAS_WORLD_HALF_HEIGHT,&a));
+    }
+    (void)AtlasSpatialFootprint_Observe(&m,&k,0,-ATLAS_WORLD_HALF_HEIGHT,2);
+    (void)AtlasSpatialFootprint_Observe(&m,&k,-1,-ATLAS_WORLD_HALF_HEIGHT,2);
+    for(unsigned t=0;t<3;t++)assert(Area(&m,&k,t,ATLAS_WORLD_WIDTH-1,-ATLAS_WORLD_HALF_HEIGHT,&a)&&a.visits==1);
+    (void)AtlasSpatialFootprint_Observe(&m,&k,1,-ATLAS_WORLD_HALF_HEIGHT,2);
+    (void)AtlasSpatialFootprint_Observe(&m,&k,-1,-ATLAS_WORLD_HALF_HEIGHT,2);
+    for(unsigned t=0;t<3;t++)assert(Area(&m,&k,t,ATLAS_WORLD_WIDTH-1,-ATLAS_WORLD_HALF_HEIGHT,&a)&&a.visits==2);
+    Absent(&m,&k,ATLAS_WORLD_WIDTH-1,-ATLAS_WORLD_HALF_HEIGHT);
+    AtlasSpatialFootprint_Advance(&m,UINT_MAX);
+    for(unsigned t=0;t<3;t++)assert(!Area(&m,&k,t,ATLAS_WORLD_WIDTH-1,-ATLAS_WORLD_HALF_HEIGHT,&a));
+}
+
 static u32 Next(u32 *state)
 {
     *state^=*state<<13;*state^=*state>>17;*state^=*state<<5;return *state;
 }
 
 static u8 seen[8][255][255];
+// Independent visit journal: coordinates in this walk fit 80x80 local bins.
+static u8 witnessedArea[8][3][80][80];
 static unsigned Fuzz(void)
 {
     struct AtlasSpatialFootprint m;
@@ -217,6 +289,10 @@ static unsigned Fuzz(void)
         unsigned k=Next(&random)%8,dx=Next(&random)%255,dy=Next(&random)%255,t=2+Next(&random)%5;
         s32 x=ids[k].worldX+(s32)dx-127,y=ids[k].worldY+(s32)dy-127;
         seen[k][dy][dx]|=1u<<t;
+        for(unsigned tier=0;tier<3;tier++){
+            unsigned side=16u<<(tier*3);
+            witnessedArea[k][tier][(unsigned)y/side][(unsigned)x/side]=1;
+        }
         (void)AtlasSpatialFootprint_Observe(&m,&ids[k],x,y,t);
         if(tick%37==0)AtlasSpatialFootprint_Advance(&m,Next(&random)%7201);
         assert(m.decayClock<ATLAS_SPATIAL_FOOTPRINT_DECAY_TICKS);
@@ -225,6 +301,13 @@ static unsigned Fuzz(void)
             const struct AtlasSpatialFootprintIndividual *owner=&m.individuals[i];
             if(!owner->key.species)continue;
             unsigned id=owner->key.worldX-1000;assert(id<8);
+            for(unsigned tier=0;tier<3;tier++)for(unsigned slot=0;slot<ATLAS_AREA_SLOTS;slot++){
+                struct AtlasSpatialArea a;
+                if(!AtlasSpatialFootprint_GetArea(&m,&owner->key,tier,slot,&a)){assert(!a.side&&!a.strength&&!a.visits);continue;}
+                unsigned side=16u<<(tier*3),row=(unsigned)a.y/side,col=(unsigned)a.x/side;
+                assert(a.side==side&&(unsigned)a.x%side==0&&(unsigned)a.y%side==0&&row<80&&col<80);
+                assert(witnessedArea[id][tier][row][col]&&a.strength<=15&&a.visits&&a.visits<=15);
+            }
             for(unsigned j=0;j<i;j++)
                 assert(!AtlasActor_SpawnKeyEquals(&owner->key,&m.individuals[j].key));
             for(unsigned p=0;p<ATLAS_SPATIAL_FOOTPRINT_CELLS;p++)
@@ -247,8 +330,8 @@ static unsigned Fuzz(void)
 
 int main(void)
 {
-    VisitsAndFade();ExactIdentityAndBounds();BoundedEviction();
-    printf("Spatial footprint: %u randomized bounded transitions; exact seen cell/class, decay/fade, departure, wrap/poles, eviction, independent place memory; %zu bytes.\n",
+    VisitsAndFade();ExactIdentityAndBounds();BoundedEviction();AreaMemory();
+    printf("Spatial footprint: %u randomized bounded transitions; per-owner witnessed areas and exact cell/class, independent decay/fade, departure, wrap/poles, eviction, independent place memory; %zu bytes.\n",
            Fuzz(),sizeof(struct AtlasSpatialFootprint));
     return 0;
 }

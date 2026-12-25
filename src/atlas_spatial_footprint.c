@@ -20,6 +20,7 @@ static bool8 KeyMatchesWorld(const struct AtlasSpatialFootprint *pool,const stru
 
 static s32 Wrap(s32 x)
 {
+    if((u32)x<ATLAS_WORLD_WIDTH)return x;
     x%=ATLAS_WORLD_WIDTH;
     return x<0?x+ATLAS_WORLD_WIDTH:x;
 }
@@ -43,6 +44,93 @@ static unsigned Distance(s8 ax,s8 ay,s8 bx,s8 by)
     return (ax>bx?ax-bx:bx-ax)+(ay>by?ay-by:by-ay);
 }
 
+/* Bounds fit a 22-bit column and a biased 21-bit signed row, even at
+ * the smallest grain. Five spare high bits encode slot recency. */
+enum { COL_MASK=(1u<<22)-1, ROW_MASK=(1u<<21)-1, ROW_BIAS=1u<<20 };
+static const u8 areaShift[ATLAS_AREA_TIERS]={4,7,10};
+static const u16 areaPeriod[ATLAS_AREA_TIERS]={7200,14400,28800};
+_Static_assert((ATLAS_WORLD_WIDTH-1)/16<=COL_MASK && (ATLAS_WORLD_HALF_HEIGHT+15)/16<ROW_BIAS,"Packed area coordinate range");
+static unsigned Read24(const u8 *p){return p[0]|((unsigned)p[1]<<8)|((unsigned)p[2]<<16);}
+static void Write24(u8 *p,unsigned v){p[0]=v;p[1]=v>>8;p[2]=v>>16;}
+static s32 GridRow(s32 y,unsigned shift){return y>=0?(y>>shift):-(s32)(((u32)-y+((1u<<shift)-1))>>shift);}
+static unsigned AreaAge(const struct AtlasAreaRecord *r){return (r->col[2]>>6)|((r->row[2]>>5)<<2);}
+static unsigned AreaPower(const struct AtlasAreaRecord *r){return r->strengthVisits&15;}
+static void BumpAge(struct AtlasAreaRecord *r){
+    unsigned age=AreaAge(r);if(age>=31)return;age++;
+    r->col[2]=(r->col[2]&63)|((age&3)<<6);
+    r->row[2]=(r->row[2]&31)|((age>>2)<<5);
+}
+static bool8 DecodeArea(const struct AtlasAreaRecord *r,unsigned tier,struct AtlasSpatialArea *a){
+    unsigned shift=areaShift[tier],side=1u<<shift,col=Read24(r->col)&COL_MASK;
+    s32 row=(s32)(Read24(r->row)&ROW_MASK)-(s32)ROW_BIAS;
+    if(!AreaPower(r)||!(r->strengthVisits>>4)||col>((ATLAS_WORLD_WIDTH-1u)>>shift)||
+       row<GridRow(-ATLAS_WORLD_HALF_HEIGHT,shift)||row>GridRow(ATLAS_WORLD_HALF_HEIGHT-1,shift))return FALSE;
+    a->x=(s32)(col<<shift);a->y=row*(s32)side;a->side=side;
+    a->strength=AreaPower(r);a->visits=r->strengthVisits>>4;return TRUE;
+}
+static unsigned WrapDistance(s32 a,s32 b){
+    unsigned d=a>b?a-b:b-a;return d>ATLAS_WORLD_WIDTH-d?ATLAS_WORLD_WIDTH-d:d;
+}
+static bool8 LeftArea(const struct AtlasSpatialArea *a,s32 x,s32 y){
+    s32 endX=a->x+a->side-1,endY=a->y+a->side-1;
+    if(endX>=ATLAS_WORLD_WIDTH)endX=ATLAS_WORLD_WIDTH-1;
+    unsigned dx=0,dy=y<a->y?a->y-y:y>endY?y-endY:0;
+    if(x<a->x||x>endX){unsigned a0=WrapDistance(x,a->x),a1=WrapDistance(x,endX);dx=a0<a1?a0:a1;}
+    return dx+dy>1;
+}
+static bool8 WeakerArea(const struct AtlasAreaRecord *a,const struct AtlasAreaRecord *b){
+    if(AreaPower(a)!=AreaPower(b))return AreaPower(a)<AreaPower(b);
+    if((a->strengthVisits>>4)!=(b->strengthVisits>>4))return (a->strengthVisits>>4)<(b->strengthVisits>>4);
+    return AreaAge(a)>AreaAge(b);
+}
+static void ObserveAreas(struct AtlasAreaOwner *o,s32 x,s32 y){
+    if(o->observed && o->lastX==x && o->lastY==y)return;
+    for(unsigned t=0;t<ATLAS_AREA_TIERS;t++){
+        unsigned sh=areaShift[t],col=(u32)x>>sh; s32 row=GridRow(y,sh);
+        bool8 same=o->observed && col==((u32)o->lastX>>sh) && row==GridRow(o->lastY,sh);
+        struct AtlasAreaRecord *rs=o->records[t];unsigned empty=ATLAS_AREA_SLOTS,weak=0,found=ATLAS_AREA_SLOTS;
+        for(unsigned i=0;i<ATLAS_AREA_SLOTS;i++){
+            struct AtlasAreaRecord *r=&rs[i];struct AtlasSpatialArea a;
+            if(!DecodeArea(r,t,&a)){if(empty==ATLAS_AREA_SLOTS)empty=i;continue;}
+            bool8 match=col==(Read24(r->col)&COL_MASK) && (unsigned)(row+(s32)ROW_BIAS)==(Read24(r->row)&ROW_MASK);
+            if(match)found=i;
+            else if(!(o->departed[t]&(1u<<i)) && LeftArea(&a,x,y))o->departed[t]|=1u<<i;
+            if(WeakerArea(r,&rs[weak]))weak=i;
+        }
+        if(same)continue; /* No farm/re-creation by standing in an expired area. */
+        unsigned idx=found,strength=4,visits=1;
+        if(found!=ATLAS_AREA_SLOTS){
+            if(!(o->departed[t]&(1u<<idx)))continue;
+            strength=AreaPower(&rs[idx])+4;if(strength>15)strength=15;
+            visits=(rs[idx].strengthVisits>>4)+1;if(visits>15)visits=15;
+        }else {
+            idx=empty!=ATLAS_AREA_SLOTS?empty:weak;
+            if(empty==ATLAS_AREA_SLOTS && AreaPower(&rs[idx])>4)continue;
+        }
+        Write24(rs[idx].col,col);Write24(rs[idx].row,(unsigned)(row+(s32)ROW_BIAS));
+        rs[idx].strengthVisits=(visits<<4)|strength;o->departed[t]&=~(1u<<idx);
+        for(unsigned i=0;i<ATLAS_AREA_SLOTS;i++)if(i!=idx && AreaPower(&rs[i]))BumpAge(&rs[i]);
+    }
+    o->observed=TRUE;o->lastX=x;o->lastY=y;
+}
+static unsigned Elapsed(u16 *clock,unsigned ticks,unsigned period){
+    if(ticks<period){unsigned v=*clock+ticks;if(v<period){*clock=v;return 0;}*clock=v-period;return 1;}
+    unsigned steps=ticks/period,v=*clock+ticks%period;
+    if(v>=period){v-=period;steps++;}*clock=v;return steps;
+}
+static void AgeAreas(struct AtlasSpatialFootprint *pool,unsigned ticks){
+    for(unsigned t=0;t<ATLAS_AREA_TIERS;t++){
+        unsigned steps=Elapsed(&pool->areaClocks[t],ticks,areaPeriod[t]);if(!steps)continue;
+        for(unsigned n=0;n<ATLAS_SPATIAL_FOOTPRINT_INDIVIDUALS;n++)
+            for(unsigned i=0;i<ATLAS_AREA_SLOTS;i++){
+                struct AtlasAreaOwner *o=&pool->area[n];struct AtlasAreaRecord *r=&o->records[t][i];
+                unsigned s=AreaPower(r);if(!s)continue;
+                if(steps>=s){memset(r,0,sizeof(*r));o->departed[t]&=~(1u<<i);}
+                else r->strengthVisits=(r->strengthVisits&0xf0)|(s-steps);
+            }
+    }
+}
+
 void AtlasSpatialFootprint_Reset(struct AtlasSpatialFootprint *pool,u32 seed,u16 version)
 {
     if(!pool)return;
@@ -52,10 +140,8 @@ void AtlasSpatialFootprint_Reset(struct AtlasSpatialFootprint *pool,u32 seed,u16
 void AtlasSpatialFootprint_Advance(struct AtlasSpatialFootprint *pool,unsigned ticks)
 {
     if(!pool || !pool->version || !ticks)return;
-    unsigned steps=ticks/ATLAS_SPATIAL_FOOTPRINT_DECAY_TICKS;
-    unsigned remainder=pool->decayClock+ticks%ATLAS_SPATIAL_FOOTPRINT_DECAY_TICKS;
-    if(remainder>=ATLAS_SPATIAL_FOOTPRINT_DECAY_TICKS){remainder-=ATLAS_SPATIAL_FOOTPRINT_DECAY_TICKS;steps++;}
-    pool->decayClock=remainder;
+    AgeAreas(pool,ticks);
+    unsigned steps=Elapsed(&pool->decayClock,ticks,ATLAS_SPATIAL_FOOTPRINT_DECAY_TICKS);
     if(!steps)return;
     for(unsigned i=0;i<ATLAS_SPATIAL_FOOTPRINT_INDIVIDUALS;i++)
         for(unsigned p=0;p<ATLAS_SPATIAL_FOOTPRINT_CELLS;p++)
@@ -93,11 +179,14 @@ static struct AtlasSpatialFootprintIndividual *FindOrAllocate(struct AtlasSpatia
         {
             struct AtlasSpatialFootprintIndividual *i=&pool->individuals[n];
             unsigned sum=TotalStrength(i);
+            for(unsigned t=0;t<ATLAS_AREA_TIERS;t++)
+                for(unsigned p=0;p<ATLAS_AREA_SLOTS;p++)sum+=AreaPower(&pool->area[n].records[t][p]);
             if(!weak || sum<lowest || (sum==lowest && i->age>weak->age))
                 {weak=i;lowest=sum;}
         }
     struct AtlasSpatialFootprintIndividual *i=free?free:weak;
     if(!i)return NULL;
+    memset(&pool->area[i-pool->individuals],0,sizeof(pool->area[0]));
     memset(i,0,sizeof(*i));i->key=*key;
     return i;
 }
@@ -134,9 +223,11 @@ bool8 AtlasSpatialFootprint_Observe(struct AtlasSpatialFootprint *pool,const str
                                     s32 x,s32 y,u8 terrain)
 {
     s8 dx,dy;
-    if(!KeyMatchesWorld(pool,key) || !TerrainValid(terrain) || !Offsets(key,x,y,&dx,&dy))return FALSE;
+    if(!KeyMatchesWorld(pool,key) || !TerrainValid(terrain) || (y< -ATLAS_WORLD_HALF_HEIGHT || y>=ATLAS_WORLD_HALF_HEIGHT))return FALSE;
     struct AtlasSpatialFootprintIndividual *owner=FindOrAllocate(pool,key);
     if(!owner)return FALSE;
+    x=Wrap(x);ObserveAreas(&pool->area[owner-pool->individuals],x,y);
+    if(!Offsets(key,x,y,&dx,&dy))return FALSE;
     // Only a distinct settled position needs the footprint stencil/eviction
     // scan. Idle field frames neither give recency credit nor refresh decay.
     if(owner->observed && owner->lastDx==dx && owner->lastDy==dy)return FALSE;
@@ -217,4 +308,14 @@ bool8 AtlasSpatialFootprint_Find(const struct AtlasSpatialFootprint *pool,const 
         if(Strength(r) && r->dx==dx && r->dy==dy)return Decode(r,key,out);
     }
     return FALSE;
+}
+
+bool8 AtlasSpatialFootprint_GetArea(const struct AtlasSpatialFootprint *pool,
+    const struct AtlasActorSpawnKey *key,unsigned tier,unsigned slot,struct AtlasSpatialArea *out)
+{
+    if(!out)return FALSE;
+    memset(out,0,sizeof(*out));
+    if(!KeyMatchesWorld(pool,key) || tier>=ATLAS_AREA_TIERS || slot>=ATLAS_AREA_SLOTS)return FALSE;
+    const struct AtlasSpatialFootprintIndividual *owner=FindOwner(pool,key);
+    return owner && DecodeArea(&pool->area[owner-pool->individuals].records[tier][slot],tier,out);
 }

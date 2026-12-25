@@ -81,7 +81,7 @@ static const struct WindowTemplate sWindow =
 static EWRAM_DATA struct SpatialMapView
 {
     s32 centerX,centerY;
-    u32 stride; // world tiles per pixel in overview, 1 in exact local views
+    u32 stride; // world tiles per pixel in coarse views, 1 for local terrain
     u8 pixels,zoom,reserved[2]; // pixels per exact tile; stride>1 implies pixels==1
 } sSpatialView={0};
 _Static_assert(sizeof(sSpatialView)==16,"Spatial map transform observer ABI");
@@ -89,7 +89,7 @@ static EWRAM_DATA u16 sSpatialPaletteBackup[2][16]={0};
 
 static const u8 sTitle[]=_("Personal memory");
 static const u8 sTitleSuffix[]=_("'s memory");
-static const u8 *const sZoomLabels[]={COMPOUND_STRING("OVERVIEW"),COMPOUND_STRING("LOCAL"),COMPOUND_STRING("DETAIL")};
+static const u8 *const sZoomLabels[]={COMPOUND_STRING("REGION 1024"),COMPOUND_STRING("DISTRICT 128"),COMPOUND_STRING("LOCAL 16")};
 static const u8 sControls[]=_("D-pad Pin  L/R Zoom  A Go  B Back");
 static const u8 sNoPinControls[]=_("L/R Zoom    B Back");
 static const u8 sEmpty[]=_("No nearby safe pins.");
@@ -290,53 +290,48 @@ static bool8 ActorPosition(s32 *x,s32 *y)
     return *y>=-ATLAS_WORLD_HALF_HEIGHT && *y<ATLAS_WORLD_HALF_HEIGHT;
 }
 
-/* No procedural samples: fit the individual's actual live footprint
- * coordinates only. Overview fits the complete bounded footprint; close
- * views center the selected safe pin, or the observed carrier. */
+/* Each remembered area is a boundary, not a blanket terrain reveal. The
+ * last partial column/polar row stop at the physical edge of the world. */
+static void AreaBounds(const struct AtlasSpatialArea *a,s32 *left,s32 *top,s32 *right,s32 *bottom)
+{
+    *left=a->x; *top=a->y; *right=a->x+a->side-1; *bottom=a->y+a->side-1;
+    if (*right>=ATLAS_WORLD_WIDTH) *right=ATLAS_WORLD_WIDTH-1;
+    if (*top < -ATLAS_WORLD_HALF_HEIGHT) *top=-ATLAS_WORLD_HALF_HEIGHT;
+    if (*bottom>=ATLAS_WORLD_HALF_HEIGHT) *bottom=ATLAS_WORLD_HALF_HEIGHT-1;
+}
+
 static void BuildView(const struct AtlasSpatialFootprint *footprint,s32 actorX,s32 actorY)
 {
     sSpatialView.zoom=sSpatial.zoom;
-    sSpatialView.stride=1;
-    if (sSpatial.zoom)
+    sSpatialView.pixels=sSpatial.zoom==2?4:1;
+    sSpatialView.stride=sSpatial.zoom==2?1:sSpatial.zoom==1?4:32;
+    if(sSpatial.zoom)
     {
-        sSpatialView.pixels=sSpatial.zoom==1?4:8;
-        if (sSpatial.cursor<sSpatial.count)
-        {
-            sSpatialView.centerX=sSpatial.rows[sSpatial.cursor].companionX;
-            sSpatialView.centerY=sSpatial.rows[sSpatial.cursor].companionY;
-        }
-        else
-        {
-            sSpatialView.centerX=actorX;sSpatialView.centerY=actorY;
-        }
+        const struct SpatialChoice *row=sSpatial.cursor<sSpatial.count?&sSpatial.rows[sSpatial.cursor]:NULL;
+        sSpatialView.centerX=row?row->companionX:actorX;
+        sSpatialView.centerY=row?row->companionY:actorY;
         return;
     }
-    s32 minX=AtlasRoam_Delta(actorX,sSpatial.originX),maxX=minX;
-    s32 minY=actorY-sSpatial.originY,maxY=minY;
-    for (unsigned i=0;i<ATLAS_SPATIAL_FOOTPRINT_CELLS;i++)
+    // Fit only surviving regional memories. A view of another Pokémon's
+    // journal, the player's discovery grid or unseen terrain is never queried.
+    s32 minX=0,maxX=0,minY=actorY,maxY=actorY;
+    for(unsigned i=0;i<ATLAS_AREA_SLOTS;i++)
     {
-        struct AtlasSpatialFootprintCell cell;
-        if (!footprint || !AtlasSpatialFootprint_Get(footprint,&sSpatial.key,i,&cell))continue;
-        s32 dx=AtlasRoam_Delta(cell.x,sSpatial.originX),dy=cell.y-sSpatial.originY;
+        struct AtlasSpatialArea a;
+        if(!footprint || !AtlasSpatialFootprint_GetArea(footprint,&sSpatial.key,ATLAS_AREA_REGION,i,&a))continue;
+        s32 l,t,r,b;AreaBounds(&a,&l,&t,&r,&b);
+        s32 dx=AtlasRoam_Delta(l,actorX),end=dx+(r-l);
         if(dx<minX)minX=dx;
-        if(dx>maxX)maxX=dx;
-        if(dy<minY)minY=dy;
-        if(dy>maxY)maxY=dy;
+        if(end>maxX)maxX=end;
+        if(t<minY)minY=t;
+        if(b>maxY)maxY=b;
     }
-    sSpatialView.centerX=AtlasRoam_X(sSpatial.originX+minX+(maxX-minX)/2);
-    sSpatialView.centerY=sSpatial.originY+minY+(maxY-minY)/2;
+    sSpatialView.centerX=AtlasRoam_X(actorX+minX+(maxX-minX)/2);
+    sSpatialView.centerY=minY+(maxY-minY)/2;
     unsigned width=maxX-minX+1,height=maxY-minY+1;
-    const unsigned availableX=VIEW_WIDTH-12,availableY=VIEW_HEIGHT-12;
-    // Overview is never closer than 2 px/tile; local/detail then give
-    // visibly distinct 4/8 px/tile views even for a very small footprint.
-    if(width<=availableX/2 && height<=availableY/2)sSpatialView.pixels=2;
-    else
-    {
-        sSpatialView.pixels=1;
-        unsigned sx=(width+availableX-1)/availableX,sy=(height+availableY-1)/availableY;
-        sSpatialView.stride=sx>sy?sx:sy;
-        if(!sSpatialView.stride)sSpatialView.stride=1;
-    }
+    unsigned sx=(width+VIEW_WIDTH-13)/(VIEW_WIDTH-12),sy=(height+VIEW_HEIGHT-13)/(VIEW_HEIGHT-12);
+    if(sx>sSpatialView.stride)sSpatialView.stride=sx;
+    if(sy>sSpatialView.stride)sSpatialView.stride=sy;
 }
 
 static s32 PixelOffset(s32 delta,const struct SpatialMapView *view)
@@ -366,6 +361,45 @@ static void MapRect(s32 x,s32 y,s32 width,s32 height,u8 color)
     if(width>0 && height>0)FillWindowPixelRect(sSpatial.windowId,PIXEL_FILL(color),x,y,width,height);
 }
 
+// Paint short clipped outline segments only. Dimming is anchored to screen
+// pixels and never paints the unknown interior, not even at coarse zoom.
+static void AreaEdge(s32 l,s32 t,s32 r,s32 b,u8 strength)
+{
+    if(l<VIEW_LEFT)l=VIEW_LEFT;
+    if(t<VIEW_TOP)t=VIEW_TOP;
+    if(r>=VIEW_LEFT+VIEW_WIDTH)r=VIEW_LEFT+VIEW_WIDTH-1;
+    if(b>=VIEW_TOP+VIEW_HEIGHT)b=VIEW_TOP+VIEW_HEIGHT-1;
+    if(r<l||b<t)return;
+    u8 c=AtlasMemoryMap_ColorStrength(ATLAS_MEMORY_MAP_GREEN,strength,FALSE);
+    MapRect(l,t,r-l+1,b-t+1,c);
+    if(strength==2)
+        for(s32 y=t;y<=b;y++)
+            for(s32 x=l+(((l^y)&1)?0:1);x<=r;x+=2)
+                MapRect(x,y,1,1,ATLAS_MEMORY_MAP_GRAY_INDEX);
+}
+
+static void PaintAreas(const struct AtlasSpatialFootprint *footprint)
+{
+    if(!footprint)return;
+    unsigned tier=ATLAS_AREA_REGION-sSpatial.zoom;
+    for(unsigned phase=ATLAS_FOOTPRINT_PHASE_GRAY;phase<=ATLAS_FOOTPRINT_PHASE_FULL;phase++)
+        for(unsigned i=0;i<ATLAS_AREA_SLOTS;i++)
+        {
+            struct AtlasSpatialArea a;
+            if(!AtlasSpatialFootprint_GetArea(footprint,&sSpatial.key,tier,i,&a)
+                || AtlasSpatialFootprint_Phase(a.strength)!=phase)continue;
+            s32 l,t,r,b; AreaBounds(&a,&l,&t,&r,&b);
+            s32 dx=AtlasRoam_Delta(l,sSpatialView.centerX),dy=t-sSpatialView.centerY;
+            r=VIEW_X+PixelOffset(dx+(r-l),&sSpatialView);
+            b=VIEW_Y+PixelOffset(dy+(b-t),&sSpatialView);
+            l=VIEW_X+PixelOffset(dx,&sSpatialView);
+            t=VIEW_Y+PixelOffset(dy,&sSpatialView);
+            AreaEdge(l,t,r,t,a.strength);
+            if(b>t)AreaEdge(l,b,r,b,a.strength);
+            if(b-t>1){AreaEdge(l,t+1,l,b-1,a.strength);if(r>l)AreaEdge(r,t+1,r,b-1,a.strength);}
+        }
+}
+
 static void PaintCell(const struct AtlasSpatialFootprintCell *cell)
 {
     s32 px,py;
@@ -388,7 +422,7 @@ static void PaintCell(const struct AtlasSpatialFootprintCell *cell)
     }
 }
 
-/* Stronger actual records win a shared coarse overview pixel. Every
+/* Only the closest zoom reveals observed terrain. Every
  * footprint color comes from one exact individual's retained record;
  * there is no geography query, interpolation or invented surrounding tile. */
 static void PaintFootprint(const struct AtlasSpatialFootprint *footprint)
@@ -443,7 +477,8 @@ static void Draw(void)
     s32 actorX=sSpatial.originX,actorY=sSpatial.originY;
     bool8 actor=ActorPosition(&actorX,&actorY);
     BuildView(footprint,actorX,actorY);
-    PaintFootprint(footprint);
+    PaintAreas(footprint);
+    if(sSpatial.zoom==2)PaintFootprint(footprint);
     s32 px,py;
     if(actor&&Project(actorX,actorY,&px,&py))
     {

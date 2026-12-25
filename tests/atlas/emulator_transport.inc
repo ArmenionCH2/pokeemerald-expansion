@@ -639,13 +639,26 @@ static int transportGroundTour(bool ramp)
     // The observed natural approaches have different
     // boarding positions because native wildlife schedules can change.
     // All are in the independently qualified flat plateau component.
+    // The immutable boarding origin must match the actual mounted start.
+    assert(core->busRead32(core,mount+20)==(uint32_t)px&&core->busRead32(core,mount+24)==(uint32_t)py);
+    // The same natural resident can consent one tile south of the known
+    // central starting point. Join that existing route using an actual
+    // north pad step, verifying rider, native pin and sprite before/after.
+    // This does not grant a new location, move through memory or skip a seam.
+    if(px==4591859&&py==3617476){
+        unsigned id=core->busRead8(core,pin);
+        mountTestRideReceipt(mount,pin,id,sid,px,py);
+        assert(mountTestRideStep(2,px,py));
+        mountTestWorld(&px,&py);assert(px==4591859&&py==3617475);
+        mountTestRideReceipt(mount,pin,id,sid,px,py);
+        puts("PASS natural south boarding joins the qualified central plateau route by one native mounted stride");
+    }
     bool westernBoarding=px==4591857&&py==3617475;
     bool easternBoarding=px==4591863&&py==3617473;
     bool farEasternBoarding=px==4591865&&py==3617473;
     bool centralBoarding=px==4591859&&py==3617475;
     bool eastLowerBoarding=px==4591864&&py==3617474;
     assert(westernBoarding||easternBoarding||farEasternBoarding||centralBoarding||eastLowerBoarding||(px==4591860&&py==3617474));
-    assert(core->busRead32(core,mount+20)==(uint32_t)px&&core->busRead32(core,mount+24)==(uint32_t)py);
     unsigned resident=core->busRead8(core,pin);
     mountTestRideReceipt(mount,pin,resident,sid,px,py);
     // Independent host terrain witness found this dry, constant-floor and

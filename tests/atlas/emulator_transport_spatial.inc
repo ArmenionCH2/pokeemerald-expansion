@@ -83,6 +83,43 @@ static unsigned spReadFootprint(struct LayerKey key,struct SpFootCell out[48])
     }
     return 0;
 }
+// Decode the runtime ABI independently; no calls back into the game.
+struct SpArea {int x,y,side;unsigned power,visits;};
+static unsigned sp24(uint32_t a) {
+    return core->busRead8(core,a)|(core->busRead8(core,a+1)<<8)|(core->busRead8(core,a+2)<<16);
+}
+static unsigned spReadAreas(unsigned tier,struct SpArea out[6])
+{
+    assert(tier<3);
+    for(unsigned k=0;k<4;k++)if(spKey(spFootprint+212*k,spBirth)) {
+        unsigned n=0;
+        for(unsigned i=0;i<6;i++) {
+            uint32_t r=spFootprint+856+140*k+7*(6*tier+i);
+            unsigned sv=core->busRead8(core,r+6);if(!(sv&15))continue;
+            int side=16<<(3*tier);
+            struct SpArea a={ (int)(sp24(r)&0x3fffff)*side,((int)(sp24(r+3)&0x1fffff)-0x100000)*side,side,sv&15,sv>>4};
+            assert(a.visits && a.x>=0 && a.x<ATLAS_WORLD_WIDTH && a.y<ATLAS_WORLD_HALF_HEIGHT && a.y+side>-ATLAS_WORLD_HALF_HEIGHT);
+            for(unsigned j=0;j<n;j++)assert(a.x!=out[j].x||a.y!=out[j].y);
+            out[n++]=a;
+        }
+        return n;
+    }
+    return 0;
+}
+static bool spAreaContains(struct SpArea a,int x,int y){return x>=a.x&&x<a.x+a.side&&y>=a.y&&y<a.y+a.side;}
+static void spAreaWitnesses(void)
+{
+    for(unsigned t=0;t<3;t++) {
+        struct SpArea areas[6];unsigned n=spReadAreas(t,areas);assert(n);
+        for(unsigned i=0;i<n;i++) {
+            bool observed=false;
+            for(unsigned j=0;j<spVisitedCount;j++)observed|=spAreaContains(areas[i],spVisited[j].x,spVisited[j].y);
+            for(unsigned j=0;j<spFootInitialCount;j++)observed|=spAreaContains(areas[i],spFootInitial[j].x,spFootInitial[j].y);
+            assert(observed);
+        }
+        printf("PASS %u personally witnessed %d-tile areas, no interpolated neighbors\n",n,16<<(3*t));
+    }
+}
 static int spFootFind(const struct SpFootCell *cells,unsigned count,int32_t x,int32_t y)
 {
     for(unsigned i=0;i<count;i++)if(cells[i].x==x&&cells[i].y==y)return i;
@@ -258,7 +295,7 @@ static unsigned spCheckMenu(void)
     }
     return n;
 }
-/* Independently rasterize only the exact individual records with the
+/* Independently rasterize exact individual records and learned hollow areas with the
  * published transform. Compare every viewport pixel in the actual native
  * BG0 window and visible framebuffer. Unknown cells must be opaque black;
  * actor/pin glyphs are allowed only at their exact native coordinates. */
@@ -330,15 +367,31 @@ static void spCheckMap(void)
     unsigned choices=core->busRead8(core,spMenu+112),cursor=core->busRead8(core,spMenu+113);
     assert(choices<=4&&(!choices||cursor<choices));
     if(v.zoom){
-        assert(v.stride==1&&v.size==(v.zoom==1?4u:8u));
+        assert(v.stride==(v.zoom==1?4u:1u)&&v.size==(v.zoom==1?1u:4u));
         if(choices){struct SpChoice c=spChoice(cursor);assert(v.cx==c.companion.x&&v.cy==c.companion.y);}
         else assert(v.cx==actorX&&v.cy==actorY);
     }else{
-        assert(v.size<=2);
+        assert(v.stride>=32&&v.size==1);
         int px0,py0;assert(spProject(&v,actorX,actorY,&px0,&py0));
         for(unsigned i=0;i<n;i++)assert(spProject(&v,cells[i].x,cells[i].y,&px0,&py0));
     }
     memset(spExpected,1,sizeof(spExpected));
+    struct SpArea areas[6];unsigned acount=spReadAreas(2-v.zoom,areas);assert(acount);
+    for(unsigned phase=1;phase<=4;phase++)for(unsigned i=0;i<acount;i++){
+        struct SpArea area=areas[i];if(spPhase(area.power)!=phase)continue;
+        int x=area.x,y=area.y,right=x+area.side-1,bottom=y+area.side-1;
+        if(right>=ATLAS_WORLD_WIDTH)right=ATLAS_WORLD_WIDTH-1;
+        if(y< -ATLAS_WORLD_HALF_HEIGHT)y=-ATLAS_WORLD_HALF_HEIGHT;
+        if(bottom>=ATLAS_WORLD_HALF_HEIGHT)bottom=ATLAS_WORLD_HALF_HEIGHT-1;
+        int dx=huntDelta(x,v.cx);
+        int x0=SP_MAP_CX+spViewOffset(dx,&v),x1=SP_MAP_CX+spViewOffset(dx+right-x,&v);
+        int y0=SP_MAP_CY+spViewOffset(y-v.cy,&v),y1=SP_MAP_CY+spViewOffset(bottom-v.cy,&v);
+        for(int j=SP_MAP_Y;j<SP_MAP_Y+SP_MAP_H;j++)for(int k=SP_MAP_X;k<SP_MAP_X+SP_MAP_W;k++){
+            if(k>=x0&&k<=x1&&j>=y0&&j<=y1&&(k==x0||k==x1||j==y0||j==y1))
+                spRect(k,j,1,1,spMapColor(2,area.power,(k^j)&1));
+        }
+    }
+    if(v.zoom==2)
     for(unsigned phase=1;phase<=4;phase++)
         for(unsigned i=0;i<n;i++){
             struct SpFootCell c=cells[i];int px,py;
@@ -492,7 +545,10 @@ static int transportSpatialTour(void)
     spInitialCount=spReadMemory(spBirth,spInitial);
     spFootInitialCount=spReadFootprint(spBirth,spFootInitial);
     spatialObserveFrames=true;
-    assert(spWalkTo(25464308,3617526,30));
+    // The admission scan is relative to the trainer. Approach the real birth
+    // from its east shoulder, rather than relying on a particular idle-frame
+    // ordering to hand the third native actor slot to this individual.
+    assert(spWalkTo(25464315,3617517,60));
     spWaitMemory();
     assert(spWitnessedCurrent()&&spMemorySamples);
     printf("PASS actual Xatu walked to new personally remembered dry destination; initial=%u settled positions=%u new memory slots=%u witnessed retained=%u\n",
@@ -510,6 +566,9 @@ static int transportSpatialTour(void)
     spFootWitnesses();
     printf("PASS player-only explored exact journal tile %d,%d did not grant Xatu destination or footprint memory\n",playerOnly.x,playerOnly.y);
 
+    // The journal-only detour leaves the actor beyond the loaded edge on
+    // some native schedules. Walk back into its actual neighborhood first.
+    assert(spWalkTo(25464314,3617518,40));
     int slot=skApproach(280,true);
     if(slot<0){fprintf(stderr,"Natural Xatu quiet approach unobserved\n");return 3;}
     assert(!mtPoints()&&!spMenuActive());
@@ -543,10 +602,10 @@ static int transportSpatialTour(void)
     }
     assert(spOpenMenu(true));
     unsigned n=spCheckMenu(),cursor=core->busRead8(core,spMenu+113);
-    spFootWitnesses();spCheckMap();
+    spFootWitnesses();spAreaWitnesses();spCheckMap();
     shot("build/atlas-emulator/transport-spatial-map-overview.ppm");
     struct AtlasSaveState mapBefore,mapAfter;mapSnapshot(&mapBefore);
-    unsigned char frozenMemory[396],frozenFootprint[856],afterMemory[396],afterFootprint[856];
+    unsigned char frozenMemory[396],frozenFootprint[1424],afterMemory[396],afterFootprint[1424];
     bytes(spMemory,frozenMemory,sizeof(frozenMemory));bytes(spFootprint,frozenFootprint,sizeof(frozenFootprint));
     spMapZoom(1);shot("build/atlas-emulator/transport-spatial-map-local.ppm");
     spMapZoom(2);
@@ -674,7 +733,7 @@ static int transportSpatialTour(void)
     if(returnSlot>=0){
         frames(257,2);frames(0,12);
         if(spMenuActive()){
-            spCheckMap();spMapZoom(1);
+            spCheckMap();spMapZoom(2);
             assert(spFullWitness);
             shot("build/atlas-emulator/transport-spatial-map-reinforced.ppm");
             mountTestWorld(&px,&py);frames(2,2);frames(0,15);settle();mountTestWorld(&bx,&by);
@@ -703,9 +762,10 @@ static int transportSpatialTour(void)
     mapSnapshot(&playerMap);assert(mapExactSurfaceAt(&playerMap,playerOnly.x,playerOnly.y));
     mapClose();mountTestWorld(&px,&py);assert(px==bx&&py==by);
     puts("PASS ordinary permanent player atlas independently retains player-only exploration");
-    // Optional independent observation: walk away through actual D-pad,
-    // choose a still-observed weak cell and follow its exact decay to loss.
-    assert(spWalkTo(playerOnly.x,playerOnly.y,65));
+    // Walk beyond the personal-journal landmark: at its boundary this actor
+    // can still legitimately remain alive on the same native roster.
+    const int cullX=25464326,cullY=3617515;
+    assert(spWalkTo(playerOnly.x,playerOnly.y,65)&&spWalkTo(cullX,cullY,45));
     unsigned aid,agen;int ax2,ay2;
     for(unsigned f=0;f<180&&spNativeKey(spBirth,&aid,&agen,&ax2,&ay2,false)>=0;f++)frames(0,1);
     assert(spNativeKey(spBirth,&aid,&agen,&ax2,&ay2,false)<0);
@@ -713,8 +773,30 @@ static int transportSpatialTour(void)
     for(unsigned i=0;i<dn;i++)if(decay[i].strength==3){weak=i;break;}
     assert(weak>=0);struct SpFootCell old=decay[weak];unsigned stage=3;
     printf("Actual cull aging start %d,%d strength=%u visits=%u clock=%u\n",old.x,old.y,old.strength,old.visits,core->busRead16(core,spFootprint+854));
-    for(unsigned f=0;f<12000&&stage;f++){
+    struct SpArea anchors[3];unsigned initial[3],rolls[3]={0},last[3];
+    for(unsigned t=0;t<3;t++){
+        struct SpArea aa[6];assert(spReadAreas(t,aa)>0);
+        anchors[t]=aa[0];initial[t]=aa[0].power;last[t]=core->busRead16(core,spFootprint+1416+2*t);
+    }
+    // Follow each real regional clock all the way to zero. The intervals
+    // are active field ticks, not host time or artificial clock advances.
+    const unsigned limit=16u*28800u+1200u;
+    for(unsigned f=0;f<limit&&(stage||rolls[0]<initial[0]||rolls[1]<initial[1]||rolls[2]<initial[2]);f++){
         frames(0,1);assert(spNativeKey(spBirth,&aid,&agen,&ax2,&ay2,false)<0);
+        for(unsigned t=0;t<3;t++) {
+            unsigned clock=core->busRead16(core,spFootprint+1416+2*t);
+            if(clock<last[t]){
+                rolls[t]++;unsigned expected=initial[t]>rolls[t]?initial[t]-rolls[t]:0;
+                struct SpArea aa[6];unsigned count=spReadAreas(t,aa),got=0;
+                for(unsigned i=0;i<count;i++)if(aa[i].x==anchors[t].x&&aa[i].y==anchors[t].y){
+                    got=aa[i].power;assert(aa[i].visits==anchors[t].visits);
+                }
+                assert(got==expected);
+                if(rolls[t]<=initial[t])printf("PASS natural %d-area decay at field frame %u, strength=%u\n",anchors[t].side,f+1,got);
+            }
+            last[t]=clock;
+        }
+        if(!stage)continue;
         dn=spReadFootprint(spBirth,decay);weak=spFootFind(decay,dn,old.x,old.y);
         unsigned current=weak<0?0:decay[weak].strength;
         if(current!=stage){
@@ -723,7 +805,9 @@ static int transportSpatialTour(void)
             stage=current;
         }
     }
-    assert(!stage);mountTestWorld(&bx,&by);assert(bx==playerOnly.x&&by==playerOnly.y);
+    for(unsigned t=0;t<3;t++)assert(initial[t]&&rolls[t]>=initial[t]);
+    puts("PASS all three personally remembered area outlines faded to gray then disappeared on their independent ordinary clocks");
+    assert(!stage);mountTestWorld(&bx,&by);assert(bx==cullX&&by==cullY);
     puts("PASS exact Xatu footprint gray to forgotten under ordinary active field ticks while native actor culled");
 
     spResetPhase=true;
