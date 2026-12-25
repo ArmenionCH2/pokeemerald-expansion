@@ -807,6 +807,116 @@ corrected physical flash observer, including submerged save/Continue.
 CI configuration adds current and historical mountain-biome tours for
 three fixed RTC seeds. Physical GBA remains untested.
 
+### Generation 50 native water and coastal transitions
+
+Visual source audit used the repository's actual Emerald Route119 river,
+Route109 beach, Route118 sand/grass/rock coast, Route126 deep shelf and
+Route133/134 tidal-current maps. The native southward Pacifidlog current
+is metatile 0x28C with animated glyphs 1010/1011 (A B / B A).
+The native source has coherent ribbons interleaved with quieter blue
+water, not a separate grey rectangular river strip. Actual deep/dark
+ocean motifs 0x14E/0x14F occupy localized sea patches, not every broad
+water surface; a future bathymetry-linked dark region remains separate
+from this bounded transition pass.
+
+* Rapidity remains a true descending hydraulic feature. Reuse the same
+  four rapid VRAM slots with the actual native southward pair reindexed
+  to palette4 water shades and two feathered inlet/outlet glyphs. Only
+  genuine READY north/south neighboring river cells with correct
+  one-unit height sequence authorize respective transition quarters;
+  otherwise keep normal current body. The entire physical rapid stays
+  blocked, native bank upper words remain exact, and the regular
+  timer%8==5 animation uses the same 16-slot transfer. Initial native
+  tileset load queues the four current tiles (128 bytes) after the
+  existing secondary transfer, preserving animation before timer5.
+  Gen37–49 arrays and the first twelve flow slots remain unchanged.
+* The ordinary bank selector still owns the actual metatile and collision.
+  On Gen50 only, the ready 3x3 neighborhood can choose existing upper
+  glyphs of identical canonical shape from the actual adjoining material
+  (sand/grass/rock/snow), resolving mixed corners deterministically.
+  Exact supported ordinary marine sand stencils (eight straight and
+  isolated diagonal roles) use original General palette5 animated edge
+  words: 0x12C/123/196/125/12B/12D/195/197, slots464–473. All affected upper
+  quadrant occupancy and lower water words remain intact. Complex masks,
+  hydraulics, fords and unsupported shapes keep prior treatment.
+* Lake/sea depth transitions use native palette4 shallow/open/broad
+  words already resident in the General water animation slots448–457.
+  Simple connected edges and rounded shallow/open corners use exact
+  stock roles; opposing/isolated/complex edge masks keep the prior
+  feather and lower-band topology. No new palette, cache, VRAM slots,
+  physical bathymetry, movement permission or persistent state.
+  Rivers, waterfalls, dedicated beds, foregrounds and historical
+  generations retain the existing depth rules.
+
+Host evidence: 38 independently immutable Gen49 natural 20x20 sites,
+15,200 paired cells. Gen50 preserved all ground/climate, physical
+entries, collision, depth, dive/ford/swim and underwater bed fields:
+5,712 wet (2,069 marine), 9,063 dry, 414 hazards, 1,072 depth contacts
+and 207 marine land edges. Actual Gen50 visual replacements: 430
+depth, 128 rapid (42 inlets/41 outlets), 61 shoreline (60 exact
+stock animated sand, one mixed material). 120 live stream steps
+across six seams, 1,107 cold ready-art replays and no frontier waits.
+The mixed natural bank at seed2928217779 (15042095,3404740) has
+foreground 72e4/0000/72ea/72ef -> 72e4/0000/830a/830f; all four
+water words and occupancy unchanged. Genuine native sandy coasts
+seed2928217779 (21524786,1915160), (11408747,2340755), and
+seed1571784640 (32714660,1915160) were independently frozen and
+compared. Host exact Coast visit4/5 routes preserve seven native
+terrain step depth sequence 0,0,0,0,1,2,3 in both generations.
+
+Official sanitizer tests: rapid role/terminal/pending fixtures (666
+combinations), shore compositor 1,171,875 wet/material assignments
+(97 native animated sand fixtures, 995,112 mixed material cases,
+all eight exact stock roles, 2,008,390 exact upper substitutions),
+depth 768 masks (68 exact native/700 legacy), 275,520 historical
+ring comparisons and 2,000 actual paired physical cell receipts.
+Asset regeneration, exact stock palette/source references and guarded
+initial animation transfers passed. Frozen historical physical
+witness now includes generation49: 47 generations, 150,400 cells.
+Macro planner remains unchanged through generation50.
+
+Final ARM ROM SHA256
+`40cc28c1b6335570ed70e4c2d60388037bc2467df6b9945472d9fa166838bdcf`,
+ELF `a6ccfcf70a0932fb6d7940b59d26dc0ac13d2b014aadc1d00f75df31cb4fe4a0`.
+EWRAM 258,592/262,144 B and IWRAM 28,760/32,768 B unchanged.
+ROM 27,105,592/33,554,432 B (+5,240). Linked 500-species roster
+verified. Exact current native dive, aquatic movement, independent
+underwater wildlife, map-revamp, elevated-waterfall and cave-landform
+tours passed. The cave tour restored all 400 surface entries. No physical
+GBA hardware test performed.
+
+Actual native mGBA Gen49/Gen50 marker-only paired replays on the
+same final ROM verified:
+
+* seed1571784640, genuine Rapids GEO landing (39655636,4255935):
+  four D-pad strides W3/N1 reach ordinary swimmable water
+  (39655633,4255934), two swimming strides. Holding north 60 frames
+  toward the actual packed blocked rapid at (39655633,4255933)
+  entry3688/semantic7f42 leaves position and swimming unchanged.
+  Reverse exact route returns dry. Both current and historical runs
+  have the same physical/semantic hashes; current actual BG words
+  verified 132 rapid quarters and 22 true terminal quarters, all
+  four linked animation VRAM frames. The old gray current appears
+  only in historical replay.
+* seed2928217779, genuine Coast3 (21524786,1915160) and Coast4
+  (11408747,2340755): all seven native west strides reach real
+  depth3 at (11408740,2340755); shallow A refused, dive/automatic
+  ascent, redive/manual ascent, exact physical flash save and cold
+  Continue while swimming, redive, exact seven-stride dry return.
+  Gen50 288 stock native General depth words, 126 exact stock palette5
+  sand upper words. All seven paired gameplay scenes have identical
+  physical and semantic hashes with changed art hashes.
+
+Full native broad smoke passed 278 receipts, 29 save completions and
+29 cold Continues, including the strict snow-corner adaptive journal
+test. All eight root supporting sanitizer contracts, four new water
+contracts, historical hydraulic/rock frames/fall tests, native asset
+provenance and emulator lock/ARM ABI checks passed. CI registers both
+paired water modes (coast, rapid) and preserves historical mountain
+biome tours. The shoreline geography itself remains unchanged;
+further irregular headlands, coves and natural sand transitions
+would be a separate physical terrain generation change.
+
 ### River crossing inspector
 
 GEO TP targets 50 (west) and 51 (north) sample up to three points per

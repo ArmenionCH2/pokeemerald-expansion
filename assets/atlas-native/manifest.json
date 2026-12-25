@@ -26,6 +26,7 @@
     "data/tilesets/primary/general/anim/flower/0.png": "c033e523bb99488b27561957185cf0413a744ce4c994df9cec20f43367639143",
     "data/tilesets/primary/general/anim/flower/1.png": "3423723ca6d73e793c8c62bb6d500b21a22533dc5cadb769571f3aad8033c300",
     "data/tilesets/primary/general/anim/flower/2.png": "0bacd2807bd601c49a817090e40cef95ee0865b8be8c75712cc4422a8e194525",
+    "data/tilesets/secondary/pacifidlog/metatiles.bin": "7c1fcf52791c7db043b1e295890d285105970a091045a6f5d8870df6f0d403ce",
     "data/tilesets/primary/general/anim/waterfall/0.png": "a16b6d7b104a15552d43b002486f53a14488a058577d58179411c6d55db7e5ab",
     "data/tilesets/secondary/pacifidlog/anim/water_currents/0.png": "3e205cf2ad9df0de0f8ce30b93dad176ea3e732d5379dc67b41ebf9b1fb2776b",
     "data/tilesets/primary/general/anim/waterfall/1.png": "dd492aed02b437f39eba0458045595b69d1fd1aa66f45224b5228e8a2557b05b",
@@ -392,6 +393,21 @@
         193
       ],
       "source": "Exact General waterfall native animated glyphs 496\u2013501, original palette4 and native metatile quadrant mirroring; no additional VRAM allocation; rapid retains hydraulic37 strip"
+    },
+    "hydraulic50_rapid": {
+      "first_tile": 734,
+      "tiles": 4,
+      "frames": 4,
+      "period_frames": 8,
+      "minimum_generation": 50,
+      "palette": 4,
+      "roles": [
+        "current_a",
+        "current_b",
+        "inlet_feather",
+        "outlet_feather"
+      ],
+      "source": "Native Pacifidlog SOUTHWARD_CURRENT 0x28C glyphs 1010/1011 and two-glyph arrangement, reindexed into native General shallow-water palette4; shaped ready-only endpoint feathers use shallow base index6. First twelve flow slots and earlier generations unchanged."
     },
     "surface_depth": {
       "first_tile": 976,

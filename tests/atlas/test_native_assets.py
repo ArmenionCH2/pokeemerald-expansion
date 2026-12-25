@@ -9,7 +9,7 @@ manifest=json.loads((R/'assets/atlas-native/manifest.json').read_text())
 assert not (R/'assets/punyworld').exists()
 assert not (R/'dev_scripts/compile_atlas_nature.py').exists()
 for path,digest in manifest['inputs'].items():
-    assert path.startswith(('data/tilesets/primary/general/','data/tilesets/secondary/cave/','data/tilesets/secondary/fortree/','data/tilesets/secondary/pacifidlog/anim/water_currents/','data/tilesets/secondary/underwater/'))
+    assert path=='data/tilesets/secondary/pacifidlog/metatiles.bin' or path.startswith(('data/tilesets/primary/general/','data/tilesets/secondary/cave/','data/tilesets/secondary/fortree/','data/tilesets/secondary/pacifidlog/anim/water_currents/','data/tilesets/secondary/underwater/'))
     assert hashlib.sha256((R/path).read_bytes()).hexdigest()==digest
 source=(R/'src/atlas_tiles_data.c').read_text()
 def array(name):
@@ -244,6 +244,44 @@ for t in range(4):
     # A visible plunge basin has falling highlights and blue receding area.
     foam={modern_pixel(t,x,y) for x in range(16) for y in range(34,47)}
     assert 9 in foam and (1 in foam or 2 in foam) and 3 in foam
+# Gen50 replaces only the four current glyphs in the existing upload.
+# Slots 0..11 retain the exact earlier bytes; ordinary waterfalls use the
+# native primary bank independently. The body must be the authentic
+# SOUTHWARD_CURRENT pair (not a rotated westward animation).
+rapid50=b''.join(struct.pack('<I',n) for n in array('gAtlasFlowFrames50'))
+assert len(rapid50)==len(new_motion)==2048
+rapid_manifest=manifest['animations']['hydraulic50_rapid']
+assert rapid_manifest['first_tile']==flow+12 and rapid_manifest['tiles']==4
+assert rapid_manifest['frames']==4 and rapid_manifest['period_frames']==8
+assert rapid_manifest['minimum_generation']==50 and rapid_manifest['palette']==4
+assert struct.unpack_from('<4H',current_native,(0x28C-512)*16)==(0x43F2,0x43F3,0x43F3,0x43F2)
+def rapid50_pixel(t,slot,x,y):
+    off=t*512+(12+slot)*32+y*4+x//2
+    return (rapid50[off]>>(4*(x%2)))&15
+rapid_ramp={9:6,8:13,14:12,13:11,12:2,11:1}
+for value in set(rapid_ramp.values()):
+    rgb=pals[4*16+value];r,g,b=((rgb>>shift)&31 for shift in (0,5,10))
+    assert b>=g>=r
+for t in range(4):
+    assert rapid50[t*512:t*512+384]==new_motion[t*512:t*512+384]
+    current=Image.open(R/f'data/tilesets/secondary/pacifidlog/anim/water_currents/{2*t}.png')
+    for slot in range(2):
+        for y in range(8):
+            for x in range(8):
+                assert rapid50_pixel(t,slot,x,y)==rapid_ramp[current.getpixel((slot*8+x,8+y))]
+    for direction in range(2):
+        for x in range(8):
+            assert rapid50_pixel(t,2+direction,x,7*direction)==6 # genuine shallow seam
+            for y in range(8):
+                color=rapid50_pixel(t,2+direction,x,y)
+                assert color in rapid_ramp.values()
+                v=y if direction==0 else 7-y
+                inset=(2,3,3,4,4,3,2,2)[x]
+                if v<inset: assert color==6
+                elif v==inset: assert color in (6,13)
+                else: assert color==rapid50_pixel(t,direction,x,y)
+assert len({rapid50[t*512+384:t*512+448] for t in range(4)})==4
+assert len({rapid50[t*512+448:(t+1)*512] for t in range(4)})==4
 assert raw[:32]==bytes(32) # transparent quadrant shared by sparse overlays
 frames=b''.join(struct.pack('<I',n) for n in array('gAtlasBloomAnimFrames'))
 assert len(frames)==384 and frames[:128]==raw[104*32:108*32]==raw[108*32:112*32]
@@ -982,6 +1020,9 @@ load_harness=r'''
 #include <stdbool.h>
 typedef uint16_t u16; typedef uint32_t u32;
 #include "atlas_bed_art.h"
+extern const u16 gAtlasFlowFirst;
+extern const u32 gAtlasFlowFrames50[512];
+#define TILE_SIZE_4BPP 32
 struct Tileset {bool isCompressed; const void *tiles;};
 struct MapLayout {const struct Tileset *primaryTileset,*secondaryTileset;};
 static const u32 primaryTiles[4096]={0}, oldTiles[4096]={0}, otherTiles[4096]={0};
@@ -1022,7 +1063,7 @@ load_harness+=r'''
 int main(void)
 {
  const struct MapLayout atlas={&primary,&gTileset_AtlasNative}, ordinary={&primary,&regular};
- for(generation=39;generation<=47;generation++)for(unsigned target=0;target<2;target++)
+ for(generation=39;generation<=50;generation++)for(unsigned target=0;target<2;target++)
  for(unsigned path=0;path<3;path++)
  {
   const struct MapLayout *layout=target?&atlas:&ordinary;count=0;
@@ -1030,13 +1071,17 @@ int main(void)
   else if(path==1)CopySecondaryTilesetToVramUsingHeap(layout);
   else CopyMapTilesetsToVram(layout);
   unsigned secondary=(path==2), patch=(target && generation>=40);
-  assert(count==secondary+1+patch);
+  unsigned rapid=target && generation>=50;
+  assert(count==secondary+1+patch+rapid);
   if(secondary)assert(requests[0].src==primaryTiles && requests[0].size==16384 && requests[0].dest==0);
   assert(requests[secondary].src==(target?oldTiles:otherTiles) && requests[secondary].size==16384 && requests[secondary].dest==512);
   if(patch)assert(requests[secondary+1].src==(generation>=46?gAtlasBedTiles46:gAtlasBedTiles40)
                   && requests[secondary+1].size==1152 && requests[secondary+1].dest==914);
+  if(rapid)assert(requests[secondary+1+patch].src==gAtlasFlowFrames50+96
+                  && requests[secondary+1+patch].size==128
+                  && requests[secondary+1+patch].dest==(unsigned)gAtlasFlowFirst+12);
  }
- for(generation=39;generation<=47;generation++)for(unsigned target=0;target<2;target++)
+ for(generation=39;generation<=50;generation++)for(unsigned target=0;target<2;target++)
  for(submerged=0;submerged<2;submerged++)for(unsigned skip=0;skip<2;skip++)
  {
   for(unsigned i=0;i<512;i++)gPlttBufferUnfaded[i]=gPlttBufferFaded[i]=0x7777;

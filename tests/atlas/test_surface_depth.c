@@ -3,6 +3,8 @@
  * the real terrain cases below use the ordinary planner and stream API. */
 #include "../../src/atlas_stream.c"
 #include "atlas_surface_depth.h"
+#include "atlas_surface_depth50.h"
+#include "atlas_geo.h"
 #include <assert.h>
 #include <limits.h>
 #include <stdio.h>
@@ -47,6 +49,68 @@ static void RefWords(unsigned tier,unsigned mask,u16 out[4])
         }
         out[q]=16384|digit;
     }
+}
+
+/* Exact stock source words extracted from General metatiles.bin.
+ * Cardinal, convex and diagonal entries are independent constants rather
+ * than rebuilding the new formula. Atlas's own primary catalogue has
+ * repurposed these IDs, so asserting against it would test the wrong art. */
+static const struct { unsigned card,allowDiag; u16 open[4],broad[4]; } NativeDepthEdges50[]={
+    {1,144,{0x41c0,0x41c1,0x41c7,0x41c6},{0x41c6,0x41c7,0x41c9,0x41c8}}, // 1BE / 199
+    {2,48, {0x41c6,0x41c1,0x41c7,0x41c0},{0x41c8,0x41c7,0x41c9,0x41c6}}, // 1B5 / 179
+    {4,96, {0x41c6,0x41c7,0x41c1,0x41c0},{0x41c8,0x41c9,0x41c7,0x41c6}}, // 1AE / 034
+    {8,192,{0x41c0,0x41c7,0x41c1,0x41c6},{0x41c6,0x41c9,0x41c7,0x41c8}}, // 1B7 / 178
+    {3,176,{0x41c0,0x41c1,0x41c7,0x41c0},{0}}, // 1A3
+    {6,112,{0x41c6,0x41c1,0x41c1,0x41c0},{0}}, // 19B
+    {12,224,{0x41c0,0x41c7,0x41c1,0x41c0},{0}}, // 19C
+    {9,208,{0x41c0,0x41c1,0x41c1,0x41c6},{0}}, // 1A4
+};
+static const struct { unsigned mask; u16 words[4]; } NativeDepthNotches50[]={
+    {128,{0x41c5,0x41c7,0x41c7,0x41c6}}, // 1BF
+    {16,{0x41c6,0x41c4,0x41c7,0x41c6}}, // 1BD
+    {64,{0x41c6,0x41c7,0x41c3,0x41c6}}, // 1AF
+    {32,{0x41c6,0x41c7,0x41c7,0x41c2}}, // 1AD
+};
+static bool8 RefWords50(unsigned tier,unsigned mask,u16 out[4])
+{
+    if(tier>=2)for(unsigned i=0;i<sizeof(NativeDepthEdges50)/sizeof(NativeDepthEdges50[0]);i++)
+    {
+        const unsigned card=NativeDepthEdges50[i].card;
+        const u16 *words=tier==2?NativeDepthEdges50[i].open:NativeDepthEdges50[i].broad;
+        if((mask&15)==card && !(mask&240&~NativeDepthEdges50[i].allowDiag) && words[0])
+        {
+            memcpy(out,words,8);return TRUE;
+        }
+    }
+    if(tier==2)for(unsigned i=0;i<sizeof(NativeDepthNotches50)/sizeof(NativeDepthNotches50[0]);i++)
+    {
+        if(mask==NativeDepthNotches50[i].mask)
+        {
+            memcpy(out,NativeDepthNotches50[i].words,8);return TRUE;
+        }
+    }
+    RefWords(tier,mask,out);return FALSE;
+}
+static unsigned native50,legacy50;
+static void CheckPure50(void)
+{
+    unsigned native=0,legacy=0;
+    for(unsigned tier=1;tier<=3;tier++)for(unsigned mask=0;mask<256;mask++)
+    {
+        u16 expected[4],actual[4];
+        bool8 stock=RefWords50(tier,mask,expected);
+        assert(AtlasSurfaceDepth50_Words(tier,mask,gAtlasSurfaceDepthFirst,actual));
+        assert(!memcmp(expected,actual,sizeof(actual)));
+        if(stock)native++;else legacy++;
+        for(unsigned q=0;q<4;q++)
+        {
+            assert((actual[q]>>12)==4);
+            if(stock)assert((actual[q]&0xfff)>=448 && (actual[q]&0xfff)<=457);
+        }
+    }
+    // 16 cardinal +32 convex +4 notch open masks and 16 broad edges.
+    assert(native==68 && legacy==700);
+    puts("PASS Gen50 768 depth masks: 68 exact native wordsets, 700 unsupported/legacy feather roles");
 }
 
 static void CheckPure(void)
@@ -126,7 +190,12 @@ static void CheckPixelWords(unsigned x,unsigned y)
     unsigned lower=0;
     for(unsigned i=0;i<8;i++)
         if(ClassAt((int)x+dx[i],(int)y+dy[i])<tier) lower|=1u<<i;
-    RefWords(tier,lower,expected);
+    if(AtlasWorld_Generation()>=50 && (sSemantics[Index(sMapX+x,sMapY+y)]&3)!=ATLAS_RIVER)
+    {
+        if(RefWords50(tier,lower,expected))native50++;
+        else legacy50++;
+    }
+    else RefWords(tier,lower,expected);
     if(memcmp(actual,expected,sizeof(actual)))
     {
         fprintf(stderr,"surface tier=%u mask=%02x local=(%u,%u) world=(%d,%d) actual=%04x/%04x/%04x/%04x expected=%04x/%04x/%04x/%04x\n",
@@ -155,9 +224,9 @@ static void NegativeBindings(void)
     assert(!memcmp(out,original,sizeof(out)));
 }
 
-static void SyntheticMasks(void)
+static void SyntheticMasks(unsigned generation)
 {
-    assert(AtlasWorld_SetGeneration(34));
+    assert(AtlasWorld_SetGeneration(generation));
     const s32 origins[]={100,0,ATLAS_WORLD_WIDTH,ATLAS_WORLD_WIDTH-1};
     for(unsigned variant=0;variant<sizeof(origins)/sizeof(*origins);variant++)
     {
@@ -290,9 +359,117 @@ static void ActualSites(void)
     }
 }
 
+// Same geography and physical depths from generation49, independently
+// reproduced as gen50. These are actual first/second/fourth/fifth Coast
+// and first Lake inspector landings in fixed native RTC seed 2928217779.
+static void ActualSites50(void)
+{
+    const s32 coords[][2]={{25763878,1063970},{21540590,1489565},{2209543,5319920},{11408747,2340755},{12105989,2145778}};
+    u16 priorDepth[400],priorEntries[400],priorSemantics[400],priorWords[400][4];
+    bool8 priorSwim[400],priorDive[400],priorShown[400];
+    unsigned changes=0,stockCases=0,complexCases=0;
+    for(unsigned k=0;k<sizeof(coords)/sizeof(*coords);k++)
+    {
+        unsigned siteChanges=0,siteStock=0;
+        for(unsigned gen=49;gen<=50;gen++)
+        {
+            assert(AtlasWorld_SetGeneration(gen) && AtlasPlan_Begin(2928217779u));
+            while(!AtlasPlan_Step(256)){}
+            AtlasStream_Reset();
+            assert(AtlasStream_Load(map,AtlasTerrain_FloorDiv(coords[k][0],20),AtlasTerrain_FloorDiv(coords[k][1],20)));
+            for(unsigned y=7;y<27;y++)for(unsigned x=7;x<27;x++)
+            {
+                unsigned i=(y-7)*20+x-7;
+                s32 at=Index(sMapX+x,sMapY+y);assert(at>=0);
+                u16 depth=AtlasStream_Depth(map,x,y),actual[4],expected[4];
+                bool8 swim=AtlasStream_Swimmable(map,x,y),dive=AtlasStream_Diveable(map,x,y);
+                bool8 shown=AtlasStream_SurfaceWater(map,x,y,actual);
+                unsigned tier=RefClass(depth),mask=0;
+                // The actual physical layer must be identical in both worlds.
+                assert(shown==!!tier);
+                if(gen==49)
+                {
+                    priorDepth[i]=depth;priorEntries[i]=map[y*35+x];priorSemantics[i]=sSemantics[at];
+                    priorSwim[i]=swim;priorDive[i]=dive;priorShown[i]=shown;
+                    if(shown)memcpy(priorWords[i],actual,8);
+                }
+                else
+                {
+                    assert(priorDepth[i]==depth && priorEntries[i]==map[y*35+x] && priorSemantics[i]==sSemantics[at]);
+                    assert(priorSwim[i]==swim && priorDive[i]==dive && priorShown[i]==shown);
+                }
+                if(!shown)continue;
+                for(unsigned n=0;n<8;n++)
+                    if(RefClass(AtlasStream_Depth(map,(int)x+dx[n],(int)y+dy[n]))<tier)
+                        mask|=1u<<n;
+                bool8 stock=FALSE;
+                if(gen>=50 && (sSemantics[at]&3)!=ATLAS_RIVER)
+                    stock=RefWords50(tier,mask,expected);
+                else RefWords(tier,mask,expected);
+                assert(!memcmp(actual,expected,8));
+                if(gen==50)
+                {
+                    if(stock)siteStock++,stockCases++;
+                    else complexCases++;
+                    bool8 changed=memcmp(actual,priorWords[i],8)!=0;
+                    assert(changed==stock);
+                    if(changed)siteChanges++,changes++;
+                }
+            }
+        }
+        printf("PASS paired native depth site (%d,%d): %u exact stock transitions, %u changed wordsets, 400 identical physical tile/depth/collision receipts\n",coords[k][0],coords[k][1],siteStock,siteChanges);
+    }
+    assert(changes && stockCases && complexCases);
+    printf("PASS physical depth50 parity: %u changed native wordsets, %u legacy/unsupported wordsets, 2,000 identical physical receipts\n",changes,complexCases);
+}
+
+static void Traversal50(void)
+{
+    for(unsigned gen=49;gen<=50;gen++)
+    {
+        assert(AtlasWorld_SetGeneration(gen) && AtlasPlan_Begin(2928217779u));
+        while(!AtlasPlan_Step(256)){}
+        for(unsigned visit=1;visit<=5;visit++)
+        {
+            AtlasGeo_Begin(ATLAS_GEO_COAST);
+            unsigned steps=0;while(!AtlasGeo_Step() && steps++<10000){}
+            assert(gAtlasGeoStatus==1);
+            if(visit<4)continue;
+            const s32 wx=gAtlasGeoResult.x,wy=gAtlasGeoResult.y;
+            assert(wx==(visit==4?11408747:12105989) && wy==(visit==4?2340755:2145778));
+            AtlasStream_Reset();
+            assert(AtlasStream_Load(map,AtlasTerrain_FloorDiv(wx,20),AtlasTerrain_FloorDiv(wy,20)));
+            const s32 ox=visit==4?-1:0,oy=visit==5?-1:0;
+            for(int step=0;step<=7;step++)
+            {
+                s32 x=wx-sMapX+step*ox,y=wy-sMapY+step*oy;
+                assert(x>=7 && x<27 && y>=7 && y<27);
+                unsigned depth=AtlasStream_Depth(map,x,y);
+                assert(depth==(unsigned)(step<=4?0:step-4));
+                assert(AtlasStream_Diveable(map,x,y)==(step==7));
+                if(depth)assert(AtlasStream_Swimmable(map,x,y));
+                else assert(!(map[y*35+x]&0xc00));
+                if(step==7)
+                {
+                    u16 actual[4],expected[4];unsigned mask=0;
+                    assert(AtlasStream_SurfaceWater(map,x,y,actual));
+                    for(unsigned n=0;n<8;n++)
+                        if(RefClass(AtlasStream_Depth(map,x+dx[n],y+dy[n]))<2)mask|=1u<<n;
+                    if(gen==50) assert(RefWords50(2,mask,expected));
+                    else RefWords(2,mask,expected);
+                    assert(!memcmp(actual,expected,8));
+                    printf("PASS Gen%u Coast visit%u actual seven %s steps 0,0,0,0,1,2,3, diveable and exact depth3 edge at (%d,%d)\n",gen,visit,visit==4?"west":"north",wx+7*ox,wy+7*oy);
+                }
+            }
+        }
+    }
+}
+
 int main(void)
 {
-    CheckPure();SyntheticMasks();SyntheticFords();CheckRotatedRings();ActualSites();
+    CheckPure();CheckPure50();SyntheticMasks(34);SyntheticMasks(50);SyntheticFords();CheckRotatedRings();ActualSites();ActualSites50();Traversal50();
+    assert(native50 && legacy50);
+    printf("PASS Gen50 ready-ring synthetic native %u and feather %u wordsets, stale/ice/rapid/dry unchanged\n",native50,legacy50);
     assert(counts[0]&&counts[1]&&counts[2]&&counts[3]&&transitionCases);
     printf("PASS actual/synthetic depth overlay words, ready-ring seam/edge, dry/ice/fall/stale/refusal and zero cache/map writes: none=%u shallow=%u open=%u broad=%u transition=%u\n",
            counts[0],counts[1],counts[2],counts[3],transitionCases);

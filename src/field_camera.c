@@ -12,6 +12,7 @@
 #include "atlas_hydraulic_banks.h"
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
+#include "atlas_shore_art50.h"
 #include "atlas_lily.h"
 #include "atlas_world.h"
 #include "atlas_foliage.h"
@@ -468,6 +469,12 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
         metatileId -= GetNumMetatilesInPrimary(mapLayout);
     }
     metatiles += metatileId * NUM_TILES_PER_METATILE;
+    // Mixed material banks use the native shape of the dry cells that
+    // actually touch each quarter; the physical entry still owns collision.
+    u16 shore[NUM_TILES_PER_METATILE];
+    if(surface && AtlasShoreArt50_Read(gBackupMapLayout.map,x,y,
+        MapGridGetMetatileIdAt(x,y),metatiles,gTileset_General.metatiles,shore))
+        metatiles=shore;
     // Open high plateau gets the bright native rock top only underneath
     // the normal material/grade/foliage composition. Preserve every
     // actual signed slope/decoration selected by GroundOverlay.

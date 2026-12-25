@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_bed_art.h"
+#include "atlas_cascade_art.h"
 #include "atlas_swim.h"
 #include "tilesets.h"
 extern const struct Tileset gTileset_AtlasNative;
@@ -972,7 +973,10 @@ static bool8 SkipCopyingMetatileFromSavedMap(u16 *mapBlock, u16 mapWidth, u8 yMo
 /* Both normal and heap-assisted map loaders queue their secondary
  * transfer through LoadBgTiles. A following bounded copy is processed in
  * DMA3 FIFO order; no layer toggle, state, palette write or per-frame DMA
- * is needed. These slots are exclusively referenced by AtlasStream_Bed.
+ * is needed. Bed slots are exclusively referenced by AtlasStream_Bed.
+ * Gen50 also replaces the four current slots before the first displayed
+ * frame (timer5 begins normal animation). Bank4 is a native primary
+ * palette, never affected by the secondary underwater palette swap.
  * Legacy saves and every ordinary Emerald tileset retain original bytes. */
 static void LoadAtlasBed40(const struct Tileset *tileset)
 {
@@ -980,6 +984,8 @@ static void LoadAtlasBed40(const struct Tileset *tileset)
         LoadBgTiles(2, gAtlasBedTiles46, sizeof(gAtlasBedTiles46), ATLAS_BED40_FIRST_TILE);
     else if (tileset == &gTileset_AtlasNative && AtlasWorld_Generation() >= 40)
         LoadBgTiles(2, gAtlasBedTiles40, sizeof(gAtlasBedTiles40), ATLAS_BED40_FIRST_TILE);
+    if (tileset == &gTileset_AtlasNative && AtlasWorld_Generation() >= 50)
+        LoadBgTiles(2, gAtlasFlowFrames50+96, 4*TILE_SIZE_4BPP, gAtlasFlowFirst+12);
 }
 
 static void CopyTilesetToVram(struct Tileset const *tileset, u16 numTiles, u16 offset)

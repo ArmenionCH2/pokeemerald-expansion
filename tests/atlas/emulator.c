@@ -3682,6 +3682,7 @@ presentationReport:;
 #include "emulator_deep_ocean.inc"
 #include "emulator_mountain_landform.inc"
 #include "emulator_mountain_biome.inc"
+#include "emulator_water_polish.inc"
 #include "emulator_waterfall.inc"
 #include "emulator_gorge.inc"
 #include "emulator_elevated_waterfall.inc"
@@ -3725,6 +3726,7 @@ int main(int argc,char **argv)
     int underwaterPolish=argc==4 && !strcmp(argv[3],"--underwater-polish-visual");
     int deepOcean=argc==4 && !strcmp(argv[3],"--deep-ocean-visual");
     int deepOceanRestore=argc==4 && !strcmp(argv[3],"--deep-ocean-restore");
+    int waterPolish=argc==4 && !strcmp(argv[3],"--water-polish-visual");
     int mountainBiome=argc==4 && !strcmp(argv[3],"--mountain-biome-visual");
     int mountainPair=argc==4 && !strcmp(argv[3],"--mountain-landform-pair");
     int mountainLandform=mountainPair||(argc==4 && !strcmp(argv[3],"--mountain-landform-visual"));
@@ -3760,13 +3762,17 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
-        if(waterfallVisual||gorgeVisual||elevatedVisual||caveLandformVisual||mountainBiome)
+        core->rtc.value=(transportGround || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || waterPolish || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        if(waterfallVisual||gorgeVisual||elevatedVisual||caveLandformVisual||mountainBiome||waterPolish)
         {
-            const char *rtc=getenv(mountainBiome?"ATLAS_MOUNTAIN_BIOME_RTC":caveLandformVisual?"ATLAS_CAVE_LANDFORM_RTC":elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
+            const char *rtc=getenv(waterPolish?"ATLAS_WATER_POLISH_RTC":mountainBiome?"ATLAS_MOUNTAIN_BIOME_RTC":caveLandformVisual?"ATLAS_CAVE_LANDFORM_RTC":elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
+            if(waterPolish&&!rtc){
+                const char *part=getenv("ATLAS_WATER_POLISH_PART");
+                if(part&&!strcmp(part,"rapid"))core->rtc.value=1744718435000LL;
+            }
             if(rtc){
                 char *end;long long value=strtoll(rtc,&end,10);
                 assert(end!=rtc&&!*end&&value>0);core->rtc.value=value;
@@ -3852,6 +3858,7 @@ int main(int argc,char **argv)
     if(underwaterPolish){int result=underwaterPolishVisualTour();core->deinit(core);return result;}
     if(deepOcean){int result=deepOceanVisualTour();core->deinit(core);return result;}
     if(deepOceanRestore){int result=deepOceanRestoreTour();core->deinit(core);return result;}
+    if(waterPolish){int result=waterPolishVisualTour();core->deinit(core);return result;}
     if(mountainBiome){int result=mountainBiomeVisualTour();core->deinit(core);return result;}
     if(mountainLandform){int result=mountainPair?mountainLandformPairTour():mountainLandformVisualTour();core->deinit(core);return result;}
     if(linkedTerrainVisual){int result=linkedTerrainVisualTour();core->deinit(core);return result;}

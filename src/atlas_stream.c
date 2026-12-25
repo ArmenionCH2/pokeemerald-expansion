@@ -6,6 +6,7 @@
 #include "atlas_bed_art.h"
 #include "atlas_hydraulic.h"
 #include "atlas_surface_depth.h"
+#include "atlas_surface_depth50.h"
 #include "atlas_climb.h"
 #include "atlas_gorge_ramp_art.h"
 #include "atlas_cave.h"
@@ -463,6 +464,14 @@ bool8 AtlasStream_SurfaceWater(const u16 *map,s32 x,s32 y,u16 out[4])
                     && FordSpan(sx,sy,TRUE))lower|=1u<<i;
             }
         }
+    }
+    // Native rounded lake/sea depth motifs, on the same verified ready
+    // band and never over a river, waterfall or an unsupported stencil.
+    if (AtlasWorld_Generation()>=50)
+    {
+        s32 at=Index(sMapX+x,sMapY+y);
+        if(at>=0 && (sEntries[at]&READY) && (sSemantics[at]&3)!=ATLAS_RIVER)
+            return AtlasSurfaceDepth50_Words(tier,lower,gAtlasSurfaceDepthFirst,out);
     }
     return AtlasSurfaceDepth_Words(tier,lower,gAtlasSurfaceDepthFirst,out);
 }

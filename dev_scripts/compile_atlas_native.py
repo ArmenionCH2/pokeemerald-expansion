@@ -440,6 +440,11 @@ raw.extend(flow_frames[:16])
 # paired glyph arrangement into Atlas's real southward river flow.
 flow37_frames=[]
 flow37_canvases=[]
+flow50_frames=[]
+flow50_canvases=[]
+current_metas=R/'data/tilesets/secondary/pacifidlog/metatiles.bin'
+inputs.append(current_metas)
+assert struct.unpack_from('<4H',current_metas.read_bytes(),(0x28C-512)*16)==(0x43F2,0x43F3,0x43F3,0x43F2)
 waterfall_ramp={8:10,14:9,13:4,12:3,11:2,2:1}
 current_ramp={9:10,8:9,14:4,13:3,12:2,11:1}
 for t in range(4):
@@ -512,6 +517,39 @@ for t in range(4):
    flow37_frames.append(packed_tile(lambda x,y:flow37(x+8*col,y+8*row)))
  canvas=Image.new('RGB',(16,64));canvas.putdata([rgb(original[1][flow37(x,y)]) for y in range(64) for x in range(16)])
  flow37_canvases.append(canvas)
+ # The actual native southward current 0x28C has diagonal repeated glyphs.
+ # Use the south pair directly, not a rotated west pair. Keep the old animation
+ # data for the 12 fall slots; no historical static or dynamic bytes change.
+ # The current is placed against native shallow water (palette4 index6).
+ # Reindex the 6 native current shades without introducing a magenta index.
+ rapid_ramp={9:6,8:13,14:12,13:11,12:2,11:1}
+ def rapid_body(slot,x,y):
+  return rapid_ramp[current.getpixel((slot*8+x,8+y))]
+ def rapid_edge(direction,x,y):
+  # Feather a few pixels into the same real native shallow base tone.
+  # The outline bends by one/two pixels; downstream motifs are not an
+  # upside-down playback of the inlet and remain southward-running.
+  inset=(2,3,3,4,4,3,2,2)[x]
+  v=y if direction==0 else 7-y
+  color=rapid_body(direction,x,y)
+  if v<inset:return 6
+  if v==inset:return 13 if color in (1,2,11,12) else 6
+  return color
+ flow50_frames.extend(flow37_frames[-16:-4])
+ flow50_frames.extend(packed_tile(lambda x,y:rapid_body(slot,x,y)) for slot in range(2))
+ flow50_frames.extend(packed_tile(lambda x,y:rapid_edge(direction,x,y)) for direction in range(2))
+ # Physically descending three-row current, with the actual end motifs.
+ def rapid50_preview(x,y):
+  q=(x//8)^(y//8)
+  if y<8:return rapid_edge(0,7-(x&7) if x>=8 else x&7,y)
+  if y>=40:return rapid_edge(1,7-(x&7) if x>=8 else x&7,y&7)
+  return rapid_body(q&1,x&7,y&7)
+ picture=Image.new('RGB',(16,48))
+ picture.putdata([rgb(original[4][rapid50_preview(x,y)]) for y in range(48) for x in range(16)])
+ flow50_canvases.append(picture)
+flow50_preview=Image.new('RGB',(4*16,48))
+for t,canvas in enumerate(flow50_canvases):flow50_preview.paste(canvas,(t*16,0))
+flow50_preview.resize((64*4,48*4),Image.Resampling.NEAREST).save(OUT/'rapid-generation50.png')
 flow37_preview=Image.new('RGB',(4*16,64))
 for t,canvas in enumerate(flow37_canvases):flow37_preview.paste(canvas,(t*16,0))
 flow37_preview.resize((64*4,64*4),Image.Resampling.NEAREST).save(OUT/'flow-generation37.png')
@@ -1334,6 +1372,7 @@ def array(t,n,size,values):
 lines.append(f'const u16 gAtlasFlowFirst = {flow_first};')
 array('u32','gAtlasFlowFrames',512,struct.unpack('<512I',b''.join(flow_frames)))
 array('u32','gAtlasFlowFrames37',512,struct.unpack('<512I',b''.join(flow37_frames)))
+array('u32','gAtlasFlowFrames50',512,struct.unpack('<512I',b''.join(flow50_frames)))
 lines.append(f'const u16 gAtlasSurfaceDepthFirst = {surface_depth_first};')
 array('u32','gAtlasSurfaceDepthFrames',512,struct.unpack('<512I',b''.join(b''.join(frame) for frame in surface_depth_frames)))
 packed=b''.join(raw);array('u32','gAtlasNatureTiles',4096,struct.unpack('<'+'I'*(len(packed)//4),packed))
@@ -1410,6 +1449,9 @@ manifest['animations']['hydraulic37']=dict(first_tile=flow_first,tiles=16,frames
 manifest['animations']['hydraulic39_native_fall']=dict(first_tile=496,tiles=6,frames=4,period_frames=16,
  minimum_generation=39,palette=4,source_metatiles=[0xB3,0xB9,0xC1],
  source='Exact General waterfall native animated glyphs 496–501, original palette4 and native metatile quadrant mirroring; no additional VRAM allocation; rapid retains hydraulic37 strip')
+manifest['animations']['hydraulic50_rapid']=dict(first_tile=flow_first+12,tiles=4,frames=4,period_frames=8,minimum_generation=50,palette=4,
+ roles=['current_a','current_b','inlet_feather','outlet_feather'],
+ source='Native Pacifidlog SOUTHWARD_CURRENT 0x28C glyphs 1010/1011 and two-glyph arrangement, reindexed into native General shallow-water palette4; shaped ready-only endpoint feathers use shallow base index6. First twelve flow slots and earlier generations unchanged.')
 manifest['underwater40']=dict(first_tile=bed_words[0]&1023,tiles=36,minimum_generation=40,
  roles=dict(sand=[0,4],silt=[4,4],stone=[8,4],shelf_edges=[12,4],solid_reef_edges=[16,4],solid_boulder=[20,4],seaweed=[24,4],coral=[28,4],solid_reef_interior=[32,4]),
  palette_banks=[6,7,8,9,10,11], source='Underwater 0x216/0x2A9/0x232 sediment, 0x232..236 native shelf, 0x206/0x208/0x212/0x213/0x220 reef, complete 0x296+0x297 native boulder, 0x201/0x281 native seaweed frame0; existing Atlas coral silhouette recolored to source palette11. Exact original palette banks6–11 while submerged; same 36 slots, Gen40 tileset load only.')

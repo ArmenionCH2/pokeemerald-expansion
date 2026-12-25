@@ -42,7 +42,9 @@ extern const u32 gAtlasFlowFrames[512];
 int main(void){
 assert(gAtlasFlowFirst>=ATLAS_BLOOM_TILE_FIRST+8 && gAtlasFlowFirst+16<=1024);
 static const unsigned sequence[]={0,1,0,2};
-for(generation=36;generation<=37;generation++)for(unsigned timer=0;timer<256;timer++){
+static const u16 generations[]={36,37,49,50};
+for(unsigned g=0;g<ARRAY_COUNT(generations);g++)for(unsigned timer=0;timer<256;timer++){
+ generation=generations[g];
  struct Event baseline[20];count=0;TilesetAnim_General(timer);unsigned old=count;memcpy(baseline,events,sizeof(events));
  count=0;TilesetAnim_AtlasGeneral(timer);assert(count==old+(timer%16==0?2:0)+(timer%8==5)+(timer%16==1));
  if(timer%16==1){
@@ -52,7 +54,7 @@ for(generation=36;generation<=37;generation++)for(unsigned timer=0;timer<256;tim
  }
  if(timer%8==5){
   struct Event *e=&events[old];
-  assert(e->tag==9 && e->src==(generation>=37?gAtlasFlowFrames37:gAtlasFlowFrames)+(timer/8%4)*128 && e->size==512);
+  assert(e->tag==9 && e->src==(generation>=50?gAtlasFlowFrames50:generation>=37?gAtlasFlowFrames37:gAtlasFlowFrames)+(timer/8%4)*128 && e->size==512);
   assert((uintptr_t)e->dest==BG_VRAM+gAtlasFlowFirst*32u);
  }
  for(unsigned i=0;i<old;i++)assert(events[i].tag==baseline[i].tag && events[i].timer==baseline[i].timer);
@@ -65,7 +67,7 @@ for(generation=36;generation<=37;generation++)for(unsigned timer=0;timer<256;tim
 sPrimaryTilesetAnimCounter=123;InitTilesetAnim_AtlasGeneral();assert(!sPrimaryTilesetAnimCounter && sPrimaryTilesetAnimCounterMax==256 && sPrimaryTilesetAnimCallback==TilesetAnim_AtlasGeneral);
 InitTilesetAnim_General();assert(!sPrimaryTilesetAnimCounter && sPrimaryTilesetAnimCounterMax==256 && sPrimaryTilesetAnimCallback==TilesetAnim_General);
 count=0;sPrimaryTilesetAnimCallback(0);assert(count==1 && events[0].tag==0);
-puts("PASS live animation scheduler: two 256-frame generation schedules, native schedule preserved, generation-specific 512-byte flow, 256-byte depth and paired 128-byte flower transfers, opposite phases and native callback restoration");
+puts("PASS live animation scheduler: four 256-frame generation schedules, native schedule preserved, generation-specific 512-byte flow, 256-byte depth and paired 128-byte flower transfers, opposite phases and native callback restoration");
 }
 '''
 with tempfile.TemporaryDirectory(prefix='bloom-schedule-',dir=R/'build') as tmp:

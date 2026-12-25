@@ -188,7 +188,13 @@ only where their footprints fit actual safe terraces; rock and snow lines
 retain their native transitions and physical cliffs. The previous mountain
 geography and climbing routes remain intact.
 
-Existing generation-3 through generation-48 worlds keep their original
+Generation 50 improves surface water presentation without changing water
+depth, flow or walkability: genuine rapids use native blue southward-current
+animation with softened contact rows; simple sandy marine banks use animated
+Emerald edges, mixed banks match their actual adjacent terrain, and lake/sea
+depth boundaries use supported native corner and edge motifs.
+
+Existing generation-3 through generation-49 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

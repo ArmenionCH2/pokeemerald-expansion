@@ -671,7 +671,8 @@ static void TilesetAnim_AtlasGeneral(u16 timer)
             (u16 *)(BG_VRAM + TILE_OFFSET_4BPP(gAtlasSurfaceDepthFirst)), ATLAS_SURFACE_DEPTH_TILE_COUNT * TILE_SIZE_4BPP);
     if (timer % 8 == 5)
     {
-        const u32 *frames = AtlasWorld_Generation()>=37 ? gAtlasFlowFrames37 : gAtlasFlowFrames;
+        const u32 *frames = AtlasWorld_Generation()>=50 ? gAtlasFlowFrames50
+            : AtlasWorld_Generation()>=37 ? gAtlasFlowFrames37 : gAtlasFlowFrames;
         AppendTilesetAnimToBuffer((const u16 *)(frames + (timer / 8 % ATLAS_FLOW_FRAME_COUNT) * 128),
             (u16 *)(BG_VRAM + TILE_OFFSET_4BPP(gAtlasFlowFirst)), ATLAS_FLOW_SLOT_COUNT * TILE_SIZE_4BPP);
     }
