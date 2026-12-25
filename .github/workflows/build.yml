@@ -83,9 +83,13 @@ jobs:
           ATLAS_MOUNTAIN_BIOME_RTC=1744718479000 python3 dev_scripts/test_atlas_emulator.py --generation 48 --tour mountain-biome-visual
           ATLAS_MOUNTAIN_BIOME_RTC=1744718479000 python3 dev_scripts/test_atlas_emulator.py --generation 49 --tour mountain-biome-visual
           python3 dev_scripts/test_atlas_emulator.py --generation 49 --tour water-polish-visual
-          python3 dev_scripts/test_atlas_emulator.py --tour water-polish-visual
+          python3 dev_scripts/test_atlas_emulator.py --generation 50 --tour water-polish-visual
           ATLAS_WATER_POLISH_PART=rapid python3 dev_scripts/test_atlas_emulator.py --generation 49 --tour water-polish-visual
-          ATLAS_WATER_POLISH_PART=rapid python3 dev_scripts/test_atlas_emulator.py --tour water-polish-visual
+          ATLAS_WATER_POLISH_PART=rapid python3 dev_scripts/test_atlas_emulator.py --generation 50 --tour water-polish-visual
+          python3 dev_scripts/test_atlas_emulator.py --generation 50 --tour coast-morphology-visual
+          python3 dev_scripts/test_atlas_emulator.py --tour coast-morphology-visual
+          ATLAS_COAST_MORPH_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --generation 50 --tour coast-morphology-visual
+          ATLAS_COAST_MORPH_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour coast-morphology-visual
       - name: Native Atlas smoke test
         run: python3 dev_scripts/test_atlas_emulator.py --smoke-rtc=1744718435000
       - name: Package AtlasGBA ROM

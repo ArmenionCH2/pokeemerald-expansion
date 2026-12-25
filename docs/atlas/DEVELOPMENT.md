@@ -917,6 +917,130 @@ biome tours. The shoreline geography itself remains unchanged;
 further irregular headlands, coves and natural sand transitions
 would be a separate physical terrain generation change.
 
+### Generation 51 natural coastal morphology
+
+The original coast is quantized macro elevation plus a very broad local
+height field. Its sea threshold often crosses an entire visible 33x33
+window as a perfectly straight north/south or east/west boundary.
+Gen50 improved the surface art but deliberately did not change that
+geometry. Actual native Emerald Route104 (vegetated beach), Route115
+(rocky headland), Route118 (river mouth), Route109 (sandy peninsula),
+Mossdeep and Route105 source maps provide a reference: their principal
+shorelines have frequent coherent bends and variable sand widths rather
+than single screen-wide straight runs. They are reference grammar, not
+hand-authored maps imported into Atlas.
+
+Gen51 changes the final sampled ordinary low marine margin, after
+pre-water ground profile and fitted water ownership. Seeded bounded
+two-axis integer shears with 50-tile eased intervals and +/-16-tile
+amplitudes deform the actual continuous sea/land datum, not individual
+random tile stamps. X wraps exactly at the world circumference; signed
+latitude and near-pole guards prevent invalid coordinates. Source
+and shaped target must be ordinary unprotected coastal ground within
+height119..125, with real macro sea context. The final sea membership,
+surface height, dry coastal landform and local habitat are recomputed
+together; the unwarped macro climate sample is retained. Both
+AtlasTerrain_GroundHeight and AtlasTerrain_PreWaterProfile retain their
+historical ground result for hydrological fitting. Ready current local
+river ownership, valleys, wetness, lake, canyon, flood, special mountain,
+karst, raised exposed coast, dune, gorge and hydraulic guards prevent
+sculpting protected features. The local atlas already samples final
+terrain for land/water; macro outlines and shelf-depth color thresholds
+remain appropriate because the sculpt is confined to the shallow coast.
+No per-world or persistent RAM allocation is introduced. The
+existing 80-tile ready channel guard remains exact. A separate
+read-only single capsule scan computes minimum clearance out to 128
+and uses a quantized smoothstep weight from zero to full sculpt;
+this keeps the existing exact receiver while avoiding a hard-edged
+coast displacement. In 18 actual 65x65 mouth flank sites (76,050
+cells per generation), the first hard guard had 107 strictly new
+guard-adjacent edges (longest artificial frontage 19 cells). The
+taper retained 570 actual displaced coast cells but eliminated all
+guard-adjacent new edges and isolated land/water components. Existing
+RiverNear behavior is unchanged.
+
+For greenery, ordinary eligible coastal material uses actual climate
+and height with the existing coherent 96/20-tile cover fields.
+Deserts, tundra, wetlands, channels and special rock coasts retain their
+existing material policy. Dry land and wet land are not just colored
+differently: native rounded border composition, swimmable water and
+depth derive from the actual final terrain. Gen50 animated banks and
+water depth art remain in use. Upper beach test covers 315,392
+monotone climate/elevation combinations, 65,536 synthetic floor
+receipts (20,059 green, zero isolated patches) and 1,536 historical
+and protected floors; actual upper coast seed2928217779
+(21707291,1295947) 48x48 view has 98 sand, 1,102 green, 43 rounded
+borders and 75 tall-grass cells. The lowest e121–122 beach remains
+sand. A more aggressive low-plateau grass experiment passed actual
+host clearance/adjacency but cost 1.9x cold streaming on host and
+failed the real native strict 600-frame map-load guard at both
+coastal seeds. Diagnostic native stage0 alone lasted 728 frames,
+831 total. It was **removed** before release, not weakened or counted
+as shipped. Efficient local beach-width distance computation can
+be a distinct future system.
+
+Independent acceptance: 21 frozen natural 81x81 windows (137,781
+Gen50 geography samples), 8,400 detailed READY art/physical samples,
+4,894 actual land/sea flips in eight improved windows, no new enclosed
+components or isolated singleton cells. Three formerly 81-tile straight
+runs shortened to about ten; all eleven protected rocky, river,
+lake, waterfall, rapid and polar windows remained exact, including
+macro/habitat/prewater. Actual marine world seam seed2928217779
+x0/y104782: 637 flips, longest run81→9, exact wrapped direct/row/READY
+check. 160 warm steps across eight seams, 1,476 cold exact entry/depth/
+grade/art replays with no waits. Additional hydrology suite 5,619
+preground/macro/receiver records, 5,479 exact protected records
+including 1,200 actual named lake cells, and 4,800 paired wet/depth/
+dive/bed collision receipts. Six worst actual mouth flanks (25,350
+cells) add a bounded strict taper regression. Pure warp contract:
+1,572,864 seeded samples verify exact inverse of full shears, adjacent
+offset delta at most one, bounded signs, all weight endpoints, and
+longitude periodicity. Host time measurements are not GBA benchmarks.
+Final ARM ROM SHA256
+`101a0b935b48b8e2f3abfa4052b8f88596d2438faf077d88308fbb7c76cef737`,
+ELF `62146b469cfcba5d2a5b0b52a8b3e7a8b8cf1b51b2d015b8cba550651e4e7458`.
+EWRAM 258,592/262,144 B, IWRAM 28,760/32,768 B unchanged;
+ROM 27,108,120/33,554,432 B (+2,528). Linked 500-species roster
+verified. Physical hardware testing remains outstanding.
+
+Actual final native mGBA two-seed paired controller replays, with
+verified disposable historical Gen50 marker and exact same world
+camera positions:
+
+* Seed2928217779 Coast4 (11408747,2340755): 99 dry/18 sea and
+  nine straight bank contacts in Gen50; 68 dry/49 sea and 14
+  contacts in Gen51, visible shore span seven. Actual natural
+  standing site reached from the new landing three X tiles east.
+  Further actual dry controller route to (11408745,2340745):
+  81 dry/36 sea and 9 straight contacts become 70 dry/47 sea and
+  18 contacts, span ten with one actual lateral reversal. This
+  is a genuine bend, not a shifted straight line or fake sprite.
+* Seed1571784640 Coast6 (11107468,2340757): 63 dry/54 sea and
+  nine straight edges become 77 dry/40 sea, 16 contacts, span
+  seven with seven successive coastline changes. Same exact
+  coordinates reached from each naturally different GEO landing.
+* Both native current routes and historical counterparts include
+  walking to the sea, shallow A refusal, genuine depth-three dive,
+  auto ascent, redive, save/cold Continue while swimming and exact
+  dry return via reverse D-pad strides. Strict 600-frame ordinary
+  loading guard and 30-second cold Continue budget preserved:
+  Gen51 23.724s/23.875s, Gen50 21.046s/21.113s. This qualifies the
+  release without the rejected low-beach grass probe. The actual
+  upper-coast vegetation figures above are host evidence only.
+  Native screenshot comparisons focus on the real changed contour,
+  not a claim that every sandy plateau now has green inland detail.
+  The CI wrapper registers both actual paired RTC routes.
+
+Exact final current aquatic movement, dive, independent underwater
+wildlife, map-revamp, elevated-waterfall and cave-landform tours also
+passed. Cave return restored all 400 original surface entries.
+Final full native smoke: 277 runtime PASS receipts, 29 saves and
+29 cold Continues. The official wrapper independently passed both
+primary paired routes, including linked ARM observer ABI. The
+historical physical fingerprint now freezes 48 generations (153,600
+physical terrain records); all relevant host and native asset
+regressions passed. No physical GBA hardware claim.
+
 ### River crossing inspector
 
 GEO TP targets 50 (west) and 51 (north) sample up to three points per

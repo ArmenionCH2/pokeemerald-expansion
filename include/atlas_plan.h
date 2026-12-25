@@ -65,6 +65,10 @@ void AtlasWater_Reset(void);
 /* Read-only cached cartographic stroke, not physical water membership.
  * Padding must fit the existing 80-tile apron. Never prepares a bucket. */
 bool8 AtlasWater_RiverNear(s32 x,s32 y,u8 padding);
+/* Gen51 ordinary coastal shear strength, read-only exact prepared bucket.
+ * Zero in the protected 80-tile apron; smoothstep to 16 outside 128.
+ * Unavailable ready geometry is conservatively zero. */
+u8 AtlasWater_CoastWarpWeight(s32 x,s32 y);
 bool8 AtlasWater_IsEstuary(u16 node);
 /* Read-only identity from resident main-channel geometry; zero if unavailable. */
 u16 AtlasWater_RiverNameId(s32 x,s32 y,u8 padding);

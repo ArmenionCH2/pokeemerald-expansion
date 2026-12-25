@@ -8,9 +8,11 @@
 #include "atlas_dune.h"
 #include "atlas_mesa.h"
 #include "atlas_coast.h"
+#include "atlas_coast_shape51.h"
 #include "atlas_karst.h"
 #include "atlas_landscape.h"
 #include "atlas_mountain_cover49.h"
+#include "atlas_beach_cover51.h"
 #include "constants/metatile_labels.h"
 
 /* Geographic generation 1 for box 3, not the missing historical generator. */
@@ -444,7 +446,7 @@ static s32 RollingGround(s32 x, s32 y, const struct AtlasPlanSample *plan, s32 b
 struct GroundShape42
 {
     struct AtlasGroundProfile profile;
-    bool8 mesa,rockCoast,dune,karst;
+    bool8 mesa,rockCoast,dune,karst,coastClean;
     u8 duneRise,knollRise;
 };
 static void GroundShape42(s32 x,s32 y,struct AtlasPlanSample *plan,struct GroundShape42 *out)
@@ -477,8 +479,62 @@ static void GroundShape42(s32 x,s32 y,struct AtlasPlanSample *plan,struct Ground
     out->knollRise=AtlasTerrain_KnollRise(x,y,plan,e);
     e=RollingGround(x,y,plan,e,out->knollRise);
     out->profile.height=out->profile.base=e;
+    // Only the untouched ordinary pre-water datum can participate in a
+    // Gen51 coast warp. Even low exposure rises and small protected
+    // features retain their established physical coastline.
+    out->coastClean=!protected && !out->knollRise;
     if(!protected && out->knollRise<3 && plan->height>=150)
         AtlasMountain_PreWaterProfile(x,y,e,&out->profile);
+}
+/* Final marine sculpt, after the actual water owner has prepared the
+ * current bucket. GroundHeight/PreWaterProfile intentionally remain the
+ * historical datum for river fitting; lowering/raising this ordinary
+ * marine margin is analogous to a final bank carve. The same final Cell
+ * feeds direct/row/stream collision, art, habitat and discovery.
+ *
+ * Source and warped target must be ordinary unspecialized coast. A
+ * single read of the freshly prepared local bucket protects all actual
+ * hydraulic geometry within80, smoothly tapering to full warp beyond128.
+ * No requery of a water owner and no preparation at the shifted point.
+ */
+static bool8 CoastShape51(s32 x,s32 y,const struct AtlasPlanSample *plan,
+                         u8 oldHeight,u8 *shaped)
+{
+    if(plan->lake || oldHeight<119 || oldHeight>125
+        || y< -ATLAS_WORLD_HALF_HEIGHT+ATLAS_COAST51_DISPLACEMENT
+        || y>=ATLAS_WORLD_HALF_HEIGHT-ATLAS_COAST51_DISPLACEMENT
+        || !AtlasPlan_SeaContext(x,y))
+        return FALSE;
+    s32 wx,wy;
+    AtlasCoast51_Warp(gAtlasWorldSeed,x,y,&wx,&wy);
+    if(wx==x && wy==y)return FALSE;
+
+    // Most coastal pixels lie on exactly the same integer plateau.
+    // Check the fitted plan and raw height before repeating expensive
+    // protected-feature probes and the ready hydraulic-corridor guard.
+    struct AtlasPlanSample target;
+    AtlasPlan_SampleDetail(wx,wy,&target);
+    if(target.lake)return FALSE;
+    s32 raw=Clamp(target.height+(Noise(wx,wy,3)-128)/16);
+    if(raw==oldHeight || raw<119 || raw>125 || !AtlasPlan_SeaContext(wx,wy))
+        return FALSE;
+    u8 weight=AtlasWater_CoastWarpWeight(x,y);
+    if(!weight)return FALSE;
+    if(weight<16)
+    {
+        AtlasCoast51_WarpWeighted(gAtlasWorldSeed,x,y,weight,&wx,&wy);
+        if(wx==x && wy==y)return FALSE;
+        AtlasPlan_SampleDetail(wx,wy,&target);
+        if(target.lake)return FALSE;
+        raw=Clamp(target.height+(Noise(wx,wy,3)-128)/16);
+        if(raw==oldHeight || raw<119 || raw>125 || !AtlasPlan_SeaContext(wx,wy))
+            return FALSE;
+    }
+    struct GroundShape42 ground;
+    GroundShape42(wx,wy,&target,&ground);
+    if(!ground.coastClean || ground.profile.height!=raw)return FALSE;
+    *shaped=raw;
+    return TRUE;
 }
 bool8 AtlasTerrain_PreWaterProfile(s32 x,s32 y,struct AtlasGroundProfile *out)
 {
@@ -525,7 +581,7 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
     struct AtlasHabitat habitat;
     u8 water = ATLAS_DRY, surface = 0;
     struct AtlasBankProfile bank={0};
-    bool8 coastalGround=TRUE;
+    bool8 coastalGround=TRUE,coastClean=FALSE;
     bool8 lakeBank=FALSE,dune=FALSE,mesaGround=FALSE,rockCoast=FALSE,karstGround=FALSE;
     u8 duneRise=0,knollRise=0;
     if (!cell) return;
@@ -543,7 +599,7 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
         {
             struct GroundShape42 ground;
             GroundShape42(x,y,&plan,&ground);
-            e=ground.profile.height;
+            e=ground.profile.height;coastClean=ground.coastClean;
             mesaGround=ground.mesa;rockCoast=ground.rockCoast;dune=ground.dune;
             karstGround=ground.karst;duneRise=ground.duneRise;knollRise=ground.knollRise;
         }
@@ -567,6 +623,21 @@ void AtlasTerrain_Sample(s32 x, s32 y, struct AtlasCell *cell)
         {
             coastalGround=e>=ATLAS_PLAN_SEA && e<128 && AtlasPlan_HasSea(x,y);
             water=AtlasWater_SampleBank(x,y,e,&plan,&surface,&cell->valley,&bank);
+            // Preserve every actual fitted channel, bank, outlet and
+            // protected ground role. Only an ordinary dry/sea margin
+            // can follow the locally curved marine datum.
+            u8 shaped;
+            if(AtlasWorld_Generation()>=51 && coastClean
+                && (water==ATLAS_DRY || water==ATLAS_SEA)
+                && cell->valley==255 && bank.height==e && !bank.wetness
+                && !bank.canyon && !bank.flood && !bank.cascade
+                && CoastShape51(x,y,&plan,e,&shaped))
+            {
+                e=shaped;bank.height=shaped;
+                water=e<ATLAS_PLAN_SEA?ATLAS_SEA:ATLAS_DRY;
+                surface=water==ATLAS_SEA?ATLAS_PLAN_SEA:0;
+                coastalGround=water==ATLAS_DRY;
+            }
             if(water==ATLAS_DRY)
             {
                 e=bank.height;
@@ -744,6 +815,11 @@ static bool8 TallCover(s32 x, s32 y, s32 threshold, u32 detail)
 static unsigned GroundEcotone(s32 x, s32 y, const struct AtlasCell *c)
 {
     if (AtlasWorld_Generation() < 36) return 4;
+    if (AtlasWorld_Generation()>=51 && AtlasBeachCover51_Eligible(c))
+    {
+        if (c->elevation<=122) return 1;
+        return AtlasBeachCover51_Material(c,Noise(x,y,6),Noise(x,y,13));
+    }
     if (c->landform == ATLAS_COAST && c->biome != ATLAS_WETLAND
         && c->biome != ATLAS_TUNDRA && c->biome != ATLAS_DESERT
         && c->moisture >= 100 && c->elevation >= 124)

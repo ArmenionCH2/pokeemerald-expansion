@@ -194,7 +194,13 @@ animation with softened contact rows; simple sandy marine banks use animated
 Emerald edges, mixed banks match their actual adjacent terrain, and lake/sea
 depth boundaries use supported native corner and edge motifs.
 
-Existing generation-3 through generation-49 worlds keep their original
+Generation 51 curves ordinary low marine shores into real beaches, coves
+and headlands with locally varying sand-to-green transitions. These are
+deterministic physical coastlines, not water or cliff decorations. Existing
+river mouths, lakes, high rock coasts and special terrain retain their
+established geography.
+
+Existing generation-3 through generation-50 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

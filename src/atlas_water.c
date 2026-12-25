@@ -1800,6 +1800,70 @@ static u16 RiverNear(s32 x,s32 y,u8 padding,u8 creekOnly)
     return FALSE;
 }
 
+/* Coastline sculpt is a final terrain operation, not a water re-fitter.
+ * SampleBank has prepared the canonical bucket already. Respect the
+ * original 80-tile guard exactly; extend only this read-only query to a
+ * 128-tile radius, well inside Gen17+'s clipped 2000-tile apron.
+ * Use the same capsule metric, endpoint width interpolation and optional
+ * outlet adjustment as RiverNear. Compute the minimum permitted weight
+ * across every piece, with a bounded integer radial search; do not touch
+ * LRU, prepare a shifted bucket, allocate or modify water ownership. */
+u8 AtlasWater_CoastWarpWeight(s32 x,s32 y)
+{
+    if(!gAtlasPlanReady || y< -ATLAS_WORLD_HALF_HEIGHT || y>=ATLAS_WORLD_HALF_HEIGHT)return 0;
+    x%=ATLAS_WORLD_WIDTH;if(x<0)x+=ATLAS_WORLD_WIDTH;
+    s32 bx=x/WATER_BUCKET,by=AtlasTerrain_FloorDiv(y,WATER_BUCKET);
+    for(unsigned bucket=0;bucket<4;bucket++)
+    {
+        const struct WaterBucket *b=&sBuckets[bucket];
+        if(!b->valid || !b->ready || b->x!=bx || b->y!=by)continue;
+        x-=bx*WATER_BUCKET;y-=by*WATER_BUCKET;
+        unsigned clearance=48;
+        for(unsigned i=0;i<b->count;i++)
+        {
+            const struct RiverPiece *p=&sPieceBank[bucket][i];
+            u16 tip=TipWidth(p);
+            s32 maximum=tip>p->width?tip:p->width;
+            const struct RockOutlet *outlet=Outlet(bucket,i);
+            s32 margin=maximum+80+clearance+(outlet?(AtlasWorld_Generation()>=44?7:3):0);
+            if(x<(p->ax<p->bx?p->ax:p->bx)-margin || x>(p->ax>p->bx?p->ax:p->bx)+margin
+             || y<(p->ay<p->by?p->ay:p->by)-margin || y>(p->ay>p->by?p->ay:p->by)+margin)continue;
+            s32 dx=p->bx-p->ax,dy=p->by-p->ay,px=x-p->ax,py=y-p->ay;
+            s32 length=dx*dx+dy*dy,dot=px*dx+py*dy,width=p->width;
+            s64 metric,unit;
+            if(dot<=0 || !length){metric=px*px+py*py;unit=1;}
+            else if(dot>=length)
+            {px=x-p->bx;py=y-p->by;metric=px*px+py*py;unit=1;if(tip)width=tip;}
+            else
+            {
+                s32 cross=px*dy-py*dx;metric=(s64)cross*cross;unit=length;
+                if(tip && tip!=p->width)width+=(s64)((s32)tip-p->width)*dot/length;
+            }
+            if(outlet)metric=OutletMetric(p,outlet,x,y,metric,unit);
+            s32 lowRadius=width+80, highRadius=lowRadius+clearance;
+            if(metric<=(s64)lowRadius*lowRadius*unit)return 0;
+            if(metric>(s64)highRadius*highRadius*unit)continue;
+            // Floor the actual radial excess below the first containing
+            // integer radius. This preserves the original 80-pad veto
+            // and conservatively begins at the edge of the next ring.
+            unsigned lo=0,hi=clearance;
+            while(hi-lo>1)
+            {
+                unsigned mid=(lo+hi)/2;
+                s32 radius=lowRadius+mid;
+                if(metric<=(s64)radius*radius*unit)hi=mid;
+                else lo=mid;
+            }
+            clearance=lo;
+            if(!clearance)return 0;
+        }
+        // Smoothstep over the 48-cell outer transition, quantized to
+        // sixteenth-strength so weighted shears stay small and bounded.
+        return clearance*clearance*(144-2*clearance)*16/(48*48*48);
+    }
+    return 0;
+}
+
 bool8 AtlasWater_RiverNear(s32 x,s32 y,u8 padding)
 {return RiverNear(x,y,padding,FALSE);}
 u16 AtlasWater_RiverNameId(s32 x,s32 y,u8 padding)
