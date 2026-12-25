@@ -22,6 +22,33 @@ static bool8 CaveTile(const u16 *map,s32 x,s32 y,u16 *entry)
     return TRUE;
 }
 
+/* Require the actual authoritative ready cell even for a dry bank.
+ * A zero depth means a known unusable water lane, not a missing sample.
+ * Depth already applies the exact native swim/hydraulic/ford gates. */
+static bool8 WetLaneDepth(const u16 *map,s32 x,s32 y,u16 *depth)
+{
+    u16 entry,semantic;
+    if (!AtlasStream_ReadLocalSemantics(map,x,y,&entry,&semantic)) return FALSE;
+    *depth=(semantic&3)!=ATLAS_DRY ? AtlasStream_Depth(map,x,y) : 0;
+    return TRUE;
+}
+
+static void WaterEdge(const u16 *map,s32 x,s32 y,s32 nx,s32 ny,
+                      struct AtlasTransportReadout *out)
+{
+    u16 source,ls,ld,rs,rd;
+    s32 dx=ny-y,dy=x-nx;
+    if (!out->depthMeters || !WetLaneDepth(map,x,y,&source) || !source
+        || !WetLaneDepth(map,x-dx,y-dy,&ls)
+        || !WetLaneDepth(map,nx-dx,ny-dy,&ld)
+        || !WetLaneDepth(map,x+dx,y+dy,&rs)
+        || !WetLaneDepth(map,nx+dx,ny+dy,&rd)) return;
+    out->sourceDepthMeters=source;
+    out->leftDepthMeters=ls<ld ? ls : ld;
+    out->rightDepthMeters=rs<rd ? rs : rd;
+    out->flags|=ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN;
+}
+
 bool8 AtlasTransportTerrain_Sample(const u16 *map,bool8 cave,s32 x,s32 y,
                                     s32 nextX,s32 nextY,struct AtlasTransportReadout *out)
 {
@@ -96,7 +123,11 @@ bool8 AtlasTransportTerrain_Sample(const u16 *map,bool8 cave,s32 x,s32 y,
         // fords are explicit engine exceptions, never floor assertions.
         if (AtlasStream_Ford(map,nextX,nextY,NULL))
             out->flags|=ATLAS_TRANSPORT_READ_FORD;
-        else out->depthMeters=AtlasStream_Depth(map,nextX,nextY);
+        else
+        {
+            out->depthMeters=AtlasStream_Depth(map,nextX,nextY);
+            if (cardinal) WaterEdge(map,x,y,nextX,nextY,out);
+        }
     }
     else if ((entry&1023)==ATLAS_ICE_LAKE || (entry&1023)==ATLAS_ICE_SEA)
         out->flags|=ATLAS_TRANSPORT_READ_ICE;

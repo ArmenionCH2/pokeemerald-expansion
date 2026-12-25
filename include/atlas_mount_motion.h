@@ -51,6 +51,43 @@ static inline struct AtlasTransportResult AtlasMount_GroundPolicy(
     return r;
 }
 
+/* Surface traversal uses the exact ordinary swim exception, never
+ * globally drops native collision. READ_BLOCKED is the raw walk bit,
+ * intentionally present on native water. Caller still checks native
+ * avatar collision, state, actor occupancy and layer ownership.
+ * The side lanes run across both endpoints: a narrow neck cannot be
+ * widened by measuring only its wider destination. */
+static inline struct AtlasTransportResult AtlasMount_WaterPolicy(
+    const struct AtlasTransportBody *rider,const struct AtlasTransportProfile *profile,
+    const struct AtlasTransportReadout *read)
+{
+    if (!read || !(read->flags&ATLAS_TRANSPORT_READ_VALID))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    unsigned flags=read->flags;
+    if (!(flags&ATLAS_TRANSPORT_READ_SWIM)
+        || (flags&(ATLAS_TRANSPORT_READ_DRY|ATLAS_TRANSPORT_READ_FORD
+                   |ATLAS_TRANSPORT_READ_ICE|ATLAS_TRANSPORT_READ_CAVE)))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_DOMAIN);
+    if (!(flags&ATLAS_TRANSPORT_READ_DEPTH_KNOWN)
+        || !(flags&ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN)
+        || !read->sourceDepthMeters || !read->depthMeters)
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    if (!AtlasTransport_ProfileValid(profile))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_INVALID);
+    unsigned draft=profile->minWaterDepthM;
+    u16 depth=read->sourceDepthMeters<read->depthMeters ? read->sourceDepthMeters : read->depthMeters;
+    unsigned width=1+(read->leftDepthMeters && read->leftDepthMeters>=draft)
+                    +(read->rightDepthMeters && read->rightDepthMeters>=draft);
+    struct AtlasTransportTerrain t={
+        .clearanceWidthDm=width*10,
+        .clearanceLengthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .clearanceHeightDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .depthMeters=depth,
+        .flags=ATLAS_TRANSPORT_VERIFIED|ATLAS_TRANSPORT_WATER_MEDIUM,
+    };
+    return AtlasTransport_Evaluate(rider,profile,&t,ATLAS_TRANSPORT_WATER);
+}
+
 /* Read-only projection of UpdateWalkSlowStairs native sprite data. The
  * exact action guard is shared with its ClearClimbOffset cancellation;
  * no unrelated action may retain a stale offset despite reusing fields. */

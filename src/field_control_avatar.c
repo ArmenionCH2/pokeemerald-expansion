@@ -247,9 +247,22 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
 
     // An intentional ride request must not inadvertently stop a duel or
     // consume an injury-care action. Ordinary A preserves those actions.
-    if (input->pressedAButton && input->heldRideModifier
-        && AtlasBehavior_RideInteract(position.x,position.y,TRUE))
-        return FALSE;
+    if (input->pressedAButton && input->heldRideModifier)
+    {
+        if (AtlasBehavior_RideInteract(position.x,position.y,TRUE))
+            return FALSE;
+        // A+R is an explicit carrier request on ordinary Atlas surface
+        // water, even when no eligible individual is facing the swimmer.
+        // Don't fall through to an unintended dive or care interaction.
+        // Submerged A already surfaced above; non-Atlas input is unchanged.
+        s16 x,y;
+        PlayerGetDestCoords(&x,&y);
+        if (!AtlasSwim_Submerged() && AtlasSwim_RequiresStroke(x,y))
+        {
+            PlaySE(SE_FAILURE);
+            return FALSE;
+        }
+    }
 
     if (input->pressedAButton && AtlasDuel_Intervene(position.x,position.y))
         return FALSE;

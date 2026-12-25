@@ -243,8 +243,8 @@ or terrain versions changed.
 
 Further proposals for swimmer carrier transitions and general
 self-locomotion reactions are in [transition design](TRANSPORT_TRANSITIONS.md).
-Only the native ramp increment is implemented here; water/sky/spatial
-and self-locomotion proposals remain source-audited designs.
+The native ramp and later surface-water increments are implemented here;
+underwater/sky/spatial and self-locomotion proposals remain separate designs.
 
 ### Extended excursion verification
 
@@ -411,3 +411,111 @@ evicted exactly the minimum oldest 23-byte surface prefix; 36 cave writes,
 all surviving journal records and permanent histories remained intact.
 The broad result did not require changes to ordinary unmounted movement,
 save storage or the terrain-generation contract.
+
+## Surface-water carrying (Gen54 transport increment)
+
+A player already swimming on ordinary surface water can earn consent
+from an adjacent reviewed water carrier, then request a ride. Ordinary
+A greets a facing eligible carrier; other ordinary A interactions retain
+their priority, and a swimmer facing no eligible carrier can still dive
+with A. R+A is an explicit request, including generic refusal for a
+noncarrier or empty facing square, rather than inadvertently diving.
+An active rider cannot dive. A requests safe release, and Start/Select
+require successful dismount first as for the existing ground rider.
+
+Ground and water use the same 28-byte native mount session, immutable
+birth key, excursion origin, single resident pin, shared resource
+reservation and existing 48-tile voluntary local excursion. The mode
+uses existing byte19 padding; no new save or world generation version.
+No direct land-to-water boarding: both swimmer and carrier must be on
+verified ordinary surface water. Each step uses native collision and
+the exact surface habitat rule, then validates both endpoint depths
+and both perpendicular side lanes. The side clearance uses the minimum
+depth along each lane and a carrier-specific draft. Native walk collision
+on legal water remains intact; only the existing verified swim exception
+applies. Fords, hydraulic hazards, ice, unknown and dry terrain cannot
+pass. Within allowed water, Floatzel, Lapras and Mantine have reviewed
+physical profiles and native 32x32 sprite assets; a profile is not an
+observed live ride. Shallow or narrow permitted paths may slow travel.
+
+Water riders reuse native local motion paces rather than ordinary
+swimmer stroke delays. Boarding restores the native trainer tile frame
+from the existing sprite sheet and yields swimmer presentation ownership.
+The carrier and raised trainer update through the existing native
+presentation transaction. Dismount requires an actual vacant same-layer
+ordinary-water neighbor that passes the same depth/width policy and
+native aquatic habitat check, with the same original resident restored
+through the existing reservation/commit path. The ordinary swimmer
+renderer and diving control resume after release. No new sprites beyond
+the existing carrier presentation mechanism; no persistent companion
+or underwater mount implemented.
+
+Host ASan/UBSan: 19,446 water-policy cases, the previous 819,205 ground
+gates and 121,772 native stair/cadence checks; 9,142 real water-edge
+receipts (514 narrow, 7,669 wide, 1,001 shallow, 7,235 deep), 374 dry
+refusals, 16 ford, 150 hydraulic, and 60 stale source/side vetoes. Tests
+verified reciprocal lane depths, raw native collision and unchanged
+stream/cache state, including current Gen54 and historical ford/hydraulic
+sites. Existing profile, trust, behavior, encounter, water ecology,
+swim, discovery, roaming and source asset/provenance checks passed.
+
+Final ARM candidate SHA256
+`ccf755c48209e93c068876cfe9693dfd1e28636dd963e6d6853dc57b6a479441`
+(ELF `47135c04f1fd4ee8beddbe55ef77951172ebba76e977d31d8a26844a02c36387`).
+EWRAM 259,088/262,144 B and IWRAM 28,760/32,768 B unchanged from
+mounted ramps; ROM 27,117,776/33,554,432 B (+1,384). Linked 500 species
+verified, no geographic or save schema change. The initial parallel
+cold-build object predated the new mount API, so its failed link was
+not used; final incremental relink succeeded before any native test.
+
+The first real Floatzel at (21916164,626017) demonstrated refusal
+and one earned greeting, but its timid temperament and repeated close
+approaches kept the subsequent consent unobserved. We did not change
+the live fear policy or insert an actor. A second, independently source-
+qualified steady individual at (21916161,626023) in the same actual
+river admitted naturally using normal input and quieter approaches.
+Fixed RTC 1744718405000, seed 2928217779, stock Gen54 GEO River visit2
+landing (21916160,626010). Three separated greetings earned 1,2,3;
+R+A boarded at (21916160,626025), resident11 and sprite5. Exact native
+trainer source pixels matched mounted OBJ VRAM, distinct from the ordinary
+swimmer frame. 22 cardinal movement receipts plus one deep six-motion-
+tick native current-action stride retained the same pin and carrier.
+At (21916164,626013), 48 held north frames into dry bank (21916164,626012)
+failed to move or drop the carrier. Normal A on deep water released the
+same individual and restored native swimmer OBJ VRAM and neutral rider
+offset. The no-target R+A preserved breath0; ordinary A at
+(21916164,626019) dived, ordinary A surfaced, and normal swimming/walking
+returned ashore (21916164,626010). Save0→1 and actual cold Continue
+22.519s restored identical visible terrain, seed, position and valid
+discovery, with the transient mount/trust cleared. No native memory
+injection or fixture substitute. Actual hardware OAM and screenshot
+receipts were captured; physical GBA hardware remains untested.
+A fixed post-release south stroke was initially obstructed by ordinary
+wildlife. The observer instead selected a naturally vacant facing position
+within an independently surveyed 45-cell passable deep-water area, preserving
+all actual dive and release assertions.
+
+Lapras/Mantine share the property-driven water policy but have not been
+individually qualified in a natural ride. Fords/rapids and width limits
+are host-proven, not all individually exercised by this Floatzel tour.
+Long-distance ownership, direct shore boarding, true underwater mounts,
+sky and teleport remain future batches. The raised rider/carrier prototype
+uses existing native sprites; mounted reflections and final seated art
+still need dedicated visual polish. The game does not yet grant flight
+or amphibious traversal merely because a species can physically move.
+
+Regression on this exact water ROM: historical Gen34 Stantler flat
+excursion passed 16 real strides from newly observed boarding
+(4591864,3617474), source-verified level route, two streaming axes,
+four held successive steps, same identity and cold Continue21.498s.
+Current Gen54 natural Stantler ramp ascent/descent also passed the
+unchanged exact signed grade, full fffe pixel masks, rider/carrier
+presentation, blocked cliff, release and cold Continue25.533s.
+The observer's instruction ceiling expanded from 250,000 to 500,000
+while retaining the strict maximum two display advances; actual max
+296,458 instructions over two frames. All alignment, identity and
+motion assertions remained exact. Broad fixed-RTC native smoke passed
+283 gameplay checks plus ABI, 30 saves and 30 cold Continues,
+final25.985s; cave journal pressure retired only the minimal old
+23-byte prefix, preserving all survivors. These ran in isolated
+harness output directories to avoid concurrent save/ROM mutation.

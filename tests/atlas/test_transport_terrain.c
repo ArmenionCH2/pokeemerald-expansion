@@ -7,6 +7,8 @@
 #include "atlas_swim.h"
 #include "atlas_ford.h"
 #include "atlas_tile_rules.h"
+#include "atlas_geo.h"
+#include "atlas_hydraulic.h"
 #include <assert.h>
 #include <limits.h>
 #include <stdio.h>
@@ -174,9 +176,136 @@ static void CheckDuneGrades(void)
     AtlasStream_Reset();
 }
 
+struct WetCounts {unsigned verified,narrow,wide,shallow,deep,dryBlocked,fordBlocked,hydraulicBlocked,stale;};
+
+static u16 MinDepth(u16 a,u16 b){return a<b?a:b;}
+
+static void CheckWetWindow(s32 wx,s32 wy,struct WetCounts *counts)
+{
+    AtlasStream_Reset();
+    assert(AtlasStream_Load(map,AtlasTerrain_FloorDiv(wx,20),AtlasTerrain_FloorDiv(wy,20)));
+    memcpy(copy,map,sizeof(map));
+    unsigned hits=gAtlasCacheHits,misses=gAtlasCacheMisses,waits=gAtlasStreamWaits;
+    bool8 staleTest=FALSE;
+    for (s32 y=2;y<31;y++) for(s32 x=2;x<32;x++) for(unsigned axis=0;axis<2;axis++)
+    {
+        s32 nx=x+(axis==0),ny=y+(axis==1);
+        s32 dx=ny-y,dy=x-nx;
+        struct AtlasTransportReadout f,r;
+        assert(AtlasTransportTerrain_Sample(map,FALSE,x,y,nx,ny,&f));
+        assert(AtlasTransportTerrain_Sample(map,FALSE,nx,ny,x,y,&r));
+        u16 a=AtlasStream_Depth(map,x,y),b=AtlasStream_Depth(map,nx,ny);
+        assert(!!(f.flags&ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN)==!!(a&&b));
+        assert(!!(r.flags&ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN)==!!(a&&b));
+        assert(!!(f.flags&ATLAS_TRANSPORT_READ_BLOCKED)==!!(map[ny*35+nx]&0xC00));
+        if(a&&b)
+        {
+            counts->verified++;
+            assert(a==r.depthMeters && b==f.depthMeters);
+            assert(a==f.sourceDepthMeters && b==r.sourceDepthMeters);
+            u16 left=MinDepth(AtlasStream_Depth(map,x-dx,y-dy),AtlasStream_Depth(map,nx-dx,ny-dy));
+            u16 right=MinDepth(AtlasStream_Depth(map,x+dx,y+dy),AtlasStream_Depth(map,nx+dx,ny+dy));
+            assert(f.leftDepthMeters==left && f.rightDepthMeters==right);
+            assert(r.leftDepthMeters==right && r.rightDepthMeters==left);
+            counts->narrow+=(!left || !right);
+            counts->wide+=(left>=2 && right>=2);
+            counts->shallow+=(a==1 || b==1);
+            counts->deep+=(a>=3 && b>=3);
+            if (!staleTest)
+            {
+                // Wrong map binding, same-coordinate/diagonal or missing
+                // source and side evidence must never grant a water edge.
+                assert(!AtlasTransportTerrain_Sample(copy,FALSE,x,y,nx,ny,&f));
+                assert(!f.flags);
+                assert(AtlasTransportTerrain_Sample(map,FALSE,nx,ny,nx,ny,&f));
+                assert(!(f.flags&ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN));
+                assert(AtlasTransportTerrain_Sample(map,FALSE,x-dx,y-dy,nx,ny,&f));
+                assert(!(f.flags&ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN));
+                const s32 sx[]={x,x-dx,nx-dx,x+dx,nx+dx};
+                const s32 sy[]={y,y-dy,ny-dy,y+dy,ny+dy};
+                for(unsigned i=0;i<5;i++)
+                {
+                    unsigned off=35*sy[i]+sx[i];
+                    u16 saved=map[off];
+                    map[off]^=0x400;
+                    assert(AtlasTransportTerrain_Sample(map,FALSE,x,y,nx,ny,&f));
+                    assert(!(f.flags&ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN));
+                    assert(!f.sourceDepthMeters && !f.leftDepthMeters && !f.rightDepthMeters);
+                    map[off]=saved;
+                    counts->stale++;
+                }
+                staleTest=TRUE;
+            }
+        }
+        else
+        {
+            assert(!f.sourceDepthMeters && !f.leftDepthMeters && !f.rightDepthMeters);
+            assert(!r.sourceDepthMeters && !r.leftDepthMeters && !r.rightDepthMeters);
+            if(a || b)
+            {
+                s32 tx=a?nx:x,ty=a?ny:y;
+                u16 e,sem;
+                assert(AtlasStream_ReadLocalSemantics(map,tx,ty,&e,&sem));
+                if(!(sem&3))counts->dryBlocked++;
+                if(AtlasStream_Ford(map,tx,ty,NULL))counts->fordBlocked++;
+                if(AtlasHydraulic_Hazard(sem))counts->hydraulicBlocked++;
+            }
+        }
+    }
+    assert(!memcmp(copy,map,sizeof(map)));
+    assert(hits==gAtlasCacheHits && misses==gAtlasCacheMisses && waits==gAtlasStreamWaits);
+}
+
+static void CheckWaterEdges(void)
+{
+    struct WetCounts counts={0};
+    // Actual current coastal and open water sites from the prior geographic
+    // source audit; no synthetic map changes except explicit stale veto tests.
+    assert(AtlasWorld_SetGeneration(54));
+    assert(AtlasPlan_Begin(2928217779u));while(!AtlasPlan_Step(256)) {}
+    CheckWetWindow(25763878,1063970,&counts);
+    CheckWetWindow(21540590,1489565,&counts);
+    CheckWetWindow(2209543,5319920,&counts);
+    CheckWetWindow(11408747,2340755,&counts);
+    CheckWetWindow(12105989,2145778,&counts);
+    assert(AtlasPlan_Begin(3833228140u));while(!AtlasPlan_Step(256)) {}
+    CheckWetWindow(6731316,260424,&counts);
+    CheckWetWindow(0,212940,&counts);
+    CheckWetWindow(ATLAS_WORLD_WIDTH-1,212940,&counts);
+    // Actual generated ford search, retaining the native collision exception
+    // for the swimmer but refusing the mount edge in each direction.
+    assert(AtlasWorld_SetGeneration(32));
+    assert(AtlasPlan_Begin(0));while(!AtlasPlan_Step(256)) {}
+    AtlasGeo_Begin(ATLAS_GEO_FORD);
+    for(unsigned n=0;!AtlasGeo_Step();n++)assert(n<ATLAS_GEO_SEARCH_STEPS);
+    assert(gAtlasGeoStatus==1);
+    CheckWetWindow(gAtlasGeoResult.x-3,gAtlasGeoResult.y,&counts);
+    // Known natural hydraulic sites. The generation-37 witnesses have both
+    // ordinary native water and hazardous lip/face/foam/rapid cells, and
+    // historical saves still use the same physical mounting adapter.
+    assert(AtlasWorld_SetGeneration(37));
+    assert(AtlasPlan_Begin(0));while(!AtlasPlan_Step(256)) {}
+    CheckWetWindow(2500279,3404742,&counts);
+    CheckWetWindow(37553153,5532717,&counts);
+    for(unsigned type=ATLAS_GEO_WATERFALL;type<=ATLAS_GEO_RAPIDS;type++)
+    {
+        AtlasGeo_Begin(type);
+        for(unsigned n=0;!AtlasGeo_Step();n++)assert(n<10000000);
+        assert(gAtlasGeoStatus==1);
+        CheckWetWindow(gAtlasGeoResult.x,gAtlasGeoResult.y,&counts);
+    }
+    printf("Surface edge receipts: %u verified, %u narrow, %u wide, %u shallow, %u deep; %u dry, %u ford, %u hydraulic refusals; %u stale stencil vetoes\n",
+        counts.verified,counts.narrow,counts.wide,counts.shallow,counts.deep,counts.dryBlocked,
+        counts.fordBlocked,counts.hydraulicBlocked,counts.stale);
+    assert(counts.verified && counts.narrow && counts.wide && counts.shallow && counts.deep
+        && counts.dryBlocked && counts.fordBlocked && counts.hydraulicBlocked && counts.stale);
+    AtlasStream_Reset();
+}
+
 int main(void)
 {
     CheckDuneGrades();
+    CheckWaterEdges();
     assert(AtlasWorld_SetGeneration(34));
     assert(AtlasPlan_Begin(4138067915u));
     while (!AtlasPlan_Step(256)) {}

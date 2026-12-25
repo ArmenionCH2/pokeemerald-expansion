@@ -21,7 +21,8 @@ enum AtlasTransportReadoutFlags
     ATLAS_TRANSPORT_READ_DEPTH_KNOWN = 256,
     ATLAS_TRANSPORT_READ_CORRIDOR_KNOWN = 512,
     ATLAS_TRANSPORT_READ_ICE = 1024,
-    ATLAS_TRANSPORT_READ_LEVEL_MODEL = 2048 /* equal ordinal floor/tier; no native ramp proof */
+    ATLAS_TRANSPORT_READ_LEVEL_MODEL = 2048, /* equal ordinal floor/tier; no native ramp proof */
+    ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN = 4096 /* exact ready ordinary wet endpoints and side stencil */
 };
 
 struct AtlasTransportReadout
@@ -30,6 +31,11 @@ struct AtlasTransportReadout
     u8 floorIndex, reliefTier;
     s8 grade;
     u8 corridorWidth;
+    /* On a verified water edge, both endpoints have positive gameplay
+     * depth. Each side is the minimum depth on that side along both
+     * endpoints, zero for known dry/ford/ice/hazard. Width is not inferred
+     * until a caller compares the side depths with carrier draft. */
+    u16 sourceDepthMeters, leftDepthMeters, rightDepthMeters;
 };
 
 /* Caller supplies active backup map, cave flag only when actual cave is

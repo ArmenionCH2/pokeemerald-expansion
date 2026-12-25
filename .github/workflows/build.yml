@@ -43,6 +43,7 @@ jobs:
           python3 dev_scripts/test_atlas_emulator.py --tour aquatic
           python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour transport-ground
           python3 dev_scripts/test_atlas_emulator.py --tour transport-ramp
+          python3 dev_scripts/test_atlas_emulator.py --tour transport-water
           python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour terrain-land-visual
           python3 dev_scripts/test_atlas_emulator.py --generation 34 --tour terrain-water-visual
           python3 dev_scripts/test_atlas_emulator.py --tour underwater

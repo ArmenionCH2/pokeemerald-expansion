@@ -25,5 +25,8 @@ u16 AtlasStream_Depth(const u16 *map, s32 x, s32 y);
 bool8 AtlasSwim_ToggleDive(void);
 bool8 AtlasSwim_Submerged(void);
 void AtlasSwim_Surface(void);
+/* Called after the water carrier transaction commits. Swim Update yields
+ * the trainer sheet while mounted, and resumes native strokes on release. */
+void AtlasSwim_OnMount(void);
 void AtlasSwim_Update(void);
 #endif

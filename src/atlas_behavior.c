@@ -815,10 +815,9 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
      || AtlasMount_Active() || ArePlayerFieldControlsLocked()
      || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT)return FALSE;
     struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
-    // The current ride pilot is ground-only. Never consume the native
-    // surface-swimming A action (which may otherwise initiate a dive).
-    if(!p->active || AtlasSwim_RequiresStroke(p->currentCoords.x,p->currentCoords.y)
+    if(!p->active || !p->isPlayer
      || Distance(x-p->currentCoords.x,y-p->currentCoords.y)!=1)return FALSE;
+    bool8 water=AtlasSwim_RequiresStroke(p->currentCoords.x,p->currentCoords.y);
     for(unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
     {
         struct AtlasActorAdmissionSlot *slot=&r->slots[i];
@@ -826,6 +825,15 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
         struct Brain *b=&sWild.brains[i];
         if(!a || slot->generation!=b->generation || slot->key.layer!=ATLAS_LAYER_SURFACE
          || a->currentCoords.x!=x || a->currentCoords.y!=y)continue;
+        // Ordinary swimmer A remains dive input unless the facing
+        // individual is a candidate water carrier in the same ordinary
+        // surface medium. An explicit ride request may also ask a nearby
+        // noncarrier, so its existing generic refusal reaction is visible.
+        // Only the separate mount feasibility check may commit a ride.
+        if(water && (!AtlasAquatic_Species(slot->key.species)
+         || !AtlasSwim_RequiresStroke(x,y)
+         || (!request && !AtlasMount_CanRideSpeciesInMode(slot->key.species,TRUE))))
+            continue;
         u32 generation=slot->generation;
         struct AtlasActorSpawnKey key=slot->key;
         struct AtlasVitals v=AtlasDuel_Health(&key);

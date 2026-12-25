@@ -1,10 +1,11 @@
-# Transportation transitions: native ramps and next domains
+# Transportation transitions: native ramps, surface-water carrying and next domains
 
 Historical design baseline: master 7b02196c. The shared property-driven
 transport and extended ground excursions are in [TRANSPORTATION.md](TRANSPORTATION.md).
-The ramp implementation below extends those excursions without changing
-world generation or saves. Water, sky, and self-locomotion proposals remain
-separate; do not infer gameplay from pure profiles.
+The ramp and surface-water implementations extend those excursions without
+changing world generation or saves. Sky, underwater riding, amphibious
+boarding and self-locomotion proposals remain separate; do not infer
+gameplay from pure profiles.
 
 ## Climb first: ordinary native walkable ramps
 
@@ -91,7 +92,7 @@ clearance. Ursaluna is similar. Source
 a guarantee of natural co-location with a particular ramp. Sneasler
 traction 3 is self mobility only, not a passenger-carry profile.
 
-## Then surface-water carrying, not automatic amphibious riding
+## Surface-water carrying, not automatic amphibious riding
 
 `src/atlas_swim.c:AtlasSwim_CanEnter` and
 `src/event_object_movement.c:GetVanillaCollision` already allow native
@@ -197,5 +198,5 @@ identity and collision authoritative. Measure a bounded flail motion
 and energy/condition effects in actual native play before calling it
 implemented.
 
-The surface-water and self-locomotion sections remain design-only. Native
-water/sky/spatial travel is not implemented by the mounted-ramp increment.
+The amphibious, underwater, sky, spatial and self-locomotion proposals
+remain design-only. The separate [surface-water increment](TRANSPORTATION.md#surface-water-carrying-gen54-transport-increment) implements only same-medium surface riding.

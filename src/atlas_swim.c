@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_ford.h"
+#include "atlas_mount.h"
 #include "atlas_swim.h"
 #include "atlas_world.h"
 #include "atlas_actor_identity.h"
@@ -92,6 +93,9 @@ static void SurfaceInField(void)
 
 bool8 AtlasSwim_ToggleDive(void)
 {
+    // An active carrier owns the current traversal; diving cannot
+    // change layers until a normal safe dismount restores the swimmer.
+    if (AtlasMount_Active()) return FALSE;
     if (sBreath)
     {
         SurfaceInField();
@@ -198,8 +202,42 @@ static void DrawDive(unsigned phase, unsigned pose, const u32 *head)
     }
 }
 
+// Return the player's native sheet to its owner when water boarding
+// commits. No second avatar or extra OBJ is allocated. The same helper
+// guards the periodic update so neither custom stroke art nor breath
+// animation can overwrite the mounted trainer on a subsequent frame.
+void AtlasSwim_OnMount(void)
+{
+    if (!AtlasMount_Water()) return;
+    if (sSwimming && gPlayerAvatar.objectEventId < OBJECT_EVENTS_COUNT)
+    {
+        const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
+        if (player->active && player->isPlayer && player->spriteId < MAX_SPRITES)
+        {
+            struct Sprite *sprite = &gSprites[player->spriteId];
+            if (sprite->inUse && sprite->images && sprite->images[0].relativeFrames
+                && sprite->images[0].size == sizeof(sSwimFrame))
+            {
+                unsigned pose = player->facingDirection == DIR_SOUTH ? 0
+                              : player->facingDirection == DIR_NORTH ? 1 : 2;
+                RequestSpriteFrameImageCopy(pose, sprite->oam.tileNum, sprite->images);
+            }
+        }
+    }
+    sSwimming = FALSE;
+    sStrokeClock = 0;
+    // A water mount can only have been admitted while on the surface.
+    // Do not perform a wildlife layer transition while it retains a pin.
+    AtlasSwim_Surface();
+}
+
 void AtlasSwim_Update(void)
 {
+    if (AtlasMount_Water())
+    {
+        AtlasSwim_OnMount();
+        return;
+    }
     if (gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT)
     {if(sBreath && !ArePlayerFieldControlsLocked())SurfaceInField();return;}
     const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];

@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_ford.h"
 #include "atlas_swim.h"
+#include "atlas_mount.h"
 #include "atlas_climb.h"
 #include "atlas_actor_runtime.h"
 #include "atlas_behavior.h"
@@ -7199,7 +7200,8 @@ static void InitMovementNormal(struct ObjectEvent *objectEvent, struct Sprite *s
     InitNpcForMovement(objectEvent, sprite, direction, speed);
     // Keep the native pose selector. Only the pixel schedule changes, and
     // only for a full water stride. Latch it until the next tile boundary.
-    if (objectEvent->isPlayer && (speed == MOVE_SPEED_NORMAL || speed == MOVE_SPEED_FAST_1)
+    if (objectEvent->isPlayer && !AtlasMount_Water()
+        && (speed == MOVE_SPEED_NORMAL || speed == MOVE_SPEED_FAST_1)
         && AtlasSwim_RequiresStroke(objectEvent->previousCoords.x, objectEvent->previousCoords.y)
         && AtlasSwim_RequiresStroke(objectEvent->currentCoords.x, objectEvent->currentCoords.y))
         sprite->data[4] = speed == MOVE_SPEED_NORMAL ? MOVE_SPEED_ATLAS_SWIM : MOVE_SPEED_ATLAS_SWIM_FAST;

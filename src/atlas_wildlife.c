@@ -13,7 +13,6 @@
 #include "atlas_climb.h"
 #include "atlas_actor_spawn.h"
 #include "atlas_mount.h"
-#include "atlas_transport_terrain.h"
 #include "atlas_discovery.h"
 
 #include "event_object_movement.h"
@@ -450,8 +449,9 @@ static bool8 HasGraphicsSpace(u16 graphicsId)
     return CanAllocSpriteTiles(info->size / TILE_SIZE_4BPP);
 }
 
-/* Restore the same tracked identity at a genuinely adjacent vacant dry
- * tile. Keep the pin and carrier presentation on any failed transaction;
+/* Restore the same tracked identity at a genuinely adjacent vacant
+ * tile in the approved riding medium. Keep the pin and carrier presentation
+ * on any failed transaction;
  * never manufacture a new birthplace or release a stale handle. */
 bool8 AtlasWildlife_EndMount(const struct AtlasActorSpawnKey *key)
 {
@@ -481,17 +481,7 @@ bool8 AtlasWildlife_EndMount(const struct AtlasActorSpawnKey *key)
         if (!Loaded(x,y) || wy< -ATLAS_WORLD_HALF_HEIGHT || wy>=ATLAS_WORLD_HALF_HEIGHT
             || !Vacant(x,y) || AtlasRoam_OccupiedLayer(&sRoam,wx,wy,ATLAS_LAYER_SURFACE)
             || !AtlasField_SurfaceLayer(key->species,x,y,ATLAS_LAYER_SURFACE))continue;
-        struct AtlasTransportReadout read;
-        struct AtlasTransportProfile profile;
-        if (!AtlasTransportTerrain_Sample(gBackupMapLayout.map,FALSE,p->currentCoords.x,p->currentCoords.y,x,y,&read)
-            || !AtlasTransport_Profile(key->species,&profile)
-            || (read.flags&(ATLAS_TRANSPORT_READ_SWIM|ATLAS_TRANSPORT_READ_FORD|ATLAS_TRANSPORT_READ_ICE|ATLAS_TRANSPORT_READ_BLOCKED))
-            || !(read.flags&ATLAS_TRANSPORT_READ_DRY)
-            || !(read.flags&ATLAS_TRANSPORT_READ_FLOOR_KNOWN)
-            || !(read.flags&ATLAS_TRANSPORT_READ_CORRIDOR_KNOWN)
-            || !(read.flags&(ATLAS_TRANSPORT_READ_GRADE_KNOWN|ATLAS_TRANSPORT_READ_LEVEL_MODEL))
-            || ((read.flags&ATLAS_TRANSPORT_READ_GRADE_KNOWN)&&read.grade)
-            || read.corridorWidth*10<profile.widthDm)continue;
+        if (!AtlasMount_ReleasePolicy(key->species,p->currentCoords.x,p->currentCoords.y,x,y))continue;
         struct ObjectEventTemplate object={0};
         object.x=x-MAP_OFFSET;object.y=y-MAP_OFFSET;
         object.localId=100+slot;object.graphicsId=graphicsId;

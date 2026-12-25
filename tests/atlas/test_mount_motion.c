@@ -81,6 +81,84 @@ static unsigned Policy(void)
     return cases+5;
 }
 
+static struct AtlasTransportProfile WaterProfile(unsigned width,unsigned draft)
+{
+    return (struct AtlasTransportProfile){.heightDm=14,.widthDm=width,.lengthDm=16,
+        .massHg=407,.carryHg=1100,.abilities=ATLAS_TRANSPORT_WATER,
+        .carryModes=ATLAS_TRANSPORT_WATER,.waterPace=3,.minWaterDepthM=draft};
+}
+
+static unsigned WaterPolicy(void)
+{
+    unsigned cases=0;
+    const unsigned ready=ATLAS_TRANSPORT_READ_VALID|ATLAS_TRANSPORT_READ_SWIM
+        |ATLAS_TRANSPORT_READ_DEPTH_KNOWN|ATLAS_TRANSPORT_READ_WATER_EDGE_KNOWN;
+    const unsigned hazardous=ATLAS_TRANSPORT_READ_DRY|ATLAS_TRANSPORT_READ_FORD
+        |ATLAS_TRANSPORT_READ_ICE|ATLAS_TRANSPORT_READ_CAVE;
+    struct AtlasTransportProfile p=WaterProfile(8,1);
+    // Native ordinary wet readouts can have the raw walk-collision bit.
+    // Requiring SWIM, depth and the cardinal stencil is independent of
+    // all gaps/malformed water flags; neither DRY nor a ford is admissible.
+    for (unsigned flags=0;flags<8192;flags++)
+    {
+        struct AtlasTransportReadout r={.flags=flags,.sourceDepthMeters=4,.depthMeters=4,
+            .leftDepthMeters=4,.rightDepthMeters=4};
+        struct AtlasTransportResult result=AtlasMount_WaterPolicy(&sRider,&p,&r);
+        bool8 allowed=(flags&ready)==ready && !(flags&hazardous);
+        assert((result.state!=ATLAS_TRANSPORT_BLOCKED)==allowed);
+        assert(!!result.pace==allowed);
+        if(allowed)
+            assert(result.state==ATLAS_TRANSPORT_COMFORTABLE && !result.reasons && result.pace==3);
+        else
+            assert(result.reaction==ATLAS_TRANSPORT_REACTION_STOP);
+        cases++;
+    }
+    const unsigned widths[]={8,15,22};
+    // Independent cartesian oracle: minimum depth at both centers;
+    // lateral slots count only when their full left/right lane has draft.
+    for (unsigned width=0;width<3;width++)
+    for (unsigned draft=1;draft<=3;draft++)
+    for (unsigned src=0;src<=4;src++)
+    for (unsigned dest=0;dest<=4;dest++)
+    for (unsigned left=0;left<=4;left++)
+    for (unsigned right=0;right<=4;right++)
+    for (unsigned raw=0;raw<2;raw++)
+    {
+        p=WaterProfile(widths[width],draft);
+        struct AtlasTransportReadout r={.flags=ready|(raw?ATLAS_TRANSPORT_READ_BLOCKED:0),
+            .sourceDepthMeters=src,.depthMeters=dest,.leftDepthMeters=left,.rightDepthMeters=right};
+        struct AtlasTransportResult result=AtlasMount_WaterPolicy(&sRider,&p,&r);
+        unsigned low=src<dest?src:dest;
+        unsigned span=10*(1+(left>=draft)+(right>=draft));
+        unsigned reasons=!low?ATLAS_TRANSPORT_REASON_UNVERIFIED:0;
+        if(low)
+        {
+            reasons|=low<draft?ATLAS_TRANSPORT_REASON_DEPTH:
+                low<=draft+1?ATLAS_TRANSPORT_REASON_DEPTH_MARGIN:0;
+            reasons|=widths[width]>span?ATLAS_TRANSPORT_REASON_CLEARANCE:
+                widths[width]>span*3/4?ATLAS_TRANSPORT_REASON_SPACE_MARGIN:0;
+        }
+        bool8 blocked=!low || low<draft || widths[width]>span;
+        assert(result.reasons==reasons);
+        assert(result.state==(blocked?ATLAS_TRANSPORT_BLOCKED:
+            reasons?ATLAS_TRANSPORT_IMPRACTICAL:ATLAS_TRANSPORT_COMFORTABLE));
+        assert(result.pace==(blocked?0:reasons?2:3));
+        assert(result.reaction==(blocked?ATLAS_TRANSPORT_REACTION_STOP:
+            reasons?ATLAS_TRANSPORT_REACTION_STRAIN:ATLAS_TRANSPORT_REACTION_READY));
+        cases++;
+    }
+    struct AtlasTransportReadout r={.flags=ready,.sourceDepthMeters=4,.depthMeters=4,
+        .leftDepthMeters=4,.rightDepthMeters=4};
+    p=WaterProfile(8,1);
+    p.carryHg=449;
+    Blocked(AtlasMount_WaterPolicy(&sRider,&p,&r),0,ATLAS_TRANSPORT_REASON_OVERLOAD);
+    p.carryModes=0;p.carryHg=0;
+    Blocked(AtlasMount_WaterPolicy(&sRider,&p,&r),0,ATLAS_TRANSPORT_REASON_CAPABILITY);
+    Blocked(AtlasMount_WaterPolicy(&sRider,&p,NULL),0,ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    Blocked(AtlasMount_WaterPolicy(&sRider,NULL,&r),0,ATLAS_TRANSPORT_REASON_INVALID);
+    return cases+4;
+}
+
 static unsigned Motion(void)
 {
     const s8 rise[]={0,0,1,1,0,-1,-2,-3,-4,-4,-4,-3,-2,-1,-1,0,0};
@@ -132,7 +210,8 @@ static unsigned Motion(void)
 
 int main(void)
 {
-    unsigned policy=Policy(), motion=Motion();
+    unsigned policy=Policy(), motion=Motion(), water=WaterPolicy();
     printf("mount motion: %u checked terrain/traction/boarding gates; %u native stair offset/action/cadence checks\n",policy,motion);
+    printf("surface mount motion: %u verified water-edge/depth/draft/corridor checks\n",water);
     return 0;
 }

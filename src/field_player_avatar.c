@@ -855,6 +855,8 @@ static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
     {
         // Side-effect-free native collision check: a rider never triggers
         // ledge jumping, boulder pushing or shoreline mode changes.
+        // Native swimming is the sole water collision exception; the mount
+        // policy additionally validates both endpoints, draft and clearance.
         if (CheckForPlayerAvatarStaticCollision(direction) != COLLISION_NONE)
             return;
         s8 grade;

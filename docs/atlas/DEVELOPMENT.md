@@ -53,6 +53,15 @@ The exact current native Stantler ramp, solid-cliff refusal, same-identity
 release and cold Continue passed; physical GBA hardware remains untested.
 No extra runtime RAM.
 
+## Transportation: surface-water riding
+
+The next Gen54 transport increment shares existing mounted ownership,
+consent and movement with safe surface-water traversal. The [surface-water
+implementation and native acceptance](TRANSPORTATION.md#surface-water-carrying-gen54-transport-increment)
+qualifies natural Floatzel boarding, depth-aware movement, native trainer
+art, bank refusal, same-identity release and ordinary diving afterward.
+No new runtime RAM or saved fields, and hardware remains untested.
+
 ## Checking premade tile groups
 
 Before assigning an Atlas terrain role, inspect a premade map at gameplay

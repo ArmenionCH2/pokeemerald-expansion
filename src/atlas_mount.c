@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include "atlas_mount.h"
 #include "atlas_actor_runtime.h"
+#include "atlas_aquatic.h"
 #include "atlas_behavior.h"
 #include "atlas_mount_motion.h"
 #include "atlas_duel.h"
@@ -22,17 +23,23 @@
 /* A small transient session; nothing is serialized. The carrier uses its
  * already-loaded 32x32 native sheet/palette under the elevated original
  * trainer sprite, not a second wildlife object, or a replaced player. */
-static EWRAM_DATA struct
+static EWRAM_DATA struct AtlasMountSession
 {
     struct AtlasActorSpawnKey key;
     u8 spriteId;
     bool8 active;
     u8 boundaryRefused; // suppress repeated held-direction boundary feedback
+    u8 mode; // ATLAS_TRANSPORT_GROUND or WATER; uses existing alignment pad
     // Boarding location is independent of the resident's immutable birthplace.
     // Keep canonical longitude so a ride can safely cross the date line.
     s32 originX,originY;
 } sMount={0};
-_Static_assert(sizeof(sMount)<=28,"Local carrier session budget");
+_Static_assert(sizeof(sMount)==28,"Local carrier session budget");
+_Static_assert(__builtin_offsetof(struct AtlasMountSession,spriteId)==16
+    && __builtin_offsetof(struct AtlasMountSession,active)==17
+    && __builtin_offsetof(struct AtlasMountSession,mode)==19
+    && __builtin_offsetof(struct AtlasMountSession,originX)==20
+    && __builtin_offsetof(struct AtlasMountSession,originY)==24,"Mount session observer ABI");
 
 /* Authored young rider+equipment estimate, not a canon measurement. */
 static const struct AtlasTransportBody sRider={14,4,3,450};
@@ -52,12 +59,22 @@ static bool8 Settled(const struct ObjectEvent *p)
 }
 
 bool8 AtlasMount_Active(void) {return sMount.active;}
+bool8 AtlasMount_Water(void) {return sMount.active && sMount.mode==ATLAS_TRANSPORT_WATER;}
 
 bool8 AtlasMount_CanRideSpecies(u16 species)
 {
     struct AtlasTransportProfile profile;
     return AtlasTransport_Profile(species,&profile)
-        && AtlasTransport_ProfileValid(&profile) && (profile.carryModes&ATLAS_TRANSPORT_GROUND);
+        && AtlasTransport_ProfileValid(&profile)
+        && (profile.carryModes&(ATLAS_TRANSPORT_GROUND|ATLAS_TRANSPORT_WATER));
+}
+
+bool8 AtlasMount_CanRideSpeciesInMode(u16 species,bool8 water)
+{
+    struct AtlasTransportProfile profile;
+    return AtlasTransport_Profile(species,&profile)
+        && AtlasTransport_ProfileValid(&profile)
+        && (profile.carryModes&(water?ATLAS_TRANSPORT_WATER:ATLAS_TRANSPORT_GROUND));
 }
 
 /* After native CameraUpdate the settled player occupies the save/map tile.
@@ -99,6 +116,49 @@ static struct AtlasTransportResult GroundResult(u16 species,s16 x,s16 y,s16 nx,s
     return AtlasMount_GroundPolicy(&sRider,&profile,&read,grade);
 }
 
+/* Surface mount movement does not grant a new collision exception.
+ * Both endpoint strokes must already be legal for the native swimmer.
+ * The exact readout supplies draft and lateral-clearance receipts. */
+static struct AtlasTransportResult WaterResult(u16 species,s16 x,s16 y,s16 nx,s16 ny)
+{
+    struct AtlasTransportProfile profile;
+    struct AtlasTransportReadout read;
+    if (!AtlasTransport_Profile(species,&profile))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_CAPABILITY);
+    if (!AtlasSwim_CanEnter(x,y) || !AtlasSwim_CanEnter(nx,ny)
+        || !AtlasSwim_RequiresStroke(x,y) || !AtlasSwim_RequiresStroke(nx,ny)
+        || !AtlasField_SurfaceLayer(species,x,y,ATLAS_LAYER_SURFACE)
+        || !AtlasField_SurfaceLayer(species,nx,ny,ATLAS_LAYER_SURFACE))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_DOMAIN);
+    if (!AtlasTransportTerrain_Sample(gBackupMapLayout.map,FALSE,x,y,nx,ny,&read))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    return AtlasMount_WaterPolicy(&sRider,&profile,&read);
+}
+
+/* A dry release keeps the historically proven native dismount checks;
+ * a wet release repeats the same two-endpoint draft/width policy as
+ * boarding. Neither path can move the trainer or change the mode. */
+bool8 AtlasMount_ReleasePolicy(u16 species,s16 x,s16 y,s16 nx,s16 ny)
+{
+    if (!sMount.active || sMount.key.species!=species || !LocalField())return FALSE;
+    if (AtlasMount_Water())
+    {
+        struct AtlasTransportResult r=WaterResult(species,x,y,nx,ny);
+        return r.state!=ATLAS_TRANSPORT_BLOCKED && r.pace;
+    }
+    struct AtlasTransportReadout read;
+    struct AtlasTransportProfile profile;
+    if (!AtlasTransportTerrain_Sample(gBackupMapLayout.map,FALSE,x,y,nx,ny,&read)
+        || !AtlasTransport_Profile(species,&profile)
+        || (read.flags&(ATLAS_TRANSPORT_READ_SWIM|ATLAS_TRANSPORT_READ_FORD|ATLAS_TRANSPORT_READ_ICE|ATLAS_TRANSPORT_READ_BLOCKED))
+        || !(read.flags&ATLAS_TRANSPORT_READ_DRY)
+        || !(read.flags&ATLAS_TRANSPORT_READ_FLOOR_KNOWN)
+        || !(read.flags&ATLAS_TRANSPORT_READ_CORRIDOR_KNOWN)
+        || !(read.flags&(ATLAS_TRANSPORT_READ_GRADE_KNOWN|ATLAS_TRANSPORT_READ_LEVEL_MODEL))
+        || ((read.flags&ATLAS_TRANSPORT_READ_GRADE_KNOWN)&&read.grade)
+        || read.corridorWidth*10<profile.widthDm)return FALSE;
+    return TRUE;
+}
+
 /* The callback identity is the presentation ownership token. The real
  * position is synchronized after native player movement/camera updates. */
 static void MountSpriteCallback(struct Sprite *sprite) {(void)sprite;}
@@ -131,6 +191,7 @@ static void ReleasePresentation(void)
     }
     if (c)FieldEffectFreeGraphicsResources(c);
     sMount.active=FALSE;
+    sMount.mode=0;
     sMount.spriteId=MAX_SPRITES;
 }
 
@@ -157,7 +218,7 @@ void AtlasMount_Update(void)
     carrier->x=rider->x;
     carrier->y=rider->y;
     carrier->x2=rider->x2;
-    carrier->y2=NativeClimbOffset(p,rider);
+    carrier->y2=AtlasMount_Water()?0:NativeClimbOffset(p,rider);
     carrier->coordOffsetEnabled=rider->coordOffsetEnabled;
     carrier->invisible=rider->invisible;
     carrier->oam.priority=rider->oam.priority;
@@ -191,9 +252,11 @@ struct AtlasTransportResult AtlasMount_Assess(unsigned slot, u32 generation)
     s32 wx,wy;
     if (!BoardingPosition(p,&wx,&wy))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
     u16 species=a->key.species;
-    if (!AtlasMount_CanRideSpecies(species))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_CAPABILITY);
-    struct AtlasTransportResult result=GroundResult(species,mon->currentCoords.x,mon->currentCoords.y,
-                                                    p->currentCoords.x,p->currentCoords.y,NULL);
+    bool8 water=AtlasSwim_RequiresStroke(p->currentCoords.x,p->currentCoords.y);
+    if (!AtlasMount_CanRideSpeciesInMode(species,water))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_CAPABILITY);
+    struct AtlasTransportResult result=water
+        ? WaterResult(species,mon->currentCoords.x,mon->currentCoords.y,p->currentCoords.x,p->currentCoords.y)
+        : GroundResult(species,mon->currentCoords.x,mon->currentCoords.y,p->currentCoords.x,p->currentCoords.y,NULL);
     if (result.state!=ATLAS_TRANSPORT_BLOCKED && result.pace
         && !AtlasWildlife_CanBeginMount((struct AtlasActorHandle){.slot=slot,.generation=generation},&a->key))
         return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
@@ -209,7 +272,9 @@ struct AtlasTransportResult AtlasMount_Try(unsigned slot,u32 generation)
     struct ObjectEvent *mon=AtlasBehavior_Owner(slot,generation);
     u16 species=a->key.species;
     s32 originX,originY;
-    if (!mon || !BoardingPosition(Player(),&originX,&originY))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    struct ObjectEvent *p=Player();
+    if (!mon || !BoardingPosition(p,&originX,&originY))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    bool8 water=AtlasSwim_RequiresStroke(p->currentCoords.x,p->currentCoords.y);
 
     // Share ONLY a verified already-present compressed 32x32 native
     // image/palette. CopySprite allocates one sprite slot but does not
@@ -239,8 +304,10 @@ struct AtlasTransportResult AtlasMount_Try(unsigned slot,u32 generation)
         FieldEffectFreeGraphicsResources(c);
         return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
     }
-    sMount.key=key;sMount.spriteId=id;sMount.active=TRUE;
+    sMount.key=key;sMount.spriteId=id;sMount.mode=water?ATLAS_TRANSPORT_WATER:ATLAS_TRANSPORT_GROUND;
+    sMount.active=TRUE;
     sMount.originX=originX;sMount.originY=originY;sMount.boundaryRefused=DIR_NONE;
+    if (water)AtlasSwim_OnMount();
     AtlasMount_Update();
     return result;
 }
@@ -281,7 +348,9 @@ u8 AtlasMount_Step(u8 direction,s8 *grade)
         return 0;
     }
     sMount.boundaryRefused=DIR_NONE;
-    struct AtlasTransportResult r=GroundResult(sMount.key.species,x,y,nx,ny,grade);
+    struct AtlasTransportResult r=AtlasMount_Water()
+        ? WaterResult(sMount.key.species,x,y,nx,ny)
+        : GroundResult(sMount.key.species,x,y,nx,ny,grade);
     if (r.state==ATLAS_TRANSPORT_BLOCKED || !r.pace)
     {
         // Preserve carrier and position on refusal. Holding a direction
