@@ -1,6 +1,7 @@
 #ifndef GUARD_ATLAS_SHORE_ART50_H
 #define GUARD_ATLAS_SHORE_ART50_H
 #include "atlas_shore.h"
+#include "atlas_water_polish54.h"
 
 /* The physical shoreline metatile still uses the established whole-cell
  * material vote. Each of its four foreground glyphs has an equivalent shape
@@ -85,6 +86,8 @@ static inline bool8 AtlasShoreArt50_Words(u16 generation,u16 id,const u16 cells[
     if(id!=start+material*47+shape)return FALSE; // stale geometry, do not guess
     unsigned replacement[4],changed=0;
     unsigned native=(cells[4]&3)==ATLAS_SEA && general ? AtlasShoreArt50_NativeRole(mask) : 0;
+    if(generation>=54 && !native && (cells[4]&3)==ATLAS_SEA && general)
+        native=AtlasWaterPolish54_ConvexSandRole(mask,cells);
     if(native)
     {
         // Native shoreline's dry fringe is broader but exactly follows

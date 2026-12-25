@@ -60,9 +60,27 @@ static bool gvGeo(unsigned type)
     uint32_t main=symbol("gMain"),geo=symbol("GeoMenu_Run"),choice=symbol("sGeoChoice");
     uint32_t cursor=symbol("sStartMenuCursorPos"),status=symbol("gAtlasGeoStatus");
     frames(0,32);settle();press(8);
-    for(unsigned i=0;core->busRead8(core,cursor)!=3&&i<8;i++)press(128);
-    assert(core->busRead8(core,cursor)==3);press(1);
-    for(unsigned i=0;i<120&&core->busRead32(core,main+4)!=(geo|1);i++)frames(0,1);
+    if(!startMenuReady()||core->busRead32(core,symbol("gMenuCallback"))!=(symbol("HandleStartMenuInput")|1)){
+        printf("NOTE native GEO START not ready type=%u cb2=%08x lock=%u transition=%u callback=%08x; bounded readiness retry\n",
+               type,core->busRead32(core,main+4),core->busRead8(core,symbol("sLockFieldControls")),
+               core->busRead8(core,symbol("gPlayerAvatar")+3),core->busRead32(core,symbol("gMenuCallback")));
+        openStartMenu();
+    }
+    for(unsigned attempt=0;attempt<3;attempt++){
+        if(attempt)openStartMenu();
+        assert(startMenuReady()&&core->busRead32(core,symbol("gMenuCallback"))==(symbol("HandleStartMenuInput")|1));
+        assert(core->busRead8(core,symbol("sNumStartMenuActions"))>3&&core->busRead8(core,symbol("sCurrentStartMenuActions")+3)==15);
+        for(unsigned i=0;core->busRead8(core,cursor)!=3&&i<8;i++)press(128);
+        assert(core->busRead8(core,cursor)==3);press(1);
+        for(unsigned i=0;i<120&&core->busRead32(core,main+4)!=(geo|1);i++)frames(0,1);
+        if(core->busRead32(core,main+4)==(geo|1))break;
+        printf("NOTE native GEO activation not ready attempt=%u type=%u CB2=%08x lock=%u cursor=%u callback=%08x menuReady=%u\n",
+            attempt,type,core->busRead32(core,main+4),core->busRead8(core,symbol("sLockFieldControls")),
+            core->busRead8(core,cursor),core->busRead32(core,symbol("gMenuCallback")),startMenuReady());
+        // Only retry an observed retained start menu or returned ordinary
+        // field. An unexpected screen remains a hard failure.
+        assert(startMenuReady()||(core->busRead32(core,main+4)==(symbol("CB2_Overworld")|1)&&!core->busRead8(core,symbol("sLockFieldControls"))));
+    }
     assert(core->busRead32(core,main+4)==(geo|1));
     for(unsigned i=0;core->busRead8(core,choice)!=type&&i<64;i++)
         press(core->busRead8(core,choice)<type?128:64);

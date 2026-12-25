@@ -5,6 +5,8 @@
 #include "atlas_plan.h"
 #include "atlas_vegetation.h"
 #include "atlas_grove53.h"
+#include "atlas_canopy54.h"
+#include "atlas_biome_fringe54.h"
 #include "atlas_volcano.h"
 #include "atlas_dune.h"
 #include "atlas_mesa.h"
@@ -1104,7 +1106,10 @@ static u16 BaseTileLegacy(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
         // Keep the existing raised terrain proposal decisions byte-exact.
         // A rejected legacy low-hill crown may otherwise conceal a real
         // grade/cliff, whereas ordinary plain crowns never own relief.
-        u16 grove=c->landform==ATLAS_PLAIN?GroveFloorCapped(x,y,density,75):GroveFloor(x,y,density);
+        u16 grove=(AtlasWorld_Generation()>=54 && c->landform==ATLAS_PLAIN
+            && c->elevation>=123 && c->valley==255)
+            ?AtlasCanopy54_At(gAtlasWorldSeed,x,y,density)
+            :c->landform==ATLAS_PLAIN?GroveFloorCapped(x,y,density,75):GroveFloor(x,y,density);
         if(grove)return grove;
     }
     variant = (detail & 15) < 4 ? detail & 3 : 0;
@@ -1114,6 +1119,7 @@ static u16 BaseTileLegacy(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
     else if (!clearCover && (c->biome == ATLAS_JUNGLE || c->biome == ATLAS_FOREST || c->biome == ATLAS_TAIGA || c->biome == ATLAS_GRASSLAND))
     {
         s32 threshold = c->biome == ATLAS_JUNGLE ? 125 : c->biome == ATLAS_TAIGA ? 165 : c->biome == ATLAS_FOREST ? 145 : 160;
+        if (AtlasWorld_Generation()>=54) AtlasBiomeFringe54_TallThreshold(c,&threshold);
         if (TallCover(x, y, threshold, detail)) id = METATILE_General_TallGrass;
     }
     else if (!clearCover && c->biome == ATLAS_WETLAND && c->landform!=ATLAS_LEVEE)
@@ -1122,7 +1128,16 @@ static u16 BaseTileLegacy(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
         if (MarshCover(x, y, detail))
             id = ATLAS_NATURE_MARSH_GRASS;
     }
-    else if (ecotone != 0 && !clearCover && c->biome == ATLAS_SAVANNA && Noise(x, y, 6) < 85) id = ATLAS_NATURE_SAND_FIRST + variant;
+    else if (ecotone != 0 && !clearCover && c->biome == ATLAS_SAVANNA)
+    {
+        if (Noise(x,y,6)<85) id=ATLAS_NATURE_SAND_FIRST+variant;
+        else if (AtlasWorld_Generation()>=54)
+        {
+            s32 threshold;
+            if (AtlasBiomeFringe54_TallThreshold(c,&threshold) && TallCover(x,y,threshold,detail))
+                id=METATILE_General_TallGrass;
+        }
+    }
 
     // Reuse native pass-floor details on sparse, walkable high ground. Preserve tall
     // grass, sand, water and every collision/elevation bit; no new sampler.
@@ -1133,11 +1148,18 @@ static u16 BaseTileLegacy(s32 x, s32 y, const struct AtlasCell *c, bool8 clearCo
 
     /* Small understory clumps share the existing cover field. Preserve grove
      * footprints, tall grass, mountain approaches and every collision bit. */
-    if(!clearCover && c->elevation<175 && c->temperature>=85 && c->moisture>=132
-     && (c->biome==ATLAS_FOREST || c->biome==ATLAS_JUNGLE)
-     && id>=ATLAS_NATURE_GRASS_FIRST && id<ATLAS_NATURE_GRASS_FIRST+4
-     && ((detail>>8)&31)<(Noise(x,y,6)>=96?4u:1u))
-        id=ATLAS_UNDERGROWTH_FIRST+((detail>>13)&1);
+    if(!clearCover && c->elevation<175 && c->temperature>=85
+     && id>=ATLAS_NATURE_GRASS_FIRST && id<ATLAS_NATURE_GRASS_FIRST+4)
+    {
+        bool8 nativeUnder=c->moisture>=132 && (c->biome==ATLAS_FOREST || c->biome==ATLAS_JUNGLE);
+        if (nativeUnder || (AtlasWorld_Generation()>=54 && c->biome==ATLAS_GRASSLAND
+                        && c->moisture>=120 && c->moisture<=132 && AtlasBiomeFringe54_Eligible(c)))
+        {
+            unsigned regional=Noise(x,y,6),threshold=nativeUnder?(regional>=96?4u:1u):0u;
+            if (AtlasWorld_Generation()>=54) AtlasBiomeFringe54_ShrubThreshold(c,regional,&threshold);
+            if (((detail>>8)&31)<threshold) id=ATLAS_UNDERGROWTH_FIRST+((detail>>13)&1);
+        }
+    }
 
     if (!clearCover && c->elevation<175 && c->temperature>=85 && c->moisture>=100
      && id>=ATLAS_NATURE_GRASS_FIRST && id<ATLAS_NATURE_GRASS_FIRST+4

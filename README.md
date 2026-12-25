@@ -214,7 +214,15 @@ native crowns remain physically solid, with clear lattice passages and
 validated local coastal bypasses. Older raised/cliff terrain and existing
 boulder placement retain their released rules.
 
-Existing generation-3 through generation-52 worlds keep their original
+Generation 54 connects complete native tree crowns into woodland stands,
+with open two-cell lanes between stand blocks and a protected meadow
+boulder envelope. Climate-driven ground vegetation blends eligible
+ordinary forest, grassland and savanna floors without reclassifying
+habitats. Selected rounded sand shoreline corners use stock animated
+native shapes, and mixed-material mountain corners use actual adjacent
+lower ground beneath the native cliff foreground.
+
+Existing generation-3 through generation-53 worlds keep their original
 geography and walkability. They also show the new slope shading and the
 latitude-dependent mix of warm and cool foliage.
 On the Atlas surface, walk into ordinary river, lake or sea water to swim.

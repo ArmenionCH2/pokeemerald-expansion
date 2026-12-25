@@ -95,11 +95,21 @@ jobs:
           ATLAS_BEACH_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --generation 51 --tour beach-vegetation-visual
           ATLAS_BEACH_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --generation 52 --tour beach-vegetation-visual
           ATLAS_GROVE_PART=forest ATLAS_GROVE_RTC=1744718435000 ATLAS_GROVE_SITE=1,5844206,1489508 python3 dev_scripts/test_atlas_emulator.py --generation 52 --tour grove-visual
-          ATLAS_GROVE_PART=forest ATLAS_GROVE_RTC=1744718435000 ATLAS_GROVE_SITE=1,5844206,1489508 python3 dev_scripts/test_atlas_emulator.py --tour grove-visual
+          ATLAS_GROVE_PART=forest ATLAS_GROVE_RTC=1744718435000 ATLAS_GROVE_SITE=1,5844206,1489508 python3 dev_scripts/test_atlas_emulator.py --generation 53 --tour grove-visual
           ATLAS_GROVE_PART=taiga ATLAS_GROVE_RTC=1744718405000 ATLAS_GROVE_SITE=1,3339534,6596639 python3 dev_scripts/test_atlas_emulator.py --generation 52 --tour grove-visual
-          ATLAS_GROVE_PART=taiga ATLAS_GROVE_RTC=1744718405000 ATLAS_GROVE_SITE=1,3339534,6596639 python3 dev_scripts/test_atlas_emulator.py --tour grove-visual
+          ATLAS_GROVE_PART=taiga ATLAS_GROVE_RTC=1744718405000 ATLAS_GROVE_SITE=1,3339534,6596639 python3 dev_scripts/test_atlas_emulator.py --generation 53 --tour grove-visual
           ATLAS_GROVE_PART=coast ATLAS_GROVE_RTC=1744718405000 ATLAS_GROVE_SITE=4,11408765,2340758 python3 dev_scripts/test_atlas_emulator.py --generation 52 --tour grove-visual
-          ATLAS_GROVE_PART=coast ATLAS_GROVE_RTC=1744718405000 ATLAS_GROVE_SITE=4,11408765,2340758 python3 dev_scripts/test_atlas_emulator.py --tour grove-visual
+          ATLAS_GROVE_PART=coast ATLAS_GROVE_RTC=1744718405000 ATLAS_GROVE_SITE=4,11408765,2340758 python3 dev_scripts/test_atlas_emulator.py --generation 53 --tour grove-visual
+      - name: Final terrain paired native witnesses
+        run: |
+          for generation in 53 current; do
+            flags=()
+            if [ "$generation" = 53 ]; then flags=(--generation 53); fi
+            ATLAS_TERRAIN54_PART=woods ATLAS_TERRAIN54_RTC=1744718405000 ATLAS_TERRAIN54_SITE=17,1,22959571,1489503,22959568,1489496 python3 dev_scripts/test_atlas_emulator.py "${flags[@]}" --tour terrain54-visual
+            ATLAS_TERRAIN54_PART=transition ATLAS_TERRAIN54_RTC=1744718405000 ATLAS_TERRAIN54_SITE=0,1,21289843,212780,21289845,212782 ATLAS_TERRAIN54_WORD=378,d ATLAS_TERRAIN54_SECOND=21289844,212784,378,170 python3 dev_scripts/test_atlas_emulator.py "${flags[@]}" --tour terrain54-visual
+            ATLAS_TERRAIN54_PART=shore ATLAS_TERRAIN54_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py "${flags[@]}" --tour terrain54-visual
+            ATLAS_TERRAIN54_PART=mountain ATLAS_TERRAIN54_RTC=1744718405000 ATLAS_TERRAIN54_SITE=48,11,38405157,4043091,38405159,4043089 ATLAS_TERRAIN54_WORD=3,2002,8228 ATLAS_TERRAIN54_WALK=SSSWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN python3 dev_scripts/test_atlas_emulator.py "${flags[@]}" --tour terrain54-visual
+          done
       - name: Native Atlas smoke test
         run: python3 dev_scripts/test_atlas_emulator.py --smoke-rtc=1744718435000
       - name: Package AtlasGBA ROM

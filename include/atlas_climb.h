@@ -51,6 +51,17 @@ static inline bool8 AtlasClimb_OrdinaryCell(u16 entry, u16 semantic)
         || (semantic & 0x70) > 0x30) return FALSE;
     unsigned id = entry & 1023, material = (semantic >> 2) & 3;
     if (AtlasSlope_Material(id) == material) return TRUE;
+    // Lowland vegetation is a passable floor covering, not a height
+    // boundary. Gen54 makes ordinary green four-height grades independent
+    // of these exact native cover IDs; older saved worlds retain their
+    // historical decorative-floor behavior.
+    if (AtlasWorld_Generation()>=54 && material==0 && !(semantic&0xF0)
+        && (semantic>>8)>=121 && (semantic>>8)<156
+        && (id==METATILE_General_TallGrass
+            || (id>=ATLAS_UNDERGROWTH_FIRST && id<ATLAS_UNDERGROWTH_FIRST+ATLAS_UNDERGROWTH_COUNT)
+            || (id>=ATLAS_NATURE_FLOWER_FIRST && id<ATLAS_NATURE_FLOWER_FIRST+ATLAS_NATURE_FLOWER_COUNT)
+            || (id>=ATLAS_WARM_FLOWER_FIRST && id<ATLAS_WARM_FLOWER_FIRST+ATLAS_WARM_FLOWER_COUNT)))
+        return TRUE;
     // New raised grass shoulders support their existing low cover without
     // losing the real reciprocal walking grade. Exact native floor roles
     // only; actors, trees, cliffs and mixed material keep the old domain.

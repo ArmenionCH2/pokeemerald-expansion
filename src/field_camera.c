@@ -9,6 +9,7 @@
 #include "atlas_landscape_cliff_art.h"
 #include "atlas_mountain_art48.h"
 #include "atlas_mountain_art49.h"
+#include "atlas_landform_polish54.h"
 #include "atlas_hydraulic_banks.h"
 #include "atlas_swim.h"
 #include "atlas_surface_depth.h"
@@ -392,6 +393,8 @@ static void DrawMetatileAt(const struct MapLayout *mapLayout, u16 offset, int x,
             else
                 AtlasMountainArt48_Words(&art,gTileset_General.metatiles,
                     gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,words);
+            AtlasLandformPolish54_Apply(gBackupMapLayout.map,x,y,&art,
+                gTileset_General.metatiles,gAtlasPrimaryMetatiles,gAtlasNatureMetatiles,words);
             DrawMetatile(METATILE_LAYER_TYPE_COVERED,words,offset);
             return;
         }

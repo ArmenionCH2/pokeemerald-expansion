@@ -1282,6 +1282,96 @@ cold Continues (maximum 26.236s), plus initial cold Continue (22.268s).
 The ARM observer ABI passed independently; physical GBA hardware has not
 been tested.
 
+### Generation 54 final coordinated terrain refinement
+
+The final terrain pass builds on the prior height, hydrology, cave,
+underwater, coastal and woodland work rather than starting a new
+generator. Changes are gated to newly generated version 54 worlds.
+
+* Ordinary dry woodland at suitable height uses independent deterministic
+  eight-tile stand owners. Complete 3x3 native crowns can adjoin in pairs,
+  L-shaped groups or a 6x6 four-tree stand. Each block leaves its first and
+  last row/column open. Existing physical crown validation still rejects
+  incomplete or unsuitable terrain; older coastal/raised tree policies and
+  the meadow boulder nomination halo remain protected.
+* A continuous moisture/temperature threshold varies native tall grass
+  and understory on eligible ordinary low plains. It does not alter the
+  ecological classification, coast/wetland materials, highlands, water,
+  slopes, or existing dry-meadow boulder eligibility. Savanna sand still
+  has priority over green cover. The independent audit found a real
+  preexisting decorative-floor grade mismatch: at seed3833228140
+  (7931452,1489514), a shrub-to-grass change revealed a one-band eastward
+  downhill edge even though both physical heights were identical across
+  versions. Gen54 recognizes exact passable native lowland tallgrass,
+  shrubs and flowers as ordinary tier-zero green floor at heights121–155,
+  so their geographic grades are reciprocal and independent of the plant
+  decoration. The packed collision, height and historic grade policy
+  remain intact; plant-covered slope artwork is not independently redrawn.
+* Two source-proven animated native convex north sand shore corners
+  (General 0x145/0x146) are used when the exact wet/dry geometry, all dry
+  materials, quarter occupancy and resident palette agree. Other unsupported
+  shapes and mixed materials retain the prior compositor. Only art changes.
+* Genuine ordinary NW/NE cliff faces already use native 0x068/0x06A
+  foregrounds. The outer transparent background uses the actual lower
+  side and, when ready and passable, diagonal neighbor, rather than
+  extending the north material across the whole face. No new physical
+  cliff, palette, graphics slot or geography sample. Existing cave and
+  waterfall special ownership remains higher priority. No additional
+  speculative changes to the existing cave arch or underwater renderer.
+
+Independent final ASan/UBSan audit passed 42 frozen Gen53 natural
+windows (70,602 geographic cells, 16,800 paired ready physical/art
+receipts), including 17,173 wet geography cells and exact old/new
+interiors at 12 actual cave anchors. Counts include 2,911 complete crown
+parts, 1,798 tree-tile deltas, 377 passable floor changes, 42 shared crown
+edges, 24 dense canopy blocks, and 32 clear full block perimeters.
+Ten grade differences involved changed tree endpoints; fifteen previously
+decor-dependent height-band grades and one established reciprocal
+south-ramp grade were corrected, with no other grade changes. Actual
+shore and mixed-material cliff composition changed as intended, while
+protected cave, bed and flow geometry remained exact. Nine 40-step
+warm stream traversals crossed 18 seams; 3,321 cold replay cells matched
+exactly with zero frontier waits. Separate strict host tests verify
+20,736 canopy blocks, 605 adjacent climate boundary pairs, 338 reciprocal
+cover-grade pairs, 768 water mask combinations and 12,288 material veto
+cases, and 512 native mountain-corner composition combinations.
+The generation-53 physical fingerprint is independently frozen:
+0xc809af89, and all 51 historical versions passed 163,200 sampled
+physical tiles. Host tests, native replay and physical hardware
+testing remain distinct.
+
+The integrated ARM image is SHA256
+`edc92f1accd2ae5a3bd4ca94375ee6db43ae4f1024365c4b94172304c1e9ce67`
+(ELF `97e0bd41da5c28e221392f7c7e4c76a553e672c092056d1e1b9eec6db9d08a9f`).
+EWRAM 259,088 / 262,144 B and IWRAM 28,760 / 32,768 B are unchanged;
+ROM 27,116,048 / 33,554,432 B (+4,296 versus Gen53). Linked roster
+verified, 500 species intact. No additional resident runtime memory.
+The complete native smoke passed 283 receipts, 42 geographic landings,
+30 actual save completions, 29 feature cold Continues (max 26.236s)
+and initial Continue 22.285s. All four paired actual mGBA woods/
+vegetation/shore/mountain tours (eight executions) passed: complete
+blocked crowns and 28-step dry perimeter, native tallgrass and shrub
+walking with exact return, the edited rounded shore's real shallow
+swim/dry return, and the true mixed-material mountain corner.
+For the latter, stock cave GEO48 visit11 followed by 71 ordinary dry
+steps reached (38405157,4043091) at seed2928217779 in both versions.
+The actual NE0x06A corner at (38405159,4043089) retained entry359a and
+semantic cc28, exact native foreground and all visible physical geometry.
+Live hardware BG3 lower words changed from 2002 2003 2003 2002 to
+2002 2003 2003 8228; native held input at a nearby solid cliff blocked
+all displacement. An earlier same-material ridge witness had a stale
+bright-crown expectation and was rejected rather than relaxing its
+assertion. The shared test-only GEO observer now retries missed menu
+input only while the correct real field/start-menu handler owns it;
+the actual GEO callback and every placement assertion remain required.
+All eight tests saved and cold loaded successfully.
+The current cave restored all 400 surface entries after actual entry/
+exit/cold Continue; elevated waterfall retained native art, swimming,
+climbing and cold Continue (27.023s); independent underwater wildlife
+birth, movement, redive and safe ascent passed. The official wrapper
+independently passed the linked ARM observer ABI plus current vegetation
+route. Physical GBA hardware has not been tested.
+
 ### River crossing inspector
 
 GEO TP targets 50 (west) and 51 (north) sample up to three points per
