@@ -72,6 +72,17 @@ Natural Floatzel boarding, shallow refusal, same-layer release, manual
 emergency ascent and automatic breath-expiry ascent passed. No new
 persistent state or runtime RAM; physical hardware remains untested.
 
+## Transportation: local sky riding
+
+The Gen54 outdoor sky increment integrates reviewed passenger flight with
+native projected movement, safe dry landing, quiet carrier greetings and
+ordinary script/menu/terrain-contact guards. See [native flight and
+acceptance](TRANSPORTATION.md#local-sky-carrying-gen54-transport-increment).
+Natural Corviknight solid-tree and Yanmega river overflights, unsafe
+landing refusals, exact identity release and save/Continue passed.
+No additional linked runtime RAM or saved fields. Braviary and outdoor
+airspace policy are host/source qualified; physical hardware untested.
+
 ## Checking premade tile groups
 
 Before assigning an Atlas terrain role, inspect a premade map at gameplay

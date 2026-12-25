@@ -51,6 +51,8 @@ static void ExactProfiles(void)
     assert(p.heightDm == 15 && p.massHg == 410 && p.carryModes == ATLAS_TRANSPORT_SKY);
     p = Get(SPECIES_YANMEGA);
     assert(p.heightDm == 19 && p.massHg == 515 && p.carryModes == ATLAS_TRANSPORT_SKY);
+    p = Get(SPECIES_CORVIKNIGHT);
+    assert(p.heightDm == 22 && p.massHg == 750 && p.carryModes == ATLAS_TRANSPORT_SKY);
     p = Get(SPECIES_SNEASLER);
     assert(p.heightDm == 13 && p.massHg == 430 && p.traction == 3 && !p.carryModes);
     p = Get(SPECIES_MUDSDALE);
@@ -114,11 +116,78 @@ static void OrganicCarry(void)
     assert(r.state == ATLAS_TRANSPORT_BLOCKED && r.reasons & ATLAS_TRANSPORT_REASON_CAPABILITY);
 }
 
+/* A reviewed flying species is not automatically a passenger carrier.
+ * For each of the three reviewed sky carriers, verify the exact profile
+ * against independent body/clearance/load outcomes. The live adapter
+ * must still verify actual airspace, consent and landing. */
+static void SkyCarry(void)
+{
+    const u16 carriers[] = {SPECIES_BRAVIARY, SPECIES_YANMEGA, SPECIES_CORVIKNIGHT};
+    const u16 capacities[] = {1100, 1000, 1100};
+    const u16 widths[] = {14, 12, 15}, lengths[] = {18, 21, 24};
+    for (unsigned i=0; i<3; i++)
+    {
+        struct AtlasTransportProfile p=Get(carriers[i]);
+        struct AtlasTransportBody rider={.heightDm=14,.widthDm=4,.lengthDm=3,.massHg=450};
+        struct AtlasTransportTerrain t={
+            .clearanceWidthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+            .clearanceLengthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+            .clearanceHeightDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+            .flags=ATLAS_TRANSPORT_VERIFIED|ATLAS_TRANSPORT_AIR};
+        assert(p.abilities == (ATLAS_TRANSPORT_GROUND|ATLAS_TRANSPORT_SKY)
+            && p.carryModes == ATLAS_TRANSPORT_SKY && p.skyPace == ATLAS_TRANSPORT_PACE_QUICK
+            && p.carryHg == capacities[i] && p.widthDm == widths[i] && p.lengthDm == lengths[i]);
+        struct AtlasTransportResult r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SKY);
+        assert(r.state==ATLAS_TRANSPORT_COMFORTABLE && r.pace==p.skyPace);
+        rider.massHg=p.carryHg+1;
+        r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SKY);
+        assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_OVERLOAD);
+        rider.massHg=p.carryHg;
+        r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SKY);
+        assert(r.state==ATLAS_TRANSPORT_IMPRACTICAL && r.pace==p.skyPace-1 && r.reasons&ATLAS_TRANSPORT_REASON_LOAD_MARGIN);
+        rider.massHg=450;
+        t.clearanceWidthDm=p.widthDm-1;
+        r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SKY);
+        assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_CLEARANCE);
+        t.clearanceWidthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN;
+        t.clearanceLengthDm=p.lengthDm-1;
+        r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SKY);
+        assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_CLEARANCE);
+        t.clearanceLengthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN;
+        t.clearanceHeightDm=p.heightDm+rider.heightDm-1;
+        r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SKY);
+        assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_CLEARANCE);
+        t.clearanceHeightDm=ATLAS_TRANSPORT_CLEARANCE_OPEN;
+        t.flags=ATLAS_TRANSPORT_VERIFIED; // no verified air medium
+        r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SKY);
+        assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_DOMAIN);
+    }
+    const u16 selfOnly[]={SPECIES_PIDGEOT,SPECIES_STARAPTOR,SPECIES_SKARMORY,
+        SPECIES_FLYGON,SPECIES_GLIGAR,SPECIES_GLISCOR};
+    struct AtlasTransportBody rider={14,4,3,450};
+    struct AtlasTransportTerrain t={
+        .clearanceWidthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .clearanceLengthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .clearanceHeightDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .flags=ATLAS_TRANSPORT_VERIFIED|ATLAS_TRANSPORT_AIR};
+    for(unsigned i=0;i<sizeof(selfOnly)/sizeof(selfOnly[0]);i++)
+    {
+        struct AtlasTransportProfile p=Get(selfOnly[i]);
+        assert(p.abilities&ATLAS_TRANSPORT_SKY);
+        assert(!(p.carryModes&ATLAS_TRANSPORT_SKY) && !p.carryHg);
+        struct AtlasTransportResult r=AtlasTransport_EvaluateSelf(&p,&t,ATLAS_TRANSPORT_SKY);
+        assert(r.state==ATLAS_TRANSPORT_COMFORTABLE && r.pace==p.skyPace);
+        r=AtlasTransport_Evaluate(&rider,&p,&t,ATLAS_TRANSPORT_SKY);
+        assert(r.state==ATLAS_TRANSPORT_BLOCKED && !r.pace && r.reasons&ATLAS_TRANSPORT_REASON_CAPABILITY);
+    }
+}
+
 int main(void)
 {
     unsigned count = 0, ground = 0, water = 0, sky = 0, noncarrier = 0, dive = 0;
     ExactProfiles();
     OrganicCarry();
+    SkyCarry();
     for (u32 id = 0; id <= 65535; id++)
     {
         struct AtlasTransportProfile p = {0};

@@ -11,8 +11,10 @@
 /* Local, voluntary ride in the actual current layer. The caller has already established
  * consent for this exact living, generation-verified individual. */
 bool8 AtlasMount_CanRideSpecies(u16 species);
+/* Dry requests may choose a ground or reviewed sky carrier. */
 bool8 AtlasMount_CanRideSpeciesInMode(u16 species,bool8 water);
 bool8 AtlasMount_CanRideSpeciesDiving(u16 species);
+bool8 AtlasMount_CanRideSpeciesSky(u16 species);
 struct AtlasTransportResult AtlasMount_Assess(unsigned slot, u32 generation);
 struct AtlasTransportResult AtlasMount_Try(unsigned slot, u32 generation);
 bool8 AtlasMount_Active(void);
@@ -21,6 +23,10 @@ bool8 AtlasMount_Active(void);
  * of a surface carrier. */
 bool8 AtlasMount_Water(void);
 bool8 AtlasMount_Diving(void);
+/* Sky is an outdoor surface excursion, not a map/layer transition. */
+bool8 AtlasMount_Sky(void);
+/* Failure-only recovery at settled field input; refused landing is not recovery. */
+bool8 AtlasMount_RecoverSky(void);
 /* Before a manual/forced ascent: detach the exact resident at its previous
  * proven position and retire carrier presentation, not a new native spawn.
  * Does not change player breath, layer or tile. */

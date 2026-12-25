@@ -311,6 +311,97 @@ static void CheckDiveWindow(s32 wx,s32 wy)
     assert(gAtlasCacheHits==hits && gAtlasCacheMisses==misses && gAtlasStreamWaits==waits);
 }
 
+struct SkyCounts {unsigned legal,refused,wet,blocked,tree,cliff,pads,narrow,raised,portal,stale;};
+static struct SkyCounts sSky;
+
+static void CheckSkyGrid(void)
+{
+    memcpy(copy,map,sizeof(map));
+    unsigned hits=gAtlasCacheHits,misses=gAtlasCacheMisses,waits=gAtlasStreamWaits;
+    bool8 testedStale=FALSE;
+    // Reconstruct the six physical tile receipts without calling the
+    // adapter. Every accepted edge must allow its exact reverse, including
+    // over water, trees and cliffs. No map or stream mutation occurs.
+    for(s32 y=2;y<31;y++)for(s32 x=2;x<32;x++)for(unsigned axis=0;axis<2;axis++)
+    {
+        s32 nx=x+(axis==0),ny=y+(axis==1),dx=ny-y,dy=x-nx;
+        s32 xx[]={x,nx,x-dx,nx-dx,x+dx,nx+dx};
+        s32 yy[]={y,ny,y-dy,ny-dy,y+dy,ny+dy};
+        u16 native[6],sem[6];
+        unsigned roles[6];
+        bool8 air[6],pad[6];
+        for(unsigned i=0;i<6;i++)
+        {
+            assert(AtlasStream_ReadLocalSemantics(map,xx[i],yy[i],&native[i],&sem[i]));
+            roles[i]=AtlasRules_Placement(native[i]);
+            air[i]=(native[i]&0xF000)==PACK_ELEVATION(3)
+                && roles[i]!=ATLAS_UNASSIGNED && roles[i]!=ATLAS_PORTAL && roles[i]!=ATLAS_CAVE_ONLY;
+            pad[i]=air[i] && !(native[i]&0xC00) && !(sem[i]&3)
+                && roles[i]!=ATLAS_WATER_SURFACE && roles[i]!=ATLAS_CROWN
+                && roles[i]!=ATLAS_BOULDER && !AtlasTiles_IsCliff(native[i]&1023);
+        }
+        struct AtlasTransportReadout f,r;
+        bool8 valid=air[0]&&air[1];
+        assert(AtlasTransportTerrain_SampleSky(map,x,y,nx,ny,&f)==valid);
+        assert(AtlasTransportTerrain_SampleSky(map,nx,ny,x,y,&r)==valid);
+        if(!valid)
+        {
+            sSky.refused++;
+            sSky.portal+=roles[0]==ATLAS_PORTAL || roles[1]==ATLAS_PORTAL;
+            assert(!f.flags&&!r.flags);
+            continue;
+        }
+        sSky.legal++;
+        unsigned width=1+(air[2]&&air[3])+(air[4]&&air[5]);
+        assert(f.corridorWidth==width && r.corridorWidth==width);
+        assert((f.flags&ATLAS_TRANSPORT_READ_AIR_EDGE_KNOWN)&&(r.flags&ATLAS_TRANSPORT_READ_AIR_EDGE_KNOWN));
+        assert(f.entry==native[1]&&r.entry==native[0]);
+        assert(!!(f.flags&ATLAS_TRANSPORT_READ_BLOCKED)==!!(native[1]&0xC00));
+        assert(!!(r.flags&ATLAS_TRANSPORT_READ_BLOCKED)==!!(native[0]&0xC00));
+        assert(!!(f.flags&ATLAS_TRANSPORT_READ_DRY)==pad[1]);
+        assert(!!(r.flags&ATLAS_TRANSPORT_READ_DRY)==pad[0]);
+        unsigned padWidth=0;
+        if(pad[0]&&pad[1]&&!((sem[0]^sem[1])&0xFF70))
+        {
+            padWidth=1;
+            for(unsigned i=2;i<6;i+=2)
+                if(pad[i]&&pad[i+1]&&!((sem[i]^sem[0])&0xFF70)&&!((sem[i+1]^sem[0])&0xFF70))
+                    padWidth++;
+            sSky.pads++;
+            sSky.narrow+=padWidth<width;
+        }
+        else sSky.raised+=pad[0]&&pad[1]&&((sem[0]^sem[1])&0xFF70);
+        assert(f.skyPadWidth==padWidth && r.skyPadWidth==padWidth);
+        assert(!!(f.flags&ATLAS_TRANSPORT_READ_SKY_PAD_KNOWN)==!!padWidth);
+        assert(!!(r.flags&ATLAS_TRANSPORT_READ_SKY_PAD_KNOWN)==!!padWidth);
+        sSky.wet+=(sem[0]&3)||(sem[1]&3);
+        sSky.blocked+=(native[0]&0xC00)||(native[1]&0xC00);
+        sSky.tree+=roles[0]==ATLAS_CROWN||roles[1]==ATLAS_CROWN;
+        sSky.cliff+=AtlasTiles_IsCliff(native[0]&1023)||AtlasTiles_IsCliff(native[1]&1023);
+        if(!testedStale)
+        {
+            assert(!AtlasTransportTerrain_SampleSky(copy,x,y,nx,ny,&f));
+            assert(!f.flags);
+            assert(!AtlasTransportTerrain_SampleSky(map,x,y,x,y,&f));
+            assert(!AtlasTransportTerrain_SampleSky(map,x,y,x+1,y+1,&f));
+            assert(!AtlasTransportTerrain_SampleSky(map,INT_MAX,INT_MIN,nx,ny,&f));
+            assert(!AtlasTransportTerrain_SampleSky(map,x,y,nx,ny,NULL));
+            for(unsigned i=0;i<6;i++)
+            {
+                unsigned at=yy[i]*35+xx[i];u16 saved=map[at];
+                map[at]^=0x400;
+                assert(!AtlasTransportTerrain_SampleSky(map,x,y,nx,ny,&f));
+                assert(!f.flags&&!f.corridorWidth&&!f.skyPadWidth);
+                map[at]=saved;
+                sSky.stale++;
+            }
+            testedStale=TRUE;
+        }
+    }
+    assert(!memcmp(map,copy,sizeof(map)));
+    assert(hits==gAtlasCacheHits&&misses==gAtlasCacheMisses&&waits==gAtlasStreamWaits);
+}
+
 static void CheckWaterEdges(void)
 {
     struct WetCounts counts={0};
@@ -365,11 +456,28 @@ int main(void)
     assert(AtlasPlan_Begin(2928217779u));
     while(!AtlasPlan_Step(256)) {}
     CheckDiveWindow(25763878,1063970);
+    CheckSkyGrid();
     CheckDiveWindow(21540590,1489565);
+    CheckSkyGrid();
     CheckDiveWindow(2209543,5319920);
     CheckDiveWindow(11408747,2340755);
     CheckDiveWindow(12105989,2145778);
+    CheckSkyGrid();
     CheckDiveWindow(21916164,626017);
+    AtlasStream_Reset();
+    AtlasGeo_Begin(ATLAS_GEO_CAVE);
+    for(unsigned n=0;!AtlasGeo_Step();n++)assert(n<ATLAS_GEO_SEARCH_STEPS);
+    assert(gAtlasGeoStatus==1);
+    assert(AtlasStream_Load(map,AtlasTerrain_FloorDiv(gAtlasGeoResult.x,20),
+                                AtlasTerrain_FloorDiv(gAtlasGeoResult.y,20)));
+    CheckSkyGrid();
+    AtlasStream_Reset();
+    AtlasGeo_Begin(ATLAS_GEO_GROVE);
+    for(unsigned n=0;!AtlasGeo_Step();n++)assert(n<ATLAS_GEO_SEARCH_STEPS);
+    assert(gAtlasGeoStatus==1);
+    assert(AtlasStream_Load(map,AtlasTerrain_FloorDiv(gAtlasGeoResult.x,20),
+                                AtlasTerrain_FloorDiv(gAtlasGeoResult.y,20)));
+    CheckSkyGrid();
     assert(AtlasPlan_Begin(3833228140u));
     while(!AtlasPlan_Step(256)) {}
     CheckDiveWindow(2850000,0); // surveyed warm shelf
@@ -387,6 +495,7 @@ int main(void)
     assert(AtlasStream_Load(map,cx,cy));
     memcpy(copy,map,sizeof(map));
     struct AtlasTransportReadout r;
+    CheckSkyGrid();
     int dry=0,swim=0,known=0,unknown=0,level=0,corridor=0;
     for(int py=7;py<27;py++) for(int px=7;px<27;px++)
     {
@@ -458,6 +567,7 @@ int main(void)
     assert(AtlasPlan_Begin(0));
     while (!AtlasPlan_Step(256)) {}
     assert(AtlasStream_Load(map,AtlasTerrain_FloorDiv(32978489,20),AtlasTerrain_FloorDiv(3617412,20)));
+    CheckSkyGrid();
     int climbs=0,faces=0;
     for(int py=7;py<27;py++) for(int px=7;px<27;px++)
     {
@@ -508,6 +618,12 @@ int main(void)
     }
     assert(open && blocked && narrow && wide);
     assert(!AtlasTransportTerrain_Sample(map,TRUE,0,0,35,0,&r));
+    assert(!AtlasTransportTerrain_SampleSky(map,10,10,11,10,&r));
+    printf("Outdoor sky: %u reversible air edges, %u refused incl %u portal; %u wet, %u walk-blocked, %u crowns, %u cliffs; %u level pads (%u narrower than sky), %u unequal-height dry edges; %u stale cell vetoes\n",
+           sSky.legal,sSky.refused,sSky.portal,sSky.wet,sSky.blocked,sSky.tree,sSky.cliff,
+           sSky.pads,sSky.narrow,sSky.raised,sSky.stale);
+    assert(sSky.legal&&sSky.refused&&sSky.portal&&sSky.wet&&sSky.blocked&&sSky.tree&&sSky.cliff
+        &&sSky.pads&&sSky.narrow&&sSky.raised&&sSky.stale);
     map[10*35+11]=0x3401;
     assert(!AtlasTransportTerrain_Sample(map,TRUE,10,10,11,10,&r));
     printf("Native terrain readout: %d dry, %d swim, %d known/%d unknown grade; %d equal model floor/%d corridors; %d reversible grades, %d cliffs; cave %d open, %d blocked, %d narrow/%d wide.\n",dry,swim,known,unknown,level,corridor,climbs,faces,open,blocked,narrow,wide);

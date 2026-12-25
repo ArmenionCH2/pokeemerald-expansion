@@ -789,20 +789,31 @@ static void shoreTour(uint32_t savePointer,unsigned focus)
         if (focus==20 && type!=21) continue;
         if((focus==1 && type!=24 && type!=25) || (focus==2 && type!=26) || (focus==3 && type!=27) || (focus==4 && type!=28) || (focus==5 && type!=29) || (focus==6 && type!=30) || (focus==7 && type!=31) || (focus==8 && type!=5 && type!=26 && type!=30) || (focus==9 && type!=32) || (focus==10 && type!=33 && type!=34) || (focus==11 && type!=2) || (focus==12 && type!=35) || (focus==13 && type!=3 && type!=11 && type!=20) || (focus==14 && type!=17) || (focus==15 && (type<36 || type>38)) || (focus==16 && type!=39) || (focus==17 && type!=40) || (focus==18 && (type<41 || type>42)) || (focus==19 && (type<43 || type>44)))continue;
         unsigned isShore=(type>=2 && type<=4) || type==20 || type==11 || type==22 || type==27 || type==35;
-        openStartMenu();
-        assert(core->busRead8(core,symbol("sNumStartMenuActions"))>3);
-        assert(core->busRead8(core,symbol("sCurrentStartMenuActions")+3)==15); // MENU_ACTION_GEO
-        for (unsigned i=0;core->busRead8(core,cursor)!=3 && i<8;i++)
+        // The real menu task can return to ordinary field or retain the
+        // ready menu if a sampled A pulse straddles publication. Retry only
+        // those observed states; keep the native GEO callback assertion.
+        for(unsigned attempt=0;attempt<3;attempt++)
         {
-            unsigned before=core->busRead8(core,cursor);press(128);
-            printf("GEO nav type=%u attempt=%u cursor %u -> %u callback=%08x ready=%u\n",
-                type,i,before,core->busRead8(core,cursor),
-                core->busRead32(core,symbol("gMenuCallback")),startMenuReady());
+            openStartMenu();
+            assert(core->busRead8(core,symbol("sNumStartMenuActions"))>3);
+            assert(core->busRead8(core,symbol("sCurrentStartMenuActions")+3)==15); // MENU_ACTION_GEO
+            for (unsigned i=0;core->busRead8(core,cursor)!=3 && i<8;i++)
+            {
+                unsigned before=core->busRead8(core,cursor);press(128);
+                printf("GEO nav type=%u attempt=%u cursor %u -> %u callback=%08x ready=%u\n",
+                    type,i,before,core->busRead8(core,cursor),
+                    core->busRead32(core,symbol("gMenuCallback")),startMenuReady());
+            }
+            if(core->busRead8(core,cursor)!=3)
+                shot("build/atlas-emulator/geo-cursor-failure.ppm");
+            assert(core->busRead8(core,cursor)==3);press(1);
+            for(unsigned i=0;i<120 && core->busRead32(core,main+4)!=(geo|1);i++)frames(0,1);
+            if(core->busRead32(core,main+4)==(geo|1))break;
+            printf("NOTE broad GEO activation retry type=%u attempt=%u callback=%08x ready=%u\n",
+                   type,attempt,core->busRead32(core,main+4),startMenuReady());
+            assert(startMenuReady() || (core->busRead32(core,main+4)==(symbol("CB2_Overworld")|1)
+                && !core->busRead8(core,symbol("sLockFieldControls"))));
         }
-        if(core->busRead8(core,cursor)!=3)
-            shot("build/atlas-emulator/geo-cursor-failure.ppm");
-        assert(core->busRead8(core,cursor)==3);press(1);
-        for(unsigned i=0;i<120 && core->busRead32(core,main+4)!=(geo|1);i++)frames(0,1);
         if(core->busRead32(core,main+4)!=(geo|1))shot("build/atlas-emulator/geo-entry-failure.ppm");
         assert(core->busRead32(core,main+4)==(geo|1));
         unsigned lastPage=core->busRead16(core,symbol("sAtlasGenerationVersion"))>=43?54:48;
@@ -3733,6 +3744,7 @@ presentationReport:;
 #include "emulator_transport.inc"
 #include "emulator_transport_water.inc"
 #include "emulator_transport_dive.inc"
+#include "emulator_transport_sky.inc"
 #include "emulator_terrain_richness.inc"
 #include "emulator_mountain_caves.inc"
 #include "emulator_transitions.inc"
@@ -3802,6 +3814,8 @@ int main(int argc,char **argv)
     int caveTourMode=argc==4 && !strcmp(argv[3],"--caves");
     int terrainLandVisual=argc==4 && !strcmp(argv[3],"--terrain-land-visual");
     int terrainWaterVisual=argc==4 && !strcmp(argv[3],"--terrain-water-visual");
+    int transportSkyWater=argc==4 && !strcmp(argv[3],"--transport-sky-water");
+    int transportSky=transportSkyWater||(argc==4 && !strcmp(argv[3],"--transport-sky"));
     int transportDive=argc==4 && !strcmp(argv[3],"--transport-dive");
     int transportWater=argc==4 && !strcmp(argv[3],"--transport-water");
     int transportRamp=argc==4 && !strcmp(argv[3],"--transport-ramp");
@@ -3834,10 +3848,10 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || transportWater || transportDive || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || transportWater || transportDive || transportSky || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
     {
         core->rtc.override=RTC_FIXED;
-        core->rtc.value=(transportGround || transportWater || transportDive || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
+        core->rtc.value=transportSkyWater ? 1744718405000LL : transportSky ? 1744718479000LL : (transportGround || transportWater || transportDive || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
         if(waterfallVisual||gorgeVisual||elevatedVisual||caveLandformVisual||mountainBiome||waterPolish||coastMorph||groveVisual||terrain54Visual)
         {
             const char *rtc=getenv(terrain54Visual?"ATLAS_TERRAIN54_RTC":groveVisual?"ATLAS_GROVE_RTC":beachVisual?"ATLAS_BEACH_RTC":coastMorph?"ATLAS_COAST_MORPH_RTC":waterPolish?"ATLAS_WATER_POLISH_RTC":mountainBiome?"ATLAS_MOUNTAIN_BIOME_RTC":caveLandformVisual?"ATLAS_CAVE_LANDFORM_RTC":elevatedVisual?"ATLAS_ELEVATED_WATERFALL_RTC":gorgeVisual?"ATLAS_GORGE_RTC":"ATLAS_WATERFALL_RTC");
@@ -3942,6 +3956,7 @@ int main(int argc,char **argv)
     if(terrainTransitions){int result=terrainTransitionsTour();core->deinit(core);return result;}
     if(mountainCaveVisual){int result=mountainCaveVisualTour();core->deinit(core);return result;}
     if(terrainLandVisual||terrainWaterVisual){int result=terrainLandVisual?terrainLandVisualTour():terrainWaterVisualTour();core->deinit(core);return result;}
+    if(transportSky){int result=transportSkyTour(transportSkyWater);core->deinit(core);return result;}
     if(transportDive){int result=transportDiveTour();core->deinit(core);return result;}
     if(transportWater){int result=transportWaterTour();core->deinit(core);return result;}
     if(transportGround){int result=transportGroundTour(transportRamp);core->deinit(core);return result;}

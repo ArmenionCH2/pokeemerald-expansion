@@ -179,3 +179,62 @@ bool8 AtlasTransportTerrain_SampleDive(const u16 *map,s32 x,s32 y,s32 nx,s32 ny,
     }
     return TRUE;
 }
+
+/* Outdoor ground can lie underneath a flying carrier. Collision remains
+ * intact in the map; only the specifically recognized air edge may use
+ * this abstraction. No underground or portal class is inferred open. */
+struct SkyCell
+{
+    u16 entry,semantic;
+    bool8 air,pad;
+};
+
+static bool8 ReadSkyCell(const u16 *map,s32 x,s32 y,struct SkyCell *out)
+{
+    if (!AtlasStream_ReadLocalSemantics(map,x,y,&out->entry,&out->semantic)) return FALSE;
+    unsigned role=AtlasRules_Placement(out->entry);
+    // All recognized actual outdoor entries use native elevation three.
+    out->air=(out->entry&0xF000)==PACK_ELEVATION(3)
+        && role!=ATLAS_UNASSIGNED && role!=ATLAS_CAVE_ONLY && role!=ATLAS_PORTAL;
+    out->pad=out->air && !(out->entry&0xC00) && !(out->semantic&3)
+        && role!=ATLAS_WATER_SURFACE && role!=ATLAS_CROWN && role!=ATLAS_BOULDER
+        && !AtlasTiles_IsCliff(out->entry&1023);
+    return TRUE;
+}
+
+static bool8 SamePad(const struct SkyCell *a,const struct SkyCell *b)
+{
+    // Raw height and relief tier are ordinal, not physical elevation.
+    // All cells in a pad must share the two verified center ordinals.
+    return a->pad && b->pad && !((a->semantic^b->semantic)&0xFF70);
+}
+
+bool8 AtlasTransportTerrain_SampleSky(const u16 *map,s32 x,s32 y,s32 nx,s32 ny,
+                                     struct AtlasTransportReadout *out)
+{
+    if (!out) return FALSE;
+    memset(out,0,sizeof(*out));
+    if (!InGrid(x,y) || !InGrid(nx,ny) ||
+        !((x==nx && (y==ny-1 || y==ny+1)) ||
+          (y==ny && (x==nx-1 || x==nx+1)))) return FALSE;
+    struct SkyCell a,b,ls,ld,rs,rd;
+    s32 dx=ny-y,dy=x-nx;
+    if (!ReadSkyCell(map,x,y,&a) || !a.air ||
+        !ReadSkyCell(map,nx,ny,&b) || !b.air ||
+        !ReadSkyCell(map,x-dx,y-dy,&ls) ||
+        !ReadSkyCell(map,nx-dx,ny-dy,&ld) ||
+        !ReadSkyCell(map,x+dx,y+dy,&rs) ||
+        !ReadSkyCell(map,nx+dx,ny+dy,&rd)) return FALSE;
+    out->entry=b.entry;
+    out->flags=ATLAS_TRANSPORT_READ_VALID|ATLAS_TRANSPORT_READ_AIR_EDGE_KNOWN;
+    if (b.entry&0xC00) out->flags|=ATLAS_TRANSPORT_READ_BLOCKED;
+    if (b.pad) out->flags|=ATLAS_TRANSPORT_READ_DRY;
+    out->corridorWidth=1+(ls.air && ld.air)+(rs.air && rd.air);
+    if (SamePad(&a,&b))
+    {
+        out->flags|=ATLAS_TRANSPORT_READ_SKY_PAD_KNOWN;
+        out->skyPadWidth=1+(SamePad(&a,&ls) && SamePad(&a,&ld))
+                          +(SamePad(&a,&rs) && SamePad(&a,&rd));
+    }
+    return TRUE;
+}

@@ -208,7 +208,7 @@ static void DrawDive(unsigned phase, unsigned pose, const u32 *head)
     }
 }
 
-// Return the player's native sheet to its owner when water boarding
+// Return the player's native sheet after surface-water or sky boarding
 // commits. No second avatar or extra OBJ is allocated. The same helper
 // guards the periodic update so neither custom stroke art nor breath
 // animation can overwrite the mounted trainer on a subsequent frame.
@@ -216,7 +216,7 @@ void AtlasSwim_OnMount(void)
 {
     // A submerged rider continues using DrawDive and its breath gauge.
     // Never reset breath or restore surface trainer art while diving.
-    if (!AtlasMount_Water() || AtlasMount_Diving()) return;
+    if ((!AtlasMount_Water() && !AtlasMount_Sky()) || AtlasMount_Diving()) return;
     if (sSwimming && gPlayerAvatar.objectEventId < OBJECT_EVENTS_COUNT)
     {
         const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
@@ -234,14 +234,14 @@ void AtlasSwim_OnMount(void)
     }
     sSwimming = FALSE;
     sStrokeClock = 0;
-    // A water mount can only have been admitted while on the surface.
+    // Surface-water and sky mounts are admitted on the surface.
     // Do not perform a wildlife layer transition while it retains a pin.
     AtlasSwim_Surface();
 }
 
 void AtlasSwim_Update(void)
 {
-    if (AtlasMount_Water() && !AtlasMount_Diving())
+    if (AtlasMount_Sky() || (AtlasMount_Water() && !AtlasMount_Diving()))
     {
         AtlasSwim_OnMount();
         return;

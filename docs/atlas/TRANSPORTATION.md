@@ -638,3 +638,120 @@ same final ROM, including ordinary diving after surface release.
 Host sanitizer contracts and generated data verification passed.
 Linked EWRAM 259088/262144 and IWRAM 28760/32768 are unchanged;
 ROM 27119656/33554432 (+1880 bytes from the surface batch).
+
+## Local sky carrying (Gen54 transport increment)
+
+Outdoor voluntary flight extends the exact resident excursion instead of
+teleporting or pretending the player is walking on solid terrain. Reviewed
+Braviary, Yanmega and Corviknight profiles have SKY passenger capability.
+Self-flying species do not implicitly grant passenger support. Existing
+trust/consent gates apply to an adjacent calm, healthy individual; R+A
+requests a ride on dry level boarding pads, A requests safe landing.
+No change to world generation, resident identity, or save format.
+
+A separate cardinal sky adapter requires ready native surface entries at both
+centers and four side cells, excluding unassigned, cave-only and portal
+centers. The exact native walking collision remains unchanged; the air
+corridor counts recognized paired surface lanes. An independent dry level
+pad corridor excludes water, crown, boulder, cliff and blocked terrain.
+Width remains an authored metre-per-tile proxy; outdoor length and height
+are open-axis estimates, not 3D or wing clearance measurements.
+
+Native camera, map border, range, directional/elevation gates and
+projected actor current/previous coordinate reservations remain in force.
+Only the sky adapter allows a verified otherwise floor-blocked edge.
+Every cardinal travel receipt updates the original pinned carrier, with the
+same 48-tile excursion radius and reversible air edge policy; no fuel
+cutoff. Dynamic actors can temporarily obstruct return lanes. Cave or
+underwater takeoff, native follower NPC transport and automatic
+cross-layer riding are not supported.
+
+Sky travel suppresses ground effects, forced currents, interaction, native
+encounters, cave/warp triggers, and menu/registered-item activation until
+landing. Ordinary swim pose and breath remain inactive above water.
+Presentation uses native carrier art 16 pixels above its projected floor
+and the trainer 12 pixels above; sprites render ahead of terrain. This is
+low-altitude local flight, not full species-specific takeoff/landing
+animation. Landing requires dry adjacent native carrier placement and exact
+ownership commit. Failed landing retains the ride; no ordinary menu or
+save is allowed over unsafe tiles. If presentation/ownership unexpectedly
+fails during a valid surface excursion, field input reloads the original
+verified dry boarding location in the same world. This failure recovery
+is not a teleport ability or ordinary landing fallback. It preserves the
+last committed carrier record but does not guarantee immediate
+re-admission if the detached individual is over unsafe terrain.
+
+Host qualification before the temporary cloud workspace was interrupted:
+132,326 pure sky capability/clearance/landing cases; 12,168 real
+ready reciprocal edges across current and historical terrain, including
+2,262 wet and 2,999 raw walking-blocked contacts (328 crown and 426 cliffs);
+8,118 independent level pads, 1,969 narrower than air and 1,051 uneven dry
+non-pad edges. Twelve portal center and 42 stale-stencil vetoes passed
+without mutation of stream/map counters. Exact extracted native-space
+helper tests passed 4,128 gate and 960 actor-occupancy permutations.
+All three approved sky carriers and six self-only flyers pass distinct
+load/capability/clearance tests; 44 profiles and 65,536 species lookups
+retain the existing ROM ABI. Prior ground/water/dive, ride trust, roaming,
+behavior, encounter, water ecology and actor ownership contracts passed.
+The interrupted workspace was recovered and the above contracts rerun
+successfully. The first native Corviknight pursuit could not achieve calm
+adjacency reliably. In response, ordinary A now allows a quiet clear-lane
+greeting at range 1–3 for reviewed sky carriers on dry surface only.
+Existing adjacent R+A, exact identity, trust, fear, noise and health gates
+remain unchanged. Other land and surface-water greeting ranges remain
+unchanged. The final quiet-greeting ARM ROM is
+`17e62b25f1e2bab84ac2a826df5c9b64708847a713fc8f57e241bfdd2bf67a66`,
+ELF `b340e5dc20f35539722bfcc8c542c678325afefb9fa811a0788fda9d03e9b99a`.
+EWRAM 259088/262144, IWRAM 28760/32768 unchanged, ROM
+27122600/33554432 (+2944 bytes versus underwater carrying).
+All 500 linked species (428 land, 72 aquatic) preserved.
+
+Two independently sampled natural native routes passed:
+
+- Corviknight, fixed RTC1744718479000, seed1704718496, Taiga visit11,
+  actual birth(18367660,7022245). Three distinct range3 A greetings
+  earned trust1/2/3; distant R+A and actual adjacent one-point request
+  refused without granting points or ownership. Takeoff at
+  (18367660,7022248), resident10 sprite5. Five ordinary cardinal strides,
+  native six-update sky action and complete three-cell raw-blocked tree
+  crown crossing, center tile370 at (18367664,7022245). Above the solid
+  crown A/START/SELECT/R+START refused without changing screen, save or
+  carrier. Landed opposite dry side with original native identity,
+  neutral trainer Y2 and native priority2 restored. Save0→1, cold
+  Continue24.444s restored exact terrain/position/seed/flash with no
+  transient carry ownership.
+- Yanmega, fixed RTC1744718405000, seed2928217779, Tributary visit19.
+  Actual birth(11062491,4897729), original native resident28 sprite5.
+  Same three range3 greetings, distant and adjacent one-point refusal,
+  physical takeoff(11062492,4897727), native cardinal flight north to
+  surveyed bank and actual raw-blocked river overflight. Ordinary
+  swimming and breath remained inactive; A refused over water.
+  Returned to legal dry pad, same identity and ordinary trainer
+  restored. Save0→1 and cold Continue21.816s passed exact position,
+  terrain, seed, and flash. One native OAM receipt required one neutral
+  frame; observer permits at most three while retaining strict actual
+  OAM, pin and position assertions.
+
+No fixture writes or fabricated habitat. The Corviknight quick-step
+observer measured six native updates; one real publication required
+263287 CPU steps across two physical displays (bounded max two; prior
+250k CPU cap too short). These are test observer timing improvements,
+not gameplay changes or relaxed movement/ownership checks. Existing
+historical ground, ramp, surface-water, current submerged riding,
+ordinary dive and underwater ecology native tours passed on the quiet
+ROM. Physical GBA remains untested; Braviary is host/source qualified
+only, and cave flight and long-distance air travel are separate future
+work.
+
+Final exact-ROM regression: fixed RTC1744718405000 broad native smoke
+completed with 278 PASS receipts (including ARM observer ABI), 30 save
+completions and 30 cold Continue checks; final taiga Continue25.298s.
+The first non-fixed-RTC run on the quiet ROM stopped on the old
+single-pulse GEO entry observer, not on a sky/ownership assertion.
+The test now allows only bounded retries from an observed ready start
+menu or unlocked ordinary field and retains the actual GEO callback
+assertion; fixed-RTC full smoke passed without weakening gameplay
+checks. The earlier non-quiet candidate also passed broad smoke
+(266 PASS, 27 saves/Continues; seed-dependent opportunities differ).
+Both final combined native sky tours reran successfully on the exact
+quiet ROM. CI runs both tours using ordinary native game inputs.

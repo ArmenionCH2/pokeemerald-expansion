@@ -6705,6 +6705,45 @@ static bool8 IsCoordOutsideObjectEventMovementRange(struct ObjectEvent *objectEv
     return FALSE;
 }
 
+// Only a player already on a verified local carrier may request this
+// read-only native-space check. A raw floor collision is deliberately
+// not consulted here; AtlasMount_Step must authorize that exact sky edge.
+// Preserve the real Atlas chunk seam transaction, all native bounds and
+// directional barriers, and conservatively reserve projected actor cells.
+bool8 AtlasSkyNativeStepClear(struct ObjectEvent *objectEvent, s16 x, s16 y, enum Direction direction)
+{
+    if (!AtlasMount_Sky() || !AtlasWorld_IsActive() || AtlasWorld_InCave()
+        || AtlasSwim_Submerged() || !objectEvent || !objectEvent->active || !objectEvent->isPlayer
+        || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT
+        || objectEvent!=&gObjectEvents[gPlayerAvatar.objectEventId]
+        || direction<DIR_SOUTH || direction>DIR_EAST)
+        return FALSE;
+
+    s16 nx=objectEvent->currentCoords.x, ny=objectEvent->currentCoords.y;
+    MoveCoords(direction,&nx,&ny);
+    if (x!=nx || y!=ny || IsCoordOutsideObjectEventMovementRange(objectEvent,x,y)
+        || GetMapBorderIdAt(x,y)==CONNECTION_INVALID
+        || (objectEvent->trackedByCamera && !CanCameraMoveInDirection(direction))
+        || IsMetatileDirectionallyImpassable(objectEvent,x,y,direction)
+        || IsElevationMismatchAt(objectEvent->currentElevation,x,y))
+        return FALSE;
+
+    // The ordinary collision helper can despawn encounters or start
+    // scripts. Do not use it for a space-only query. Reject both ends of
+    // every current-layer actor stride before the sky policy is evaluated.
+    for (unsigned i=0;i<OBJECT_EVENTS_COUNT;i++)
+    {
+        struct ObjectEvent *other=&gObjectEvents[i];
+        if (other==objectEvent || !other->active || AtlasBehavior_IsOtherLayer(other))
+            continue;
+        if ((other->currentCoords.x==x && other->currentCoords.y==y)
+            || (other->previousCoords.x==x && other->previousCoords.y==y))
+            return FALSE;
+    }
+    objectEvent->directionOverwrite=DIR_NONE; // exactly cardinal
+    return TRUE;
+}
+
 bool8 IsMetatileDirectionallyImpassable(struct ObjectEvent *objectEvent, s16 x, s16 y, enum Direction direction)
 {
     if (gOppositeDirectionBlockedMetatileFuncs[direction - 1](objectEvent->currentMetatileBehavior)
@@ -6741,6 +6780,10 @@ u32 GetObjectObjectCollidesWith(struct ObjectEvent *objectEvent, s16 x, s16 y, b
             {
                 if (AreElevationsCompatible(objectEvent->currentElevation, curObject->currentElevation))
                 {
+                    // A projected airborne player still reserves this cell,
+                    // but its collision never initiates a ground encounter.
+                    if (AtlasMount_Sky() && (objectEvent->isPlayer || curObject->isPlayer))
+                        return i;
                     if (DespawnOWEDueToNPCCollision(curObject, objectEvent))
                         continue;
 
@@ -7005,7 +7048,8 @@ u8 ObjectEventGetHeldMovementActionId(struct ObjectEvent *objectEvent)
 
 void UpdateObjectEventCurrentMovement(struct ObjectEvent *objectEvent, struct Sprite *sprite, bool8 (*callback)(struct ObjectEvent *, struct Sprite *))
 {
-    DoGroundEffects_OnSpawn(objectEvent, sprite);
+    bool8 airborne=objectEvent->isPlayer && AtlasMount_Sky();
+    if (!airborne) DoGroundEffects_OnSpawn(objectEvent, sprite);
     TryEnableObjectEventAnim(objectEvent, sprite);
 
     if (ObjectEventIsHeldMovementActive(objectEvent))
@@ -7013,8 +7057,28 @@ void UpdateObjectEventCurrentMovement(struct ObjectEvent *objectEvent, struct Sp
     else if (!objectEvent->frozen)
         while (callback(objectEvent, sprite));
 
-    DoGroundEffects_OnBeginStep(objectEvent, sprite);
-    DoGroundEffects_OnFinishStep(objectEvent, sprite);
+    if (airborne)
+    {
+        // Keep native floor/coordinate receipts current, but do not draw
+        // footprints, ripples, grass coverage or reflections from mid-air.
+        // Clearing the old contact flags also retires existing effects.
+        ObjectEventUpdateMetatileBehaviors(objectEvent);
+        ObjectEventUpdateElevation(objectEvent,sprite);
+        objectEvent->hasReflection=FALSE;
+        objectEvent->inShortGrass=FALSE;
+        objectEvent->inShallowFlowingWater=FALSE;
+        objectEvent->inSandPile=FALSE;
+        objectEvent->inHotSprings=FALSE;
+        objectEvent->triggerGroundEffectsOnMove=FALSE;
+        objectEvent->triggerGroundEffectsOnStop=FALSE;
+        objectEvent->disableCoveringGroundEffects=FALSE;
+        objectEvent->landingJump=FALSE;
+    }
+    else
+    {
+        DoGroundEffects_OnBeginStep(objectEvent, sprite);
+        DoGroundEffects_OnFinishStep(objectEvent, sprite);
+    }
     UpdateObjectEventSpriteAnimPause(objectEvent, sprite);
     UpdateObjectEventVisibility(objectEvent, sprite);
     ObjectEventUpdateSubpriority(objectEvent, sprite);
@@ -7200,7 +7264,7 @@ static void InitMovementNormal(struct ObjectEvent *objectEvent, struct Sprite *s
     InitNpcForMovement(objectEvent, sprite, direction, speed);
     // Keep the native pose selector. Only the pixel schedule changes, and
     // only for a full water stride. Latch it until the next tile boundary.
-    if (objectEvent->isPlayer && !AtlasMount_Water()
+    if (objectEvent->isPlayer && !AtlasMount_Water() && !AtlasMount_Sky()
         && (speed == MOVE_SPEED_NORMAL || speed == MOVE_SPEED_FAST_1)
         && AtlasSwim_RequiresStroke(objectEvent->previousCoords.x, objectEvent->previousCoords.y)
         && AtlasSwim_RequiresStroke(objectEvent->currentCoords.x, objectEvent->currentCoords.y))

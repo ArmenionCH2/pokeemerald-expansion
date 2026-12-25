@@ -6,6 +6,8 @@
 #include "atlas_behavior.h"
 #include "atlas_mount_motion.h"
 #include "atlas_duel.h"
+#include "atlas_geo.h"
+#include "follower_npc.h"
 #include "atlas_field_internal.h"
 #include "atlas_plan.h"
 #include "atlas_roam.h"
@@ -29,7 +31,7 @@ static EWRAM_DATA struct AtlasMountSession
     u8 spriteId;
     bool8 active;
     u8 boundaryRefused; // suppress repeated held-direction boundary feedback
-    u8 mode; // ground, surface-water or dive; uses existing alignment pad
+    u8 mode; // ground, surface-water, dive or sky; uses existing alignment pad
     // Boarding location is independent of the resident's immutable birthplace.
     // Keep canonical longitude so a ride can safely cross the date line.
     s32 originX,originY;
@@ -43,6 +45,7 @@ _Static_assert(__builtin_offsetof(struct AtlasMountSession,spriteId)==16
 
 /* Authored young rider+equipment estimate, not a canon measurement. */
 static const struct AtlasTransportBody sRider={14,4,3,450};
+enum { SKY_RECOVERY_PENDING=255, SKY_CARRIER_OFFSET=-16 };
 
 static struct ObjectEvent *Player(void)
 {
@@ -61,13 +64,14 @@ static bool8 Settled(const struct ObjectEvent *p)
 bool8 AtlasMount_Active(void) {return sMount.active;}
 bool8 AtlasMount_Water(void) {return sMount.active && (sMount.mode==ATLAS_TRANSPORT_WATER || sMount.mode==ATLAS_MOUNT_MODE_DIVE);}
 bool8 AtlasMount_Diving(void) {return sMount.active && sMount.mode==ATLAS_MOUNT_MODE_DIVE;}
+bool8 AtlasMount_Sky(void) {return sMount.active && sMount.mode==ATLAS_TRANSPORT_SKY;}
 
 bool8 AtlasMount_CanRideSpecies(u16 species)
 {
     struct AtlasTransportProfile profile;
     return AtlasTransport_Profile(species,&profile)
         && AtlasTransport_ProfileValid(&profile)
-        && (profile.carryModes&(ATLAS_TRANSPORT_GROUND|ATLAS_TRANSPORT_WATER));
+        && (profile.carryModes&(ATLAS_TRANSPORT_GROUND|ATLAS_TRANSPORT_WATER|ATLAS_TRANSPORT_SKY));
 }
 
 bool8 AtlasMount_CanRideSpeciesInMode(u16 species,bool8 water)
@@ -75,7 +79,15 @@ bool8 AtlasMount_CanRideSpeciesInMode(u16 species,bool8 water)
     struct AtlasTransportProfile profile;
     return AtlasTransport_Profile(species,&profile)
         && AtlasTransport_ProfileValid(&profile)
-        && (profile.carryModes&(water?ATLAS_TRANSPORT_WATER:ATLAS_TRANSPORT_GROUND));
+        && (profile.carryModes&(water?ATLAS_TRANSPORT_WATER:(ATLAS_TRANSPORT_GROUND|ATLAS_TRANSPORT_SKY)));
+}
+
+bool8 AtlasMount_CanRideSpeciesSky(u16 species)
+{
+    struct AtlasTransportProfile profile;
+    return AtlasTransport_Profile(species,&profile)
+        && AtlasTransport_ProfileValid(&profile)
+        && (profile.carryModes&ATLAS_TRANSPORT_SKY);
 }
 
 bool8 AtlasMount_CanRideSpeciesDiving(u16 species)
@@ -114,14 +126,22 @@ static unsigned CurrentLayer(void)
 static bool8 SessionField(void)
 {
     return LocalField() && sMount.key.layer==CurrentLayer()
+        && sMount.key.worldSeed==gAtlasWorldSeed
+        && sMount.key.generationVersion==AtlasWorld_Generation()
         && (!!AtlasMount_Diving()==!!AtlasSwim_Submerged());
 }
 
-static u8 BoardingMode(const struct ObjectEvent *p)
+static u8 BoardingMode(const struct ObjectEvent *p,u16 species)
 {
     if(AtlasSwim_Submerged())return ATLAS_MOUNT_MODE_DIVE;
-    return AtlasSwim_RequiresStroke(p->currentCoords.x,p->currentCoords.y)
-        ? ATLAS_TRANSPORT_WATER:ATLAS_TRANSPORT_GROUND;
+    if (AtlasSwim_RequiresStroke(p->currentCoords.x,p->currentCoords.y))
+        return ATLAS_TRANSPORT_WATER;
+    struct AtlasTransportProfile profile;
+    if (AtlasTransport_Profile(species,&profile)
+        && !(profile.carryModes&ATLAS_TRANSPORT_GROUND)
+        && (profile.carryModes&ATLAS_TRANSPORT_SKY))
+        return ATLAS_TRANSPORT_SKY;
+    return ATLAS_TRANSPORT_GROUND;
 }
 
 /* The terrain adapter supplies measured loaded-grid structure, with
@@ -177,12 +197,32 @@ static struct AtlasTransportResult DiveResult(u16 species,s16 x,s16 y,s16 nx,s16
     return AtlasMount_DivePolicy(&sRider,&profile,&read);
 }
 
+/* Separate outdoor airspace and dry pad receipts. The native avatar
+ * checks projected actors and camera; the exact ready terrain determines
+ * whether the sky edge or landing pad is physically eligible. */
+static struct AtlasTransportResult SkyResult(u16 species,s16 x,s16 y,s16 nx,s16 ny,bool8 pad)
+{
+    struct AtlasTransportProfile profile;
+    struct AtlasTransportReadout read;
+    if (AtlasSwim_Submerged() || AtlasWorld_InCave() || PlayerHasFollowerNPC())
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_DOMAIN);
+    if (!AtlasTransport_Profile(species,&profile))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_CAPABILITY);
+    if (!AtlasTransportTerrain_SampleSky(gBackupMapLayout.map,x,y,nx,ny,&read))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    return AtlasMount_SkyPolicy(&sRider,&profile,&read,pad);
+}
+
 /* A dry release keeps the historically proven native dismount checks;
  * a wet release repeats the same two-endpoint draft/width policy as
  * boarding. Neither path can move the trainer or change the mode. */
 bool8 AtlasMount_ReleasePolicy(u16 species,s16 x,s16 y,s16 nx,s16 ny)
 {
     if (!sMount.active || sMount.key.species!=species || !SessionField())return FALSE;
+    if (AtlasMount_Sky())
+    {
+        struct AtlasTransportResult r=SkyResult(species,x,y,nx,ny,TRUE);
+        return r.state!=ATLAS_TRANSPORT_BLOCKED && r.pace;
+    }
     if (AtlasMount_Water())
     {
         struct AtlasTransportResult r=AtlasMount_Diving()
@@ -232,6 +272,12 @@ static void ReleasePresentation(void)
         // A valid settled dismount has zero native offset; on unexpected
         // mid-stride retirement retain only the stair action's displacement.
         rider->y2=NativeClimbOffset(p,rider);
+        if (AtlasMount_Sky())
+        {
+            p->triggerGroundEffectsOnMove=TRUE;
+            p->triggerGroundEffectsOnStop=TRUE;
+            rider->subspriteMode=rider->subspriteTables?SUBSPRITES_IGNORE_PRIORITY:SUBSPRITES_OFF;
+        }
     }
     if (c)FieldEffectFreeGraphicsResources(c);
     sMount.active=FALSE;
@@ -250,6 +296,18 @@ void AtlasMount_ForceSurface(void)
     ReleasePresentation();
 }
 
+bool8 AtlasMount_RecoverSky(void)
+{
+    if (!AtlasMount_Sky() || sMount.boundaryRefused!=SKY_RECOVERY_PENDING
+        || !SessionField() || !Settled(Player()) || ArePlayerFieldControlsLocked())return FALSE;
+    // Failure-only reload to the original dry pad in the verified same world.
+    s32 x=sMount.originX,y=sMount.originY;
+    AtlasWildlife_AbandonMount(&sMount.key);
+    ReleasePresentation();
+    AtlasWorld_Teleport(x,y);
+    return TRUE;
+}
+
 void AtlasMount_OnNativeClear(void)
 {
     // Emerald already cleared object/sprite ownership, so never dereference
@@ -265,6 +323,11 @@ void AtlasMount_Update(void)
     struct ObjectEvent *p=Player();
     if (!carrier || !p || !SessionField() || !AtlasWildlife_MountPosition(&sMount.key))
     {
+        if (AtlasMount_Sky() && SessionField() && p)
+        {
+            sMount.boundaryRefused=SKY_RECOVERY_PENDING;
+            return; // field input owns the safe reload transaction
+        }
         AtlasWildlife_AbandonMount(&sMount.key);
         ReleasePresentation();
         return;
@@ -273,18 +336,27 @@ void AtlasMount_Update(void)
     carrier->x=rider->x;
     carrier->y=rider->y;
     carrier->x2=rider->x2;
-    carrier->y2=AtlasMount_Water()?0:NativeClimbOffset(p,rider);
+    carrier->y2=AtlasMount_Sky()?SKY_CARRIER_OFFSET:
+        AtlasMount_Water()?0:NativeClimbOffset(p,rider);
     carrier->coordOffsetEnabled=rider->coordOffsetEnabled;
     carrier->invisible=rider->invisible;
     carrier->oam.priority=rider->oam.priority;
     carrier->subpriority=rider->subpriority<255?rider->subpriority+1:255;
+    if (AtlasMount_Sky())
+    {
+        // Draw above terrain canopy without changing world elevation.
+        rider->oam.priority=carrier->oam.priority=0;
+        rider->subspriteMode=carrier->subspriteMode=SUBSPRITES_OFF;
+        rider->subpriority=0;
+        carrier->subpriority=1;
+    }
     // This prototype uses the recognizable carrier and raised trainer art;
     // it does not claim a species-specific seated/saddle animation.
     rider->y2=carrier->y2-12;
     if (p->facingDirection<=DIR_EAST)
     {
         bool8 moving=p->currentCoords.x!=p->previousCoords.x || p->currentCoords.y!=p->previousCoords.y;
-        StartSpriteAnimIfDifferent(carrier,moving?GetMoveDirectionAnimNum(p->facingDirection):GetFaceDirectionAnimNum(p->facingDirection));
+        StartSpriteAnimIfDifferent(carrier,(moving||AtlasMount_Sky())?GetMoveDirectionAnimNum(p->facingDirection):GetFaceDirectionAnimNum(p->facingDirection));
         carrier->animPaused=FALSE;
     }
 }
@@ -307,13 +379,15 @@ struct AtlasTransportResult AtlasMount_Assess(unsigned slot, u32 generation)
     s32 wx,wy;
     if (!BoardingPosition(p,&wx,&wy))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
     u16 species=a->key.species;
-    u8 mode=BoardingMode(p);
+    u8 mode=BoardingMode(p,species);
     bool8 eligible=mode==ATLAS_MOUNT_MODE_DIVE
         ? AtlasMount_CanRideSpeciesDiving(species)
         : AtlasMount_CanRideSpeciesInMode(species,mode==ATLAS_TRANSPORT_WATER);
     if (!eligible)return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_CAPABILITY);
     struct AtlasTransportResult result=mode==ATLAS_MOUNT_MODE_DIVE
         ? DiveResult(species,mon->currentCoords.x,mon->currentCoords.y,p->currentCoords.x,p->currentCoords.y)
+        : mode==ATLAS_TRANSPORT_SKY
+        ? SkyResult(species,mon->currentCoords.x,mon->currentCoords.y,p->currentCoords.x,p->currentCoords.y,TRUE)
         : mode==ATLAS_TRANSPORT_WATER
         ? WaterResult(species,mon->currentCoords.x,mon->currentCoords.y,p->currentCoords.x,p->currentCoords.y)
         : GroundResult(species,mon->currentCoords.x,mon->currentCoords.y,p->currentCoords.x,p->currentCoords.y,NULL);
@@ -334,7 +408,7 @@ struct AtlasTransportResult AtlasMount_Try(unsigned slot,u32 generation)
     s32 originX,originY;
     struct ObjectEvent *p=Player();
     if (!mon || !BoardingPosition(p,&originX,&originY))return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
-    u8 mode=BoardingMode(p);
+    u8 mode=BoardingMode(p,species);
 
     // Share ONLY a verified already-present compressed 32x32 native
     // image/palette. CopySprite allocates one sprite slot but does not
@@ -367,7 +441,7 @@ struct AtlasTransportResult AtlasMount_Try(unsigned slot,u32 generation)
     sMount.key=key;sMount.spriteId=id;sMount.mode=mode;
     sMount.active=TRUE;
     sMount.originX=originX;sMount.originY=originY;sMount.boundaryRefused=DIR_NONE;
-    if (AtlasMount_Water())AtlasSwim_OnMount();
+    if (AtlasMount_Water() || AtlasMount_Sky())AtlasSwim_OnMount();
     AtlasMount_Update();
     return result;
 }
@@ -375,7 +449,8 @@ struct AtlasTransportResult AtlasMount_Try(unsigned slot,u32 generation)
 bool8 AtlasMount_Dismount(void)
 {
     if (!sMount.active)return TRUE;
-    if (!Settled(Player()) || !AtlasWildlife_EndMount(&sMount.key))
+    if ((AtlasMount_Sky() && sMount.boundaryRefused==SKY_RECOVERY_PENDING)
+        || !Settled(Player()) || !AtlasWildlife_EndMount(&sMount.key))
     {
         PlaySE(SE_FAILURE);
         return FALSE; // Keep the exact same carrier and pin until safe.
@@ -389,7 +464,8 @@ u8 AtlasMount_Step(u8 direction,s8 *grade)
     if (!grade)return 0;
     *grade=0;
     struct ObjectEvent *p=Player();
-    if (!sMount.active || !SessionField() || !p || direction==DIR_NONE || direction>DIR_EAST)return 0;
+    if (!sMount.active || !SessionField() || !p || direction==DIR_NONE || direction>DIR_EAST
+        || sMount.boundaryRefused==SKY_RECOVERY_PENDING)return 0;
     s16 x=p->currentCoords.x,y=p->currentCoords.y,nx=x,ny=y;
     MoveCoords(direction,&nx,&ny);
     s32 wx,wy;
@@ -410,6 +486,8 @@ u8 AtlasMount_Step(u8 direction,s8 *grade)
     sMount.boundaryRefused=DIR_NONE;
     struct AtlasTransportResult r=AtlasMount_Diving()
         ? DiveResult(sMount.key.species,x,y,nx,ny)
+        : AtlasMount_Sky()
+        ? SkyResult(sMount.key.species,x,y,nx,ny,FALSE)
         : AtlasMount_Water()
         ? WaterResult(sMount.key.species,x,y,nx,ny)
         : GroundResult(sMount.key.species,x,y,nx,ny,grade);

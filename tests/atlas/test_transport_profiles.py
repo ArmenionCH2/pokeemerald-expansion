@@ -15,6 +15,9 @@ assert len(authored) == len(generated) == 44
 ids = [r[0] for r in generated]
 assert ids == sorted(set(ids))
 assert {r[1]: r[-1] for r in generated if r[-1]} == {"FLOATZEL":12, "LAPRAS":80, "MANTINE":60}
+assert {r[1]: (r[6],r[12]) for r in generated if r[8] & profiles.MODES["SKY"]} == {
+    "BRAVIARY": (1100,3), "YANMEGA": (1000,3), "CORVIKNIGHT": (1100,3),
+}
 assert profiles.TARGET.read_text() == profiles.render()
 assert profiles.dimension(".height = 16,", "height", "fixture") == 16
 for body in ("", ".height = -1,", ".height = 65536,", ".height = (X ? 16 : 12),",
@@ -44,6 +47,7 @@ def reject(records):
 cyclizar = authored["CYCLIZAR"]
 floatzel = authored["FLOATZEL"]
 magikarp = authored["MAGIKARP"]
+braviary = authored["BRAVIARY"]
 for changes in (
     {"species": "SLUGMA"}, # source exists but not in current Atlas roster
     {"species": "NONEXISTENT"},
@@ -69,6 +73,11 @@ reject([dict(floatzel, max_dive_depth_m="-1")])
 reject([dict(floatzel, max_dive_depth_m="2")])
 reject([dict(floatzel, max_dive_depth_m="256")])
 reject([dict(floatzel, min_water_depth_m="13")])
+reject([dict(braviary, abilities="GROUND", sky_pace="0")]) # carrier needs self ability
+reject([dict(braviary, sky_pace="0")])
+reject([dict(braviary, carry_hg="0")])
+reject([dict(braviary, min_water_depth_m="1")])
+reject([dict(braviary, max_dive_depth_m="12")])
 reject([cyclizar, cyclizar])
 reject([dict(floatzel, min_water_depth_m="0")])
 reject([dict(floatzel, min_water_depth_m="256")])

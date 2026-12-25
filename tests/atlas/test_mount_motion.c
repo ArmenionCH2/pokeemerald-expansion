@@ -212,6 +212,73 @@ static unsigned DivePolicy(void)
     return cases+4;
 }
 
+static struct AtlasTransportProfile SkyProfile(unsigned width,unsigned payload)
+{
+    return (struct AtlasTransportProfile){.heightDm=17,.widthDm=width,.lengthDm=18,
+        .massHg=410,.carryHg=payload,.abilities=ATLAS_TRANSPORT_SKY,
+        .carryModes=payload?ATLAS_TRANSPORT_SKY:0,.skyPace=3};
+}
+
+static unsigned SkyPolicy(void)
+{
+    unsigned cases=0;
+    const unsigned valid=ATLAS_TRANSPORT_READ_VALID,air=ATLAS_TRANSPORT_READ_AIR_EDGE_KNOWN;
+    const unsigned pad=ATLAS_TRANSPORT_READ_SKY_PAD_KNOWN,dry=ATLAS_TRANSPORT_READ_DRY;
+    const unsigned walkBlocked=ATLAS_TRANSPORT_READ_BLOCKED;
+    struct AtlasTransportProfile p=SkyProfile(14,1100);
+    // Every possible 16-bit receipt flag composition; cross-layer and
+    // inconsistent dry/pad/air evidence cannot authorize a bypass.
+    for(unsigned flags=0;flags<65536;flags++)
+    for(unsigned ground=0;ground<2;ground++)
+    {
+        struct AtlasTransportReadout read={.flags=flags,.corridorWidth=3,
+            .skyPadWidth=(flags&pad)?2:0};
+        struct AtlasTransportResult r=AtlasMount_SkyPolicy(&sRider,&p,&read,ground);
+        bool8 expected=(flags&(valid|air))==(valid|air)
+            && !(flags&~(valid|air|pad|dry|walkBlocked))
+            && (flags&(dry|walkBlocked))!=(dry|walkBlocked)
+            && (!(flags&pad)||(flags&dry))
+            && (!ground||(flags&pad));
+        assert((r.state!=ATLAS_TRANSPORT_BLOCKED)==expected);
+        assert(!!r.pace==expected);
+        cases++;
+    }
+    // Independent air and touchdown corridors: two side cells occupied
+    // on the surface must not reduce flying width, and airborne width
+    // must not authorize a landing on a one-tile pad.
+    const unsigned sizes[]={3,7,14,22,31},payloads[]={0,449,450,500,1100};
+    for(unsigned a=0;a<5;a++)for(unsigned b=0;b<5;b++)
+    for(unsigned sky=0;sky<5;sky++)for(unsigned ground=0;ground<5;ground++)
+    for(unsigned usePad=0;usePad<2;usePad++)
+    {
+        p=SkyProfile(sizes[a],payloads[b]);
+        struct AtlasTransportReadout read={.flags=valid|air|(ground?(dry|pad):walkBlocked),
+            .corridorWidth=sky,.skyPadWidth=ground};
+        struct AtlasTransportResult r=AtlasMount_SkyPolicy(&sRider,&p,&read,usePad);
+        unsigned span=10*(usePad?ground:sky);
+        unsigned width=sizes[a]>sRider.widthDm?sizes[a]:sRider.widthDm;
+        bool8 expected=sky>=1 && sky<=3 && ground<=sky && (!usePad||ground)
+            && payloads[b]>=sRider.massHg && width<=span;
+        assert((r.state!=ATLAS_TRANSPORT_BLOCKED)==expected);
+        assert(!!r.pace==expected);
+        if(expected)
+        {
+            unsigned reasons=(width>3*span/4?ATLAS_TRANSPORT_REASON_SPACE_MARGIN:0)
+                |(sRider.massHg>3*payloads[b]/4?ATLAS_TRANSPORT_REASON_LOAD_MARGIN:0);
+            assert(r.reasons==reasons && r.pace==(reasons?2:3));
+            assert(r.state==(reasons?ATLAS_TRANSPORT_IMPRACTICAL:ATLAS_TRANSPORT_COMFORTABLE));
+        }
+        cases++;
+    }
+    struct AtlasTransportReadout read={.flags=valid|air|walkBlocked,.corridorWidth=3};
+    p=SkyProfile(14,1100);
+    Blocked(AtlasMount_SkyPolicy(&sRider,&p,&read,TRUE),0,ATLAS_TRANSPORT_REASON_BLOCKED_TERRAIN);
+    Blocked(AtlasMount_SkyPolicy(&sRider,&p,NULL,FALSE),0,ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    Blocked(AtlasMount_SkyPolicy(&sRider,NULL,&read,FALSE),0,ATLAS_TRANSPORT_REASON_INVALID);
+    assert(AtlasMount_SkyPolicy(&sRider,&p,&read,FALSE).pace==3);
+    return cases+4;
+}
+
 static unsigned Motion(void)
 {
     const s8 rise[]={0,0,1,1,0,-1,-2,-3,-4,-4,-4,-3,-2,-1,-1,0,0};
@@ -263,9 +330,10 @@ static unsigned Motion(void)
 
 int main(void)
 {
-    unsigned policy=Policy(), motion=Motion(), water=WaterPolicy(), dive=DivePolicy();
+    unsigned policy=Policy(), motion=Motion(), water=WaterPolicy(), dive=DivePolicy(), sky=SkyPolicy();
     printf("mount motion: %u checked terrain/traction/boarding gates; %u native stair offset/action/cadence checks\n",policy,motion);
     printf("surface mount motion: %u verified water-edge/depth/draft/corridor checks\n",water);
     printf("submerged mount motion: %u independently checked depth and lane envelope cases\n",dive);
+    printf("sky mount motion: %u verified air/pad/capability/width cases\n",sky);
     return 0;
 }

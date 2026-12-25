@@ -3,9 +3,9 @@
 Historical design baseline: master 7b02196c. The shared property-driven
 transport and extended ground excursions are in [TRANSPORTATION.md](TRANSPORTATION.md).
 The ramp, surface-water and submerged implementations extend those
-excursions without changing world generation or saves. Sky, amphibious
-boarding, cross-layer mount migration and self-locomotion proposals remain
-separate; do not infer gameplay from pure profiles.
+excursions without changing world generation or saves. Local outdoor sky travel has its own airspace and dry landing adapter.
+Amphibious boarding, cross-layer migration, spatial transport and
+self-locomotion proposals remain separate.
 
 ## Climb first: ordinary native walkable ramps
 
@@ -198,5 +198,5 @@ identity and collision authoritative. Measure a bounded flail motion
 and energy/condition effects in actual native play before calling it
 implemented.
 
-The amphibious, cross-layer mount migration, sky, spatial and self-locomotion
-proposals remain design-only. [Surface-water carrying](TRANSPORTATION.md#surface-water-carrying-gen54-transport-increment) and [submerged carrying](TRANSPORTATION.md#submerged-carrying-gen54-transport-increment) qualify only their own existing layer, not automatic migration.
+Amphibious and cross-layer mount migration, spatial and self-locomotion
+proposals remain design-only. See [local sky carrying](TRANSPORTATION.md#local-sky-carrying-gen54-transport-increment). [Surface-water carrying](TRANSPORTATION.md#surface-water-carrying-gen54-transport-increment) and [submerged carrying](TRANSPORTATION.md#submerged-carrying-gen54-transport-increment) qualify only their own existing layer, not automatic migration.

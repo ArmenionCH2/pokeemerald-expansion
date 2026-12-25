@@ -112,7 +112,10 @@ void FieldGetPlayerInput(struct FieldInput *input, u16 newKeys, u16 heldKeys)
 {
     u8 tileTransitionState = gPlayerAvatar.tileTransitionState;
     u8 runningState = gPlayerAvatar.runningState;
-    bool8 forcedMove = MetatileBehavior_IsForcedMovementTile(GetPlayerCurMetatileBehavior(runningState));
+    // A flying carrier follows its verified cardinal airspace, not the
+    // current/ice/warp semantics of the ground below it.
+    bool8 forcedMove = !AtlasMount_Sky()
+        && MetatileBehavior_IsForcedMovementTile(GetPlayerCurMetatileBehavior(runningState));
     input->heldRideModifier = (heldKeys & R_BUTTON) != 0;
 
     if ((tileTransitionState == T_TILE_CENTER && forcedMove == FALSE) || tileTransitionState == T_NOT_MOVING)
@@ -175,6 +178,36 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     gSelectedObjectEvent = 0;
 
     gMsgIsSignPost = FALSE;
+
+    // Airborne feet are a projection used by the existing camera stream.
+    // They must never activate a ground script, encounter, warp, cave
+    // entrance, dive action, registered item, or menu above an unsafe pad.
+    // Landing and failure recovery retain transactional resident ownership.
+    if (AtlasMount_Sky())
+    {
+        if (AtlasMount_RecoverSky()) return TRUE;
+        if (input->pressedAButton)
+        {
+            input->dpadDirection = DIR_NONE;
+            AtlasMount_Dismount();
+            return FALSE;
+        }
+        if (input->pressedStartButton || input->pressedSelectButton)
+        {
+            input->dpadDirection = DIR_NONE;
+            if (!AtlasMount_Dismount()) return FALSE;
+            if (input->pressedStartButton)
+            {
+                FlagSet(FLAG_OPENED_START_MENU);
+                PlaySE(SE_WIN_OPEN);
+                ShowStartMenu();
+                return TRUE;
+            }
+            return UseRegisteredKeyItemOnField();
+        }
+        return FALSE;
+    }
+
     playerDirection = GetPlayerFacingDirection();
     GetPlayerPosition(&position);
     metatileBehavior = MapGridGetMetatileBehaviorAt(position.x, position.y);

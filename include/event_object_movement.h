@@ -195,6 +195,9 @@ u8 GetWalkInPlaceFastMovementAction(u32);
 u8 GetWalkInPlaceNormalMovementAction(u32);
 u8 GetWalkInPlaceSlowMovementAction(u32);
 enum Collision GetCollisionAtCoords(struct ObjectEvent *objectEvent, s16 x, s16 y, enum Direction dir);
+// Native boundary/camera/direction/occupancy checks only. The caller
+// must additionally obtain an exact Atlas sky terrain policy receipt.
+bool8 AtlasSkyNativeStepClear(struct ObjectEvent *objectEvent, s16 x, s16 y, enum Direction direction);
 bool8 IsMetatileDirectionallyImpassable(struct ObjectEvent *objectEvent, s16 x, s16 y, enum Direction direction);
 u32 GetObjectObjectCollidesWith(struct ObjectEvent *objectEvent, s16 x, s16 y, bool32 addCoords);
 void MoveCoords(enum Direction direction, s16 *x, s16 *y);

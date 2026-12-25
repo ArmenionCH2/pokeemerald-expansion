@@ -135,6 +135,39 @@ static inline struct AtlasTransportResult AtlasMount_DivePolicy(
     return AtlasTransport_Evaluate(rider,profile,&t,ATLAS_TRANSPORT_WATER);
 }
 
+/* Flight uses outdoor airspace rather than the native on-foot collision
+ * bit. Boarding/landing instead require the independently measured level
+ * dry pad and its own width. Neither policy claims metric ceiling or
+ * longitudinal clearance; surface sky is a deliberately open-axis model. */
+static inline struct AtlasTransportResult AtlasMount_SkyPolicy(
+    const struct AtlasTransportBody *rider,const struct AtlasTransportProfile *profile,
+    const struct AtlasTransportReadout *read,bool8 pad)
+{
+    if (!read || !(read->flags&ATLAS_TRANSPORT_READ_VALID)
+        || !(read->flags&ATLAS_TRANSPORT_READ_AIR_EDGE_KNOWN)
+        || !read->corridorWidth || read->corridorWidth>3
+        || read->skyPadWidth>read->corridorWidth
+        || (!!(read->flags&ATLAS_TRANSPORT_READ_SKY_PAD_KNOWN)!=!!read->skyPadWidth))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    const unsigned known=ATLAS_TRANSPORT_READ_VALID|ATLAS_TRANSPORT_READ_AIR_EDGE_KNOWN
+        |ATLAS_TRANSPORT_READ_SKY_PAD_KNOWN|ATLAS_TRANSPORT_READ_DRY|ATLAS_TRANSPORT_READ_BLOCKED;
+    if (read->flags&~known)
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_DOMAIN);
+    if ((read->flags&ATLAS_TRANSPORT_READ_DRY) && (read->flags&ATLAS_TRANSPORT_READ_BLOCKED))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    if ((read->flags&ATLAS_TRANSPORT_READ_SKY_PAD_KNOWN) && !(read->flags&ATLAS_TRANSPORT_READ_DRY))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_UNVERIFIED);
+    if (pad && !(read->flags&ATLAS_TRANSPORT_READ_SKY_PAD_KNOWN))
+        return AtlasMount_Stop(ATLAS_TRANSPORT_REASON_BLOCKED_TERRAIN);
+    struct AtlasTransportTerrain t={
+        .clearanceWidthDm=(pad?read->skyPadWidth:read->corridorWidth)*10,
+        .clearanceLengthDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .clearanceHeightDm=ATLAS_TRANSPORT_CLEARANCE_OPEN,
+        .flags=ATLAS_TRANSPORT_VERIFIED|ATLAS_TRANSPORT_AIR,
+    };
+    return AtlasTransport_Evaluate(rider,profile,&t,ATLAS_TRANSPORT_SKY);
+}
+
 /* Read-only projection of UpdateWalkSlowStairs native sprite data. The
  * exact action guard is shared with its ClearClimbOffset cancellation;
  * no unrelated action may retain a stale offset despite reusing fields. */

@@ -365,8 +365,15 @@ void PlayerStep(enum Direction direction, u16 newKeys, u16 heldKeys)
 {
     struct ObjectEvent *playerObjEvent = &gObjectEvents[gPlayerAvatar.objectEventId];
 
-    HideShowWarpArrow(playerObjEvent);
-    if (gPlayerAvatar.preventStep == FALSE && !TryUpdatePlayerSpinDirection())
+    if (AtlasMount_Sky())
+    {
+        if (playerObjEvent->warpArrowSpriteId<MAX_SPRITES)
+            SetSpriteInvisible(playerObjEvent->warpArrowSpriteId);
+    }
+    else
+        HideShowWarpArrow(playerObjEvent);
+    if (gPlayerAvatar.preventStep == FALSE
+        && (AtlasMount_Sky() || !TryUpdatePlayerSpinDirection()))
     {
         Bike_TryAcroBikeHistoryUpdate(newKeys, heldKeys);
         if (TryInterruptObjectEventSpecialAnim(playerObjEvent, direction) == 0)
@@ -492,7 +499,7 @@ static u8 GetForcedMovementByMetatileBehavior(void)
 {
     u8 i;
 
-    if (!(gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_CONTROLLABLE))
+    if (!AtlasMount_Sky() && !(gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_CONTROLLABLE))
     {
         u8 metatileBehavior = gObjectEvents[gPlayerAvatar.objectEventId].currentMetatileBehavior;
 
@@ -853,10 +860,10 @@ static void PlayerNotOnBikeMoving(enum Direction direction, u16 heldKeys)
 {
     if (AtlasMount_Active())
     {
-        // Side-effect-free native collision check: a rider never triggers
-        // ledge jumping, boulder pushing or shoreline mode changes.
-        // Native swimming is the sole water collision exception; the mount
-        // policy additionally validates both endpoints, draft and clearance.
+        // Do not trigger ledge jumping, boulder pushing or shoreline changes.
+        // Sky uses a separately scoped native space check; the following
+        // mount policy alone may authorize crossing a floor obstacle.
+        // Other modes retain their ordinary native collision requirements.
         if (CheckForPlayerAvatarStaticCollision(direction) != COLLISION_NONE)
             return;
         s8 grade;
@@ -1017,6 +1024,9 @@ static enum Collision CheckForPlayerAvatarStaticCollision(enum Direction directi
     x = playerObjEvent->currentCoords.x;
     y = playerObjEvent->currentCoords.y;
     MoveCoords(direction, &x, &y);
+    if (AtlasMount_Sky())
+        return AtlasSkyNativeStepClear(playerObjEvent, x, y, direction)
+            ? COLLISION_NONE : COLLISION_IMPASSABLE;
     return CheckForObjectEventStaticCollision(playerObjEvent, x, y, direction, MapGridGetMetatileBehaviorAt(x, y));
 }
 

@@ -821,10 +821,12 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
     if(diving && (!water || !AtlasStream_SubmergedPassable(gBackupMapLayout.map,p->currentCoords.x,p->currentCoords.y)))
         return FALSE;
     unsigned layer=diving?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE;
-    // A quiet submerged greeting can travel along a short cardinal lane;
-    // the request to board still requires adjacency. Search nearest first.
+    // Quiet greetings let a swimmer or eligible sky carrier acknowledge
+    // the player along a short clear cardinal lane without close pursuit.
+    // Other dry actors and all ride requests still require adjacency.
+    bool8 skyGreeting=!diving && !water && AtlasField_Dry(p->currentCoords.x,p->currentCoords.y);
     int dx=x-p->currentCoords.x,dy=y-p->currentCoords.y;
-    unsigned range=diving && !request ? 3 : 1;
+    unsigned range=!request && (diving || skyGreeting) ? 3 : 1;
     for(unsigned distance=1;distance<=range;distance++)
     for(unsigned i=0;i<ATLAS_ACTOR_ROSTER_CAPACITY;i++)
     {
@@ -835,6 +837,8 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
         int ty=p->currentCoords.y+dy*(int)distance;
         if(!a || slot->generation!=b->generation || slot->key.layer!=layer
          || a->currentCoords.x!=tx || a->currentCoords.y!=ty)continue;
+        if (distance>1 && !diving && (!skyGreeting || !AtlasField_Dry(tx,ty)
+            || !AtlasMount_CanRideSpeciesSky(slot->key.species)))continue;
         // Ordinary swimmer A remains dive/ascent input unless the
         // facing individual is a candidate carrier in the exact medium.
         // An explicit request can ask a nearby noncarrier for a refusal;

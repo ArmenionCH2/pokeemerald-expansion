@@ -202,7 +202,7 @@ static uint32_t mountTestAnchor(unsigned resident)
     assert(found);
     return found;
 }
-static void mountTestRideReceipt(uint32_t mount,uint32_t pin,unsigned resident,unsigned sid,int px,int py)
+static void mountTestRideReceiptOffsets(uint32_t mount,uint32_t pin,unsigned resident,unsigned sid,int px,int py,int carrierY,int riderY)
 {
     assert(mountTestSettled());
     s32 sx,sy;nativeWorldPosition(&sx,&sy,FALSE);
@@ -244,8 +244,13 @@ static void mountTestRideReceipt(uint32_t mount,uint32_t pin,unsigned resident,u
     assert(core->busRead16(core,paletteTags+2*(core->busRead16(core,sprite+4)>>12))==(0x4000|sMountTestKey.species));
     assert(core->busRead16(core,sprite+0x20)==core->busRead16(core,rider+0x20));
     assert(core->busRead16(core,sprite+0x22)==core->busRead16(core,rider+0x22));
-    assert((int16_t)core->busRead16(core,rider+0x26)==-12);
+    assert((int16_t)core->busRead16(core,sprite+0x26)==carrierY);
+    assert((int16_t)core->busRead16(core,rider+0x26)==riderY);
     assert(presentationOam(sprite,symbol("sOamTables_32x32"),core->busRead16(core,sprite),core->busRead16(core,sprite+2),core->busRead16(core,sprite+4)));
+}
+static void mountTestRideReceipt(uint32_t mount,uint32_t pin,unsigned resident,unsigned sid,int px,int py)
+{
+    mountTestRideReceiptOffsets(mount,pin,resident,sid,px,py,0,-12);
 }
 /* Send one exact cardinal D-pad step. Drop the button as soon as the native
  * logical tile changes, then await real movement and camera settlement.
