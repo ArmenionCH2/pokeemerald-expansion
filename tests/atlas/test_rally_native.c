@@ -92,7 +92,7 @@ int main(void)
         Ready();sForage.actor[i].interest=12;Emit();assert(!Remaining());
         Ready();sForage.actor[i].avoid=12;Emit();assert(!Remaining());
         Ready();sRetreat[i].remaining=60;Emit();assert(!Remaining());
-        Ready();assert(StartEncounter(0,i,2,10,10));Emit();assert(!Remaining());
+        Ready();assert(StartEncounter(0,ENCOUNTER_FOOD,i,2,10,10));Emit();assert(!Remaining());
         Ready();gObjectEvents[i+1].singleMovementActive=TRUE;Emit();assert(!Remaining());
         Ready();gObjectEvents[i+1].heldMovementActive=TRUE;Emit();assert(!Remaining());
         Ready();gObjectEvents[i+1].frozen=TRUE;Emit();assert(!Remaining());

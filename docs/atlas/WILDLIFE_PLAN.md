@@ -484,15 +484,90 @@ The mGBA travel run reached 50 residents at frame 7,399 of the route. With a ful
 
 ### Concurrent encounters
 
-The field reserves one encounter per possible pair. Slot zero owns the food dispute. Larger rosters have extra slots for rivalry fights anchored to world coordinates. A bold Pokémon with a recent warning can challenge an adjacent bold rival when both can see each other, withdraw and fight. This consumes the warning. Only the food fight can renew the food claim or close the patch on intervention.
+The production roster has three visible actors and **one shared encounter**. Its
+reason, not the array position, determines the rules. A berry dispute owns
+its patch, meal timers and possible familiar helper. A boundary dispute owns
+one short-lived home location and two current lives. It neither awards food,
+seeks a third fighter nor targets the player. The old ten-actor host build
+can host disjoint pairs; the shipping three-actor game cannot host two fights.
 
-Each encounter owns its warning, attack timers, aim, helper and escort. The field routes bars, projectiles and player intervention by actor slot and generation. A fighter or helper cannot participate in another active encounter. Health records, movement collision, perception and calls remain shared across the field. The shared wound ledger has six entries, so successful pair scheduling alone does not guarantee capacity for every injury.
+**A move is an action, not a personality or a permanent mode.** A healthy resident may warn an unfamiliar different-species visitor two or
+three tiles from home. A bold defender can patrol up to two tiles from its own
+birthplace. A steady defender guards the actual home tile at closer range; a
+timid one there warns only a recognizable natural rival. At that moment they
+have to see one another on a clear, level lane; obstacles and bystanders matter.
+Known cooperative species, familiar individuals and residents with more urgent
+needs are not selected. Environmental foraging takes priority when there is
+a perceived meal; hunger on its own does not lock an animal in or out of combat.
 
-Run `python3 dev_scripts/test_atlas.py --case encounters --case behavior`. The ten-slot host fixture drives four actors through simultaneous combat, including a rivalry triggered by the behavior loop. It checks independent damage, charging, projectile selection, intervention, camera rebasing, patch loss, replacement and reset. The standard three-slot ROM can run one pair with a helper. Concurrent fights require a larger roster and have only been tested on the host.
+The defender signals anger; the visitor is startled. A non-bold visitor can
+take one legal step outward. Even a timid one can finish its last legal step
+back to its *own* doorstep rather than yield; a steady visitor can do this
+from two steps away. A bold one can continue its own activity. Standing
+still, seeing the player, remembering a prior warning, or two Pokémon simply
+being close is **not** an attack trigger. The same visitor must actually
+approach after the warning, while the same defender still sees it, with room
+for both to leave. The pending notice lasts at most 72 unlocked ticks and does
+not reserve the slot against food. An open notice cannot be recycled as
+permission against a different life. Wary memory delays repeatedly warning
+the same stranger even if the slot is reused.
+
+When the conditions hold, the normal combat controller chooses positioning or
+a move (Tackle, Water Gun or Rock Throw according to combat style), shows its
+windup, and rechecks sight, collision, target identity and room to withdraw at
+release. A miss is allowed. Fear, injury, losing the target, leaving home,
+a changed native identity, player intervention, or a 180-tick territorial
+budget ends the exchange. The combat controller releases its intents and
+sprite offsets; the normal scheduler can choose the next activity. The
+existing six-entry wound ledger and actor budget are unchanged. These are
+Atlas design choices, not official Pokémon rules.
+
+**Repeatable verification**
+
+- `python3 dev_scripts/test_atlas.py --case territorial_encounter --case encounters --case behavior`:
+  the three-slot field scheduler covers no warning without evidence; warding off
+  vs. continuing; intervening food/occlusion; windup, hit, recovery and
+  retirement. The ten-slot fixture checks disjoint pair ownership, damage,
+  intervention, patch loss, camera rebase, life replacement and reset.
+- `python3 dev_scripts/test_atlas_emulator.py --tour territory-fixture`:
+  controlled inputs in the actual GBA engine. Two already admitted residents
+  are positioned using native movement; their initial temper, rest and
+  appetite are set for the test. After an observed warning the visitor is moved
+  inward. The test does not inject the warning, combat, animation, target,
+  HP change, or outcome. A full pass must observe them through retirement.
+- `python3 dev_scripts/test_atlas_emulator.py --tour territory-survey`:
+  9,600 normal controller frames and read-only observations per world.
+  Optional `--wildlife-rtc` changes the world, and `--territory-site`
+  travels via the real GEO menu first. Counts are incidence, not proof that
+  every nearby pair is eligible; zero fights is a legitimate negative sample.
+  Captures are numbered under `build/atlas-emulator/territory-*`. Neither of
+  these checks qualifies detached/offscreen combat, new move art or hardware.
+
+**Qualification of this change.** In the production three-actor build in
+mGBA, two admitted residents (Arbok and Zangoose) warned at fixture frame 7,
+escalated at 31 after the visitor moved inward, began winding up at 90 and
+registered a hit at 138. Both later read 9/12 HP and the encounter retired.
+The trainer remained a spectator. This result came from the controlled
+setup above, **not** an organically witnessed fight. Eight controller-only
+opening/GEO surveys across seeds 2928217779, 1704718496 and 1571784640
+observed **no warnings or fights over 76,800 frames** in the candidate:
+proximity did not automatically start combat. Next, sample resident pairs
+with overlapping ranges over a longer period and record why a natural warning
+did or did not lead to an approach before changing balance. Distant wildlife
+does not run these detailed combat decisions.
+
+The final build's EWRAM was 261,112/262,144 bytes and IWRAM was
+28,752/32,768, both unchanged from the baseline. The same note-free QA
+configuration grew from 16,017,176 to 16,021,352 linked ROM bytes (+4,176);
+this is not the production soundtrack size or a frame-time measurement.
+No save fields, encounter slots, sprites or physical-hardware claims were
+added. The 20 focused host contracts passed, including three-actor conflict,
+non-aggression, retreat and existing food, signals, bonds, support, movement
+and scheduling regressions.
 
 ### Field ownership and population tests
 
-The ROM gives up to three native actors full behavior and supports one active food dispute. Behavior owns the roster decisions and forage state. [Combat](../../src/atlas_combat.c) receives the encounter record explicitly and still reads shared field state and native actor positions. The [field adapter](../../src/atlas_field_native.c) validates native bindings and handles collision, movement and sprite offsets. [Movement requests](../../include/atlas_intent.h) carry priority. Equal priority permits a newer decision to replace an old one, including an escort switching from walking to facing.
+The ROM gives up to three native actors full behavior and supports one active dispute, food or territory. Behavior owns the roster decisions and forage state. [Combat](../../src/atlas_combat.c) receives the encounter record explicitly and still reads shared field state and native actor positions. The [field adapter](../../src/atlas_field_native.c) validates native bindings and handles collision, movement and sprite offsets. [Movement requests](../../include/atlas_intent.h) carry priority. Equal priority permits a newer decision to replace an old one, including an escort switching from walking to facing.
 
 [Scheduling](../../include/atlas_schedule.h) gives each slot one decision opportunity per 12 unlocked ticks. Native slots retain phases 0, 4 and 8. Timers advance every tick. Sleeping, busy or missing actors may skip decisions. Social memory keeps every directed pair through ten slots. Larger test populations keep six peers per observer, so encounters can displace earlier memories.
 

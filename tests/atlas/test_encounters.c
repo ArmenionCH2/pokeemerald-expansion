@@ -81,11 +81,11 @@ int main(void)
     Place(1,12,10);
     Place(2,11,12);
     Place(3,12,12);
-    assert(StartEncounter(0,0,1,11,10));
-    assert(!StartEncounter(0,2,3,11,12));
-    assert(!StartEncounter(1,0,3,11,12));
-    assert(!StartEncounter(1,2,2,11,12));
-    assert(!ChallengeRival(2,&gObjectEvents[3]));
+    assert(StartEncounter(0,ENCOUNTER_FOOD,0,1,11,10));
+    assert(!StartEncounter(0,ENCOUNTER_FOOD,2,3,11,12));
+    assert(!StartEncounter(1,ENCOUNTER_BOUNDARY,0,3,11,12));
+    assert(!StartEncounter(1,ENCOUNTER_BOUNDARY,2,2,11,12));
+    assert(!ChallengeRival(2,&gObjectEvents[3],16,10));
     // A listener query and an observation reuse the same position view.
     // Attention can change while that view is still valid.
     sInTick=TRUE;
@@ -99,7 +99,12 @@ int main(void)
     assert(SocialFrame()->actors[2].x==original+1);
     gObjectEvents[3].currentCoords.x--;
     sWild.brains[2].noise=0;
+    // A stale social warning alone is not permission to attack. The dedicated
+    // production-cap test earns an actual second inward observation. Here the
+    // focus is two disjoint arenas in the ten-actor architecture fixture.
     sRelations.dense[2][3].wary=10;
+    assert(!ChallengeRival(2,&gObjectEvents[3],16,10));
+    assert(StartEncounter(1,ENCOUNTER_BOUNDARY,2,3,11,12));
     // Both fighters know members of the other arena. Neither may be
     // recruited as a helper while already committed.
     sRelations.dense[2][0].calm=FAMILIAR;
@@ -107,7 +112,7 @@ int main(void)
     sWild.phase=AtlasSchedule_Phase(2,ATLAS_ACTOR_ROSTER_CAPACITY);
     AtlasBehavior_Tick(&roster,longitude,10,NULL,NULL);
     assert(sDuel[1].active && sDuel[1].elapsed==1);
-    assert(!sRelations.dense[2][3].wary);
+    assert(sRelations.dense[2][3].wary);
     assert(AtlasField_Encounter(2)==&sDuel[1]);
     for (unsigned t=1;t<107;t++) AtlasBehavior_Tick(&roster,longitude,10,NULL,NULL);
     for (unsigned n=0;n<2;n++)
@@ -133,7 +138,7 @@ int main(void)
     assert(AtlasDuel_Health(&roster.slots[3].key).hp==9);
     assert(AtlasDuel_Intervene(11,12));
     assert(!sDuel[1].active && sDuel[0].active && sForage.active && !sForage.regroup && !sForage.wait);
-    assert(StartEncounter(1,2,3,11,12));
+    assert(StartEncounter(1,ENCOUNTER_BOUNDARY,2,3,11,12));
     // Remove the food. The independent fight keeps its own world anchor.
     flower=0;
     AdvanceEncounters(&roster,16,10);
@@ -145,14 +150,14 @@ int main(void)
     assert(sDuel[1].active && sDuel[1].elapsed==2);
     for (unsigned i=0;i<=4;i++) gObjectEvents[i].currentCoords.x--;
     flower=1;
-    assert(StartEncounter(0,0,1,11,10));
+    assert(StartEncounter(0,ENCOUNTER_FOOD,0,1,11,10));
     roster.slots[3].generation++;
     sWild.brains[3].generation++;
     assert(!AtlasField_Encounter(3));
     AdvanceEncounters(&roster,16,10);
     assert(sDuel[0].active && !sDuel[1].active);
     assert(sDuel[0].elapsed==1);
-    assert(StartEncounter(1,2,3,11,12));
+    assert(StartEncounter(1,ENCOUNTER_BOUNDARY,2,3,11,12));
     gAtlasWorldSeed++;
     AtlasBehavior_Tick(&roster,longitude,10,NULL,NULL);
     for (unsigned n=0;n<ENCOUNTERS;n++) assert(!sDuel[n].active);
@@ -165,7 +170,7 @@ int main(void)
     roster.slots[5].key.species=SPECIES_BARBOACH;
     gObjectEvents[5].facingDirection=DIR_SOUTH;
     gObjectEvents[6].facingDirection=DIR_NORTH;
-    assert(StartEncounter(1,4,5,14,10));
+    assert(StartEncounter(1,ENCOUNTER_BOUNDARY,4,5,14,10));
     bool fired=FALSE;
     for (unsigned tick=0;tick<150;tick++)
     {

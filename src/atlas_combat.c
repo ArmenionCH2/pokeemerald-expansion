@@ -39,14 +39,14 @@ bool AtlasCombat_CanWithdraw(struct ObjectEvent *a, int dx, int dy)
     return FALSE;
 }
 
-void AtlasCombat_Begin(struct AtlasDuel *duel, unsigned defender, unsigned challenger, int x, int y)
+void AtlasCombat_BeginContext(struct AtlasDuel *duel, enum AtlasEncounterKind kind, unsigned defender, unsigned challenger, int x, int y)
 {
     struct AtlasActorAdmissionRoster *r = AtlasActorRuntime_PeekRoster();
-    if (!r || defender>=ATLAS_ACTOR_ROSTER_CAPACITY || challenger>=ATLAS_ACTOR_ROSTER_CAPACITY
+    if (kind>ENCOUNTER_BOUNDARY || !r || defender>=ATLAS_ACTOR_ROSTER_CAPACITY || challenger>=ATLAS_ACTOR_ROSTER_CAPACITY
      || defender==challenger || r->slots[defender].key.layer!=r->slots[challenger].key.layer
      || !AtlasField_Bound(&r->slots[defender]) || !AtlasField_Bound(&r->slots[challenger])) return;
     unsigned slots[2] = {defender,challenger};
-    *duel = (struct AtlasDuel){.active=TRUE};
+    *duel = (struct AtlasDuel){.active=TRUE,.kind=kind};
     // The claimant initiates. A bold challenger answers sooner.
     duel->action[0]=(struct AtlasAction){.phase=DUEL_WARNING,.remaining=ATLAS_WARNING};
     duel->action[1]=(struct AtlasAction){.phase=DUEL_WARNING,
@@ -59,8 +59,14 @@ void AtlasCombat_Begin(struct AtlasDuel *duel, unsigned defender, unsigned chall
         duel->x[k] = a->currentCoords.x-x;
         duel->y[k] = a->currentCoords.y-y;
         AtlasIntent_Cancel(&AtlasField_Brain(i)->intent);
-        AtlasField_CallPeers(i,ATLAS_CALL_HELP,96);
+        if (kind==ENCOUNTER_FOOD) AtlasField_CallPeers(i,ATLAS_CALL_HELP,96);
     }
+}
+
+// Preserve the native five-argument food API used by existing game/debug callers.
+void AtlasCombat_Begin(struct AtlasDuel *duel,unsigned left,unsigned right,int x,int y)
+{
+    AtlasCombat_BeginContext(duel,ENCOUNTER_FOOD,left,right,x,y);
 }
 
 void AtlasCombat_ReleaseSupport(struct AtlasDuel *duel)
@@ -191,7 +197,7 @@ static bool Maneuver(struct AtlasDuel *duel, struct ObjectEvent **actors, unsign
         int clear = AtlasField_ClearLane(a->currentCoords.x+sx,a->currentCoords.y+sy,dx-sx,dy-sy,a,other);
         int score = AtlasTactics_Score((struct AtlasOption){dx-sx,dy-sy,d,clear},style,hp);
         if (score<=-1000) continue;
-        if (!dodge && clear && (style!=STYLE_CLOSE || Distance(dx-sx,dy-sy)==1)
+        if (duel->kind==ENCOUNTER_FOOD && !dodge && clear && (style!=STYLE_CLOSE || Distance(dx-sx,dy-sy)==1)
          && Flanker(duel, r,slot,rival,other,dx-sx,dy-sy)>=0)
             score+=16;
         // Cautious fighters prefer room to evade beside the firing lane.
@@ -260,7 +266,7 @@ static bool PlanAttack(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster 
     if (AtlasField_Brain(i)->temper==AR_STEADY && hp<=8 && rivalHP>=hp+3
      && reply->phase!=DUEL_WINDUP && AtlasCombat_CanWithdraw(a,(dx>0)-(dx<0),(dy>0)-(dy<0)))
     {
-        AtlasField_Withdraw(i,Toward(-dx,-dy),60,180);
+        AtlasField_Withdraw(i,Toward(-dx,-dy),60,duel->kind==ENCOUNTER_FOOD ? 180 : 0);
         AtlasField_CallPeers(i,ATLAS_CALL_RETREAT,60);
         AtlasField_Signal(i,FOLLOWER_EMOTION_UPSET);
         return FALSE;
@@ -578,7 +584,7 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
     if (!Distance(dx,dy) || Distance(dx,dy)>4) return FALSE;
     if (++duel->elapsed>900) return FALSE;
     unsigned slots[2]={duel->pair[0].slot,duel->pair[1].slot};
-    struct ObjectEvent *support=Supporter(duel, r,actors);
+    struct ObjectEvent *support=duel->kind==ENCOUNTER_FOOD ? Supporter(duel,r,actors) : NULL;
     if (support) AtlasDuel_Busy(&r->slots[duel->support.owner.slot].key);
     unsigned damage[2]={0}, supportDamage=0;
     bool ready[2]={FALSE,FALSE};

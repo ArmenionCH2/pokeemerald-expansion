@@ -3034,6 +3034,8 @@ static void aquaticTour(void)
 }
 
 #include "emulator_perception.inc"
+#include "emulator_territory.inc"
+static void territoryFixture(void);
 
 /* After the archived patrol route, seek actual opportunities for whichever
  * native slot has not heard/seen/escaped. A more autonomous individual is
@@ -3064,6 +3066,8 @@ static unsigned wildlifeExposureKeys(unsigned t,struct ActorView v,unsigned miss
 
 static void wildlifeTour(int large)
 {
+    if (!large && getenv("ATLAS_TERRITORY_FIXTURE")) { territoryFixture(); return; }
+    if (!large && getenv("ATLAS_TERRITORY_SURVEY")) { territorySurvey(); return; }
     if (!large && getenv("ATLAS_PERCEPTION_TOUR")) { perceptionTour(); return; }
     uint32_t wild=symbol("sWild");
     unsigned heard=0,seen=0,afraid=0,thought=0,expired=0,moved=0;
@@ -3782,6 +3786,7 @@ presentationReport:;
 #include "emulator_native_call.inc"
 #include "emulator_protection.inc"
 #include "emulator_duel.inc"
+#include "emulator_territory_fixture.inc"
 #include "emulator_rally.inc"
 #include "emulator_map.inc"
 #include "emulator_habitat.inc"

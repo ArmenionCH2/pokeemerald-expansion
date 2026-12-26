@@ -45,6 +45,7 @@ bool AtlasCombat_Contains(struct AtlasDuel *duel, unsigned i);
 bool AtlasCombat_Supporting(struct AtlasDuel *duel, unsigned i);
 bool AtlasCombat_CanWithdraw(struct ObjectEvent *a, int dx, int dy);
 void AtlasCombat_Begin(struct AtlasDuel *duel, unsigned defender, unsigned challenger, int x, int y);
+void AtlasCombat_BeginContext(struct AtlasDuel *duel, enum AtlasEncounterKind kind, unsigned defender, unsigned challenger, int x, int y);
 void AtlasCombat_ReleaseSupport(struct AtlasDuel *duel);
 void AtlasCombat_End(struct AtlasDuel *duel);
 bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster *r, int x, int y);

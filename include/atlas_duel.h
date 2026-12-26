@@ -23,11 +23,15 @@ struct AtlasSupport
     u8 active, side, lost, escort;
 };
 
+enum AtlasEncounterKind { ENCOUNTER_FOOD, ENCOUNTER_BOUNDARY };
+enum AtlasNotice { NOTICE_NONE, NOTICE_OPEN, NOTICE_SPENT };
+
 struct AtlasDuel
 {
     struct AtlasActorHandle pair[2];
     s8 x[2], y[2]; // Locked tile offsets from the contested world patch.
-    u8 active;
+    // These three bytes were ARM ABI padding; no new live/save allocation.
+    u8 active, kind, notice, noticeTicks;
     struct AtlasAction action[2];
     u8 priority;
     u16 elapsed;
