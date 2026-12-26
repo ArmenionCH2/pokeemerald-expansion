@@ -1,6 +1,7 @@
 // Source-backed tactical decisions with exactly three ordinary actor slots.
 // Native animation/coordinates remain the emulator's separate responsibility.
 #include "behavior_fixture.h"
+#include <stdlib.h>
 #define D sDuel[0]
 static void setup(u16 aSpecies,u16 bSpecies,unsigned gap,unsigned temper)
 {
@@ -149,8 +150,66 @@ static void footworkContract(void)
     }
     printf("PASS %u cardinal approaches/opposed actual strafe gaits, %u perception/terrain/timing vetoes, late collision and cancelled ownership\n",lanes,blocks);
 }
+static void learnedContract(void)
+{
+    const u16 species[]={SPECIES_MAREEP,SPECIES_TORKOAL,SPECIES_CHIKORITA};
+    const enum AtlasMove moves[]={FIELD_THUNDER_SHOCK,FIELD_EMBER,FIELD_RAZOR_LEAF};
+    const enum AtlasStyle styles[]={STYLE_SPARK,STYLE_EMBER,STYLE_LEAF};
+    const unsigned radii[]={2,3,3},wind[]={40,54,46},counters[]={38,44,40},rest[]={50,36,52};
+    unsigned launches=0,blocked=0,trajectories=0;
+    for(unsigned i=0;i<3;i++) {
+        const enum AtlasMove m=moves[i]; const struct AtlasMoveProfile *p=AtlasTactics_Profile(m);
+        assert(p->reach==radii[i] && p->windup==wind[i] && p->counter==counters[i] && p->recovery==rest[i]);
+        assert(AtlasTactics_Attack(styles[i],1)==FIELD_TACKLE);
+        for(int x=-4;x<=4;x++)for(int y=-4;y<=4;y++)
+            assert(!!AtlasTactics_InReach(styles[i],x,y)==((!x!=!y) && abs(x)+abs(y)<=(int)radii[i]));
+        for(int axis=1;axis<=4;axis++)for(unsigned t=1;t<=wind[i];t++) {
+            struct AtlasAction a={.phase=DUEL_WINDUP,.move=m,.remaining=t,.aimX=radii[i]*sX[axis],.aimY=radii[i]*sY[axis]};
+            int x,y;unsigned img;AtlasMotion_Shot(&a,&x,&y,&img);
+            if(t>16 || t==1) {assert(x==16*a.aimX && y==16*a.aimY);}
+            if(t>16)assert(img==ATLAS_FX_AIM || img==ATLAS_FX_FOCUS);
+            else {
+                assert(img>=ATLAS_FX_BOLT_A+2*i && img<=ATLAS_FX_BOLT_B+2*i);
+                assert(abs(x)<=16*(int)radii[i]+4 && abs(y)<=16*(int)radii[i]+4);
+            }
+            trajectories++;
+        }
+        for(unsigned gap=2;gap<=radii[i];gap++) {
+            for(unsigned scenario=0;scenario<5;scenario++) {
+                setup(species[i],SPECIES_ZIGZAGOON,gap,AR_STEADY);
+                memset(landEvents,0,sizeof landEvents);
+                D.action[0].steps=3; // bounded reposition allowance already spent
+                D.action[1].remaining=150;
+                assert(plan(0) && D.action[0].phase==DUEL_WINDUP && D.action[0].move==m);
+                assert(D.action[0].remaining==wind[i] && D.action[0].aimX==(int)gap && !D.action[0].aimY);
+                D.action[0].remaining=1; // isolate ordinary final-tick ownership/geometry
+                if(scenario==1){D.action[0].lead=DIR_SOUTH;D.action[0].aimY=1;}
+                if(scenario==2)D.action[0].missed=1;
+                if(scenario==3){gObjectEvents[3].currentCoords.x=11;gObjectEvents[3].currentCoords.y=10;}
+                if(scenario==4){roster.slots[1].generation++;sWild.brains[1].generation++;}
+                bool result=AtlasCombat_TickAt(&D,&roster,10,10);
+                unsigned delta=12-AtlasDuel_Health(&roster.slots[1].key).hp;
+                assert((scenario<3)==result || (!result && scenario==0 && delta==4));
+                assert(delta==(scenario==0?AtlasTactics_Damage(m,gap,0):0));
+                assert(landEvents[ATLAS_LAND_CONTACT]==(scenario==0));
+                assert(landEvents[AtlasMotion_MissKind(m)]==(scenario==1));
+                assert(AtlasDuel_Health(&roster.slots[2].key).hp==12);
+                if(scenario<3)launches++;else blocked++;
+            }
+        }
+    }
+    setup(SPECIES_MAREEP,SPECIES_GEODUDE,2,AR_STEADY);D.action[0].steps=3;
+    assert(!plan(0)); // no electric attack into a Ground-type
+    direct(0,1);D.action[0].move=FIELD_THUNDER_SHOCK;tick();
+    assert(D.action[0].missed && AtlasDuel_Health(&roster.slots[1].key).hp==12);
+    assert(AtlasTactics_LearnedStyle(KNOWS_SPARK|KNOWS_LEAF,2)==STYLE_SPARK);
+    assert(AtlasTactics_LearnedStyle(KNOWS_SPARK|KNOWS_LEAF,3)==STYLE_LEAF);
+    assert(AtlasTactics_LearnedStyle(0,3)==STYLE_CLOSE);
+    printf("PASS learned moves: %u rendered motion samples; %u hit, sidestep and cancelled releases; %u blocked/stale-life rejections, Ground immunity and untouched bystander\n",trajectories,launches,blocked);
+}
 int main(void)
 {
+    learnedContract();
     motionContract();
     footworkContract();
     // Every candidate is bounded to four steps from the dispute. Only an

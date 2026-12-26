@@ -24,6 +24,13 @@ relationships to populate a scene. See [mixed-species cooperation](WILDLIFE_PLAN
 
 
 
+## Next wildlife playtest
+
+[Learned overworld attacks and their six native tests](WILDLIFE_PLAN.md#learned-moves-in-field-encounters)
+are implemented for 62 of the active 500 residents. Next, follow eligible
+residents in unmodified habitats and record what actually triggers a fight
+or lets it end peacefully. Do not tune aggression from staged encounter counts.
+
 ## Ecological ranges
 
 The active selector now combines stable evolutionary family geography,

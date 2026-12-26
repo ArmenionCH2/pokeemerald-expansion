@@ -20,7 +20,7 @@ struct AtlasSupport
     struct AtlasActorHandle owner;
     struct AtlasAction action;
     s8 x, y;
-    u8 active, side, lost, escort;
+    u8 active, side, lost, escort, learned; // last byte uses ARM padding
 };
 
 enum AtlasEncounterKind { ENCOUNTER_FOOD, ENCOUNTER_BOUNDARY };
@@ -33,7 +33,7 @@ struct AtlasDuel
     // These three bytes were ARM ABI padding; no new live/save allocation.
     u8 active, kind, notice, noticeTicks;
     struct AtlasAction action[2];
-    u8 priority;
+    u8 priority, learnedPair; // two 3-bit learned masks in one ARM padding byte
     u16 elapsed;
     u16 dodgeCooldown[2];
     u8 lastDodge[2];

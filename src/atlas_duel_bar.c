@@ -69,6 +69,42 @@ static const u32 sPixels[][16] =
     // hitFar: authored 16x8 effect; low nibble is the leftmost pixel.
     {0x00000000,0x90000030,0x00006000,0x00300000,0x00003000,0x00000600,0x03000000,0x00000000,
      0x00000000,0x00300000,0x00030000,0x00000030,0x00006000,0x00000000,0x00000300,0x00000000},
+    // bolt A
+    {0x30000000,0x93000000,0x39300000,0x99930000,0x33000000,0x00000000,0x30000000,0x03000000,
+     0x00000003,0x00000039,0x00000000,0x00003399,0x00000393,0x00000093,0x00000003,0x00000000},
+    // bolt B
+    {0x00000000,0x30000000,0x93000000,0x99300000,0x00330000,0x00000000,0x30000000,0x03000000,
+     0x00000003,0x00000009,0x00000003,0x00000399,0x00000393,0x00000093,0x00000003,0x00000000},
+    // cinder A
+    {0x60000000,0x00000000,0x00600000,0x36000000,0x93360000,0x93600000,0x36000000,0x60000000,
+     0x00000006,0x00000063,0x00000693,0x00006393,0x00063939,0x00063339,0x00006333,0x00000006},
+    // cinder B
+    {0x06000000,0x60000000,0x30600000,0x36000000,0x33060000,0x93600000,0x36000000,0x60000000,
+     0x00000000,0x00000600,0x00000066,0x00000639,0x00006399,0x00063399,0x00006333,0x00000066},
+    // leaf face
+    {0x00000000,0x00000000,0xb0000000,0x4cb00000,0x944b0000,0x494cb000,0xbbc4cb00,0x0000bb00,
+     0x00bb0000,0x00b44cb0,0x00b4444c,0x000bc494,0x0000bc49,0x00000bbc,0x00000000,0x00000000},
+    // leaf edge
+    {0x00000000,0x00000000,0x00000000,0xb0000000,0x9cb00000,0xb44b0000,0x000bb000,0x00000000,
+     0x00000000,0x000bb000,0x000b44b0,0x0000b49c,0x000000b4,0x00000000,0x00000000,0x00000000},
+    // static near
+    {0x00300000,0x03900000,0x03000000,0x30003000,0x93330000,0x33000000,0x00300000,0x00030000,
+     0x00300000,0x00330000,0x00003000,0x00000339,0x00033339,0x00000030,0x00003900,0x00003000},
+    // static far
+    {0x00030000,0x00003000,0x00000000,0x00000300,0x00000000,0x00000000,0x00090000,0x00030000,
+     0x00030000,0x00090000,0x00000000,0x00300000,0x00000000,0x00000000,0x00003000,0x00030000},
+    // ash near
+    {0x06000000,0x00060000,0x30600000,0x600d0000,0x36000000,0x60060000,0x00d00000,0x00000000,
+     0x00000000,0x00060003,0x00000066,0x00060636,0x00000063,0x00000606,0x000000d0,0x00000000},
+    // ash far
+    {0x00060000,0x00000000,0x0d000000,0x00000000,0x00006000,0x00000000,0x00d00000,0x00000000,
+     0x00000000,0x00000600,0x00000000,0x006000d0,0x00000000,0x000d0000,0x00000600,0x00000000},
+    // leaf chips near
+    {0x00b00000,0x04cb0000,0x0bc00000,0xb0000000,0x4cb00000,0x0b4b0000,0x00bb0000,0x00000000,
+     0x000b0000,0x000bcb00,0x00000cb0,0x0000000b,0x000b4b00,0x0000cb00,0x00000000,0x00000000},
+    // leaf chips far
+    {0x00bc0000,0x000b0000,0x00000000,0x00000000,0x00000b00,0x00000000,0x00b00000,0x00c00000,
+     0x000b0000,0x000c0000,0x00000000,0x00b00000,0x00000000,0x00bc0000,0x00000000,0x00000000},
 };
 #define FRAME(n) obj_frame_tiles(sPixels[n])
 static const struct SpriteFrameImage sFrames[] =
@@ -79,6 +115,7 @@ static const struct SpriteFrameImage sFrames[] =
     FRAME(19), FRAME(20), FRAME(21), FRAME(22), FRAME(23), FRAME(24),
     FRAME(25), FRAME(26), FRAME(27), FRAME(28), FRAME(29), FRAME(30),
     FRAME(31),FRAME(32),FRAME(33),FRAME(34),FRAME(35),FRAME(36),FRAME(37),FRAME(38),FRAME(39),FRAME(40),
+    FRAME(41),FRAME(42),FRAME(43),FRAME(44),FRAME(45),FRAME(46),FRAME(47),FRAME(48),FRAME(49),FRAME(50),FRAME(51),FRAME(52),
 };
 static const u16 sColors[16] = {0,RGB(3,4,6),RGB(16,17,19),RGB(31,25,4),RGB(6,29,11),RGB(6,7,9),
     RGB(31,9,4),RGB(3,18,31),RGB(18,29,31),RGB(31,31,31),RGB(28,20,11),
@@ -187,8 +224,8 @@ static void SpriteCB_AtlasCrop(struct Sprite *sprite)
 
 static void SpriteCB_AtlasLanding(struct Sprite *sprite)
 {
-    unsigned packed=(u16)sprite->data[0],slot=packed&255,age=packed>>10;
-    unsigned kind=(packed>>8)&3;
+    unsigned packed=(u16)sprite->data[0],slot=packed&255,age=packed>>11;
+    unsigned kind=(packed>>8)&7;
     u32 gen=(u16)sprite->data[1]|((u32)(u16)sprite->data[2]<<16);
     struct ObjectEvent *owner=AtlasBehavior_Owner(slot,gen);
     if (!owner || !AtlasWorld_IsActive() || AtlasWorld_InCave() || age>=10)
@@ -218,7 +255,7 @@ static void SpriteCB_AtlasLanding(struct Sprite *sprite)
             sprite->data[3]=frame;
         }
     }
-    sprite->data[0]+=1<<10;
+    sprite->data[0]+=1<<11;
 }
 
 void AtlasDuel_HideLayerOverlays(void)
@@ -293,7 +330,7 @@ void AtlasCrop_Update(s32 px, s32 py)
 void AtlasDuel_ShowLanding(unsigned slot,u32 gen,const struct AtlasAction *a,unsigned kind)
 {
     struct ObjectEvent *owner=AtlasBehavior_Owner(slot,gen);
-    if(!owner || kind>ATLAS_LAND_CONTACT || !AtlasWorld_IsActive() || AtlasWorld_InCave())return;
+    if(!owner || kind>=ATLAS_LAND_COUNT || !AtlasWorld_IsActive() || AtlasWorld_InCave())return;
     struct Sprite *sprite=ShowOverlay(slot,gen,SpriteCB_AtlasShot);
     if(!sprite)return;
     s32 x,y;

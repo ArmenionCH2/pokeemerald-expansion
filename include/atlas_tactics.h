@@ -1,8 +1,14 @@
 #ifndef GUARD_ATLAS_TACTICS_H
 #define GUARD_ATLAS_TACTICS_H
 
-enum AtlasStyle { STYLE_CLOSE, STYLE_WATER, STYLE_ROCK };
-enum AtlasMove { FIELD_TACKLE, FIELD_WATER_GUN, FIELD_ROCK_THROW };
+enum AtlasStyle { STYLE_CLOSE, STYLE_WATER, STYLE_ROCK, STYLE_SPARK, STYLE_EMBER, STYLE_LEAF };
+enum AtlasMove { FIELD_TACKLE, FIELD_WATER_GUN, FIELD_ROCK_THROW, FIELD_THUNDER_SHOCK, FIELD_EMBER, FIELD_RAZOR_LEAF, FIELD_MOVE_COUNT };
+
+enum AtlasLearnedBit { KNOWS_SPARK=1, KNOWS_EMBER=2, KNOWS_LEAF=4 };
+struct AtlasMoveProfile { unsigned char reach, windup, counter, recovery, nearHit, farHit; };
+const struct AtlasMoveProfile *AtlasTactics_Profile(enum AtlasMove move);
+enum AtlasStyle AtlasTactics_LearnedStyle(unsigned mask,unsigned distance);
+unsigned AtlasTactics_Windup(enum AtlasMove move,int committed,int running,int counter);
 
 struct AtlasOption
 {

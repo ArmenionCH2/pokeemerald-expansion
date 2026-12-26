@@ -59,10 +59,17 @@ struct FollowerMessagePool { int unused; };
 u32 gAtlasWorldSeed;
 static int emote[ATLAS_ACTOR_ROSTER_CAPACITY];
 void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood) { emote[slot] = mood + 1; }
-static unsigned landEvents[3];
+// Native compiled learnsets are verified separately on ARM. These stand-ins
+// keep the pure field tests independent of the full species table.
+unsigned AtlasField_LearnedMoves(u16 s) {
+    return s==SPECIES_MAREEP || s==SPECIES_PIKACHU?KNOWS_SPARK:s==SPECIES_TORKOAL?KNOWS_EMBER:
+        s==SPECIES_CHIKORITA?KNOWS_LEAF:0;
+}
+bool8 AtlasField_MoveAffects(enum AtlasMove m,u16 s) {return m!=FIELD_THUNDER_SHOCK || s!=SPECIES_GEODUDE;}
+static unsigned landEvents[ATLAS_LAND_COUNT];
 void AtlasDuel_ShowLanding(unsigned slot,u32 gen,const struct AtlasAction *a,unsigned kind)
 {
-    assert(kind<3 && AtlasBehavior_Owner(slot,gen)); landEvents[kind]++;
+    assert(kind<ATLAS_LAND_COUNT && AtlasBehavior_Owner(slot,gen)); landEvents[kind]++;
 }
 void AtlasDuel_ShowShot(unsigned slot, u32 generation) {}
 void AtlasDuel_ShowBar(unsigned slot, u32 generation) {}

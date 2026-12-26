@@ -13,6 +13,8 @@
 #define SIZE(type, expected) \
     _Static_assert(sizeof(struct type) == expected, #type " ABI drift")
 
+SIZE(LevelUpMove, 4);
+OFFSET(LevelUpMove, level, 2);
 SIZE(AtlasActorAdmissionSlot, 28);
 OFFSET(AtlasActorAdmissionSlot, generation, 16);
 OFFSET(AtlasActorAdmissionSlot, binding, 20);
@@ -62,12 +64,14 @@ OFFSET(AtlasDuel, kind, 21);
 OFFSET(AtlasDuel, notice, 22);
 OFFSET(AtlasDuel, noticeTicks, 23);
 OFFSET(AtlasDuel, action, 24);
+OFFSET(AtlasDuel, learnedPair, 49);
 OFFSET(AtlasDuel, elapsed, 50);
 OFFSET(AtlasDuel, dodgeCooldown, 52);
 OFFSET(AtlasDuel, support, 60);
 OFFSET(AtlasSupport, action, 8);
 OFFSET(AtlasSupport, active, 22);
 OFFSET(AtlasSupport, side, 23);
+OFFSET(AtlasSupport, learned, 26);
 _Static_assert(DUEL_GUARD != DUEL_BLOCK, "Guard and block are distinct phases");
 
 /* Exported v3 journal byte layout observed by map-revamp native tour. */

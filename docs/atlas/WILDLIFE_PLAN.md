@@ -75,6 +75,77 @@ Linker delta: +1,128 ROM bytes with identical EWRAM (261,112 B;
 1,032 B free) and IWRAM (27,296 B). The confidence nibble reuses the old
 per-visible-resident emotion byte; there are no new saved fields.
 
+### Learned moves in field encounters
+
+**What you can see.** Once a disagreement has already become an encounter,
+a qualifying Mareep can stop two tiles from its rival and send a yellow
+Thunder Shock across the lane. A Torkoal can lob a flickering Ember; a
+Chikorita can move outward before flicking a spinning Razor Leaf. The ring
+marks a tile, not a guaranteed hit. A rival that leaves the tile can watch
+the sparks, ash or leaf chips scatter where it stood. A real hit instead
+gets the existing contact flash and wound. These moves do not start fights
+or give everyone within eyesight a reason to join.
+
+| Field move | Clear cardinal range | Tell / counter | Recovery | Damage at 2 / 3 tiles |
+| --- | --- | --- | --- | --- |
+| Thunder Shock | 2 | 40 / 38 ticks | 50 | 3 / out of reach |
+| Ember | 2–3 | 54 / 44 | 36 | 3 / 2 |
+| Razor Leaf | 2–3 | 46 / 40 | 52 | 2 / 4 |
+
+The electric pulse holds at its caster and jumps, the cinder follows a
+small arc, and the leaf turns edge-on and flutters through its own lane.
+Razor Leaf favors distance. The pulse won't target or wound a Ground type,
+including a Ground-type helper stepping in. At contact all can use the
+existing Tackle. Healthy fast contact fighters keep their old running
+approach, but can use a learned shot when movement leaves a clear opening.
+Recovery and action commitment are the present costs, not an invented PP
+or stamina meter. There is no terrain ignition, chaining, burn, paralysis,
+critical-hit roll or full type chart; the harmless flutter is not an area
+attack.
+
+**Source of eligibility.** [The adapter](../../src/atlas_field_repertoire.c)
+reads the configured native species/form level-up learnset on joining the
+encounter. It considers the first 32 entries and only moves learned by
+level 12; this is an eligibility convention for a wild resident without a
+party level, not a fabricated level or a copy of the trainer's party.
+The masks stay in spare bytes of the existing 96-byte encounter and its
+helper. No per-frame learnset scan, larger roster, new sprite slot/palette,
+save field or generation change. Each two-tile art frame replaces the
+previous one in the same native OBJ. Exact-life and legal-lane checks,
+normal native walking, withdrawal, bystander protection and the existing
+food/territory triggers still own outcomes.
+
+**Verification.** On the 500-species compiled roster, 62 residents qualify
+(19 Thunder Shock, 23 Ember, 20 Razor Leaf); the complete native learnsets
+agreed with the bounded lookup for every resident. The worst sampled cold
+lookup cost 1,566 emulated ARM cycles; this is not a whole-frame budget.
+
+Six controlled mGBA encounters used ordinary post-start AI and real native
+movement, sprites and wounds. Bidoof sidestepped all three techniques.
+In separate same-species trials, the observed Mareep landed two Thunder
+Shocks, Torkoal three Embers and Chikorita one Razor Leaf. All six trials
+showed the corresponding flight and miss/landing art in hardware OBJ VRAM;
+the third resident retained 12/12 HP. The test substitutes habitat pools,
+places the actors around a genuine flower, then starts the encounter:
+**this is not a measurement of how often these events occur in the wild.**
+
+To replay on an ARM build, run
+`python3 dev_scripts/test_atlas_emulator.py --tour thunder-shock-controlled`
+(and substitute `ember-controlled` or `razor-leaf-controlled`). Repeat each
+with `--field-mirror` for two casters. The original tactics, Water Gun,
+close-footwork/peer-witness and perception tours also passed. Twenty-two
+focused ASan/UBSan host suites passed, including blocked lanes, stale
+targets, Ground immunity, damage by range, old trajectories and misses.
+A pre-change cartridge save cold-loaded on both ROMs with identical
+terrain, position, seed and 1,456-byte atlas journal.
+
+In matched soundtrack-free QA links: EWRAM 261,228/262,144 (916 free),
+IWRAM 28,760/32,768 (4,008 free), ROM 16,038,944 → 16,040,832 bytes
+(+1,888). This is not a production soundtrack size or a physical GBA test.
+**Next:** watch unmodified habitat pools at ordinary speed and journal a
+witnessed contrasting interaction or disengagement. Don't increase
+aggression merely to make a new move appear.
+
 ### Wide-field individual awareness (surface and underwater)
 
 A clear **30-tile radius measured from the observer**, not the trainer or camera,
@@ -586,7 +657,7 @@ permission against a different life. Wary memory delays repeatedly warning
 the same stranger even if the slot is reused.
 
 When the conditions hold, the normal combat controller chooses positioning or
-a move (Tackle, Water Gun or Rock Throw according to combat style), shows its
+a field move (a baseline action or a reviewed learned move), shows its
 windup, and rechecks sight, collision, target identity and room to withdraw at
 release. A miss is allowed. Fear, injury, losing the target, leaving home,
 a changed native identity, player intervention, or a 180-tick territorial
@@ -681,9 +752,9 @@ A fighter can abandon a slower windup to sidestep but will finish an equally fas
 
 [Position scoring](../../src/atlas_tactics.c) considers staying and the four neighboring tiles. Each attacker can take up to three steps, staying within four tiles of the flower and its opponent. A fighter with only Tackle (3 HP) seeks contact; Water Gun and Rock Throw can fire down clear cardinal lanes at two or three tiles. A healthy shooter can hold either distance instead of pacing toward one ideal square. A currently closing rival, low HP (9 or less) or timid temperament favors the outside of the band. A bold Water Gun user can press a weakened rival at two tiles if it is not advancing. All can Tackle at contact. These are prototype **move repertoires**, not scripts that lock an individual into running away or charging. They are independent of party move lists.
 
-- All twelve aquatic residents, Azurill, Azumarill, Wingull, Wooper, Quagsire, Pelipper, Corsola and Wailord use Water Gun for 3 HP at two tiles or 2 HP at three.
+- The aquatic-style fallback plus Azurill, Azumarill, Wingull, Wooper, Quagsire, Pelipper, Corsola and Wailord use Water Gun for 3 HP at two tiles or 2 HP at three.
 - Geodude, Aron, Roggenrola, Nosepass and Dwebble throw rocks for 4 HP. A bold thrower at 9 HP or below uses a 72-tick throw for 10 HP only when the rival is not aiming and has more than 38 ticks of dodge cooldown left. This keeps the dodge unavailable through the reaction check. Otherwise the thrower probes with an ordinary rock.
-- Other species use Tackle. Ordinary attacks wind up for 48 ticks.
+- Without a reviewed learned move, other species use Tackle. The original ordinary attacks wind up for 48 ticks; see the [learned move table](#learned-moves-in-field-encounters) for the new timings.
 
 When a rival has at least 12 ticks of stagger or recovery from a miss left, a fighter with a clear attack lane takes the shot immediately instead of moving toward its preferred range. Ordinary counters wind up for 40 ticks. A committed throw still requires the full 72 ticks.
 

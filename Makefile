@@ -479,6 +479,12 @@ $(C_BUILDDIR)/atlas_behavior.o: $(C_SUBDIR)/atlas_behavior.c include/atlas_water
 $(C_BUILDDIR)/atlas_group.o: $(C_SUBDIR)/atlas_group.c include/atlas_cooperation_pairs.def
 $(C_BUILDDIR)/atlas_field_native.o: $(C_SUBDIR)/atlas_field_native.c include/atlas_water_species.def include/atlas_water_species_active.def
 $(C_BUILDDIR)/atlas_combat.o: $(C_SUBDIR)/atlas_combat.c include/atlas_water_species.def include/atlas_water_species_active.def
+# scaninc skips the transitive .d file on aquatic X-macro .def includes.
+# Keep the owner of the visible shot callback in sync with the planner:
+# without this, an incremental build can render a learned move as Water Gun.
+$(C_BUILDDIR)/atlas_behavior.o $(C_BUILDDIR)/atlas_combat.o $(C_BUILDDIR)/atlas_duel_bar.o: include/atlas_combat_motion.h include/atlas_tactics.h include/atlas_duel.h
+$(C_BUILDDIR)/atlas_combat.o $(C_BUILDDIR)/atlas_field_repertoire.o: include/atlas_field_repertoire.h
+
 # Inline world habitat classification must relink both native birth callers
 # when its header (or shared geography contract) changes. scaninc may fail
 # on nested .def inputs; keep these dependencies explicit.

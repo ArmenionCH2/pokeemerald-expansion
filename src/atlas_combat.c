@@ -5,6 +5,7 @@
 #include "atlas_duel.h"
 #include "atlas_combat_motion.h"
 #include "atlas_calls.h"
+#include "atlas_field_repertoire.h"
 #include "atlas_plan.h"
 #include "data.h"
 #include "follower_helper.h"
@@ -57,6 +58,7 @@ void AtlasCombat_BeginContext(struct AtlasDuel *duel, enum AtlasEncounterKind ki
         unsigned i = slots[k];
         struct ObjectEvent *a = AtlasField_Bound(&r->slots[i]);
         duel->pair[k] = (struct AtlasActorHandle){.slot=i,.generation=r->slots[i].generation};
+        duel->learnedPair|=AtlasField_LearnedMoves(r->slots[i].key.species)<<(4*k);
         duel->x[k] = a->currentCoords.x-x;
         duel->y[k] = a->currentCoords.y-y;
         AtlasIntent_Cancel(&AtlasField_Brain(i)->intent);
@@ -131,6 +133,25 @@ static enum AtlasStyle Style(u16 species)
     default:
         return STYLE_CLOSE;
     }
+}
+
+// Quick, healthy native contact fighters retain their running approach. They
+// may still cast if a ranged opening survives the usual movement arbitration.
+static enum AtlasStyle BattleStyle(unsigned learned,u16 species,u16 rival,
+                                   unsigned distance,unsigned hp,bool locomotion)
+{
+    enum AtlasStyle base=Style(species);
+    if (!learned || (locomotion && hp>=10 && GetSpeciesBaseSpeed(species)>=85))
+        return base;
+    if ((learned&KNOWS_SPARK) && !AtlasField_MoveAffects(FIELD_THUNDER_SHOCK,rival))
+        learned&=~KNOWS_SPARK;
+    enum AtlasStyle extra=AtlasTactics_LearnedStyle(learned,distance);
+    return extra!=STYLE_CLOSE?extra:base;
+}
+
+static unsigned PairLearned(const struct AtlasDuel *d,unsigned k)
+{
+    return (d->learnedPair>>(4*k))&7;
 }
 
 // A lead occupies the strip between two parallel lanes. Check both
@@ -258,11 +279,16 @@ static bool Footwork(struct AtlasDuel *d,struct AtlasActorAdmissionRoster *r,
     struct ObjectEvent *a=actors[k], *b=actors[k^1];
     int dx=b->currentCoords.x-a->currentCoords.x,dy=b->currentCoords.y-a->currentCoords.y;
     if (!AtlasField_Sees(a,dx,dy)) return FALSE;
-    enum AtlasStyle style=Style(key->species);
-    int start=Distance(dx,dy), desired=style==STYLE_CLOSE ? 1 : hp<10 ? 3 : 2;
+    int start=Distance(dx,dy);
+    enum AtlasStyle style=BattleStyle(PairLearned(d,k),key->species,r->slots[d->pair[k^1].slot].key.species,start,hp,TRUE);
+    struct AtlasRangeBand band=AtlasTactics_Range(style,hp,FALSE,FALSE,FALSE);
+    int desired=band.near;
+    const struct AtlasActorSpawnKey *otherKey=&r->slots[d->pair[k^1].slot].key;
+    enum AtlasStyle otherStyle=BattleStyle(PairLearned(d,k^1),otherKey->species,key->species,
+                                          start,AtlasDuel_Health(otherKey).hp,TRUE);
     // Toe-to-toe contact fighters already have their short opening; do not
     // orbit just to look busy while trading close attacks.
-    if(start==1 && style==STYLE_CLOSE && Style(r->slots[d->pair[k^1].slot].key.species)==STYLE_CLOSE
+    if(start==1 && style==STYLE_CLOSE && otherStyle==STYLE_CLOSE
      && (!quick || AtlasField_Brain(i)->temper==AR_BOLD)) return FALSE;
     int hand=((key->worldX ^ key->worldY ^ key->species)&1)?1:-1;
     int best=-1000; unsigned choice=0,options=0;
@@ -280,7 +306,7 @@ static bool Footwork(struct AtlasDuel *d,struct AtlasActorAdmissionRoster *r,
         // First beat changes angle; second cuts into a real attack lane.
         // A boxed-in battler should brace rather than pace one tile back/forth.
         bool markLane=warning && !beat && style==STYLE_CLOSE && start>=2
-            && Style(r->slots[d->pair[k^1].slot].key.species)!=STYLE_CLOSE
+            && otherStyle!=STYLE_CLOSE
             && dist>=2 && dist<=3 && AtlasField_ClearLane(a->currentCoords.x+sx,a->currentCoords.y+sy,xo,yo,a,b);
         int score=(beat?8:2)*tangent - 5*error + (lane?(beat?1:14):0)+(markLane?32:0);
         if (start>desired+1) score-=8*dist;
@@ -306,7 +332,7 @@ static struct ObjectEvent *ExposedSupport(struct AtlasDuel *duel, struct ObjectE
     if (!peer || peer->singleMovementActive) return NULL;
     int dx=peer->currentCoords.x-a->currentCoords.x;
     int dy=peer->currentCoords.y-a->currentCoords.y;
-    if ((style==STYLE_CLOSE && Distance(dx,dy)!=1) || !AtlasField_Sees(a,dx,dy)
+    if (!AtlasTactics_InReach(style,dx,dy) || !AtlasField_Sees(a,dx,dy)
      || !AtlasField_ClearLane(a->currentCoords.x,a->currentCoords.y,dx,dy,a,peer)
      || !AtlasCombat_CanWithdraw(peer,(dx<0)-(dx>0),(dy<0)-(dy>0))) return NULL;
     return peer;
@@ -318,13 +344,15 @@ static bool PlanAttack(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster 
     unsigned i=duel->pair[k].slot;
     struct ObjectEvent *a=actors[k], *other=actors[k^1];
     const struct AtlasActorSpawnKey *key=&r->slots[i].key;
-    enum AtlasStyle style=Style(key->species);
     unsigned hp=AtlasDuel_Health(key).hp;
     unsigned victim=k^1;
     const struct AtlasAction *reply=&duel->action[victim];
     int dx=other->currentCoords.x-a->currentCoords.x;
     int dy=other->currentCoords.y-a->currentCoords.y;
     unsigned distance=Distance(dx,dy);
+    u16 targetSpecies=r->slots[duel->pair[victim].slot].key.species;
+    unsigned learned=PairLearned(duel,k);
+    enum AtlasStyle style=BattleStyle(learned,key->species,targetSpecies,distance,hp,TRUE);
     // A cautious loser yields the food when safe to leave. Never cancel a
     // live attack by surrendering, or abandon an equally wounded rival.
     unsigned rivalHP=AtlasDuel_Health(&r->slots[duel->pair[victim].slot].key).hp;
@@ -348,6 +376,8 @@ static bool PlanAttack(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster 
         dx=peer->currentCoords.x-a->currentCoords.x;
         dy=peer->currentCoords.y-a->currentCoords.y;
         distance=Distance(dx,dy);
+        targetSpecies=r->slots[duel->support.owner.slot].key.species;
+        style=BattleStyle(learned,key->species,targetSpecies,distance,hp,FALSE);
     }
     // Punish a visible whiff or stagger before giving up a clear lane.
     bool opening=reply->remaining>=12 && (reply->phase==DUEL_STAGGER
@@ -361,6 +391,7 @@ static bool PlanAttack(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster 
         act->remaining=GetSpeciesBaseSpeed(key->species)>=55 && hp>=10 ? 11 : 18;
         return TRUE;
     }
+    style=BattleStyle(learned,key->species,targetSpecies,distance,hp,FALSE);
     if (!AtlasTactics_InReach(style,dx,dy)
      || !AtlasField_ClearLane(a->currentCoords.x,a->currentCoords.y,dx,dy,a,other)) return FALSE;
     act->move=AtlasTactics_Attack(style,distance);
@@ -385,8 +416,7 @@ static bool PlanAttack(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster 
     // planted lunge. A standing trade or an injured body cannot borrow it.
     bool runningStrike=act->move==FIELD_TACKLE && act->steps
         && GetSpeciesBaseSpeed(key->species)>=55 && hp>=10;
-    act->remaining=act->committed ? 72 : runningStrike ? (counter ? 20 : 24)
-        : counter ? 40 : ATLAS_WINDUP;
+    act->remaining=AtlasTactics_Windup(act->move,act->committed,runningStrike,counter);
     if (!peer) AtlasField_CallPeers(i,ATLAS_CALL_STRIKE,act->remaining);
     if (act->move!=FIELD_TACKLE)
     {
@@ -434,6 +464,7 @@ static struct ObjectEvent *Supporter(struct AtlasDuel *duel, struct AtlasActorAd
             continue;
         }
         s->owner=(struct AtlasActorHandle){.slot=i,.generation=b->generation};
+        s->learned=AtlasField_LearnedMoves(r->slots[i].key.species);
         s->active=TRUE;
         s->side=right;
         AtlasIntent_Cancel(&b->intent);
@@ -571,14 +602,16 @@ static void SupportPlan(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
         AtlasField_Signal(i,FOLLOWER_EMOTION_LOVE);
         return;
     }
-    enum AtlasStyle style=Style(r->slots[i].key.species);
-    if (!defend && (distance==1 || style!=STYLE_CLOSE) && AtlasField_ClearLane(x,y,dx,dy,a,enemy))
+    enum AtlasStyle style=BattleStyle(s->learned,r->slots[i].key.species,r->slots[duel->pair[k^1].slot].key.species,distance,12,FALSE);
+    if (!defend && AtlasTactics_InReach(style,dx,dy) && AtlasField_ClearLane(x,y,dx,dy,a,enemy))
     {
         // Match an ally's release when there is still time for a visible tell.
         unsigned ticks=AtlasCalls_Receive(AtlasField_Calls(),duel->pair[k],s->owner,ATLAS_CALL_STRIKE);
-        if (ticks<24) ticks=36;
+        enum AtlasMove chosen=AtlasTactics_Attack(style,distance);
+        unsigned minimum=chosen>=FIELD_THUNDER_SHOCK?AtlasTactics_Profile(chosen)->counter:24;
+        if (ticks<minimum) ticks=chosen>=FIELD_THUNDER_SHOCK?minimum:36;
         s->action=(struct AtlasAction){.phase=DUEL_WINDUP,.remaining=ticks,
-            .move=AtlasTactics_Attack(style,distance),.aimX=dx,.aimY=dy};
+            .move=chosen,.aimX=dx,.aimY=dy};
         s->x=x-ally->currentCoords.x+duel->x[k];
         s->y=y-ally->currentCoords.y+duel->y[k];
         AtlasIntent_Offer(&b->intent,INTENT_FACE,Toward(dx,dy),FALSE);
@@ -630,6 +663,7 @@ static bool8 SupportResolve(struct AtlasDuel *duel, struct ObjectEvent **actors,
      && enemy->currentCoords.x==x+dx && enemy->currentCoords.y==y+dy
      && AtlasField_Sees(a,dx,dy) && AtlasField_ClearLane(x,y,dx,dy,a,enemy)
      && AtlasCombat_CanWithdraw(enemy,(dx<0)-(dx>0),(dy<0)-(dy>0));
+    if (contact && !AtlasField_MoveAffects(act->move,AtlasActorRuntime_PeekRoster()->slots[duel->pair[k^1].slot].key.species)) contact=FALSE;
     if(contact) {
         if(landed)*landed=*act;
         damage[k]+=2;
@@ -730,10 +764,12 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
         {
             if (groundMiss && act->move!=FIELD_TACKLE)
                 AtlasDuel_ShowLanding(slots[k],duel->pair[k].generation,act,
-                    act->move==FIELD_ROCK_THROW?ATLAS_LAND_GRIT:ATLAS_LAND_SPLASH);
+                    AtlasMotion_MissKind(act->move));
             AtlasField_Signal(slots[k],FOLLOWER_EMOTION_CURIOUS);
             continue;
         }
+        u16 struckSpecies=r->slots[act->targetsSupport && support?duel->support.owner.slot:slots[v]].key.species;
+        if (!AtlasField_MoveAffects(act->move,struckSpecies)) { act->missed=TRUE; continue; }
         if (act->targetsSupport)
         {
             if (support && AtlasField_Sees(actors[k],tx,ty))

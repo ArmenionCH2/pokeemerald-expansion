@@ -1,3 +1,4 @@
+#include "../../include/constants/moves.h"
 /* Deterministic debugger-controlled native combat lifecycle qualification.
  *
  * Keep the historical real-key duelTour unchanged: its old exact species/slot,
@@ -121,11 +122,12 @@ static unsigned duelFixtureHP(uint32_t wounds,const uint8_t key[16])
 static int duelFixturePairs(const struct ActorView *v,unsigned pair[2],uint32_t brains,uint32_t wounds,int mixed,unsigned shooter)
 {
     unsigned eligible[3],count=0;
+    unsigned opponent=getenv("ATLAS_LEARNED_MOVE")?SPECIES_BIDOOF:SPECIES_ZIGZAGOON;
     if(mixed && v->mask!=7)return 0;
     for(unsigned slot=0;slot<3;slot++)
     {
         unsigned species=core->busRead16(core,rosterAddr+28*slot+12);
-        if(!(v->mask&(1u<<slot)) || (species!=shooter && !(mixed && species==SPECIES_ZIGZAGOON)))
+        if(!(v->mask&(1u<<slot)) || (species!=shooter && !(mixed && species==opponent)))
             continue;
         uint32_t obj=fixtureObject(slot);
         if((core->busRead8(core,obj)&0x42) || (core->busRead8(core,obj+1)&1)
@@ -143,7 +145,7 @@ static int duelFixturePairs(const struct ActorView *v,unsigned pair[2],uint32_t 
     for(unsigned i=0;i<count;i++)for(unsigned j=i+1;j<count;j++)
     {
         unsigned a=eligible[i],b=eligible[j];
-        if(mixed && core->busRead16(core,rosterAddr+28*a+12)==core->busRead16(core,rosterAddr+28*b+12))continue;
+        if(mixed && !getenv("ATLAS_FIELD_MIRROR") && core->busRead16(core,rosterAddr+28*a+12)==core->busRead16(core,rosterAddr+28*b+12))continue;
         unsigned t=core->busRead8(core,brains+28*a+23),u=core->busRead8(core,brains+28*b+23);
         assert(t<=2 && u<=2);
         unsigned score=1+2*(t!=2)+2*(u!=2)+(t==1)+(u==1);
@@ -221,6 +223,37 @@ static int livingCel(uint32_t sprite,uint32_t artwork,int *x,int *y,int *flip)
     }
     return -1;
 }
+// A cold, post-gameplay lookup audit on the configured native ROM. Compare
+// the bounded policy against each FULL actual learnset, including every form
+// on the active roster. Counts are eligibility, not playtest witnesses.
+static void duelLearnsetCensus(const char *ids)
+{
+    unsigned speciesCount=0,kinds[3]={0},any=0,maxCycles=0;
+    while(ids && *ids) {
+        char *end;unsigned sp=strtoul(ids,&end,10);
+        assert(end!=ids && sp && (*end==',' || !*end));
+        ids=*end?end+1:end;
+        uint32_t arg[]={sp};
+        unsigned mask=fixtureCall("AtlasField_LearnedMoves",arg,1);
+        if(fixtureLastCycles>maxCycles)maxCycles=fixtureLastCycles;
+        uint32_t ptr=fixtureCall("GetSpeciesLevelUpLearnset",arg,1);
+        assert(ptr>=0x08000000 && ptr<0x0a000000);
+        unsigned all=0,n=0;
+        for(;n<128;n++) {
+            unsigned m=core->busRead16(core,ptr+4*n),level=core->busRead16(core,ptr+4*n+2);
+            if(m==0xffff)break;
+            if(level<=12)all|=m==MOVE_THUNDER_SHOCK?KNOWS_SPARK:m==MOVE_EMBER?KNOWS_EMBER:
+                m==MOVE_RAZOR_LEAF?KNOWS_LEAF:0;
+        }
+        assert(n<128 && mask==all);
+        if(mask)any++;
+        for(unsigned bit=0;bit<3;bit++)if(mask&(1u<<bit))kinds[bit]++;
+        speciesCount++;
+    }
+    assert(speciesCount==500 && kinds[0] && kinds[1] && kinds[2]);
+    printf("PASS native learnset census: %u/%u residents eligible; Thunder Shock %u, Ember %u, Razor Leaf %u; no truncated early eligibility; worst sampled cold lookup %u ARM cycles\n",
+           any,speciesCount,kinds[0],kinds[1],kinds[2],maxCycles);
+}
 static int duelControlledTour(void)
 {
     uint32_t duel=symbol("sDuel"),brains=symbol("sWild"),wounds=symbol("sWounds");
@@ -230,7 +263,9 @@ static int duelControlledTour(void)
     uint32_t updating=symbol("sWildlifeUpdating"),camera=symbol("sAtlasCameraUpdating");
     int water=getenv("ATLAS_WATER_MOTION")!=NULL;
     int closePair=getenv("ATLAS_CLOSE_FOOTWORK")!=NULL;
-    unsigned shooter=water?SPECIES_WINGULL:closePair?SPECIES_PIKACHU:SPECIES_GEODUDE;
+    unsigned wanted=getenv("ATLAS_LEARNED_MOVE")?strtoul(getenv("ATLAS_LEARNED_MOVE"),NULL,10):0;
+    unsigned shooter=wanted==FIELD_THUNDER_SHOCK?SPECIES_MAREEP:wanted==FIELD_EMBER?SPECIES_TORKOAL:
+        wanted==FIELD_RAZOR_LEAF?SPECIES_CHIKORITA:water?SPECIES_WINGULL:closePair?SPECIES_PIKACHU:SPECIES_GEODUDE;
     int mixed=getenv("ATLAS_TACTICS_FIXTURE")!=NULL;
     struct DuelFixtureSpot spot={0};
     struct ActorView first={0};
@@ -321,6 +356,14 @@ static int duelControlledTour(void)
            core->busRead8(core,brains+28*sideA+23),core->busRead8(core,brains+28*sideB+23),
            (int16_t)core->busRead16(core,save)+7,(int16_t)core->busRead16(core,save+2)+7);
 
+    if(wanted) {
+        // No edits: ask the actual linked native table, not the host mock.
+        unsigned bit=1u<<(wanted-FIELD_THUNDER_SHOCK);
+        assert((core->busRead8(core,duel+49)&7)&bit);
+        unsigned right=core->busRead8(core,duel+49)>>4;
+        if(getenv("ATLAS_FIELD_MIRROR"))assert(right&bit);else assert(!right); // Bidoof
+    }
+    unsigned wantedStarts=0,wantedHits=0,wantedMisses=0,prevShooterMove=0;
     unsigned windups=0,hits=0,barSeen=0,ring=0,flight=0,recover=0,misses=0,counters=0,stagger=0;
     unsigned previous[2]={DUEL_WARNING,DUEL_WARNING},previousTicks[2]={ATLAS_WARNING,challengerWarning};
     unsigned oldHP[2]={ATLAS_FIELD_MAX_HP,ATLAS_FIELD_MAX_HP},previousElapsed=0,supportSeen=0;
@@ -432,7 +475,7 @@ static int duelControlledTour(void)
                 if(closePair)for(unsigned k=0;k<2;k++) if(v.x[pair[k]]!=lastX[k] || v.y[pair[k]]!=lastY[k])runups++;
                 assert((v.mask&(1u<<third)) && v.generation[third]==first.generation[third]);
                 assert(duelFixtureHP(wounds,thirdKey)==thirdHP);watched++;
-                if(p0==DUEL_WINDUP && m0==(unsigned)(water?FIELD_WATER_GUN:FIELD_ROCK_THROW) && distance>=2 && distance<=3
+                if(p0==DUEL_WINDUP && m0==(unsigned)(wanted?wanted:water?FIELD_WATER_GUN:FIELD_ROCK_THROW) && distance>=2 && distance<=3
                    && v.x[sideA]==lastX[0] && v.y[sideA]==lastY[0])
                 {
                     holdRun++;
@@ -494,12 +537,27 @@ static int duelControlledTour(void)
                 if(phase==DUEL_WINDUP && previous[k]!=DUEL_WINDUP)
                 {
                     windups++;
+                    if(wanted && !k && move==wanted) {
+                        unsigned ax=abs((int8_t)core->busRead8(core,a+7)),ay=abs((int8_t)core->busRead8(core,a+8));
+                        unsigned lead=core->busRead8(core,a+3)!=0;
+                        assert(ax+ay>=2 && ax+ay<=(wanted==FIELD_THUNDER_SHOCK?2u:3u)+lead);
+                        wantedStarts++;
+                    }
                     if(closePair && move==FIELD_TACKLE && (ticks==20 || ticks==24))shortStrikes++;
                     printf("CONTROLLED DUEL windup slot=%u generation=%u move=%u ticks=%u\n",slot,v.generation[slot],move,ticks);
                     if(windups==1)shot("build/atlas-emulator/duel-controlled-windup.ppm");
                     if(ticks==40)counters++;
                 }
-                if(phase==DUEL_RECOVERY && previous[k]==DUEL_WINDUP){recover++;if(core->busRead8(core,a+5))misses++;}
+                if(phase==DUEL_RECOVERY && previous[k]==DUEL_WINDUP) {
+                    recover++;
+                    if(core->busRead8(core,a+5)) {
+                        misses++;
+                        if(wanted && !k && move==wanted) {
+                            wantedMisses++;
+                            assert(duelFixtureHP(wounds,identity[1])==oldHP[1]);
+                        }
+                    }
+                }
                 if(phase==DUEL_STAGGER && previous[k]!=DUEL_STAGGER)stagger++;
                 previous[k]=phase;previousTicks[k]=ticks;
             }
@@ -524,13 +582,16 @@ static int duelControlledTour(void)
             // A late overlay from a previous binding is not evidence.
             assert((v.mask&(1u<<slot)) && generation==first.generation[slot]);
             unsigned img=core->busRead16(core,s+0x34);
-            if(cb!=bar && img>=25 && img<=40 && duelRendered(s,img,art))
+            if(cb!=bar && img>=25 && img<=52 && duelRendered(s,img,art))
             {
                 unsigned flag=1u<<(img-25);
                 if(!(rendered&flag))
                     printf("ARENA rendered frame=%u art=%u actor=%u at=(%d,%d) HP=%u,%u\n",
                       t,img,slot,(int16_t)core->busRead16(core,s+0x20),(int16_t)core->busRead16(core,s+0x22),
                       duelFixtureHP(wounds,identity[0]),duelFixtureHP(wounds,identity[1]));
+                if(wanted && cb==projectile && !(rendered&flag) && img>=41 && img<=46) {
+                    char path[120];snprintf(path,sizeof path,"build/atlas-emulator/repertoire-%u-%u.ppm",wanted,img);shot(path);
+                }
                 rendered|=flag;
                 if(img==27 && spot.sy==0 && slot==sideA)
                 {
@@ -563,6 +624,7 @@ static int duelControlledTour(void)
                     assert(priorPhase[k^1]==DUEL_WINDUP && priorTicks[k^1]<=nowElapsed-previousElapsed);
                 }
                 hits++;
+                if(wanted && k==1 && prevShooterMove==wanted && !supportSeen)wantedHits++;
                 printf("CONTROLLED DUEL applied wound slot=%u generation=%u HP=%u->%u\n",
                        pair[k],first.generation[pair[k]],oldHP[k],hp);
                 if(hits==1)shot("build/atlas-emulator/duel-controlled-impact.ppm");
@@ -624,6 +686,7 @@ static int duelControlledTour(void)
             ended=1;endedFrame=t;
             printf("CONTROLLED DUEL ended frame=%u windups=%u hits=%u recovery actions=%u withdrawal_kind=%u\n",t,windups,hits,recover,withdrawalKind);
         }
+        prevShooterMove=core->busRead8(core,duel+26);
         previousElapsed=nowElapsed;
         if(healed || (ended && withdrawn==2 && t>endedFrame+60 && (!mixed || postEnd>=60))) break;
     }
@@ -682,6 +745,20 @@ static int duelControlledTour(void)
            windups,hits,recover,misses,counters,stagger,barSeen,ring,flight,ended,withdrawalKind,retreated,healed,supportSeen);
     printf("ARENA hardware art=%x apex=%u native two-pixel evade steps=%u\n",rendered,peak,fastSteps);
     unsigned focus=1u<<(31-25), grit=(1u<<(35-25))|(1u<<(36-25)),hit=(1u<<(39-25))|(1u<<(40-25));
+    if(wanted)
+    {
+        unsigned firstArt=41+2*(wanted-FIELD_THUNDER_SHOCK);
+        unsigned bolts=3u<<(firstArt-25),marks=3u<<(firstArt+6-25);
+        printf("LEARNED native move=%u species=%u starts=%u confirmed hits=%u misses=%u "
+               "flight=%u landing=%u contact=%u bystanderHP=%u observations=%u\n",
+               wanted,shooter,wantedStarts,wantedHits,wantedMisses,(rendered&bolts)==bolts,
+               (rendered&marks)==marks,(rendered&hit)==hit,thirdHP,watched);
+        if(!wantedStarts || !held || !watched || !ended || supportSeen || !postEnd
+           || (rendered&bolts)!=bolts || !(wantedHits || wantedMisses)
+           || (wantedMisses && (rendered&marks)!=marks) || (wantedHits && (rendered&hit)!=hit))return 3;
+        if(getenv("ATLAS_REPERTOIRE_CENSUS"))duelLearnsetCensus(getenv("ATLAS_REPERTOIRE_CENSUS"));
+        puts("PASS native learned attack with visible hardware frames, resolved outcome and unaffected bystander");return 0;
+    }
     if(closePair)
     {
         printf("CLOSE native: %u real steps, %u running Tackles, %u hits, %u misses, %u bystander observations\n",
