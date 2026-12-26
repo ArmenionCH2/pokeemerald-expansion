@@ -12,6 +12,7 @@ typedef uint16_t u16;
 typedef uint8_t u8;
 typedef uint8_t bool8;
 #define EWRAM_DATA
+#define IWRAM_DATA
 #define TRUE 1
 #define FALSE 0
 #define PACK_METATILE(n) ((n)&0x3FF)

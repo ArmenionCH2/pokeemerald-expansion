@@ -816,6 +816,7 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
         AtlasField_Signal(i,health.hp ? FOLLOWER_EMOTION_UPSET : FOLLOWER_EMOTION_SAD);
         if (AtlasVitals_Condition(health)!=ATLAS_ACTIVE)
         {
+            AtlasField_InjuryCue(i,slots[enemy],slots[s->side],health.hp!=0);
             AtlasField_Withdraw(i,Toward(duel->action[enemy].aimX,duel->action[enemy].aimY),health.hp ? 120 : 0,0);
             AtlasCombat_ReleaseSupport(duel);
             support=NULL;
@@ -841,6 +842,7 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
         AtlasField_Signal(i,health.hp ? FOLLOWER_EMOTION_UPSET : FOLLOWER_EMOTION_SAD);
         if (AtlasVitals_Condition(health)!=ATLAS_ACTIVE)
         {
+            AtlasField_InjuryCue(i,slots[k],duel->support.active?duel->support.owner.slot:ATLAS_ACTOR_ROSTER_CAPACITY,health.hp!=0);
             AtlasField_Withdraw(i,k ? Toward(-dx,-dy) : Toward(dx,dy),health.hp ? 120 : 0,0);
             if (health.hp) AtlasField_CallPeers(i,ATLAS_CALL_RETREAT,120);
             ended=TRUE;

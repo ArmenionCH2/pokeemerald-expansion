@@ -3107,6 +3107,7 @@ static unsigned wildlifeExposureKeys(unsigned t,struct ActorView v,unsigned miss
     return (dy>0?128:64)|2;
 }
 
+#include "emulator_danger.inc"
 #include "emulator_food_story.inc"
 static void wildlifeTour(int large)
 {

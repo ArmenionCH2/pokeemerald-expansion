@@ -262,6 +262,7 @@ static int duelControlledTour(void)
     uint32_t patch=symbol("sForage"),retreat=symbol("sRetreat"),bar=symbol("SpriteCB_AtlasHealth");
     uint32_t projectile=symbol("SpriteCB_AtlasShot"),savePointer=symbol("gSaveBlock1Ptr");
     uint32_t updating=symbol("sWildlifeUpdating"),camera=symbol("sAtlasCameraUpdating");
+    int dangerProof=getenv("ATLAS_DANGER_PROOF")!=NULL;
     int water=getenv("ATLAS_WATER_MOTION")!=NULL;
     int closePair=getenv("ATLAS_CLOSE_FOOTWORK")!=NULL;
     unsigned wanted=getenv("ATLAS_LEARNED_MOVE")?strtoul(getenv("ATLAS_LEARNED_MOVE"),NULL,10):0;
@@ -433,6 +434,7 @@ static int duelControlledTour(void)
         arenaCapture(capture,t);
         if((core->busRead8(core,updating) || core->busRead8(core,camera)))continue;
         struct ActorView v=actors();
+        if(dangerProof) dangerObserve(t);
         unsigned active=core->busRead8(core,duel+20),nowElapsed=core->busRead16(core,duel+50);
         unsigned priorPhase[2]={previous[0],previous[1]},priorTicks[2]={previousTicks[0],previousTicks[1]};
         if(peerLog && (v.mask&(1u<<third)) && v.generation[third]==first.generation[third]) {
@@ -731,6 +733,7 @@ static int duelControlledTour(void)
         previousElapsed=nowElapsed;
         if(healed || (ended && withdrawn==2 && t>endedFrame+60 && (!mixed || postEnd>=60))) break;
     }
+    if(dangerProof && !dangerReport(1))return 3;
     if(peerLog) {
         fclose(peerLog);
         printf("PEER WITNESS: species=%u heard=%u seen=%u faced=%u, HP %u, supported=%u\n",

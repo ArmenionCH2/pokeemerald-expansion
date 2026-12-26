@@ -218,6 +218,13 @@ a same-terrain observer position in the camera frame without changing its
 response. A hardware field-time profile and broader species/light differences
 are separate follow-ups, not prerequisites for ordinary wider vision.
 
+### Severe danger is local, not a global alert
+
+A committed field hit that actually injures or faints a participant can now
+interrupt an unrelated resident. A direct witness, the conscious victim’s
+cry and one witness’s warning carry different evidence. The ordinary and
+controlled results, limits and regression commands are in [Local danger](LOCAL_DANGER.md).
+
 ### Independent aquatic resource diets
 
 Submerged wildlife now shares eight renewable depletion records for

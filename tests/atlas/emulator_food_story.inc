@@ -3,6 +3,7 @@
 // Wetland destination uses the normal GEO menu to choose the starting biome.
 static void foodStoryWatch(bool8 wetland)
 {
+    const bool8 watchDanger=getenv("ATLAS_DANGER_SURVEY")!=NULL;
     const bool8 before=getenv("ATLAS_FOOD_BASELINE")!=NULL;
     const char *out=getenv("ATLAS_FOOD_FRAMES");
     if (wetland) foodGeo(15);
@@ -30,6 +31,7 @@ static void foodStoryWatch(bool8 wetland)
         }
         if(FOOD8(busy)||FOOD8(cam)) continue;
         struct ActorView v=actors();
+        if(watchDanger) dangerObserve(f);
         unsigned active=FOOD8(farm+38),phase=FOOD8(farm+40),fight=FOOD8(duel+20);
         int32_t wx=(int32_t)FOOD32(farm+24),wy=(int32_t)FOOD32(farm+28);
         if(active!=oldActive || (active && phase!=oldPhase))
@@ -98,6 +100,14 @@ static void foodStoryWatch(bool8 wetland)
     assert(meals && restocks);if(wetland && !linger)assert(contests);
     if(!before)assert(cropFrames && omFrames);else assert(!cropFrames && !omFrames);
     if(getenv("ATLAS_FOOD_CONTINUE"))featureColdContinue(0);
+    if(watchDanger) {
+        dangerReport(0);
+        if (getenv("ATLAS_DANGER_EXPECT")) {
+            if (wetland) assert(dangerProof.events && dangerProof.expired && dangerProof.nativeMask && dangerProof.detachedPeak>=3
+                                && dangerProof.seenPeak && dangerProof.heardPeak && dangerProof.relayPeak);
+            else assert(!dangerProof.events && !dangerProof.nativeMask && !dangerProof.detachedPeak);
+        }
+    }
     #undef FOOD8
     #undef FOOD16
     #undef FOOD32

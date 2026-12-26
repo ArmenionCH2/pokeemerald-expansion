@@ -132,15 +132,51 @@ static EWRAM_DATA struct AtlasLandFood sLandFood = {0};
 // Native observers retain five bytes; detached residents keep only two.
 enum PeerNotice { PEER_NONE, PEER_SEEN, PEER_HEARD_CLASH, PEER_SEEN_CLASH };
 struct __attribute__((packed)) PeerMind { u8 cursor,ttl,kind,bearing,distance; };
-struct __attribute__((packed)) DetachedMind { u8 cursor, flags; };
+struct __attribute__((packed)) DetachedMind { u8 cursor:6, danger:2; u8 flags; };
+_Static_assert(ATLAS_TRACKS<64,"cursor shares a byte with transient danger evidence");
 static EWRAM_DATA struct PeerMind sNearMind[ATLAS_ACTOR_ROSTER_CAPACITY] = {0};
 static EWRAM_DATA struct DetachedMind sFieldMind[ATLAS_TRACKS] = {0};
 static struct AtlasRoam *sSensingPool;
+// A real injury creates a transient event, not a target for every resident.
+// A listener retains only evidence grade; bearings live in its ordinary mind.
+enum DangerCue { DANGER_NONE, DANGER_RELAY, DANGER_CRY, DANGER_SIGHT };
+enum DangerReaction { DANGER_WATCH=1, DANGER_GIVE_ROOM, DANGER_BRACE };
+struct __attribute__((packed)) DangerMind { u8 cue:2, reaction:2; };
+_Static_assert(sizeof(struct DangerMind)==1,"one byte per observer; no position or target");
+struct LocalDanger {
+    struct AtlasActorSpawnKey victim,opponent;
+    s32 x,y,relayX,relayY;
+    u32 generation;
+    u8 slot,age,voiced,relayed,relayAge;
+    struct AtlasActorSpawnKey helper; // optional third participant, not an uninvolved witness
+};
+_Static_assert(__builtin_offsetof(struct LocalDanger,age)==53,"native observer event ABI");
+enum { DANGER_WINDOW=150, DANGER_CALL_WINDOW=60, DANGER_RELAY_WINDOW=52 };
+// Preserve the nearly full EWRAM. One compact private episode in internal RAM;
+// detached evidence occupies two previously unused cursor bits per resident.
+static IWRAM_DATA struct LocalDanger sDanger;
+static IWRAM_DATA struct DangerMind sDangerNative[ATLAS_ACTOR_ROSTER_CAPACITY];
+_Static_assert(sizeof(struct LocalDanger)<=76 && sizeof(struct DangerMind)==1,"bounded crowd danger receipts");
+static bool DangerDetached(struct AtlasRoam *,struct AtlasTrack *,int,int,const struct AtlasBonds *,AtlasRoamPermit,void *);
+static void ClearDanger(void)
+{
+    sDanger=(struct LocalDanger){0};
+    memset(sDangerNative,0,sizeof(sDangerNative));
+    for (unsigned i=0;i<ATLAS_TRACKS;i++) sFieldMind[i].danger=0;
+}
+static void AgeDanger(void)
+{
+    if (!sDanger.age) return;
+    if (--sDanger.age==0) ClearDanger();
+    else if (sDanger.relayAge) --sDanger.relayAge;
+}
+
 static void ObserveDetached(struct AtlasRoam *,struct AtlasTrack *,int,int);
 _Static_assert(sizeof(struct DetachedMind)==2 && sizeof(struct PeerMind)==5,"bounded session-only peer attention");
 
 void AtlasBehavior_ResetFarm(void)
 {
+    ClearDanger();
     memset(sNearMind,0,sizeof(sNearMind));
     memset(sFieldMind,0,sizeof(sFieldMind));
     memset(&sOrchard,0,sizeof(sOrchard));
@@ -255,7 +291,11 @@ void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
         .clear=layer==ATLAS_LAYER_UNDERWATER ? DiveGround : FarmGround,.flower=Flower,
         .water=&sWaterFood,.depth=DiveDepth,.land=&sLandFood,.landHabitat=LandHabitat,.permit=permit,.context=context,
     };
-    if (t->species && !t->live) ObserveDetached(pool,t,x,y);
+    if (t->species && !t->live)
+    {
+        if (sDanger.age && DangerDetached(pool,t,x,y,history,permit,context)) return;
+        ObserveDetached(pool,t,x,y);
+    }
     s32 oldX=t->x,oldY=t->y;
     AtlasEcology_Poll(&sOrchard,pool,t,history,&view);
     if ((oldX!=t->x || oldY!=t->y) && pool->count && t>=pool->tracks && t<pool->tracks+pool->count)
@@ -1137,6 +1177,7 @@ void AtlasBehavior_LeaveLayer(struct AtlasBonds *history)
     memset(sDuel,0,sizeof(sDuel));
     memset(sRetreat,0,sizeof(sRetreat));
     memset(&sWild,0,sizeof(sWild));
+    ClearDanger();
     memset(sNearMind,0,sizeof(sNearMind));
     memset(sFieldMind,0,sizeof(sFieldMind));
     memset(sRivalry,0,sizeof(sRivalry));
@@ -1733,6 +1774,21 @@ static bool SoftCover(int x,int y)
 }
 
 #include "atlas_peer_attention.inc"
+static u32 ResidentHash(const struct AtlasActorSpawnKey *k)
+{
+    return k->worldSeed ^ (u32)k->worldX * 2654435761u ^ (u32)k->worldY * 2246822519u ^ k->species ^ (u32)k->layer*0x9E3779B1u;
+}
+static u8 ResidentTemper(const struct AtlasActorSpawnKey *k,u32 hash)
+{
+    u8 temper = (hash >> 16) % 3;
+    if (hash & 1)
+    {
+        if (k->species == SPECIES_ZIGZAGOON) temper = AR_TIMID;
+        if (k->species == SPECIES_POOCHYENA) temper = AR_BOLD;
+    }
+    return temper;
+}
+#include "atlas_danger.inc"
 
 static u8 AttentionProfile(u16 species,u32 hash)
 {
@@ -1798,7 +1854,7 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
     sGroup[b-sWild.brains]=(struct GroupReceipt){0};
     b->intent=(struct AtlasIntent){0};
     b->turn++;
-    const unsigned noticed=NativeNoticed(slot,a,px-dx,py-dy);
+    unsigned noticed;
     if (b->fear && b->sight)
     {
         dx += LongitudeDelta(b->seenX - px);
@@ -1818,6 +1874,8 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
         return;
     else
     {
+        if (sDanger.age && DangerNative(slot,a,px-dx,py-dy)) return;
+        noticed=NativeNoticed(slot,a,px-dx,py-dy);
         /* Hearing isn't recognition. Consume the event once: the anchor is
          * one tile along the bearing at emission, never the unseen player. */
         bool heard=b->noise!=0;
@@ -1953,6 +2011,7 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
         AtlasRelations_Reset(&sRelations);
         memset(&sCalls,0,sizeof(sCalls));
     }
+    AgeDanger();
     AtlasCalls_Tick(&sCalls);
     if (sForage.idle && !FoodCombat()) sForage.idle--;
     AtlasOrchard_Tick(&sOrchard);
@@ -1983,16 +2042,12 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
             sRetreat[i].remaining = 0;
             sWild.rideSprintAlarm[i]=0;
             sNearMind[i]=(struct PeerMind){0};
+            sDangerNative[i]=(struct DangerMind){0};
             sRivalry[i]=(struct RivalryReceipt){0};
             sGroup[i]=(struct GroupReceipt){0};
             const struct AtlasActorSpawnKey *k = &slot->key;
-            u32 hash = k->worldSeed ^ (u32)k->worldX * 2654435761u ^ (u32)k->worldY * 2246822519u ^ k->species ^ (u32)k->layer*0x9E3779B1u;
-            u8 temper = (hash >> 16) % 3;
-            if (hash & 1)
-            {
-                if (k->species == SPECIES_ZIGZAGOON) temper = AR_TIMID;
-                if (k->species == SPECIES_POOCHYENA) temper = AR_BOLD;
-            }
+            u32 hash=ResidentHash(k);
+            u8 temper=ResidentTemper(k,hash);
             sForage.actor[i] = (struct Forager){.appetite = AtlasOrchard_Appetite(&sOrchard,residents ? residents[i] : 0,k,0),
                 .evidence=AttentionProfile(k->species,hash)};
             *b = (struct Brain){.generation = slot->generation, .temper = temper, .turn = hash >> 8, .rest = 24};
@@ -2058,7 +2113,12 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
                 continue;
             }
             if (Escort(i,a)) continue;
+            u8 rid=residents?residents[i]:0;
+            if (sDanger.age && rid && rid<=ATLAS_TRACKS && sFieldMind[rid-1].danger>sDangerNative[i].cue)
+                sDangerNative[i]=(struct DangerMind){.cue=sFieldMind[rid-1].danger}; // a culled and readmitted resident heard the same event
             Think(b, a, dx, dy, px, py);
+            if (sDanger.age && rid && rid<=ATLAS_TRACKS && sDangerNative[i].cue>sFieldMind[rid-1].danger)
+                sFieldMind[rid-1].danger=sDangerNative[i].cue;
             ObservePeers(i, a);
         }
     }

@@ -607,6 +607,7 @@ static void Duel(void)
 
 static void Calls(void)
 {
+    ClearDanger(); // independent scene after the preceding committed injury
     memset(&sCalls,0,sizeof(sCalls));
     AtlasRelations_Reset(&sRelations);
     struct ObjectEvent *a=&gObjectEvents[1], *listener=&gObjectEvents[3];

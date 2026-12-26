@@ -41,6 +41,7 @@ struct AtlasCalls *AtlasField_Calls(void);
 struct AtlasDuel *AtlasField_Encounter(unsigned slot);
 void AtlasField_Claim(struct AtlasDuel *d, unsigned i);
 void AtlasField_Withdraw(unsigned i, u8 dir, u8 duration, u8 avoid);
+void AtlasField_InjuryCue(unsigned victim,unsigned opponent,unsigned helper,bool conscious);
 void AtlasField_Signal(unsigned i, unsigned mood);
 bool AtlasCombat_Contains(struct AtlasDuel *duel, unsigned i);
 bool AtlasCombat_Supporting(struct AtlasDuel *duel, unsigned i);

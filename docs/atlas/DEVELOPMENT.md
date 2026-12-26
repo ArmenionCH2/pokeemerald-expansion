@@ -26,6 +26,12 @@ relationships to populate a scene. See [mixed-species cooperation](WILDLIFE_PLAN
 
 ## Next wildlife playtest
 
+[Local danger and how to reproduce it](LOCAL_DANGER.md) records the real
+Psyduck wetland incident, the quiet control, and how to distinguish a direct
+witness from a listener. Next: observe another habitat and check whether the
+player can read a watch, a retreat, and a return to foraging without debug text.
+Do not increase aggression merely to generate more alerts.
+
 [Learned overworld attacks and their six native tests](WILDLIFE_PLAN.md#learned-moves-in-field-encounters)
 are implemented for 62 of the active 500 residents. Next, follow eligible
 residents in unmodified habitats and record what actually triggers a fight
