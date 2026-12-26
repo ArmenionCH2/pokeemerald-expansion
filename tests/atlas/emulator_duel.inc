@@ -115,12 +115,14 @@ static unsigned duelFixtureHP(uint32_t wounds,const uint8_t key[16])
     }
     return ATLAS_FIELD_MAX_HP;
 }
-static int duelFixturePairs(const struct ActorView *v,unsigned pair[2],uint32_t brains,uint32_t wounds)
+static int duelFixturePairs(const struct ActorView *v,unsigned pair[2],uint32_t brains,uint32_t wounds,int mixed)
 {
     unsigned eligible[3],count=0;
+    if(mixed && v->mask!=7)return 0;
     for(unsigned slot=0;slot<3;slot++)
     {
-        if(!(v->mask&(1u<<slot)) || core->busRead16(core,rosterAddr+28*slot+12)!=SPECIES_GEODUDE)
+        unsigned species=core->busRead16(core,rosterAddr+28*slot+12);
+        if(!(v->mask&(1u<<slot)) || (species!=SPECIES_GEODUDE && !(mixed && species==SPECIES_ZIGZAGOON)))
             continue;
         uint32_t obj=fixtureObject(slot);
         if((core->busRead8(core,obj)&0x42) || (core->busRead8(core,obj+1)&1)
@@ -138,11 +140,13 @@ static int duelFixturePairs(const struct ActorView *v,unsigned pair[2],uint32_t 
     for(unsigned i=0;i<count;i++)for(unsigned j=i+1;j<count;j++)
     {
         unsigned a=eligible[i],b=eligible[j];
+        if(mixed && core->busRead16(core,rosterAddr+28*a+12)==core->busRead16(core,rosterAddr+28*b+12))continue;
         unsigned t=core->busRead8(core,brains+28*a+23),u=core->busRead8(core,brains+28*b+23);
         assert(t<=2 && u<=2);
         unsigned score=1+2*(t!=2)+2*(u!=2)+(t==1)+(u==1);
         if(score>best){best=score;pair[0]=a;pair[1]=b;}
     }
+    if(!best)return 0;
     // Only relocate a third actor at an actually stationary native boundary.
     for(unsigned i=0;i<3;i++)if((v->mask&(1u<<i)) && i!=pair[0] && i!=pair[1])
     {
@@ -174,10 +178,11 @@ static int duelControlledTour(void)
     uint32_t patch=symbol("sForage"),retreat=symbol("sRetreat"),bar=symbol("SpriteCB_AtlasHealth");
     uint32_t projectile=symbol("SpriteCB_AtlasShot"),savePointer=symbol("gSaveBlock1Ptr");
     uint32_t updating=symbol("sWildlifeUpdating"),camera=symbol("sAtlasCameraUpdating");
+    int mixed=getenv("ATLAS_TACTICS_FIXTURE")!=NULL;
     struct DuelFixtureSpot spot={0};
     struct ActorView first={0};
     unsigned pair[2]={0},ready=0;
-    printf("CONTROLLED NATIVE DUEL: disposable Geodude habitat pools; real flower, stationary native relocation and one existing combat-begin call; no combat outcomes injected\n");
+    printf("CONTROLLED NATIVE DUEL: disposable %s habitat pools; real flower, stationary native relocation and one existing combat-begin call; no combat outcomes injected\n",mixed?"mixed":"Geodude");
     static const unsigned site[]={38,36,37,17};
     static const unsigned keys[]={16,32,128,64};
     for(unsigned visit=0;visit<5 && !ready;visit++)
@@ -193,7 +198,7 @@ static int duelControlledTour(void)
                 frames(0,1);
                 if((core->busRead8(core,updating) || core->busRead8(core,camera)) || core->busRead8(core,duel+20))continue;
                 first=actors();
-                if(!duelFixturePairs(&first,pair,brains,wounds))continue;
+                if(!duelFixturePairs(&first,pair,brains,wounds,mixed))continue;
                 if(duelFixtureSpot(&spot,&first,pair)){ready=1;break;}
                 // Terrain is unchanged until the player moves; no need to
                 // repeat this expensive search on each stationary frame.
@@ -231,6 +236,11 @@ static int duelControlledTour(void)
         return 3;
     }
     assert(fixtureCall("AtlasCombat_CanWithdraw",(const uint32_t[]){objB,-spot.sx,-spot.sy},3));
+    if(mixed && core->busRead16(core,rosterAddr+28*sideA+12)!=SPECIES_GEODUDE)
+        {unsigned swap=sideA;sideA=pair[0]=sideB;sideB=pair[1]=swap;}
+    unsigned third=3-sideA-sideB;
+    uint8_t thirdKey[16];bytes(rosterAddr+28*third,thirdKey,16);
+    unsigned thirdHP=duelFixtureHP(wounds,thirdKey);
     uint8_t identity[2][16];
     for(unsigned k=0;k<2;k++)bytes(rosterAddr+28*pair[k],identity[k],16);
     int wx=(int32_t)core->busRead32(core,symbol("sMapX"))+spot.x;
@@ -263,19 +273,91 @@ static int duelControlledTour(void)
     unsigned oldHP[2]={ATLAS_FIELD_MAX_HP,ATLAS_FIELD_MAX_HP},previousElapsed=0,supportSeen=0;
     unsigned ended=0,retreated=0,healed=0,endedFrame=0,withdrawn=2,withdrawalKind=0,minimum=ATLAS_FIELD_MAX_HP;
     int retreatX=0,retreatY=0;
+    unsigned restLevels=0,postEnd=0,closeFrame=0,closeImage=0;
+    unsigned watched=0,held=0,holdRun=0,closedRange=0,evaded=0,evadeMiss=0,woundInRing=0;
+    unsigned lastCd[2]={0},evadeHP=0;
+    int lastX[2],lastY[2],rangeX=0,rangeY=0,aimX=0,aimY=0,evadeBy=-1,shotFrame=0;
+    for(unsigned k=0;k<2;k++){lastX[k]=first.x[pair[k]];lastY[k]=first.y[pair[k]];}
+
     // Bounded field frames with NO further debugger writes. The actual native
     // scheduler moves/turns the combatants, locks and releases attacks, shows
     // overlays, applies wound records, withdraws and advances health.
-    for(unsigned t=0;t<2000;t++)
+    for(unsigned t=0;t<3600;t++)
     {
         frames(0,1);
         if((core->busRead8(core,updating) || core->busRead8(core,camera)))continue;
         struct ActorView v=actors();
         unsigned active=core->busRead8(core,duel+20),nowElapsed=core->busRead16(core,duel+50);
         unsigned priorPhase[2]={previous[0],previous[1]},priorTicks[2]={previousTicks[0],previousTicks[1]};
+        // Coordinates are reserved at the start of a native step. Let the
+        // sprite actually traverse the tile before capturing its approach.
+        if(mixed && closeFrame && !closeImage && t>=closeFrame+14)
+        {
+            assert((v.mask&(1u<<sideB)) && v.generation[sideB]==first.generation[sideB]);
+            shot("build/atlas-emulator/tactics-03-closing.ppm");closeImage=1;
+        }
+        if(mixed && ended)
+        {
+            assert(!active); // No repeat escalation after this flower exchange.
+            postEnd++;
+        }
         if(active && !ended)
         {
             supportSeen|=core->busRead8(core,duel+82)!=0;
+            if(mixed)
+            {
+                unsigned distance=abs((int)v.x[sideA]-v.x[sideB])+abs((int)v.y[sideA]-v.y[sideB]);
+                unsigned p0=core->busRead8(core,duel+24),m0=core->busRead8(core,duel+26);
+                assert((v.mask&(1u<<third)) && v.generation[third]==first.generation[third]);
+                assert(duelFixtureHP(wounds,thirdKey)==thirdHP);watched++;
+                if(p0==DUEL_WINDUP && m0==FIELD_ROCK_THROW && distance>=2 && distance<=3
+                   && v.x[sideA]==lastX[0] && v.y[sideA]==lastY[0])
+                {
+                    holdRun++;
+                    if(holdRun==12 && held<12)
+                        shot("build/atlas-emulator/tactics-01-holding-range.ppm");
+                    if(holdRun>held)held=holdRun;
+                }else holdRun=0;
+                if(core->busRead8(core,duel+36)==DUEL_POSITION && core->busRead8(core,duel+40)>0 &&
+                   (v.x[sideB]!=lastX[1] || v.y[sideB]!=lastY[1]) &&
+                   (int)distance<abs((int)v.x[sideA]-lastX[1])+abs((int)v.y[sideA]-lastY[1]))
+                {if(!closedRange)closeFrame=t;closedRange++;}
+                for(unsigned k=0;k<2;k++)
+                {
+                    unsigned cd=core->busRead16(core,duel+52+2*k);
+                    if(cd&&!lastCd[k])
+                    {
+                        unsigned other=duel+24+12*(k^1);
+                        assert(core->busRead8(core,other)==DUEL_WINDUP && core->busRead8(core,other+2)!=FIELD_TACKLE);
+                        evadeBy=k;rangeX=lastX[k];rangeY=lastY[k];shotFrame=t;
+                        aimX=(int8_t)core->busRead8(core,other+7);
+                        aimY=(int8_t)core->busRead8(core,other+8);
+                        assert(rangeX==v.x[pair[k^1]]+aimX && rangeY==v.y[pair[k^1]]+aimY);
+                        evadeHP=duelFixtureHP(wounds,identity[k]);evaded++;
+                    }
+                    if((int)k==evadeBy && (int)t>shotFrame)
+                    {
+                        unsigned other=duel+24+12*(k^1);
+                        unsigned phase=core->busRead8(core,other);
+                        if(phase==DUEL_RECOVERY && priorPhase[k^1]==DUEL_WINDUP)
+                        {
+                            int mx=(int)v.x[pair[k]]-rangeX,my=(int)v.y[pair[k]]-rangeY;
+                            if(cd && abs(mx)+abs(my)==1 && mx*aimX+my*aimY==0 &&
+                               core->busRead8(core,other+5) && duelFixtureHP(wounds,identity[k])==evadeHP)
+                            {
+                                evadeMiss++;
+                                shot("build/atlas-emulator/tactics-02-evading.ppm");
+                                printf("TACTICS sidestep locked=(%d,%d) release=(%u,%u) hp=%u at %u\n",
+                                       rangeX,rangeY,v.x[pair[k]],v.y[pair[k]],evadeHP,t);
+                            }
+                            if(!core->busRead8(core,other+5))woundInRing++;
+                        }
+                        if(phase!=DUEL_WINDUP)evadeBy=-1;
+                    }
+                    lastCd[k]=cd;
+                    lastX[k]=v.x[pair[k]];lastY[k]=v.y[pair[k]];
+                }
+            }
             for(unsigned k=0;k<2;k++)
             {
                 unsigned slot=pair[k];
@@ -365,10 +447,25 @@ static int duelControlledTour(void)
                 printf("CONTROLLED DUEL same-life native withdrawal slot=%u tile %d,%d->%u,%u\n",
                        slot,retreatX,retreatY,v.x[slot],v.y[slot]);
             }
+            if(withdrawn==k && hp==minimum)
+            {
+                for(unsigned n=0;n<6;n++)
+                {
+                    uint8_t actual[16];uint32_t w=wounds+24*n;bytes(w,actual,16);
+                    if(memcmp(actual,identity[k],16)==0)
+                    {
+                        unsigned progress=core->busRead8(core,w+17);
+                        if(progress<ATLAS_HP_SECONDS)restLevels|=1u<<progress;
+                        break;
+                    }
+                }
+            }
             if(ended && withdrawn==k && retreated && hp>minimum && (v.mask&(1u<<slot))
                && v.generation[slot]==first.generation[slot])
             {
-                healed=1;printf("CONTROLLED DUEL same-life recovery HP=%u->%u\n",minimum,hp);
+                assert(restLevels==(1u<<ATLAS_HP_SECONDS)-1);
+                healed=1;printf("CONTROLLED DUEL same-life recovery HP=%u->%u frame=%u rest-level-mask=%u\n",
+                               minimum,hp,t,restLevels);
                 shot("build/atlas-emulator/duel-controlled-recovery.ppm");
             }
             oldHP[k]=hp;
@@ -379,10 +476,18 @@ static int duelControlledTour(void)
             printf("CONTROLLED DUEL ended frame=%u windups=%u hits=%u recovery actions=%u withdrawal_kind=%u\n",t,windups,hits,recover,withdrawalKind);
         }
         previousElapsed=nowElapsed;
-        if(healed || (ended && withdrawn==2 && t>endedFrame+60)) break;
+        if(healed || (ended && withdrawn==2 && t>endedFrame+60 && (!mixed || postEnd>=60))) break;
     }
     printf("CONTROLLED DUEL evidence windups=%u hits=%u recovery=%u misses=%u counters=%u stagger=%u bars=%u ring=%u flight=%u ended=%u withdrawal_kind=%u moved=%u healed=%u support=%u\n",
            windups,hits,recover,misses,counters,stagger,barSeen,ring,flight,ended,withdrawalKind,retreated,healed,supportSeen);
+    if(mixed)
+    {
+        printf("TACTICS controlled native: range-hold=%u frames, closing moves=%u, sidestep=%u confirmed-miss=%u lead-hit=%u, counters=%u, bystander-observations=%u healthy=%u post-end=%u\n",
+               held,closedRange,evaded,evadeMiss,woundInRing,counters,watched,thirdHP,postEnd);
+        if(held<12 || !closedRange || !closeImage || !evaded || !evadeMiss || !watched || !ended || postEnd<60 || supportSeen)return 3;
+        puts("PASS controlled mixed native tactics: live actors held a firing range, dodged a real shot, closed distance and left the bystander unharmed");
+        return 0;
+    }
     if(!windups || !hits || !recover || barSeen!=3 || !ring || !flight || !ended || !withdrawalKind || withdrawn==2 || !retreated || !healed || supportSeen)
         return 3;
     printf("PASS controlled native combat warning, real ranged windup/flight, exact-life wound, %s movement and recovery\n",withdrawalKind==2?"injury retreat":"voluntary surrender");

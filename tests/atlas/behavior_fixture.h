@@ -35,6 +35,18 @@ static int GetCollisionInDirection(struct ObjectEvent *a, int dir) { return clos
 static int GetWalkNormalMovementAction(int dir) { return 8 + dir; }
 static int GetFaceDirectionMovementAction(int dir) { return dir; }
 static int ArePlayerFieldControlsLocked(void) { return locked; }
+#include "constants/species.h"
+// Expansion implements this accessor against its species table. Mirror a
+// few actual values for the controlled host scenarios; not a production table.
+static u32 GetSpeciesBaseSpeed(enum Species species)
+{
+    switch(species) {
+    case SPECIES_ZIGZAGOON:return 60;
+    case SPECIES_GEODUDE:return 20;
+    case SPECIES_WINGULL:return 85;
+    default:return 50;
+    }
+}
 #define GUARD_DATA_H
 struct FollowerMessagePool { int unused; };
 #include "../../src/atlas_behavior.c"

@@ -342,7 +342,9 @@ static void Duel(void)
     closed=0;
     EndEncounter(&primary);
 
-    // A repeated south dodge actually moves into the lead. Simulate native
+    // A bold defender reacts to the original lane and moves into the lead.
+    sWild.brains[1].temper=AR_BOLD;
+    // Simulate native
     // acceptance of the pending step when the decision is issued.
     AtlasCombat_Begin(&primary, 0,1,11,10);
     primary.action[1].remaining=150;
@@ -352,6 +354,7 @@ static void Duel(void)
     other->currentCoords.y++;
     for (int t=0;t<34;t++) assert(TickEncounter(&primary, &roster,16,10));
     assert(AtlasDuel_Health(target).hp==8 && !primary.action[0].missed);
+    sWild.brains[1].temper=AR_STEADY; // restore the subsequent cooperative fixtures
     EndEncounter(&primary);
     other->currentCoords.y--;
     AtlasDuel_Reset();

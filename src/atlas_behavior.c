@@ -1972,7 +1972,9 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
         }
         if (AtlasSchedule_Due(phase,i,ATLAS_ACTOR_ROSTER_CAPACITY))
         {
-            if (v.hp <= ATLAS_FIELD_INJURY || (sRetreat[i].remaining && f->avoid && !AtlasField_Encounter(i)))
+            // A boundary surrender is not a food reservation: both route through
+            // the same legal escape without making a fabricated patch to avoid.
+            if (v.hp <= ATLAS_FIELD_INJURY || (sRetreat[i].remaining && !AtlasField_Encounter(i)))
             {
                 if (sRetreat[i].remaining && !a->singleMovementActive && !a->heldMovementActive
                  && !a->frozen && sRetreat[i].remaining % 48 < 12)

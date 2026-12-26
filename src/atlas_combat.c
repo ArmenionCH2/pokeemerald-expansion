@@ -179,10 +179,15 @@ static bool Maneuver(struct AtlasDuel *duel, struct ObjectEvent **actors, unsign
     u8 choice = DIR_NONE;
     unsigned slot=duel->pair[k].slot, rival=duel->pair[k^1].slot;
     struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
-    bool bold=AtlasField_Brain(slot)->temper==AR_BOLD;
-    // Press for a three-point finish instead of backing off to weak range.
-    if (bold && style==STYLE_WATER && AtlasDuel_Health(&r->slots[rival].key).hp<=9)
-        hp=ATLAS_FIELD_MAX_HP;
+    unsigned temper=AtlasField_Brain(slot)->temper;
+    bool bold=temper==AR_BOLD;
+    // Only react to movement in progress. Previous coordinates may outlive
+    // the last completed step and must not count as a fresh approach.
+    int oldX=other->previousCoords.x-a->currentCoords.x,oldY=other->previousCoords.y-a->currentCoords.y;
+    bool closing=other->singleMovementActive && Distance(oldX-dx,oldY-dy)==1
+        && Distance(oldX,oldY)>Distance(dx,dy);
+    struct AtlasRangeBand band=AtlasTactics_Range(style,hp,temper==AR_TIMID,closing,
+        bold && style==STYLE_WATER && AtlasDuel_Health(&r->slots[rival].key).hp<=9);
     for (unsigned dir=0; dir<=4; dir++)
     {
         int sx=sX[dir], sy=sY[dir];
@@ -195,7 +200,7 @@ static bool Maneuver(struct AtlasDuel *duel, struct ObjectEvent **actors, unsign
         if (!dodge && dir && incoming->phase==DUEL_WINDUP
          && sx-dx==incoming->aimX && sy-dy==incoming->aimY) continue;
         int clear = AtlasField_ClearLane(a->currentCoords.x+sx,a->currentCoords.y+sy,dx-sx,dy-sy,a,other);
-        int score = AtlasTactics_Score((struct AtlasOption){dx-sx,dy-sy,d,clear},style,hp);
+        int score = AtlasTactics_Score((struct AtlasOption){dx-sx,dy-sy,d,clear},style,band,!dir);
         if (score<=-1000) continue;
         if (duel->kind==ENCOUNTER_FOOD && !dodge && clear && (style!=STYLE_CLOSE || Distance(dx-sx,dy-sy)==1)
          && Flanker(duel, r,slot,rival,other,dx-sx,dy-sy)>=0)
@@ -271,7 +276,7 @@ static bool PlanAttack(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster 
         AtlasField_Signal(i,FOLLOWER_EMOTION_UPSET);
         return FALSE;
     }
-    bool finish=(distance==1 || style!=STYLE_CLOSE)
+    bool finish=AtlasTactics_InReach(style,dx,dy)
         && rivalHP<=ATLAS_FIELD_INJURY+AtlasTactics_Damage(AtlasTactics_Attack(style,distance),distance,FALSE)
         && AtlasField_ClearLane(a->currentCoords.x,a->currentCoords.y,dx,dy,a,other);
     struct ObjectEvent *peer=ExposedSupport(duel, a,k,style,finish);
@@ -287,7 +292,7 @@ static bool PlanAttack(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster 
     // Punish a visible whiff or stagger before giving up a clear lane.
     bool opening=reply->remaining>=12 && (reply->phase==DUEL_STAGGER
         || (reply->phase==DUEL_RECOVERY && reply->missed));
-    bool counter=peer ? reply->phase==DUEL_RECOVERY : opening && (distance==1 || style!=STYLE_CLOSE)
+    bool counter=peer ? reply->phase==DUEL_RECOVERY : opening && AtlasTactics_InReach(style,dx,dy)
         && AtlasField_ClearLane(a->currentCoords.x,a->currentCoords.y,dx,dy,a,other);
     if (!peer && !counter && act->steps<3 && Maneuver(duel, actors,k,style,hp,FALSE))
     {
@@ -296,7 +301,7 @@ static bool PlanAttack(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster 
         act->remaining=22;
         return TRUE;
     }
-    if ((style==STYLE_CLOSE && distance!=1)
+    if (!AtlasTactics_InReach(style,dx,dy)
      || !AtlasField_ClearLane(a->currentCoords.x,a->currentCoords.y,dx,dy,a,other)) return FALSE;
     act->move=AtlasTactics_Attack(style,distance);
     u8 lead=duel->lastDodge[victim];
@@ -736,12 +741,17 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
     {
         unsigned v=k^1, i=slots[v];
         struct AtlasAction *shot=&duel->action[k], *reply=&duel->action[v];
-        if (shot->phase!=DUEL_WINDUP || shot->targetsSupport || shot->move==FIELD_TACKLE || shot->remaining!=34
+        if (shot->phase!=DUEL_WINDUP || shot->targetsSupport || shot->move==FIELD_TACKLE || shot->remaining<25 || shot->remaining>36
          || duel->dodgeCooldown[v] || actors[v]->singleMovementActive
-         || (reply->phase==DUEL_WINDUP && reply->remaining<=34)
-         || !AtlasField_Sees(actors[v],k ? dx : -dx,k ? dy : -dy)) continue;
+         || (reply->phase==DUEL_WINDUP && reply->remaining<=shot->remaining)
+         || shot->lead>DIR_EAST) continue;
         const struct AtlasActorSpawnKey *key=&r->slots[i].key;
-        if (!Maneuver(duel, actors,v,Style(key->species),AtlasDuel_Health(key).hp,TRUE)) continue;
+        unsigned hp=AtlasDuel_Health(key).hp,temper=AtlasField_Brain(i)->temper;
+        if (shot->remaining!=AtlasTactics_ReactionTick(GetSpeciesBaseSpeed(key->species),hp,temper==AR_TIMID)
+         || !AtlasField_Sees(actors[v],k ? dx : -dx,k ? dy : -dy)
+         || !AtlasTactics_Threat(k ? -dx : dx,k ? -dy : dy,shot->aimX,shot->aimY,
+                                 sX[shot->lead],sY[shot->lead],temper==AR_BOLD)
+         || !Maneuver(duel,actors,v,Style(key->species),hp,TRUE)) continue;
         duel->lastDodge[v]=AtlasField_Brain(i)->intent.direction;
         duel->dodgeCooldown[v]=360;
         unsigned delay=shot->remaining+2;

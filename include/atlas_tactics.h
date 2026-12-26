@@ -11,7 +11,15 @@ struct AtlasOption
     int clear;
 };
 
-int AtlasTactics_Score(struct AtlasOption tile, enum AtlasStyle style, unsigned hp);
+// Available moves constrain attack geometry, not a fixed combat role.
+struct AtlasRangeBand { unsigned near, far; };
+struct AtlasRangeBand AtlasTactics_Range(enum AtlasStyle style, unsigned hp,
+                                       int cautious, int pressed, int pressWeak);
+int AtlasTactics_InReach(enum AtlasStyle style, int dx, int dy);
+int AtlasTactics_Score(struct AtlasOption tile, enum AtlasStyle style,
+                       struct AtlasRangeBand band, int staying);
+unsigned AtlasTactics_ReactionTick(unsigned baseSpeed, unsigned hp, int cautious);
+int AtlasTactics_Threat(int dx,int dy,int aimX,int aimY,int leadX,int leadY,int reflexive);
 enum AtlasMove AtlasTactics_Attack(enum AtlasStyle style, unsigned distance);
 unsigned AtlasTactics_Damage(enum AtlasMove move, unsigned distance, int committed);
 
