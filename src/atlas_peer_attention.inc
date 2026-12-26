@@ -1,6 +1,7 @@
 // Private policy for the field adapter. The tactical six-tile ray, close bonds,
 // native actor budget and encounter admission are deliberately separate.
-struct PeerCue { u8 kind,bearing,distance; };
+// A safe flank, if present, comes only from firsthand injury sight.
+struct PeerCue { u8 kind,bearing,distance,safeFlank; };
 struct PeerObserver { s16 x,y; u8 face,layer,unknown; };
 
 static bool PeerOpaque(int dx,int dy,void *context)
@@ -59,7 +60,7 @@ static void SamplePeer(struct PeerCue *best,struct PeerObserver *o,int x,int y,b
     else if (display==2 && !o->unknown && AtlasSight_Clash(dx,dy,PeerOpaque,o) && !o->unknown)
         kind=PEER_HEARD_CLASH;
     if (kind && (kind>best->kind || (kind==best->kind && d<best->distance)))
-        *best=(struct PeerCue){kind,Toward(dx,dy),kind==PEER_HEARD_CLASH?0:d};
+        *best=(struct PeerCue){kind,Toward(dx,dy),kind==PEER_HEARD_CLASH?0:d,0};
 }
 
 static unsigned SurveyPeers(struct PeerMind *m,struct PeerObserver *o,unsigned self,

@@ -51,15 +51,22 @@ static struct PeerCue SenseDanger(struct PeerObserver *o,const struct AtlasActor
             if (tile!=ATLAS_OPTIC_UNKNOWN && hp<=ATLAS_FIELD_INJURY
              && AtlasSight_Evidence(dx,dy,sX[o->face],sY[o->face],hp && NativeStep(v),tile==ATLAS_OPTIC_COVER,PeerOpaque,o)
              && !o->unknown)
-                return (struct PeerCue){DANGER_SIGHT,Toward(dx,dy),d};
+            {
+                unsigned bearing=Toward(dx,dy);
+                // Only a clear sighting can say which side of an oblique
+                // approach is safer. Do not reconstruct a caller's location.
+                u8 flank=bearing<=DIR_NORTH ? (dx<0?DIR_EAST:dx>0?DIR_WEST:0)
+                                            : (dy<0?DIR_SOUTH:dy>0?DIR_NORTH:0);
+                return (struct PeerCue){DANGER_SIGHT,bearing,d,flank};
+            }
         }
     }
     int dx=AtlasRoam_Delta(sDanger.x,wx),dy=sDanger.y-wy;
     if (previous<DANGER_CRY && sDanger.voiced && sDanger.age>DANGER_WINDOW-DANGER_CALL_WINDOW && AudibleDanger(o,dx,dy,16))
-        return (struct PeerCue){DANGER_CRY,Toward(dx,dy),0};
+        return (struct PeerCue){DANGER_CRY,Toward(dx,dy),0,0};
     dx=AtlasRoam_Delta(sDanger.relayX,wx);dy=sDanger.relayY-wy;
     if (!previous && sDanger.relayAge && AudibleDanger(o,dx,dy,10))
-        return (struct PeerCue){DANGER_RELAY,Toward(dx,dy),0};
+        return (struct PeerCue){DANGER_RELAY,Toward(dx,dy),0,0};
     return none;
 }
 
@@ -82,6 +89,20 @@ static bool NeedsRoom(struct PeerCue cue,unsigned temper,unsigned hp,bool famili
 static u8 OppositeBearing(u8 dir)
 { return dir==DIR_EAST?DIR_WEST:dir==DIR_WEST?DIR_EAST:dir==DIR_NORTH?DIR_SOUTH:DIR_NORTH; }
 
+// One response per evidence grade, not a continuing chase or a path search.
+// Prefer straight back. For a visible source, a side step is allowed only
+// if it increases distance as well. A cry has no lateral precision.
+static u8 RoomOption(struct PeerCue cue,unsigned attempt,const struct AtlasActorSpawnKey *key)
+{
+    if (!attempt) return OppositeBearing(cue.bearing);
+    if (cue.kind!=DANGER_SIGHT) return DIR_NONE;
+    if (cue.safeFlank) return attempt==1 ? cue.safeFlank : DIR_NONE;
+    // Axial sight: both flanks open space. Stable birthplace preference
+    // helps independently scheduled neighbours avoid all choosing one side.
+    bool flip=(key->worldX^key->worldY^key->worldSeed)&1;
+    return (cue.bearing<=DIR_NORTH?DIR_WEST:DIR_SOUTH)+((attempt==2)^flip);
+}
+
 static bool DangerNative(unsigned i,struct ObjectEvent *a,s32 wx,s32 wy)
 {
     struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
@@ -97,9 +118,12 @@ static bool DangerNative(unsigned i,struct ObjectEvent *a,s32 wx,s32 wy)
     m->reaction=DANGER_WATCH;
     if (NeedsRoom(cue,b->temper,AtlasDuel_Health(&r->slots[i].key).hp,familiar))
     {
-        u8 away=OppositeBearing(dir);
-        if (WildlifeFreeStep(a,away)) { dir=away;walk=TRUE;m->reaction=DANGER_GIVE_ROOM; }
-        else m->reaction=DANGER_BRACE; // never walk into a blocked/occupied tile
+        m->reaction=DANGER_BRACE;
+        for (unsigned n=0;n<3;n++) {
+            u8 choice=RoomOption(cue,n,&r->slots[i].key);
+            if (!choice) break;
+            if (WildlifeFreeStep(a,choice)) { dir=choice;walk=TRUE;m->reaction=DANGER_GIVE_ROOM;break; }
+        }
     }
     WitnessCall(cue.kind,wx,wy);
     AtlasField_React(b,m->reaction==DANGER_WATCH && cue.kind==DANGER_SIGHT?FOLLOWER_EMOTION_PENSIVE:FOLLOWER_EMOTION_SURPRISE);
@@ -142,14 +166,16 @@ static bool DangerDetached(struct AtlasRoam *pool,struct AtlasTrack *t,int x,int
     unsigned dir=cue.bearing;
     if (NeedsRoom(cue,ResidentTemper(&key,ResidentHash(&key)),hp,familiar))
     {
-        unsigned away=OppositeBearing(dir);
-        s32 nx=AtlasRoam_X(t->x+sX[away]),ny=t->y+sY[away];
-        // Never consume a verified return trail, leave the resident's leash,
-        // enter incompatible terrain, or step onto another resident.
-        if (!t->steps && ny>=-ATLAS_WORLD_HALF_HEIGHT && ny<ATLAS_WORLD_HALF_HEIGHT
-         && AtlasRoam_InRange(pool,t,nx,ny) && permit(t,nx,ny,FALSE,context)
-         && !AtlasRoam_OccupiedLayer(pool,nx,ny,t->layer))
-        { t->x=nx;t->y=ny;dir=away; }
+        // Never consume a return trail. Revalidate the actual terrain,
+        // leash and current occupancy for each candidate before moving.
+        for (unsigned n=0;!t->steps && n<3;n++) {
+            unsigned d=RoomOption(cue,n,&key);
+            if (!d) break;
+            s32 nx=AtlasRoam_X(t->x+sX[d]),ny=t->y+sY[d];
+            if (ny>=-ATLAS_WORLD_HALF_HEIGHT && ny<ATLAS_WORLD_HALF_HEIGHT
+             && AtlasRoam_InRange(pool,t,nx,ny) && permit(t,nx,ny,FALSE,context)
+             && !AtlasRoam_OccupiedLayer(pool,nx,ny,t->layer)) { t->x=nx;t->y=ny;dir=d;break; }
+        }
     }
     AtlasBehavior_RecordFacing(id+1,dir);
     AtlasOrchard_Appetite(&sOrchard,id+1,&key,ATLAS_TRACKS); // interrupt one activity, not the hunger clock

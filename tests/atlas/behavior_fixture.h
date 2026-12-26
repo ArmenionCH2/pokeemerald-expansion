@@ -93,7 +93,10 @@ bool8 AtlasWildlife_ExcursionStepAllowed(unsigned slot,s16 x,s16 y)
 
 u16 AtlasWorld_Generation(void) { return 34; }
 void AtlasWorld_GetPosition(s32 *x, s32 *y) { *x = longitude; *y = 10; }
-s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nx, s32 ny) { return 0; }
+static s8 edgeGrade;
+static int gradeX,gradeY;
+s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nx, s32 ny)
+{ return nx==gradeX && ny==gradeY ? edgeGrade : 0; }
 
 static bool8 staleRay;
 static int opticOverride=-1, opticOverrideX, opticOverrideY;

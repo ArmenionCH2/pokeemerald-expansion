@@ -31,7 +31,10 @@ and offscreen exertion, with before/after native and host measurements.
 4. A cautious observer can give room with a legal step away; a steady
    individual may give room to a nearby stranger but hold position for an
    earned familiar whose injury it actually sees. A bold bystander may watch.
-   A blocked animal braces rather than crossing a wall or an occupied tile.
+   If the direct way back is blocked after firsthand sight, it tries at
+   most two local flanks. It braces if no legal one increases its distance.
+   A cry does not identify whether the left or right flank is safe. See
+   the [terrain, crowd and native timing comparisons](FIELD_CONTEXT_QA.md#giving-room-at-a-blocked-exit).
    Heard-only relays prompt a look, not indiscriminate flight. Existing
    injury/fainting, mobility, escort and combat priority are respected.
    None of this inflicts damage, admits neutral spectators to combat or

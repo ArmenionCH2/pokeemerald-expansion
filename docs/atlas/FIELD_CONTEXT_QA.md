@@ -4,6 +4,9 @@ Tested against parent `693872aa` and the source accompanying this note.
 These are changes in ordinary gameplay. No new combat mode, generic panic
 radius, permanent injury data, attack, or artificial encounter rate.
 
+See also [giving room at a blocked exit](#giving-room-at-a-blocked-exit)
+for the subsequent comparison with `2cbd2bdc`.
+
 ## Five small decisions, with the counterexamples that motivated them
 
 | Context | Previous result | Required and observed result |
@@ -102,3 +105,93 @@ night sense, and environmental disaster sources are **not verified**. Next
 use this matrix on a physically constrained device and qualify the historic
 ground-mount route with current real controls; don't increase aggression to
 make a test easier.
+
+
+## Giving room at a blocked exit
+
+**From parent `2cbd2bdc`.** A firsthand witness that wanted more space
+tried one cardinal direction. If it was closed, the witness braced even
+when moving sideways would put another tile between it and the injury.
+Both the live and detached paths did this. Recognition, access to a route
+and choosing to fight are separate questions: this change fixes the
+second, without raising any Pokémon's aggression.
+
+- Prefer the original direct retreat. If that fails after direct sight,
+  consider only legal flanks that **increase** distance to the observable
+  casualty. On a diagonal there is only one safe flank. Axial sight may
+  have two; the individual has a stable birth-key tie breaker.
+- A witness that only hears a cry knows a bearing, not the hidden source's
+  second coordinate. A timid listener can back away on that bearing but
+  cannot choose a lateral exit from information it does not have. A
+  relayed warning remains watch-only. Bonds, present worry, personal
+  retreat, injury, combat and unready terrain keep their existing rules.
+- Use the existing actor movement callback or detached movement permit:
+  no warp, diagonal move, movement through a busy tile, extended leash or
+  new target. No safe exit means brace. Each evidence grade gets one
+  response; this is a local step, not corridor pathfinding or repeated
+  flight until the area empties. A later opening alone does not restart it.
+
+### Controlled coverage
+
+`python3 dev_scripts/test_atlas.py --case danger_exits --case danger_response --case context_reactions`
+runs 32 casualty offsets against all 16 combinations of closed cardinal
+exits in **each** tier. The oracle checks strictly increasing Manhattan
+distance and does not call the chooser. Parent: 144 missed steps out of
+512 in each tier. Candidate: 0 missed or unsafe steps, 0 live/detached
+direction disagreements. Distinct controls cover current/previous object
+reservations, two schedules competing for one cell, a retained return
+trail, dry versus wet terrain, elevation, a constrained leash, a blocked
+cry, late collision, participant priority, and expiry. These are host
+checks, not 512 native playthroughs.
+
+For the native comparison use `ATLAS_DANGER_PROOF=1` and
+`ATLAS_DANGER_EXIT=flank` or `pocket` with the existing
+`dev_scripts/test_atlas_emulator.py --tour duel-controlled` ROM/ELF
+arguments. With the same observer, `parent` expects the old refusal on
+the parent binary. The disposable fixture admits native Geodude, stages
+one fight over a flower and adds a stock solid tile at the onset of an
+actual injury. It does not prescribe a move, temperament or hit result.
+The optional `ATLAS_DANGER_FRAME_PAN=1` moves only the camera for photos.
+
+| Same seed, same real injury at frame 395 | Observation |
+| --- | --- |
+| Old build, north blocked, east open | Geodude saw the injury at 414; remained at (28,13) at 430. |
+| New build, north blocked, east open | Saw at 414, reserved (29,13) at 415; base sprite traversed the full 16 pixels by 430, 12/12 HP. |
+| New build, north and east blocked | Saw at 414; remained at (28,13) at 430. West or south would move closer. |
+| New build, unchanged open surroundings | Original straight north escape still completed, (28,13) → (28,12). |
+
+The three edge fixtures expired at frame 545; the injured fighter
+withdrew and recovered from 4 to 5 HP by frame 865. The new bystander is
+not promoted to a fighter. Independent native tours retained all six
+field attacks (Tackle, Rock Throw, Water Gun, Thunder Shock, Ember,
+Razor Leaf), blocked dodge outcomes, territorial warning/withdrawal,
+and the Politoed/Poliwhirl call with earned familiarity.
+
+**Not staged:** On the ordinary wetland route (seed 1704718496), two
+Psyduck contested environmental food. Eight meals and one contest;
+the real injury at frame 9510 produced, at peak, one detached eyewitness,
+three cry listeners and two relay listeners. A separate river route had
+four meals, zero alarms and a cold Continue in 21.732 emulated seconds
+with position, terrain, seed and flash restored. At the generated marsh
+(seed 1902609726, site 33), 13,200 observed frames yielded 12 meals,
+774 nearby-pair samples and no injury alarm. Neither survey establishes
+the natural frequency of blocked-flank escapes. Do not generate fights
+just to increase that count.
+
+**Hardware budget:** No additional persistent or live record. Matched
+ARM link: EWRAM 261,232/262,144 B (912 free), IWRAM 28,840/32,768 B,
+soundtrack-free allocated QA ROM 15,897,988 B (+232 B). At most three
+candidate steps, only for a witness that needs space; occupancy checks
+remain bounded by existing actor/track limits. In 26 unpanned native
+frames sampled per edge fixture, the matching event's complete field
+behavior tick measured 40,864 emulated CPU cycles on parent (braced),
+49,629 on candidate (took an open side) and 43,380 on candidate (both
+exits blocked). The preceding tick was 8,242 / 8,238 / 8,238 cycles.
+The successful response cost 8,765 more cycles on that one tick, about
+3.1% of one 280,896-cycle GBA display frame. This is not a whole-frame
+budget, worst-case bound or physical GBA measurement.
+
+Next meaningful proof: observe a natural blocked escape without arranging
+the terrain or encounter, and trace longer-term crowd dispersal versus
+return to routine after an alert. Multi-step navigation and hardware
+frame pacing are not established here.

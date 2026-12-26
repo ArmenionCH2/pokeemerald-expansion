@@ -255,6 +255,29 @@ static void duelLearnsetCensus(const char *ids)
     printf("PASS native learnset census: %u/%u residents eligible; Thunder Shock %u, Ember %u, Razor Leaf %u; no truncated early eligibility; worst sampled cold lookup %u ARM cycles\n",
            any,speciesCount,kinds[0],kinds[1],kinds[2],maxCycles);
 }
+// Optional read-only cycle samples of normal, uninterrupted field ticks.
+// mGBA's Thumb PC runs ahead of the executing instruction. Use the same PC
+// window for entry and return; do not disable IRQs or inject a tick.
+static void exitProfileFrame(unsigned frame)
+{
+    static uint32_t entry,ret;
+    static uint64_t start;
+    if(!entry)entry=symbol("AtlasBehavior_Tick");
+    core->setKeys(core,0);
+    unsigned begin=core->frameCounter(core),steps=0;
+    while(core->frameCounter(core)==begin) {
+        assert(++steps<400000);
+        uint32_t pc=fixtureReadReg("pc");
+        if(!ret && pc>=entry && pc<=entry+4) {
+            ret=fixtureReadReg("lr")&~1u;start=mTimingGlobalTime(core->timing);
+        } else if(ret && pc>=ret && pc<=ret+4) {
+            uint64_t cycles=mTimingGlobalTime(core->timing)-start;
+            printf("DANGER field tick f=%u cycles=%llu\n",frame,(unsigned long long)cycles);ret=0;
+        }
+        core->step(core);
+    }
+    elapsedFrames++;
+}
 static int duelControlledTour(void)
 {
     uint32_t duel=symbol("sDuel"),brains=symbol("sWild"),wounds=symbol("sWounds");
@@ -262,7 +285,7 @@ static int duelControlledTour(void)
     uint32_t patch=symbol("sForage"),retreat=symbol("sRetreat"),bar=symbol("SpriteCB_AtlasHealth");
     uint32_t projectile=symbol("SpriteCB_AtlasShot"),savePointer=symbol("gSaveBlock1Ptr");
     uint32_t updating=symbol("sWildlifeUpdating"),camera=symbol("sAtlasCameraUpdating");
-    int dangerProof=getenv("ATLAS_DANGER_PROOF")!=NULL;
+    int watchDanger=getenv("ATLAS_DANGER_PROOF")!=NULL;
     int water=getenv("ATLAS_WATER_MOTION")!=NULL;
     int closePair=getenv("ATLAS_CLOSE_FOOTWORK")!=NULL;
     unsigned wanted=getenv("ATLAS_LEARNED_MOVE")?strtoul(getenv("ATLAS_LEARNED_MOVE"),NULL,10):0;
@@ -349,6 +372,10 @@ static int duelControlledTour(void)
     core->busWrite16(core,patch+36,240);
     core->busWrite8(core,patch+38,1);
     assert(!core->busRead8(core,duel+20));
+    const char *exitCase=getenv("ATLAS_DANGER_EXIT");
+    if(exitCase) assert(!strcmp(exitCase,"flank") || !strcmp(exitCase,"parent") || !strcmp(exitCase,"pocket"));
+    unsigned stagedEdge=0;
+    uint32_t dangerState=exitCase?symbol("sDanger"):0;
     if(corridor) {
         // Negative control: narrow this disposable test lane BEFORE combat
         // begins. Keep the shot line clear; do not edit actors, clocks, HP,
@@ -425,16 +452,53 @@ static int duelControlledTour(void)
     int lastX[2],lastY[2],rangeX=0,rangeY=0,aimX=0,aimY=0,evadeBy=-1,shotFrame=0;
     for(unsigned k=0;k<2;k++){lastX[k]=first.x[pair[k]];lastY[k]=first.y[pair[k]];}
 
-    // Bounded field frames with NO further debugger writes. The actual native
+    // Bounded field frames, no further writes unless the optional terrain-only
+    // exit fixture stages its edge at the start of an injury. The actual native
     // scheduler moves/turns the combatants, locks and releases attacks, shows
     // overlays, applies wound records, withdraws and advances health.
     for(unsigned t=0;t<3600;t++)
     {
-        frames(0,1);
+        if(exitCase && t>=405 && t<=430) exitProfileFrame(t);else frames(0,1);
+        if(exitCase && t==422)shot("build/atlas-emulator/danger-exit-mid.ppm");
+        if(exitCase && t==430) {
+            struct ActorView now=actors();
+            assert(stagedEdge && (now.mask&(1u<<third)) && now.generation[third]==first.generation[third]);
+            assert(now.x[third]==spot.x+4+(!strcmp(exitCase,"flank")) && now.y[third]==spot.y-5);
+            assert(duelFixtureHP(wounds,thirdKey)==ATLAS_FIELD_MAX_HP);
+            shot("build/atlas-emulator/danger-exit-settled.ppm");
+        }
         arenaCapture(capture,t);
         if((core->busRead8(core,updating) || core->busRead8(core,camera)))continue;
         struct ActorView v=actors();
-        if(dangerProof) dangerObserve(t);
+        if(exitCase && !stagedEdge && core->busRead8(core,dangerState+53)) {
+            // Stage this one change of surroundings at the start of a genuine
+            // injury. Doing it before the match changes the witness's ordinary
+            // pre-injury wandering, so the two conditions would not be matched.
+            // Never write a movement/decision, temperament, HP or encounter.
+            assert(watchDanger && !mixed && (v.mask&(1u<<third)));
+            printf("DANGER witness at onset %d,%d f=%u; patient %d,%d\n",v.x[third],v.y[third],t,
+                v.x[core->busRead8(core,dangerState+52)],v.y[core->busRead8(core,dangerState+52)]);
+            int x=spot.x+4,y=spot.y-5;
+            assert(v.x[third]==x && v.y[third]==y);
+            for(unsigned i=0;i<1u+(!strcmp(exitCase,"pocket"));i++) {
+                int nx=x+(i!=0),ny=y-(i==0);
+                unsigned tile=duelFixtureTile(duelFixtureMap(),nx,ny);
+                // Mark the temporary field cell and repaint it with a single
+                // stock rock-wall base. No source asset or save is altered.
+                fixtureCall("MapGridSetMetatileEntryAt",(const uint32_t[]){nx,ny,(tile&0xf000)|0xc00|0x79},3);
+                fixtureCall("CurrentMapDrawMetatileAt",(const uint32_t[]){nx,ny},2);
+                assert(duelFixtureTile(duelFixtureMap(),nx,ny)&0xc00);
+                printf("DANGER staged solid edge at %d,%d\n",nx,ny);
+            }
+            if(getenv("ATLAS_DANGER_FRAME_PAN")) {
+                // Optional photograph framing only, identical for the two
+                // builds. Standard qualification and timings do not need it.
+                fixtureCall("SetCameraPanningCallback",(const uint32_t[]){0},1);
+                fixtureCall("SetCameraPanning",(const uint32_t[]){24,(uint32_t)-8},2);
+            }
+            stagedEdge=1;
+        }
+        if(watchDanger) dangerObserve(t);
         unsigned active=core->busRead8(core,duel+20),nowElapsed=core->busRead16(core,duel+50);
         unsigned priorPhase[2]={previous[0],previous[1]},priorTicks[2]={previousTicks[0],previousTicks[1]};
         if(peerLog && (v.mask&(1u<<third)) && v.generation[third]==first.generation[third]) {
@@ -733,7 +797,15 @@ static int duelControlledTour(void)
         previousElapsed=nowElapsed;
         if(healed || (ended && withdrawn==2 && t>endedFrame+60 && (!mixed || postEnd>=60))) break;
     }
-    if(dangerProof && !dangerReport(1))return 3;
+    if(exitCase) {
+        printf("DANGER controlled exit: %s\n",exitCase);
+        dangerReport(0);
+        if(!stagedEdge || !dangerProof.events || !dangerProof.expired || dangerProof.nativeMask!=(1u<<third)
+           || !(dangerProof.kindMask&(1u<<3))) return 3;
+        if(!strcmp(exitCase,"flank")) {
+            if (!dangerProof.landed || dangerProof.stepX[third]!=1 || dangerProof.stepY[third]!=0) return 3;
+        } else if (dangerProof.actionMask!=(1u<<3) || dangerProof.moves) return 3;
+    } else if(watchDanger && !dangerReport(1))return 3;
     if(peerLog) {
         fclose(peerLog);
         printf("PEER WITNESS: species=%u heard=%u seen=%u faced=%u, HP %u, supported=%u\n",
