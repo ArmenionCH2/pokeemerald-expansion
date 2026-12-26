@@ -6,6 +6,7 @@
 #include "atlas_field_internal.h"
 #include "atlas_combat_motion.h"
 #include "atlas_gait_score.h"
+#include "atlas_dodge_motion.h"
 #include "constants/event_objects.h"
 #include "constants/event_object_movement.h"
 #include "constants/species.h"
@@ -49,6 +50,14 @@ static enum AtlasGaitPose StepPose(const struct ObjectEvent *a, const struct Spr
     unsigned id = a->movementActionId;
     bool fast = id >= MOVEMENT_ACTION_WALK_FAST_DOWN && id <= MOVEMENT_ACTION_WALK_FAST_RIGHT;
     bool normal = id >= MOVEMENT_ACTION_WALK_NORMAL_DOWN && id <= MOVEMENT_ACTION_WALK_NORMAL_RIGHT;
+    unsigned duration = AtlasDodge_Duration(s->data[4]), age = s->data[5];
+    if (a->singleMovementActive && (normal || fast) && duration && age && age < duration)
+    {
+        // The pilot bodies load against the ground, lean into the push,
+        // stretch in flight, then put their weight on a foot to brake.
+        unsigned beat = duration == 8 ? age-1 : (age-1)/2;
+        return beat == 0 ? GATHER : beat <= 2 ? BANK : beat <= 4 ? EXTEND : PLANT;
+    }
     return AtlasGait_Stride(a->singleMovementActive && (normal || fast), fast,
                             a->facingDirection == a->movementDirection,
                             s->data[5]); // Emerald's stride timer, not global time.

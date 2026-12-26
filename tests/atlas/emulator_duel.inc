@@ -1,4 +1,5 @@
 #include "../../include/constants/moves.h"
+#include "../../include/atlas_dodge_motion.h"
 /* Deterministic debugger-controlled native combat lifecycle qualification.
  *
  * Keep the historical real-key duelTour unchanged: its old exact species/slot,
@@ -267,6 +268,8 @@ static int duelControlledTour(void)
     unsigned shooter=wanted==FIELD_THUNDER_SHOCK?SPECIES_MAREEP:wanted==FIELD_EMBER?SPECIES_TORKOAL:
         wanted==FIELD_RAZOR_LEAF?SPECIES_CHIKORITA:water?SPECIES_WINGULL:closePair?SPECIES_PIKACHU:SPECIES_GEODUDE;
     int mixed=getenv("ATLAS_TACTICS_FIXTURE")!=NULL;
+    int corridor=getenv("ATLAS_DODGE_CORRIDOR")!=NULL;
+    if(corridor)assert(mixed && !closePair && !water && (!wanted || getenv("ATLAS_FIELD_MIRROR")));
     struct DuelFixtureSpot spot={0};
     struct ActorView first={0};
     unsigned pair[2]={0},ready=0;
@@ -345,6 +348,22 @@ static int duelControlledTour(void)
     core->busWrite16(core,patch+36,240);
     core->busWrite8(core,patch+38,1);
     assert(!core->busRead8(core,duel+20));
+    if(corridor) {
+        // Negative control: narrow this disposable test lane BEFORE combat
+        // begins. Keep the shot line clear; do not edit actors, clocks, HP,
+        // movement intents, aim or outcomes. No further writes in the duel.
+        int sx=spot.sx,sy=spot.sy;
+        for(int along=-3;along<=3;along++) for(int side=-1;side<=1;side+=2) {
+            int xx=spot.x+sx*along+sy*side, yy=spot.y+sy*along+sx*side;
+            uint32_t cell=duelFixtureMap()+2*(35*yy+xx);
+            core->busWrite16(core,cell,core->busRead16(core,cell)|0x0c00);
+        }
+        uint32_t defender=fixtureObject(sideB);
+        unsigned dirs[2]={sx?1:3,sx?2:4};
+        for(unsigned n=0;n<2;n++)
+            assert(!fixtureCall("AtlasField_Legal",(const uint32_t[]){defender,dirs[n]},2));
+        puts("CONTROLLED walls: defender has no legal sidestep; native lane along shot axis stays open");
+    }
     fixtureCall("AtlasCombat_Begin",(const uint32_t[]){duel,sideA,sideB,spot.x,spot.y},5);
     assert(core->busRead8(core,duel+20));
     assert(core->busRead8(core,duel+24)==DUEL_WARNING && core->busRead8(core,duel+36)==DUEL_WARNING);
@@ -363,7 +382,7 @@ static int duelControlledTour(void)
         unsigned right=core->busRead8(core,duel+49)>>4;
         if(getenv("ATLAS_FIELD_MIRROR"))assert(right&bit);else assert(!right); // Bidoof
     }
-    unsigned wantedStarts=0,wantedHits=0,wantedMisses=0,prevShooterMove=0;
+    unsigned wantedStarts=0,wantedHits=0,wantedMisses=0,prevShooterMove=0,corridorHits=0;
     unsigned windups=0,hits=0,barSeen=0,ring=0,flight=0,recover=0,misses=0,counters=0,stagger=0;
     unsigned previous[2]={DUEL_WARNING,DUEL_WARNING},previousTicks[2]={ATLAS_WARNING,challengerWarning};
     unsigned oldHP[2]={ATLAS_FIELD_MAX_HP,ATLAS_FIELD_MAX_HP},previousElapsed=0,supportSeen=0;
@@ -373,7 +392,9 @@ static int duelControlledTour(void)
     unsigned watched=0,held=0,holdRun=0,closedRange=0,evaded=0,evadeMiss=0,woundInRing=0;
     const char *capture=getenv("ATLAS_ARENA_FRAMES");
     uint32_t land=symbol("SpriteCB_AtlasLanding"),art=symbol("sPixels");
-    unsigned rendered=0,fastSteps=0,peak=0;
+    unsigned rendered=0,evadeSamples=0,evadeSampleMask=0,evadePixels=0,evadeCels=0,peak=0;
+    int evadeMinY=0,evadeMaxY=0;
+    uint32_t zigArt=mixed && !wanted ? symbol("sZigzagoon") : 0;
     int lastSX=0,lastSY=0;
     unsigned lastSpriteFrame=0;
     // Read-only camera-stationary observer. x/y are native reserved tile;
@@ -381,7 +402,7 @@ static int duelControlledTour(void)
     const char *tracePath=getenv("ATLAS_FOOTWORK_TRACE");
     FILE *motionTrace=tracePath?fopen(tracePath,"w"):NULL;
     if (tracePath)assert(motionTrace);
-    if (motionTrace)fputs("frame,actor,phase,remaining,move,x,y,px,py,hp,aimx,aimy,face,walkdir\n",motionTrace);
+    if (motionTrace)fputs("frame,actor,phase,remaining,move,x,y,px,py,hp,aimx,aimy,face,walkdir,speed,age,bodyx,bodyy\n",motionTrace);
     const char *posePath = getenv("ATLAS_POSE_TRACE");
     FILE *poseTrace = posePath ? fopen(posePath,"w") : NULL;
     uint32_t pilotArt[2]={0}; unsigned poseMask[2]={0},poseObserved[2]={0};
@@ -461,11 +482,13 @@ static int duelControlledTour(void)
                 uint32_t a=duel+24+12*k;
                 uint32_t body=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*slot+21);
                 unsigned facing=core->busRead8(core,fixtureObject(slot)+0x18);
-                fprintf(motionTrace,"%u,%u,%u,%u,%u,%u,%u,%d,%d,%u,%d,%d,%u,%u\n",t,k,
+                fprintf(motionTrace,"%u,%u,%u,%u,%u,%u,%u,%d,%d,%u,%d,%d,%u,%u,%u,%u,%d,%d\n",t,k,
                     core->busRead8(core,a),core->busRead8(core,a+1),core->busRead8(core,a+2),
                     v.x[slot],v.y[slot],(int16_t)core->busRead16(core,body+0x20),
                     (int16_t)core->busRead16(core,body+0x22),duelFixtureHP(wounds,identity[k]),
-                    (int8_t)core->busRead8(core,a+7),(int8_t)core->busRead8(core,a+8),facing&15,facing>>4);
+                    (int8_t)core->busRead8(core,a+7),(int8_t)core->busRead8(core,a+8),facing&15,facing>>4,
+                    core->busRead16(core,body+0x36),core->busRead16(core,body+0x38),
+                    (int16_t)core->busRead16(core,body+0x24),(int16_t)core->busRead16(core,body+0x26));
             }
             supportSeen|=core->busRead8(core,duel+82)!=0;
             if(mixed)
@@ -550,6 +573,8 @@ static int duelControlledTour(void)
                 }
                 if(phase==DUEL_RECOVERY && previous[k]==DUEL_WINDUP) {
                     recover++;
+                    if(corridor && move==(unsigned)(wanted?wanted:FIELD_ROCK_THROW) && !core->busRead8(core,a+5)
+                       && duelFixtureHP(wounds,identity[k^1])<oldHP[k^1])corridorHits++;
                     if(core->busRead8(core,a+5)) {
                         misses++;
                         if(wanted && !k && move==wanted) {
@@ -565,8 +590,24 @@ static int duelControlledTour(void)
         if(mixed && (v.mask&(1u<<sideB))) {
             uint32_t body=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*sideB+21);
             int sx=(int16_t)core->busRead16(core,body+0x20),sy=(int16_t)core->busRead16(core,body+0x22);
-            if(evaded && t>(unsigned)shotFrame && t<=(unsigned)shotFrame+12 && lastSpriteFrame+1==t
-                && abs(sx-lastSX)+abs(sy-lastSY)==2)fastSteps++;
+            // Read actual native motion during the accepted reaction, not
+            // arbitrary 2px strides from the subsequent circle/approach.
+            unsigned speed=core->busRead16(core,body+0x36),age=core->busRead16(core,body+0x38);
+            unsigned count=AtlasDodge_Duration(speed);
+            if(evaded && count && age && age<=count && lastSpriteFrame+1==t
+               && t>=(unsigned)shotFrame && t<=(unsigned)shotFrame+count+2 && !(evadeSampleMask & (1u<<(age-1)))) {
+                int delta=abs(sx-lastSX)+abs(sy-lastSY);
+                assert(delta==(int)AtlasDodge_Pixels(speed,age-1));
+                evadeSamples++;evadeSampleMask|=1u<<(age-1);evadePixels+=delta;
+                int lift=(int16_t)core->busRead16(core,body+0x26);
+                if(lift<evadeMinY)evadeMinY=lift;
+                if(lift>evadeMaxY)evadeMaxY=lift;
+                if(zigArt) {
+                    int ox,oy,flip;
+                    int cel=livingCel(body,zigArt,&ox,&oy,&flip);
+                    if(cel>=0)evadeCels|=1u<<cel;
+                }
+            }
             lastSX=sx;lastSY=sy;lastSpriteFrame=t;
         }
         for(unsigned n=0;n<64;n++)
@@ -743,8 +784,18 @@ static int duelControlledTour(void)
     }
     printf("CONTROLLED DUEL evidence windups=%u hits=%u recovery=%u misses=%u counters=%u stagger=%u bars=%u ring=%u flight=%u ended=%u withdrawal_kind=%u moved=%u healed=%u support=%u\n",
            windups,hits,recover,misses,counters,stagger,barSeen,ring,flight,ended,withdrawalKind,retreated,healed,supportSeen);
-    printf("ARENA hardware art=%x apex=%u native two-pixel evade steps=%u\n",rendered,peak,fastSteps);
+    printf("ARENA hardware art=%x apex=%u evade updates=%u ageMask=%x travel=%u bodyY=%d..%d OBJ-cels=%x\n",rendered,peak,evadeSamples,evadeSampleMask,evadePixels,evadeMinY,evadeMaxY,evadeCels);
     unsigned focus=1u<<(31-25), grit=(1u<<(35-25))|(1u<<(36-25)),hit=(1u<<(39-25))|(1u<<(40-25));
+    if(corridor) {
+        printf("CORRIDOR native shot HP drops=%u, accepted dodges=%u, bystanderHP=%u over %u observations\n",
+               corridorHits,evaded,thirdHP,watched);
+        if(evaded || !held || !watched || !ended || (rendered&hit)!=hit)return 3;
+        // Fast contact challenger can still break the marked line by closing
+        // normally. Facing casters which stay to exchange fire take real hits.
+        if(wanted && !corridorHits)return 3;
+        if(!wanted && (!misses || !hits))return 3;
+        puts("PASS blocked sidesteps confer no artificial dodge; true shot/contact outcomes and untouched bystander");return 0;
+    }
     if(wanted)
     {
         unsigned firstArt=41+2*(wanted-FIELD_THUNDER_SHOCK);
@@ -778,7 +829,8 @@ static int duelControlledTour(void)
     if((rendered&focus)!=focus || (rendered&grit)!=grit)return 3;
     if(mixed)
     {
-        if((!spot.sy && peak<10) || fastSteps<4 || (!hits && (rendered&hit)))return 3;
+        if((!spot.sy && peak<10) || evadeSampleMask!=255 || evadePixels!=16 || evadeMinY> -2 || evadeMaxY<1
+           || __builtin_popcount(evadeCels)<3 || (!hits && (rendered&hit)))return 3;
         printf("TACTICS controlled native: range-hold=%u frames, closing moves=%u, sidestep=%u confirmed-miss=%u lead-hit=%u, counters=%u, bystander-observations=%u healthy=%u post-end=%u\n",
                held,closedRange,evaded,evadeMiss,woundInRing,counters,watched,thirdHP,postEnd);
         if(held<12 || !closedRange || !closeImage || !evaded || !evadeMiss || !watched || !ended || postEnd<60 || supportSeen)return 3;

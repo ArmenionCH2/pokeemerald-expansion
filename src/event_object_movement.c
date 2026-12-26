@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_species_pose.h"
+#include "atlas_dodge_motion.h"
 #include "atlas_ford.h"
 #include "atlas_swim.h"
 #include "atlas_mount.h"
@@ -90,6 +91,7 @@ enum {
     MOVE_SPEED_ATLAS_SWIM,
     MOVE_SPEED_ATLAS_SWIM_FAST,
 };
+STATIC_ASSERT(MOVE_SPEED_ATLAS_SWIM_FAST + 1 == ATLAS_DODGE_WEIGHTED, AtlasStepSchedulesOverlap);
 
 enum {
     JUMP_DISTANCE_IN_PLACE,
@@ -214,6 +216,7 @@ static void CreateLevitateMovementTask(struct ObjectEvent *);
 static void DestroyLevitateMovementTask(u8);
 const struct ObjectEventGraphicsInfo *SpeciesToGraphicsInfo(enum Species species, bool32 shiny, bool32 female);
 static bool8 NpcTakeStep(struct Sprite *);
+static void InitMovementNormal(struct ObjectEvent *, struct Sprite *, enum Direction, u8);
 static void CopyObjectGraphicsInfoToSpriteTemplate_WithMovementType(u16 graphicsId, u16 movementType, struct SpriteTemplate *spriteTemplate, const struct SubspriteTable **subspriteTables);
 
 static enum Species GetUnownSpecies(struct Pokemon *mon);
@@ -4000,8 +4003,8 @@ void InitObjectEventPalettes(u8 reflectionType)
 
 static bool8 MovementType_None_callback(struct ObjectEvent *actor, struct Sprite *sprite)
 {
-    u8 action, face;
-    if (AtlasBehavior_ActionFacing(actor, &action, &face))
+    u8 action, face, evadeDir;
+    if (AtlasBehavior_ActionFacing(actor, &action, &face, &evadeDir))
     {
         // InitNpcForMovement still owns the destination, gait and all 16 pixels.
         // Only freeze its choice of facing during the first tick of a sidestep.
@@ -4015,6 +4018,14 @@ static bool8 MovementType_None_callback(struct ObjectEvent *actor, struct Sprite
         {
             ObjectEventSetSingleMovement(actor, sprite, action);
             actor->singleMovementActive = TRUE;
+            if (evadeDir && !actor->directionOverwrite && actor->movementActionId == action)
+            {
+                // Run the normal reservation, facing, ground effects and foot
+                // selection. Replace only this accepted stride's pixel score.
+                bool8 quick = action == GetWalkFastMovementAction(evadeDir);
+                InitMovementNormal(actor, sprite, evadeDir, quick ? MOVE_SPEED_FAST_1 : MOVE_SPEED_NORMAL);
+                sprite->data[4] = quick ? ATLAS_DODGE_QUICK : ATLAS_DODGE_WEIGHTED;
+            }
         }
         if (ObjectEventExecSingleMovementAction(actor, sprite))
             actor->singleMovementActive = FALSE;
@@ -10980,6 +10991,8 @@ static const s16 sStepTimes[] = {
     [MOVE_SPEED_FASTEST] = ARRAY_COUNT(sStep8Funcs),
     [MOVE_SPEED_ATLAS_SWIM] = ARRAY_COUNT(sSwimSteps),
     [MOVE_SPEED_ATLAS_SWIM_FAST] = ARRAY_COUNT(sFastSwimSteps),
+    [ATLAS_DODGE_WEIGHTED] = 16,
+    [ATLAS_DODGE_QUICK] = 8,
 };
 
 static bool8 NpcTakeStep(struct Sprite *sprite)
@@ -10987,7 +11000,14 @@ static bool8 NpcTakeStep(struct Sprite *sprite)
     if (sprite->sTimer >= sStepTimes[sprite->sSpeed])
         return FALSE;
 
-    sNpcStepFuncTables[sprite->sSpeed][sprite->sTimer](sprite, sprite->sDirection);
+    if (sprite->sSpeed == ATLAS_DODGE_QUICK || sprite->sSpeed == ATLAS_DODGE_WEIGHTED)
+    {
+        int distance = AtlasDodge_Pixels(sprite->sSpeed, sprite->sTimer);
+        sprite->x += distance * sDirectionToVectors[sprite->sDirection].x;
+        sprite->y += distance * sDirectionToVectors[sprite->sDirection].y;
+    }
+    else
+        sNpcStepFuncTables[sprite->sSpeed][sprite->sTimer](sprite, sprite->sDirection);
 
     sprite->sTimer++;
 

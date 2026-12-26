@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_gait_score.h"
+#include "atlas_dodge_motion.h"
 #include <assert.h>
 #include <stdio.h>
 int main(void)
@@ -19,5 +20,27 @@ int main(void)
                         else if(accepted && !fast && tick>=9 && tick<=12)expected=PLANT;
                         assert(observed==expected);cases++;
                     }
+    for (unsigned speed=0;speed<12;speed++)
+    {
+        unsigned n=AtlasDodge_Duration(speed);
+        if (speed!=7 && speed!=8) { assert(!n && !AtlasDodge_Pixels(speed,0) && !AtlasDodge_Body(speed,3,0));continue; }
+        for (int sign=-1;sign<=1;sign+=2)
+        {
+            int x=0,previous=0,peak=0;
+            for (unsigned t=0;t<n;t++)
+            {
+                int step=AtlasDodge_Pixels(speed,t); x+=sign*step;
+                assert(step>=0 && step<=4 && sign*(x-previous)>=0);
+                previous=x;if(step>peak)peak=step;
+                if(t+1==n/2)assert(x==sign*8);
+                int lift=AtlasDodge_Body(speed,t+1,0),bank=AtlasDodge_Body(speed,t+1,1);
+                assert(lift>=-3 && lift<=1 && bank>=-1 && bank<=1);
+            }
+            assert(!AtlasDodge_Pixels(speed,0) && x==16*sign && peak==(n==8?4:2));
+            assert(AtlasDodge_Body(speed,1,0)>0 && AtlasDodge_Body(speed,n/2,0)<0);
+            assert(!AtlasDodge_Body(speed,n,0) && !AtlasDodge_Body(speed,n+1,0));
+            assert(!AtlasDodge_Pixels(speed,n));
+        }
+    }
     printf("%u native gait cases: blocked/settled, normal/injured cadence, forward, side/back, and landing\n",cases);
 }

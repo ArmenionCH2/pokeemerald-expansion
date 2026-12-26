@@ -88,13 +88,32 @@ static void motionContract(void)
         assert(AtlasBehavior_Action(&gObjectEvents[1+slot],&action));
         assert(action==(q==3?DIR_NORTH:(q==0?16:8)+DIR_NORTH));
     }
+    // A successful, real exchange evasion is the only consumer which may
+    // change the movement schedule. Ordinary kiting, non-exchange requests,
+    // a late blocker, expired ownership, or a step in progress must not.
+    for (unsigned scenario=0;scenario<7;scenario++) {
+        setup(SPECIES_GEODUDE,SPECIES_ZIGZAGOON,2,AR_STEADY);
+        struct ObjectEvent *actor=&gObjectEvents[2];
+        unsigned source=scenario==2 ? INTENT_SOURCE_ORDINARY : INTENT_SOURCE_EXCHANGE;
+        assert(AtlasIntent_Offer(&sWild.brains[1].intent,scenario==1?INTENT_POSITION:INTENT_EVADE,DIR_SOUTH,TRUE));
+        sWild.brains[1].intent.source=source;
+        if(scenario==3)closed=1;
+        if(scenario==4)D.active=0;
+        if(scenario==5)actor->singleMovementActive=1;
+        if(scenario==6)assert(AtlasDuel_Hit(&roster.slots[1].key,3));
+        u8 face=255,dir=255,act=255;
+        bool ok=AtlasBehavior_ActionFacing(actor,&act,&face,&dir);
+        assert(ok==(scenario!=3 && scenario!=4));
+        assert(dir==((scenario==0 || scenario==6)?DIR_SOUTH:DIR_NONE));
+        if(dir)assert(act==(scenario==6?8:16)+DIR_SOUTH);
+    }
     printf("PASS %u pose/trajectory samples, %u direct/miss/cancel Tackle/Water Gun/Rock Throw resolutions and five native gait dispatch cases\n",positions,releases);
 }
 // Exercise both policy and the native consumer: a decision is not a step
 // unless the same life and legal destination survive until consumption.
 static void footworkContract(void)
 {
-    unsigned lanes=0,blocks=0; u8 face,action;
+    unsigned lanes=0,blocks=0; u8 face,action,evadeDir;
     for(unsigned k=0;k<2;k++)for(unsigned heading=0;heading<4;heading++)
     {
         setup(k?SPECIES_GEODUDE:SPECIES_ZIGZAGOON,k?SPECIES_ZIGZAGOON:SPECIES_GEODUDE,2,AR_STEADY);
@@ -113,8 +132,8 @@ static void footworkContract(void)
         unsigned dir=sWild.brains[k].intent.direction;
         assert(D.x[k]==ox+sX[dir] && D.y[k]==oy+sY[dir] && Distance(D.x[k],D.y[k])<=2);
         assert(sWild.brains[k].intent.source==INTENT_SOURCE_EXCHANGE);
-        assert(AtlasBehavior_ActionFacing(actors[k],&action,&face) && action==16+dir);
-        assert(face==actors[k]->facingDirection && face!=dir);
+        assert(AtlasBehavior_ActionFacing(actors[k],&action,&face,&evadeDir) && action==16+dir);
+        assert(face==actors[k]->facingDirection && face!=dir && !evadeDir);
         D.x[k]=ox;D.y[k]=oy;lanes++;
         for(unsigned veto=0;veto<8;veto++)
         {
@@ -134,10 +153,10 @@ static void footworkContract(void)
         }
         closed=excursionRangeBlocked=0;D.action[k].phase=DUEL_WARNING;D.action[k].remaining=44;
         assert(Footwork(&D,&roster,actors,k));closed=1;
-        assert(!AtlasBehavior_ActionFacing(actors[k],&action,&face) && !face);
+        assert(!AtlasBehavior_ActionFacing(actors[k],&action,&face,&evadeDir) && !face && !evadeDir);
         closed=0;D.x[k]=ox;D.y[k]=oy;
         assert(Footwork(&D,&roster,actors,k));D.active=0;
-        assert(!AtlasBehavior_ActionFacing(actors[k],&action,&face) && !face);
+        assert(!AtlasBehavior_ActionFacing(actors[k],&action,&face,&evadeDir) && !face && !evadeDir);
     }
     for(unsigned q=0;q<4;q++)
     {
@@ -257,6 +276,18 @@ int main(void)
     u8 dir=sWild.brains[1].intent.direction;assert(dir==DIR_NORTH||dir==DIR_SOUTH);
     gObjectEvents[2].currentCoords.y+=sY[dir];for(int t=0;t<34;t++)tick();
     assert(D.action[0].missed&&AtlasDuel_Health(&roster.slots[1].key).hp==12);
+    // A healthy quick defender either misses the one cue by looking away
+    // or is boxed in on both sides. Opening the lane a tick later is too
+    // late: no retried blink or immunity, and the real attack applies HP.
+    for(unsigned block=0;block<2;block++) {
+        setup(SPECIES_GEODUDE,SPECIES_ZIGZAGOON,2,AR_STEADY);direct(0,35);
+        if(block)narrowLane=1;else gObjectEvents[2].facingDirection=DIR_EAST;
+        tick();assert(!D.dodgeCooldown[1]);
+        narrowLane=0;gObjectEvents[2].facingDirection=DIR_WEST;
+        for(unsigned t=0;t<34;t++)tick();
+        assert(!D.dodgeCooldown[1] && !D.action[0].missed);
+        assert(AtlasDuel_Health(&roster.slots[1].key).hp<12 && AtlasDuel_Health(&roster.slots[2].key).hp==12);
+    }
     // Slower defenders have a later cue. They may miss it due to native
     // movement or facing. No perfect second read on the very next tick.
     setup(SPECIES_GEODUDE,SPECIES_GEODUDE,2,AR_STEADY);direct(0,35);

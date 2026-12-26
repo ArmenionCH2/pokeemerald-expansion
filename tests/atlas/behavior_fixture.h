@@ -20,7 +20,7 @@ static struct ObjectEvent {
     int frozen, heldMovementActive, singleMovementActive;
     struct { int x, y; } currentCoords, previousCoords;
 } gObjectEvents[OBJECT_EVENTS_COUNT];
-static struct Sprite { int inUse, data[1], x2, y2; } gSprites[MAX_SPRITES];
+static struct Sprite { int inUse, data[8], x2, y2; } gSprites[MAX_SPRITES];
 static struct { int objectEventId, flags, tileTransitionState; } gPlayerAvatar;
 static struct { u16 *map; } gBackupMapLayout;
 static int wall, locked, flower, waterColumn, landCover, landCoverY;

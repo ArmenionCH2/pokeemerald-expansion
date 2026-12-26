@@ -1111,3 +1111,70 @@ unmodified 240×160 framebuffer. Test `tactics-controlled`,
 silhouette and interrupted counter **at 1×**, then compare the magnified
 replay. Next candidate: a contrasting heavy plant/throw body or a swimmer,
 not the same stretch applied blindly to the rest of the roster.
+
+### Readable reactive dodge: load, push, plant
+
+An emergency evasion used to look like ordinary circling: a healthy agile
+resident moved two pixels on every native step update, even when facing a
+rival while sliding sideways. Keep that stock motion for regular footwork.
+Only a live exchange's accepted **evade** request latches a new schedule in
+the normal step's existing sprite scratch. The same native code reserves the
+destination, checks the terrain/actors, selects a direction and releases the
+tile at the end. Stairs with a special action keep their native motion.
+No new dodge permission, delayed hit, invulnerability, cooldown, movement
+decision, camera rule, save field, heap object, sprite or palette was added.
+
+The quick stride travels **0, 1, 3, 4, 4, 2, 1, 1 px** over eight movement
+updates. The slower stride loads for two updates, pushes at up to 2 px and
+finishes the same tile in sixteen. Both cross 8 px at halfway. The defender
+can look at the opponent rather than snapping to face its destination. The
+body briefly compresses, lifts and plants; water residents bank by at most
+one pixel. Only the existing Pikachu/Zigzagoon art banks have authored body
+cels for this sequence; other species use existing art with the physical curve
+and body offset. This is deliberately still one cardinal tile, not free-form
+diagonal movement. A blocked option is not a dodge, and missing the reaction
+window does not generate a retry.
+
+**Native before/after, seed 2928217779.** In the same controlled Rock Throw
+exchange, Zigzagoon kept looking west while dodging south from (28,13) to
+(28,14). Actual base-pixel travel was 16 px in eight updates; body Y ran
++1 to -3 back to 0. Five real hardware OBJ cels were identified. Both builds
+kept Zigzagoon at 12 HP on release, followed with the same Tackle counter and
+left the uninvolved actor at 12 HP across 282 active observations. Across
+564 paired actor-frame rows, all tiles, phases, timers, aims, facing, travel
+direction and HP agreed; only the **in-flight sprite position** differed.
+There were two repeated display frames during the step in both builds;
+eight movement updates is not a promise of eight display frames. Ember
+and Thunder Shock fixtures also captured a slower Bidoof moving the full
+16 px across 16 updates with a shallower body arc.
+
+**Negative and integration checks.** An optional disposable corridor closes
+the side lanes before combat; nothing sets a hit, timer, target, position
+after kickoff, or HP. Mirrored Mareep failed to sidestep, exchanged genuine
+Thunder Shocks and suffered three HP drops (two directly witnessed as an
+active release); the bystander stayed healthy. In the same narrow geometry
+a Zigzagoon could instead close *along* the lane, make a Rock Throw miss
+and hit with Tackle, with zero accepted dodges. Not every miss is a dodge.
+The host harness also checked a late turn and a late opening: neither saved
+an actor that stayed on the target square. All six move-pattern tours passed,
+as did the private-OBJ retirement check, ordinary perception and current
+Stantler ramp/cliff/save/cold-Continue route (24.997 emulated seconds).
+The legacy ground route's second GEO-menu assertion still fails on both the
+matched parent and candidate, before mounting. Do not count it as a pass.
+
+**Budget and replay.** Matched *soundtrack-free QA links*, GCC 14.2: EWRAM
+261,228/262,144 B (916 free), IWRAM 28,760/32,768 B; both unchanged.
+Linked ROM 15,895,132 to 15,891,196 B (compiler code layout changed; not a
+production audio-size or performance claim). No extra OBJ tiles. 22 focused
+ASan/UBSan host cases passed; leak-scanning was disabled under the tracer.
+Actual mGBA results are controlled outcomes, not a claim about spontaneous
+fight frequency, physical hardware timing or every species' art. Next:
+watch a naturally occurring evasion among foreground scenery at native size
+before commissioning further body-specific poses or adjusting the AI.
+
+To reproduce: run the `gait_score` and `tactical_choices` host cases;
+run the native `tactics-controlled` tour with `ATLAS_FOOTWORK_TRACE` for
+native base coordinates, step age and body offsets. Use `ATLAS_ARENA_FRAMES`
+for the unaltered 240×160 framebuffer. Set `ATLAS_DODGE_CORRIDOR=1` on
+`tactics-controlled` or `thunder-shock-controlled --field-mirror` for the
+negative geometry control. Keep combat outcomes separate from HP fixtures.

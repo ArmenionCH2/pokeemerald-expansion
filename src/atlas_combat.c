@@ -4,6 +4,7 @@
 #include "atlas_behavior.h"
 #include "atlas_duel.h"
 #include "atlas_combat_motion.h"
+#include "atlas_dodge_motion.h"
 #include "atlas_calls.h"
 #include "atlas_field_repertoire.h"
 #include "atlas_plan.h"
@@ -722,6 +723,11 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
         AtlasField_Claim(duel,slot);
         int bodyX,bodyY;
         AtlasMotion_Body(act,&bodyX,&bodyY);
+        // This presenter owns x2/y2; compose the bank with recoil, never
+        // with terrain/collision. The native step's age is read-only here.
+        const struct Sprite *body=&gSprites[a->spriteId];
+        if (a->singleMovementActive && AtlasDodge_Duration(body->data[4]))
+            bodyY+=AtlasDodge_Body(body->data[4],body->data[5],AtlasAquatic_Species(r->slots[slot].key.species));
         const struct AtlasAction *hit=&duel->action[k^1];
         int recoil=0;
         if (hit->phase==DUEL_RECOVERY && !hit->targetsSupport && !hit->missed)

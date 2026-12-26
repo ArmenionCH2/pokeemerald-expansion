@@ -29,7 +29,7 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *roster, s32 px, s32 py
 void AtlasBehavior_WorldTick(struct AtlasActorAdmissionRoster *roster,s32 x,s32 y,struct AtlasBonds *h,
                              const u8 *ids,struct AtlasRoam *pool);
 /* A single native stride may face a visible combat rival instead of its direction of travel. */
-bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face);
+bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face, u8 *evadeDir);
 bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action);
 
 #endif

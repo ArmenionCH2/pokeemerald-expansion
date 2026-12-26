@@ -27,7 +27,10 @@ def measure(path):
         active_frames.add(t)
         delta=abs(s['px']-p['px'])+abs(s['py']-p['py'])
         change=abs(s['x']-p['x'])+abs(s['y']-p['y'])
-        if change>1 or delta>2:
+        # Older traces had no schedule fields and used flat stock strides.
+        # Only a proven quick evasion can physically push 3 or 4 pixels.
+        peak=4 if s.get('speed')==8 and 1<=s.get('age',0)<=8 else 2
+        if change>1 or delta>peak:
             raise ValueError(f'{path.name}: unexpected native motion {t=} {i=} {delta=} {change=}')
         stats['samples']+=1
         stats['steps']+=change

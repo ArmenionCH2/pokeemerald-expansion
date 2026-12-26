@@ -123,9 +123,9 @@ bool8 AtlasField_Legal(struct ObjectEvent *a, u8 dir)
 
 // Consume in the native movement callback, so the collision check and the
 // first step happen together even when the player moves after our decision.
-bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face)
+bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face, u8 *evadeDir)
 {
-    *face=DIR_NONE;
+    *face=*evadeDir=DIR_NONE;
     unsigned i = actor->localId - 100;
     if (i >= ATLAS_ACTOR_ROSTER_CAPACITY)
         return FALSE;
@@ -169,6 +169,7 @@ bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face
         unsigned j=(d->pair[0].slot==i);
         struct ObjectEvent *other=AtlasBehavior_Owner(d->pair[j].slot,d->pair[j].generation);
         if (!other) return FALSE;
+        if (evade) *evadeDir=dir;
         int dx=other->currentCoords.x-actor->currentCoords.x,dy=other->currentCoords.y-actor->currentCoords.y;
         if (AtlasField_Sees(actor,dx,dy)) *face=Toward(dx,dy);
     }
@@ -182,8 +183,8 @@ bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face
 
 bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action)
 {
-    u8 face;
-    return AtlasBehavior_ActionFacing(actor,action,&face);
+    u8 face, evadeDir;
+    return AtlasBehavior_ActionFacing(actor,action,&face,&evadeDir);
 }
 
 struct ObjectEvent *AtlasBehavior_Owner(unsigned slot, u32 generation)
