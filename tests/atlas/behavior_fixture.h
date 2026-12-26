@@ -96,8 +96,10 @@ void AtlasWorld_GetPosition(s32 *x, s32 *y) { *x = longitude; *y = 10; }
 s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nx, s32 ny) { return 0; }
 
 static bool8 staleRay;
+static int opticOverride=-1, opticOverrideX, opticOverrideY;
 u8 AtlasStream_SightTile(const u16 *map,s32 x,s32 y,bool8 dive)
 {
+    if (opticOverride>=0 && x==opticOverrideX && y==opticOverrideY) return opticOverride;
     if (staleRay || (unsigned)x>=35 || (unsigned)y>=34) return ATLAS_OPTIC_UNKNOWN;
     if (dive) return AtlasStream_SubmergedPassable(map,x,y)?ATLAS_OPTIC_OPEN:ATLAS_OPTIC_SOLID;
     if (MapGridGetCollisionAt(x,y) && !AtlasStream_Swimmable(map,x,y)) return ATLAS_OPTIC_SOLID;

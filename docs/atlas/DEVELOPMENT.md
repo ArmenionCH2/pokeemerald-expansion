@@ -3,6 +3,9 @@
 [Independent implementation queue](INSTANT_QUEUE.md) covers isolated rules, file ownership and review gates.
 [Architecture and hardware audit](ARCHITECTURE_AUDIT.md) covers the runtime budgets, independent underwater population candidate, presentation gates and regression evidence.
 
+[Field behavior context checks](FIELD_CONTEXT_QA.md): confirmed sensory, injury,
+social and recovery fixes; repeatable native and host cases; known nonqualifying routes.
+
 ## Current ecology direction (owner decision, 2026-12-23)
 
 Pokémon are never food for other Pokémon. Hunger drives environmental

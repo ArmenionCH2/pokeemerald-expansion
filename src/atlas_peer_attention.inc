@@ -11,6 +11,22 @@ static bool PeerOpaque(int dx,int dy,void *context)
     return tile<ATLAS_OPTIC_OPEN;
 }
 
+static bool NativeStep(const struct ObjectEvent *a)
+{
+    return a->singleMovementActive && (a->currentCoords.x!=a->previousCoords.x || a->currentCoords.y!=a->previousCoords.y);
+}
+
+static bool HearNativeStep(const struct ObjectEvent *a,int dx,int dy,bool running)
+{
+    unsigned reach=running?5:2;
+    if (!Distance(dx,dy) || (unsigned)Distance(dx,dy)>reach) return FALSE;
+    struct PeerObserver o={a->currentCoords.x,a->currentCoords.y,0,
+                           AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE,0};
+    // Unknown space isn't a known wall with a small muffling cost.
+    if (AtlasStream_SightTile(gBackupMapLayout.map,o.x,o.y,o.layer==ATLAS_LAYER_UNDERWATER)==ATLAS_OPTIC_UNKNOWN) return FALSE;
+    return AtlasSight_Footstep(dx,dy,running,PeerOpaque,&o) && !o.unknown;
+}
+
 // 1 = visible display; 2 = actual warning or short impact window that carries
 // sound. Mere membership or another creature's combat target emits nothing.
 static unsigned DisplayOf(unsigned i)
@@ -33,7 +49,8 @@ static void SamplePeer(struct PeerCue *best,struct PeerObserver *o,int x,int y,b
     int dx=x-o->x,dy=y-o->y;
     if (!AtlasSight_InRange(dx,dy)) return;
     unsigned target=AtlasStream_SightTile(gBackupMapLayout.map,x,y,o->layer==ATLAS_LAYER_UNDERWATER);
-    if (target==ATLAS_OPTIC_UNKNOWN) return;
+    if (target==ATLAS_OPTIC_UNKNOWN
+     || AtlasStream_SightTile(gBackupMapLayout.map,o->x,o->y,o->layer==ATLAS_LAYER_UNDERWATER)==ATLAS_OPTIC_UNKNOWN) return;
     o->unknown=0;
     unsigned kind=PEER_NONE, d=Distance(dx,dy);
     unsigned visibility=AtlasField_Visibility(o->layer);
@@ -58,9 +75,7 @@ static unsigned SurveyPeers(struct PeerMind *m,struct PeerObserver *o,unsigned s
         if (!a || !sWild.brains[i].generation) continue;
         unsigned display=DisplayOf(i);
         if (m->ttl && (m->kind>=PEER_SEEN_CLASH || (!display && m->kind>=PEER_SEEN))) continue;
-        bool moving=a->singleMovementActive && (a->currentCoords.x!=a->previousCoords.x
-                                            || a->currentCoords.y!=a->previousCoords.y);
-        SamplePeer(&cue,o,a->currentCoords.x,a->currentCoords.y,moving,display);
+        SamplePeer(&cue,o,a->currentCoords.x,a->currentCoords.y,NativeStep(a),display);
     }
     // Rotating bounded candidates from actual registered residents, not every
     // species, unseen generated tiles, or a second copy of any live actor.

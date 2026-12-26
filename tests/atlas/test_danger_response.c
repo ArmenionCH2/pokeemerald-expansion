@@ -57,6 +57,11 @@ int main(void)
     AtlasRelations_Write(&sRelations,2,0)->calm=FAMILIAR;
     sDangerNative[2]=(struct DangerMind){0};b->intent=(struct AtlasIntent){0};
     assert(DangerNative(2,a,8,10) && sDangerNative[2].reaction==DANGER_WATCH && !b->intent.walk);
+    // A previous bond does not override current wariness in either simulation tier.
+    AtlasRelations_Write(&sRelations,2,0)->wary=MEMORY_TURNS;
+    sDangerNative[2]=(struct DangerMind){0};b->intent=(struct AtlasIntent){0};
+    assert(DangerNative(2,a,8,10) && sDangerNative[2].reaction==DANGER_GIVE_ROOM);
+    AtlasRelations_Write(&sRelations,2,0)->wary=0;
     a->currentCoords.x=7;
     // An actorless steady observer retrieves the same earned relationship
     // from its bounded directed cache; a stale or absent bond cannot help.
@@ -73,6 +78,21 @@ int main(void)
     sFieldMind[1].danger=0;friend->x=fx;friend->y=fy;AtlasBehavior_RecordFacing(2,DIR_EAST);
     for(unsigned j=0;j<FAMILIAR;j++)AtlasBonds_Observe(&history,2,1);
     assert(DangerDetached(&bonded,friend,fx,fy,&history,Allow,NULL) && friend->x==fx && friend->y==fy);
+    // A physically accepted danger step is exertion; merely turning or
+    // bracing in the very same scene is not. Keep the wound for both checks.
+    for(unsigned j=0;j<ATLAS_BOND_LIMIT;j++)
+        if(history.entries[j].observer==2 && history.entries[j].peer==1) history.entries[j].memory.wary=MEMORY_TURNS;
+    assert(AtlasDuel_Hit(&bk,3)); AtlasDuel_Second(); // consume damage's own busy second
+    unsigned progress=AtlasDuel_Health(&bk).progress;
+    for(unsigned blocked=0;blocked<=1;blocked++) {
+        closed=blocked; sFieldMind[1].danger=0; friend->x=fx; friend->y=fy; friend->wait=0;
+        AtlasBehavior_RecordFacing(2,DIR_EAST);
+        AtlasBehavior_Offscreen(&bonded,friend,&history,fx,fy,Allow,NULL);
+        assert(sFieldMind[1].danger==DANGER_SIGHT);
+        assert((friend->x!=fx || friend->y!=fy)==!blocked);
+        AtlasDuel_Second(); assert(AtlasDuel_Health(&bk).progress==progress+blocked);
+    }
+    closed=0;
     AtlasBehavior_NewResident(2);
     // A crowd of independent residents: occluded or behind observers hear only
     // a bearing; some observe firsthand, others stay out of it. No trainer cue.

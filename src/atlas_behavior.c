@@ -291,15 +291,21 @@ void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
         .clear=layer==ATLAS_LAYER_UNDERWATER ? DiveGround : FarmGround,.flower=Flower,
         .water=&sWaterFood,.depth=DiveDepth,.land=&sLandFood,.landHabitat=LandHabitat,.permit=permit,.context=context,
     };
-    if (t->species && !t->live)
-    {
-        if (sDanger.age && DangerDetached(pool,t,x,y,history,permit,context)) return;
-        ObserveDetached(pool,t,x,y);
-    }
     s32 oldX=t->x,oldY=t->y;
-    AtlasEcology_Poll(&sOrchard,pool,t,history,&view);
+    bool reacted=t->species && !t->live && sDanger.age && DangerDetached(pool,t,x,y,history,permit,context);
+    if (!reacted)
+    {
+        if (t->species && !t->live) ObserveDetached(pool,t,x,y);
+        AtlasEcology_Poll(&sOrchard,pool,t,history,&view);
+    }
     if ((oldX!=t->x || oldY!=t->y) && pool->count && t>=pool->tracks && t<pool->tracks+pool->count)
+    {
+        // A committed move costs rest whether a resident ate, roamed or fled.
+        // Busy only touches an existing wound; it never allocates one.
+        struct AtlasActorSpawnKey key=AtlasRoam_Key(pool,t);
+        AtlasDuel_Busy(&key);
         AtlasBehavior_RecordFacing(1+(t-pool->tracks),Toward(AtlasRoam_Delta(t->x,oldX),t->y-oldY));
+    }
 }
 
 // Directed memories belong to the current pair of live generations. Age in
@@ -321,10 +327,16 @@ static EWRAM_DATA struct AtlasSocialFrame sFrame = {0};
 static bool8 sInTick, sPublished;
 
 static bool BoundaryBusy(unsigned slot);
+static bool CannotSocialize(unsigned i);
+static bool SociallyBusy(unsigned i,const struct ObjectEvent *a)
+{
+    return a->frozen || sWild.brains[i].fear || sForage.actor[i].interest
+        || (sRivalry[i].mode && sRivalry[i].ownerGeneration==sWild.brains[i].generation)
+        || CannotSocialize(i);
+}
 static void Attention(unsigned i, const struct ObjectEvent *a)
 {
-    sFrame.actors[i].busy = a->frozen || sWild.brains[i].fear || sForage.actor[i].interest || BoundaryBusy(i)
-        || (sRivalry[i].mode && sRivalry[i].ownerGeneration==sWild.brains[i].generation);
+    sFrame.actors[i].busy = SociallyBusy(i,a);
     sFrame.actors[i].distracted = sWild.brains[i].noise;
 }
 
@@ -468,10 +480,22 @@ static void Warned(unsigned rival, unsigned defender)
     AtlasRelations_Clear(&sRelations,defender,rival);
 }
 
+// Short-range affiliation keeps the existing movement-aware optical rule.
+// Unlike collision alone, unloaded terrain cannot prove a clear introduction.
+static bool SocialTileReady(const struct ObjectEvent *a,int dx,int dy)
+{
+    return AtlasStream_SightTile(gBackupMapLayout.map,a->currentCoords.x+dx,
+                    a->currentCoords.y+dy,AtlasSwim_Submerged())!=ATLAS_OPTIC_UNKNOWN;
+}
+static bool SocialBlocked(int dx,int dy,void *context)
+{
+    return !SocialTileReady(context,dx,dy) || AtlasField_Blocked(dx,dy,context);
+}
 static void ObservePeers(unsigned i, struct ObjectEvent *a)
 {
+    if (!SocialTileReady(a,0,0)) return;
     if (sPublished) Attention(i,a);
-    AtlasSocial_Observe(SocialFrame(),i,&sRelations,AtlasField_Blocked,a);
+    AtlasSocial_Observe(SocialFrame(),i,&sRelations,SocialBlocked,a);
 }
 
 // Never navigate toward a peer from memory alone. Current line of sight
@@ -490,10 +514,12 @@ static bool PeerAction(struct Brain *b, struct ObjectEvent *a, bool avoidance)
         int dx = other->currentCoords.x - a->currentCoords.x;
         int dy = other->currentCoords.y - a->currentCoords.y;
         int d = Distance(dx,dy);
-        if (d > (avoidance ? 2 : 4) || !AtlasField_Sees(a,dx,dy)) continue;
+        unsigned face=a->facingDirection;
+        if (d > (avoidance ? 2 : 4) || face>DIR_EAST || !SocialTileReady(a,0,0)
+         || !AtlasSight_Visible(dx,dy,sX[face],sY[face],SocialBlocked,a)) continue;
         if (!avoidance)
         {
-            if (sWild.brains[j].fear || sForage.actor[j].interest) continue;
+            if (rel->wary || SociallyBusy(i,a) || SociallyBusy(j,other)) continue;
             // Native group decisions own distance movement for this cohort;
             // preserve close greeting without making a leader chase followers.
             struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
@@ -794,6 +820,15 @@ static EWRAM_DATA struct
     u8 remaining, direction;
 } sRetreat[ATLAS_ACTOR_ROSTER_CAPACITY] = {0};
 
+
+// Only ordinary mutual affiliation requires two available participants.
+// A hurt friend is still recognizable and remains eligible for care.
+static bool CannotSocialize(unsigned i)
+{
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    return !r || sRetreat[i].remaining || BoundaryBusy(i) || AtlasField_Encounter(i)
+        || AtlasDuel_Health(&r->slots[i].key).hp<=ATLAS_FIELD_INJURY;
+}
 
 struct Brain *AtlasField_Brain(unsigned i)
 { return &sWild.brains[i]; }
@@ -1768,11 +1803,6 @@ static bool OpaqueToObserver(int dx,int dy,void *context)
     return AtlasStream_SightTile(gBackupMapLayout.map,x,y,AtlasSwim_Submerged())<ATLAS_OPTIC_OPEN;
 }
 
-static bool SoftCover(int x,int y)
-{
-    return AtlasStream_SightTile(gBackupMapLayout.map,x,y,AtlasSwim_Submerged())==ATLAS_OPTIC_COVER;
-}
-
 #include "atlas_peer_attention.inc"
 static u32 ResidentHash(const struct AtlasActorSpawnKey *k)
 {
@@ -1819,8 +1849,14 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
     unsigned visibility=AtlasField_Visibility(AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE);
     if ((!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) && AtlasSight_InRange(dx,dy)
      && (unsigned)(dx*dx+dy*dy)<=visibility*visibility)
-        strength=AtlasSight_Evidence(dx,dy,sX[face],sY[face],sWild.stepping || sWild.running,
-                     SoftCover(a->currentCoords.x+dx,a->currentCoords.y+dy),OpaqueToObserver,a);
+    {
+        int x=a->currentCoords.x,y=a->currentCoords.y;
+        unsigned target=AtlasStream_SightTile(gBackupMapLayout.map,x+dx,y+dy,AtlasSwim_Submerged());
+        if (target!=ATLAS_OPTIC_UNKNOWN
+         && AtlasStream_SightTile(gBackupMapLayout.map,x,y,AtlasSwim_Submerged())!=ATLAS_OPTIC_UNKNOWN)
+            strength=AtlasSight_Evidence(dx,dy,sX[face],sY[face],sWild.stepping || sWild.running,
+                         target==ATLAS_OPTIC_COVER,OpaqueToObserver,a);
+    }
     bool seen=Recognized(&sForage.actor[slot],strength);
     bool discovered=seen && !b->sight;
     unsigned response=AR_HOLD;
@@ -2084,7 +2120,7 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
                 sForage.yieldPending&=~(1u<<i);
             }
         }
-        if (step && (!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) && AtlasSight_Footstep(dx,dy,sWild.running,OpaqueToObserver,a))
+        if (step && (!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) && HearNativeStep(a,dx,dy,sWild.running))
         {
             u8 bearing=Toward(dx,dy);
             b->heardX = px-dx+sX[bearing];

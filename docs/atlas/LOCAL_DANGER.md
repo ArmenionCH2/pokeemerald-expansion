@@ -6,6 +6,10 @@ without knowing *who* was hurt. These are field-simulation signals; this
 change does not add a recorded sound, environmental disaster, or random
 panic event.
 
+[Context regression results and current limits](FIELD_CONTEXT_QA.md) distinguish
+actual movement, streamed sensory evidence, present wariness, serious injury
+and offscreen exertion, with before/after native and host measurements.
+
 ## The causal chain
 
 1. The existing combat code successfully applies damage to a principal or

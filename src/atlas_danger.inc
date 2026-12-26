@@ -47,8 +47,10 @@ static struct PeerCue SenseDanger(struct PeerObserver *o,const struct AtlasActor
         {
             unsigned tile=AtlasStream_SightTile(gBackupMapLayout.map,v->currentCoords.x,v->currentCoords.y,o->layer==ATLAS_LAYER_UNDERWATER);
             o->unknown=0;
-            if (tile!=ATLAS_OPTIC_UNKNOWN && AtlasSight_Evidence(dx,dy,sX[o->face],sY[o->face],TRUE,tile==ATLAS_OPTIC_COVER,PeerOpaque,o)
-                && !o->unknown && AtlasDuel_Health(&sDanger.victim).hp<=ATLAS_FIELD_INJURY)
+            unsigned hp=AtlasDuel_Health(&sDanger.victim).hp;
+            if (tile!=ATLAS_OPTIC_UNKNOWN && hp<=ATLAS_FIELD_INJURY
+             && AtlasSight_Evidence(dx,dy,sX[o->face],sY[o->face],hp && NativeStep(v),tile==ATLAS_OPTIC_COVER,PeerOpaque,o)
+             && !o->unknown)
                 return (struct PeerCue){DANGER_SIGHT,Toward(dx,dy),d};
         }
     }
@@ -90,7 +92,7 @@ static bool DangerNative(unsigned i,struct ObjectEvent *a,s32 wx,s32 wy)
     if (!cue.kind) return FALSE;
     // Only a verified direct witness knows whom it saw. Borrow no relationship
     // from an unknown call; no target acquisition, bond change, or forced rescue.
-    bool familiar=cue.kind==DANGER_SIGHT && AtlasField_Calm(i,sDanger.slot)>=FAMILIAR;
+    bool familiar=cue.kind==DANGER_SIGHT && !AtlasField_Wary(i,sDanger.slot) && AtlasField_Calm(i,sDanger.slot)>=FAMILIAR;
     m->cue=cue.kind;u8 dir=cue.bearing;bool walk=FALSE;
     m->reaction=DANGER_WATCH;
     if (NeedsRoom(cue,b->temper,AtlasDuel_Health(&r->slots[i].key).hp,familiar))
