@@ -204,7 +204,8 @@ static int duelControlledTour(void)
     uint32_t projectile=symbol("SpriteCB_AtlasShot"),savePointer=symbol("gSaveBlock1Ptr");
     uint32_t updating=symbol("sWildlifeUpdating"),camera=symbol("sAtlasCameraUpdating");
     int water=getenv("ATLAS_WATER_MOTION")!=NULL;
-    unsigned shooter=water?SPECIES_WINGULL:SPECIES_GEODUDE;
+    int closePair=getenv("ATLAS_CLOSE_FOOTWORK")!=NULL;
+    unsigned shooter=water?SPECIES_WINGULL:closePair?SPECIES_PIKACHU:SPECIES_GEODUDE;
     int mixed=getenv("ATLAS_TACTICS_FIXTURE")!=NULL;
     struct DuelFixtureSpot spot={0};
     struct ActorView first={0};
@@ -307,6 +308,13 @@ static int duelControlledTour(void)
     unsigned rendered=0,fastSteps=0,peak=0;
     int lastSX=0,lastSY=0;
     unsigned lastSpriteFrame=0;
+    // Read-only camera-stationary observer. x/y are native reserved tile;
+    // px/py are base sprite coordinates, NOT attack/recoil x2/y2 offsets.
+    const char *tracePath=getenv("ATLAS_FOOTWORK_TRACE");
+    FILE *motionTrace=tracePath?fopen(tracePath,"w"):NULL;
+    if (tracePath)assert(motionTrace);
+    if (motionTrace)fputs("frame,actor,phase,remaining,move,x,y,px,py,hp,aimx,aimy,face,walkdir\n",motionTrace);
+    unsigned runups=0,shortStrikes=0;
     unsigned lastCd[2]={0},evadeHP=0;
     int lastX[2],lastY[2],rangeX=0,rangeY=0,aimX=0,aimY=0,evadeBy=-1,shotFrame=0;
     for(unsigned k=0;k<2;k++){lastX[k]=first.x[pair[k]];lastY[k]=first.y[pair[k]];}
@@ -336,11 +344,24 @@ static int duelControlledTour(void)
         }
         if(active && !ended)
         {
+            if(motionTrace)for(unsigned k=0;k<2;k++)
+            {
+                const unsigned slot=pair[k];
+                uint32_t a=duel+24+12*k;
+                uint32_t body=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*slot+21);
+                unsigned facing=core->busRead8(core,fixtureObject(slot)+0x18);
+                fprintf(motionTrace,"%u,%u,%u,%u,%u,%u,%u,%d,%d,%u,%d,%d,%u,%u\n",t,k,
+                    core->busRead8(core,a),core->busRead8(core,a+1),core->busRead8(core,a+2),
+                    v.x[slot],v.y[slot],(int16_t)core->busRead16(core,body+0x20),
+                    (int16_t)core->busRead16(core,body+0x22),duelFixtureHP(wounds,identity[k]),
+                    (int8_t)core->busRead8(core,a+7),(int8_t)core->busRead8(core,a+8),facing&15,facing>>4);
+            }
             supportSeen|=core->busRead8(core,duel+82)!=0;
             if(mixed)
             {
                 unsigned distance=abs((int)v.x[sideA]-v.x[sideB])+abs((int)v.y[sideA]-v.y[sideB]);
                 unsigned p0=core->busRead8(core,duel+24),m0=core->busRead8(core,duel+26);
+                if(closePair)for(unsigned k=0;k<2;k++) if(v.x[pair[k]]!=lastX[k] || v.y[pair[k]]!=lastY[k])runups++;
                 assert((v.mask&(1u<<third)) && v.generation[third]==first.generation[third]);
                 assert(duelFixtureHP(wounds,thirdKey)==thirdHP);watched++;
                 if(p0==DUEL_WINDUP && m0==(unsigned)(water?FIELD_WATER_GUN:FIELD_ROCK_THROW) && distance>=2 && distance<=3
@@ -405,6 +426,7 @@ static int duelControlledTour(void)
                 if(phase==DUEL_WINDUP && previous[k]!=DUEL_WINDUP)
                 {
                     windups++;
+                    if(closePair && move==FIELD_TACKLE && (ticks==20 || ticks==24))shortStrikes++;
                     printf("CONTROLLED DUEL windup slot=%u generation=%u move=%u ticks=%u\n",slot,v.generation[slot],move,ticks);
                     if(windups==1)shot("build/atlas-emulator/duel-controlled-windup.ppm");
                     if(ticks==40)counters++;
@@ -537,10 +559,18 @@ static int duelControlledTour(void)
         previousElapsed=nowElapsed;
         if(healed || (ended && withdrawn==2 && t>endedFrame+60 && (!mixed || postEnd>=60))) break;
     }
+    if(motionTrace)fclose(motionTrace);
     printf("CONTROLLED DUEL evidence windups=%u hits=%u recovery=%u misses=%u counters=%u stagger=%u bars=%u ring=%u flight=%u ended=%u withdrawal_kind=%u moved=%u healed=%u support=%u\n",
            windups,hits,recover,misses,counters,stagger,barSeen,ring,flight,ended,withdrawalKind,retreated,healed,supportSeen);
     printf("ARENA hardware art=%x apex=%u native two-pixel evade steps=%u\n",rendered,peak,fastSteps);
     unsigned focus=1u<<(31-25), grit=(1u<<(35-25))|(1u<<(36-25)),hit=(1u<<(39-25))|(1u<<(40-25));
+    if(closePair)
+    {
+        printf("CLOSE native: %u real steps, %u running Tackles, %u hits, %u misses, %u bystander observations\n",
+               runups,shortStrikes,hits,misses,watched);
+        if(runups<3 || !shortStrikes || !hits || !ended || supportSeen || postEnd<60 || !watched)return 3;
+        puts("PASS controlled native contact fighters reposition, run into Tackle and resolve a hit without touching bystander");return 0;
+    }
     if(water)
     {
         unsigned jet=(1u<<(32-25))|(1u<<(33-25))|(1u<<(34-25));

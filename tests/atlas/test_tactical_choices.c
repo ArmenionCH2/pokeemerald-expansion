@@ -89,9 +89,70 @@ static void motionContract(void)
     }
     printf("PASS %u pose/trajectory samples, %u direct/miss/cancel Tackle/Water Gun/Rock Throw resolutions and five native gait dispatch cases\n",positions,releases);
 }
+// Exercise both policy and the native consumer: a decision is not a step
+// unless the same life and legal destination survive until consumption.
+static void footworkContract(void)
+{
+    unsigned lanes=0,blocks=0; u8 face,action;
+    for(unsigned k=0;k<2;k++)for(unsigned heading=0;heading<4;heading++)
+    {
+        setup(k?SPECIES_GEODUDE:SPECIES_ZIGZAGOON,k?SPECIES_ZIGZAGOON:SPECIES_GEODUDE,2,AR_STEADY);
+        struct ObjectEvent *actors[]={&gObjectEvents[1],&gObjectEvents[2]};
+        int dx=sX[heading+1],dy=sY[heading+1];
+        for(unsigned j=0;j<2;j++)
+        {
+            D.x[j]=(j?1:-1)*dx;D.y[j]=(j?1:-1)*dy;
+            actors[j]->currentCoords.x=10+D.x[j];actors[j]->currentCoords.y=10+D.y[j];
+            actors[j]->facingDirection=j?Toward(-dx,-dy):Toward(dx,dy);
+        }
+        struct AtlasAction saved=D.action[k];
+        D.elapsed=12+k;D.action[k].phase=DUEL_WARNING;D.action[k].remaining=44;
+        int ox=D.x[k],oy=D.y[k];
+        assert(Footwork(&D,&roster,actors,k));
+        unsigned dir=sWild.brains[k].intent.direction;
+        assert(D.x[k]==ox+sX[dir] && D.y[k]==oy+sY[dir] && Distance(D.x[k],D.y[k])<=2);
+        assert(sWild.brains[k].intent.source==INTENT_SOURCE_EXCHANGE);
+        assert(AtlasBehavior_ActionFacing(actors[k],&action,&face) && action==16+dir);
+        assert(face==actors[k]->facingDirection && face!=dir);
+        D.x[k]=ox;D.y[k]=oy;lanes++;
+        for(unsigned veto=0;veto<8;veto++)
+        {
+            D.action[k]=(struct AtlasAction){.phase=DUEL_WARNING,.remaining=44};
+            D.action[k^1]=saved;closed=excursionRangeBlocked=0;
+            actors[k]->facingDirection=k?Toward(-dx,-dy):Toward(dx,dy);
+            if(veto==0)closed=1;
+            if(veto==1)excursionRangeBlocked=1;
+            if(veto==2)D.action[k].phase=DUEL_WINDUP;
+            if(veto==3)D.action[k].phase=DUEL_STAGGER;
+            if(veto==4)D.action[k^1].phase=DUEL_WINDUP;
+            if(veto==5)actors[k]->facingDirection=k?Toward(dx,dy):Toward(-dx,-dy);
+            if(veto==6)actors[k]->singleMovementActive=1;
+            if(veto==7)D.elapsed++;
+            assert(!Footwork(&D,&roster,actors,k) && D.x[k]==ox && D.y[k]==oy);
+            actors[k]->singleMovementActive=0;D.elapsed=12+k;blocks++;
+        }
+        closed=excursionRangeBlocked=0;D.action[k].phase=DUEL_WARNING;D.action[k].remaining=44;
+        assert(Footwork(&D,&roster,actors,k));closed=1;
+        assert(!AtlasBehavior_ActionFacing(actors[k],&action,&face) && !face);
+        closed=0;D.x[k]=ox;D.y[k]=oy;
+        assert(Footwork(&D,&roster,actors,k));D.active=0;
+        assert(!AtlasBehavior_ActionFacing(actors[k],&action,&face) && !face);
+    }
+    for(unsigned q=0;q<4;q++)
+    {
+        setup(SPECIES_ZIGZAGOON,SPECIES_ZIGZAGOON,1,AR_STEADY);
+        D.action[0].steps=q==0?0:1;
+        if(q==2)assert(AtlasDuel_Hit(&roster.slots[0].key,3));
+        if(q==3)D.action[1]=(struct AtlasAction){.phase=DUEL_RECOVERY,.remaining=22,.missed=1};
+        assert(plan(0) && D.action[0].phase==DUEL_WINDUP && D.action[0].move==FIELD_TACKLE);
+        assert(D.action[0].remaining==(q==3?20:q==1?24:48));
+    }
+    printf("PASS %u cardinal approaches/opposed actual strafe gaits, %u perception/terrain/timing vetoes, late collision and cancelled ownership\n",lanes,blocks);
+}
 int main(void)
 {
     motionContract();
+    footworkContract();
     // Every candidate is bounded to four steps from the dispute. Only an
     // available move in a cardinal lane can attack; all actors can tackle.
     unsigned n=0;

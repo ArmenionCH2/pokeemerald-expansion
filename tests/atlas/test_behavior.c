@@ -207,6 +207,9 @@ static void Duel(void)
     EndEncounter(&primary);
 
     // A slower response gets interrupted and retries before the hitter recovers.
+    // These tests isolate stationary exchange timing in a one-tile-wide lane.
+    // Open-field maneuvering is observed separately, not ignored by a fake clock.
+    narrowLane=1;
     AtlasDuel_Reset();
     sWild.brains[1].temper=AR_STEADY;
     AtlasCombat_Begin(&primary, 0,1,11,10);
@@ -321,6 +324,7 @@ static void Duel(void)
     sWild.brains[0].temper=AR_BOLD;
     AtlasDuel_Reset();
     puts("Counter window, probe, charge, incoming threat and safe disengagement passed");
+    narrowLane=0;
     // Lead lanes must also clear the strip beside the original path.
     assert(ShotClear(a,other,3,1,DIR_SOUTH));
     gObjectEvents[0].currentCoords.x=13;

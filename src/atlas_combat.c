@@ -226,10 +226,69 @@ static bool Maneuver(struct AtlasDuel *duel, struct ObjectEvent **actors, unsign
     unsigned i = duel->pair[k].slot;
     if (!AtlasIntent_Offer(&AtlasField_Brain(i)->intent,
                            dodge ? INTENT_EVADE : INTENT_POSITION, choice, TRUE)) return FALSE;
+    AtlasField_Brain(i)->intent.source=INTENT_SOURCE_EXCHANGE;
     // Only a commanded step advances the lock. Unexpected movement cancels
     // the exchange on the next field tick, including a failed reservation.
     duel->x[k] += sX[choice];
     duel->y[k] += sY[choice];
+    return TRUE;
+}
+
+// Combat repositioning spends otherwise idle beats. A committed cast, stagger,
+// rescue or observed hostile windup takes precedence. No actor is moved here:
+// the normal field callback must reserve and finish one legal native stride.
+static bool Footwork(struct AtlasDuel *d,struct AtlasActorAdmissionRoster *r,
+                     struct ObjectEvent **actors,unsigned k)
+{
+    const struct AtlasAction *act=&d->action[k], *reply=&d->action[k^1];
+    bool warning=act->phase==DUEL_WARNING, recovery=act->phase==DUEL_RECOVERY;
+    if ((!warning && !recovery) || reply->phase==DUEL_WINDUP || d->support.active ||
+        actors[k]->singleMovementActive || actors[k]->heldMovementActive) return FALSE;
+    // These are action-relative opportunities, not a frame-wide four-neighbor search.
+    unsigned t=act->remaining;
+    if(warning && t>ATLAS_WARNING+24) return FALSE; // not an ordinary opening beat
+    if (warning ? (d->elapsed!=12+k && d->elapsed!=34+k) : (t!=26 && t!=13)) return FALSE;
+    unsigned i=d->pair[k].slot;
+    const struct AtlasActorSpawnKey *key=&r->slots[i].key;
+    unsigned hp=AtlasDuel_Health(key).hp;
+    bool quick=GetSpeciesBaseSpeed(key->species)>=55 && hp>=10;
+    bool beat=warning?d->elapsed==12+k:t==26;
+    // Heavy/wounded fighters brace on the opening and take fewer stock-speed steps.
+    if (!quick && (warning || !beat)) return FALSE;
+    struct ObjectEvent *a=actors[k], *b=actors[k^1];
+    int dx=b->currentCoords.x-a->currentCoords.x,dy=b->currentCoords.y-a->currentCoords.y;
+    if (!AtlasField_Sees(a,dx,dy)) return FALSE;
+    enum AtlasStyle style=Style(key->species);
+    int start=Distance(dx,dy), desired=style==STYLE_CLOSE ? 1 : hp<10 ? 3 : 2;
+    // Toe-to-toe contact fighters already have their short opening; do not
+    // orbit just to look busy while trading close attacks.
+    if(start==1 && style==STYLE_CLOSE && Style(r->slots[d->pair[k^1].slot].key.species)==STYLE_CLOSE
+     && (!quick || AtlasField_Brain(i)->temper==AR_BOLD)) return FALSE;
+    int hand=((key->worldX ^ key->worldY ^ key->species)&1)?1:-1;
+    int best=-1000; unsigned choice=0,options=0;
+    for(unsigned dir=1;dir<=4;dir++)
+    {
+        int sx=sX[dir],sy=sY[dir],xo=dx-sx,yo=dy-sy,dist=Distance(xo,yo);
+        int radius=d->kind==ENCOUNTER_BOUNDARY?2:4;
+        if(!dist || dist>(d->kind==ENCOUNTER_BOUNDARY?3:4)
+         || Distance(d->x[k]+sx,d->y[k]+sy)>radius || !AtlasField_Legal(a,dir)) continue;
+        options++;
+        int tangent=hand*(sx*dy-sy*dx);
+        int error=dist>desired ? dist-desired : desired-dist;
+        bool lane=AtlasTactics_InReach(style,xo,yo)
+            && AtlasField_ClearLane(a->currentCoords.x+sx,a->currentCoords.y+sy,xo,yo,a,b);
+        // First beat changes angle; second cuts into a real attack lane.
+        // A boxed-in battler should brace rather than pace one tile back/forth.
+        bool markLane=warning && !beat && style==STYLE_CLOSE && start>=2
+            && Style(r->slots[d->pair[k^1].slot].key.species)!=STYLE_CLOSE
+            && dist>=2 && dist<=3 && AtlasField_ClearLane(a->currentCoords.x+sx,a->currentCoords.y+sy,xo,yo,a,b);
+        int score=(beat?8:2)*tangent - 5*error + (lane?(beat?1:14):0)+(markLane?32:0);
+        if (start>desired+1) score-=8*dist;
+        if (score>best) { best=score; choice=dir; }
+    }
+    if(options<2 || !choice || !AtlasIntent_Offer(&AtlasField_Brain(i)->intent,INTENT_POSITION,choice,TRUE))return FALSE;
+    AtlasField_Brain(i)->intent.source=INTENT_SOURCE_EXCHANGE;
+    d->x[k]+=sX[choice];d->y[k]+=sY[choice];
     return TRUE;
 }
 
@@ -299,7 +358,7 @@ static bool PlanAttack(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster 
     {
         act->steps++;
         act->phase=DUEL_POSITION;
-        act->remaining=22;
+        act->remaining=GetSpeciesBaseSpeed(key->species)>=55 && hp>=10 ? 11 : 18;
         return TRUE;
     }
     if (!AtlasTactics_InReach(style,dx,dy)
@@ -322,7 +381,12 @@ static bool PlanAttack(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster 
     act->committed=!peer && act->move==FIELD_ROCK_THROW && hp<=9 && reply->phase!=DUEL_WINDUP
         && AtlasField_Brain(i)->temper==AR_BOLD && duel->dodgeCooldown[victim]>38;
     act->phase=DUEL_WINDUP;
-    act->remaining=act->committed ? 72 : counter ? 40 : ATLAS_WINDUP;
+    // An agile, healthy contact fighter can carry its approach into a short
+    // planted lunge. A standing trade or an injured body cannot borrow it.
+    bool runningStrike=act->move==FIELD_TACKLE && act->steps
+        && GetSpeciesBaseSpeed(key->species)>=55 && hp>=10;
+    act->remaining=act->committed ? 72 : runningStrike ? (counter ? 20 : 24)
+        : counter ? 40 : ATLAS_WINDUP;
     if (!peer) AtlasField_CallPeers(i,ATLAS_CALL_STRIKE,act->remaining);
     if (act->move!=FIELD_TACKLE)
     {
@@ -642,7 +706,7 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
     {
         struct AtlasAction *act=&duel->action[k];
         unsigned v=k^1;
-        if (--act->remaining) continue;
+        if (act->remaining && --act->remaining) continue;
         if (act->phase!=DUEL_WINDUP)
         {
             ready[k]=TRUE;
@@ -792,6 +856,11 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
             return FALSE;
         moved=act->phase==DUEL_POSITION;
     }
+    // Reaction and attack planning won the earlier arbitration. An idle beat
+    // may be spent moving, but never schedule two new reservations this tick.
+    if (!moved && !support)
+        for(unsigned n=0;n<2 && !moved;n++)
+            moved=Footwork(duel,r,actors,first^n);
     SupportPlan(duel, r,actors,support,moved);
     return TRUE;
 }

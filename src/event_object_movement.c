@@ -3978,9 +3978,17 @@ void InitObjectEventPalettes(u8 reflectionType)
 
 static bool8 MovementType_None_callback(struct ObjectEvent *actor, struct Sprite *sprite)
 {
-    u8 action;
-    if (AtlasBehavior_Action(actor, &action))
+    u8 action, face;
+    if (AtlasBehavior_ActionFacing(actor, &action, &face))
     {
+        // InitNpcForMovement still owns the destination, gait and all 16 pixels.
+        // Only freeze its choice of facing during the first tick of a sidestep.
+        bool8 watch = face != DIR_NONE && !actor->facingDirectionLocked && !actor->singleMovementActive;
+        if (watch)
+        {
+            actor->facingDirection = face;
+            actor->facingDirectionLocked = TRUE;
+        }
         if (!actor->singleMovementActive)
         {
             ObjectEventSetSingleMovement(actor, sprite, action);
@@ -3988,6 +3996,8 @@ static bool8 MovementType_None_callback(struct ObjectEvent *actor, struct Sprite
         }
         if (ObjectEventExecSingleMovementAction(actor, sprite))
             actor->singleMovementActive = FALSE;
+        if (watch)
+            actor->facingDirectionLocked = FALSE;
     }
     return FALSE;
 }

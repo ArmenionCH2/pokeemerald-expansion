@@ -25,6 +25,8 @@ void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
                              AtlasRoamPermit permit, void *context);
 void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *roster, s32 px, s32 py,
                         struct AtlasBonds *history, const u8 *residents);
+/* A single native stride may face a visible combat rival instead of its direction of travel. */
+bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face);
 bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action);
 
 #endif

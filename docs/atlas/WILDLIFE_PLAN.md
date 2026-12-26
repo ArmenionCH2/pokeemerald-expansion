@@ -842,3 +842,66 @@ move. It adds no save fields, actor slots, affine matrices, permanent
 runtime RAM or gameplay sounds. **Next:** author one original species-specific
 movement set, compare it to the generic gait at 1×, and verify that the
 creature stays responsive when attention, movement or combat interrupts it.
+
+
+### Arena footwork: move between attacks, not during a locked shot
+
+[Big Kid Nation's Pokémon Arena 2D reference](https://www.bigkidnation.com/)
+shows real-time pixel-art encounters and a larger fighter circling a smaller
+one. The lesson taken here is readable movement *between* commitments. This
+is original controller logic, not a port, art import, compulsory arena or
+change to when wildlife chooses to fight.
+
+- A healthy, quick principal that sees the rival can change angle in the
+  opening and cut back to a useful lane before the first attack. A stable
+  per-individual side preference avoids picking a new direction every frame.
+  In recovery both fighters may create space, get an angle or pursue. Heavier
+  bodies use fewer openings and stock walking speed. A bold contact fighter
+  already pressing at arm's length may hold rather than orbit needlessly.
+- Only one new movement reservation per tick. Decisions examine four
+  neighbors on explicit beats, not every tile every frame. At least two
+  legal alternatives are required for discretionary footwork. Terrain,
+  grade, living actor collisions, excursion and encounter bounds still
+  apply. Generation, encounter and collision are checked again at the native
+  callback. A bystander is never drafted just to make the fight busier.
+- Strafe/backstep can face a visible rival while native coordinates and
+  animation travel along a different direction. Only the first native step
+  update borrows the facing lock; existing script locks are never cleared.
+  Healthy actors with base Speed ≥55 and field HP ≥10 can use the existing
+  8-update gait to reposition; others use 16. Ordinary roaming, accepting
+  a ride and offscreen simulation do not inherit combat pace.
+- Tackle after a quick healthy approach commits for 24 ticks (20 into a
+  visible counter opening), rather than 48 (40 for a standing counter).
+  A planted throw, a heavy charge, stagger and support actions still need
+  their body placement. No projectile origin or marked tile follows a
+  moving target. Timing values are field updates, not seconds.
+- **Native test receipts (seed 2928217779):** in the matched Geodude vs
+  Zigzagoon setup, the first 150 display frames showed 3→7 tile reservations
+  and 40→53 frames of actual sprite travel. Whole exchanges lasted different
+  lengths: 4→14 reserved tiles, 41/154→111/281 consecutive frames with a
+  traveling fighter, 1→4 windups. The first rock missed the sidestep; a
+  later running counter landed. On nine candidate strides the actor faced
+  a different direction than it traveled. The third resident stayed healthy
+  across all 282 active observations, and the fight did not restart during
+  the next 61. In separate native controlled setups, Pikachu/Zigzagoon took
+  nine real steps; two running Tackles connected and the injured individual
+  left and recovered. Wingull still produced actual Water Gun jet and landing
+  art; the heavy pair and in-world territorial escalation/retirement
+  contracts still passed. These controlled starts do not prove how often
+  unarranged fights occur. Unarranged native perception/wildlife behavior was
+  checked separately. Not tested on a physical GBA.
+- Reproduce: run sanitized `behavior`, `tactical_choices`, `encounters`
+  and `territorial_encounter` host cases. Native tours:
+  `tactics-controlled`, `close-footwork-controlled`,
+  `water-motion-controlled`, `duel-controlled`, `territory-fixture` and
+  `perception`. Set `ATLAS_FOOTWORK_TRACE=/path/to/motion.csv` on a
+  controlled duel. Run `python3 dev_scripts/atlas_footwork_trace.py
+  /path/to/motion.csv` (optionally append baseline/candidate paths) for base
+  sprite motion versus tile reservations; x2/y2 recoil/art do not count.
+  Both matched note-free QA links used 261,112 B EWRAM and 28,752 B IWRAM;
+  ROM grew 16,017,208→16,019,464 B (+2,256 B). These absolute ROM sizes
+  exclude the soundtrack, not retail asset footprints.
+- **Next playtest:** watch a naturally occurring, uneven-terrain encounter
+  at 1×. Does a player distinguish a cautious feint from pursuit without
+  HUD labels? Tune the cadence only against that observation. There is no
+  free-angle 360° flight, sliding through actors or all-species new run art.

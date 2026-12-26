@@ -110,8 +110,9 @@ bool8 AtlasField_Legal(struct ObjectEvent *a, u8 dir)
 
 // Consume in the native movement callback, so the collision check and the
 // first step happen together even when the player moves after our decision.
-bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action)
+bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face)
 {
+    *face=DIR_NONE;
     unsigned i = actor->localId - 100;
     if (i >= ATLAS_ACTOR_ROSTER_CAPACITY)
         return FALSE;
@@ -148,12 +149,28 @@ bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action)
         return TRUE;
     }
     AtlasBehavior_GroupClear(i);
-    if (!walk || !AtlasField_Legal(actor,dir)) *action=GetFaceDirectionMovementAction(dir);
-    else if (evade && GetSpeciesBaseSpeed(r->slots[i].key.species)>=55
+    if (source==INTENT_SOURCE_EXCHANGE)
+    {
+        struct AtlasDuel *d=AtlasField_Encounter(i);
+        if (!d || !AtlasCombat_Contains(d,i) || !walk || !AtlasField_Legal(actor,dir)) return FALSE;
+        unsigned j=(d->pair[0].slot==i);
+        struct ObjectEvent *other=AtlasBehavior_Owner(d->pair[j].slot,d->pair[j].generation);
+        if (!other) return FALSE;
+        int dx=other->currentCoords.x-actor->currentCoords.x,dy=other->currentCoords.y-actor->currentCoords.y;
+        if (AtlasField_Sees(actor,dx,dy)) *face=Toward(dx,dy);
+    }
+    else if (!walk || !AtlasField_Legal(actor,dir)) { *action=GetFaceDirectionMovementAction(dir); return TRUE; }
+    if ((evade || source==INTENT_SOURCE_EXCHANGE) && GetSpeciesBaseSpeed(r->slots[i].key.species)>=55
           && AtlasDuel_Health(&r->slots[i].key).hp>=10)
         *action=GetWalkFastMovementAction(dir); // Native reservation, collision and 16px landing.
     else *action=GetWalkNormalMovementAction(dir);
     return TRUE;
+}
+
+bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action)
+{
+    u8 face;
+    return AtlasBehavior_ActionFacing(actor,action,&face);
 }
 
 struct ObjectEvent *AtlasBehavior_Owner(unsigned slot, u32 generation)

@@ -22,7 +22,7 @@ static struct { int objectEventId, flags, tileTransitionState; } gPlayerAvatar;
 static struct { u16 *map; } gBackupMapLayout;
 static int wall, locked, flower, waterColumn, landCover, landCoverY;
 #ifndef ATLAS_MEETING_TEST
-static int closed, openField;
+static int closed, openField, narrowLane;
 #endif
 static s32 longitude;
 static int MapGridGetCollisionAt(int x, int y) { return (wall && x == 11) || (waterColumn && x == waterColumn); }
@@ -30,7 +30,7 @@ static u16 MapGridGetMetatileIdAt(int x, int y) { return waterColumn && x == wat
 #ifdef ATLAS_MEETING_TEST
 static int GetCollisionInDirection(struct ObjectEvent *a, int dir);
 #else
-static int GetCollisionInDirection(struct ObjectEvent *a, int dir) { return closed || (!openField && dir != DIR_WEST); }
+static int GetCollisionInDirection(struct ObjectEvent *a, int dir) { return closed || (narrowLane && (dir==DIR_NORTH || dir==DIR_SOUTH)) || (!openField && dir != DIR_WEST); }
 #endif
 static int GetWalkFastMovementAction(int dir) { return 16 + dir; }
 static int GetWalkNormalMovementAction(int dir) { return 8 + dir; }
