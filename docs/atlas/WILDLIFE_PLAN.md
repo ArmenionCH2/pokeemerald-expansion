@@ -19,7 +19,8 @@ its current native step before reconsidering. Clear frontal movement is
 easier to recognize than a still silhouette at the edge of view. Tall
 grass, marsh grass and understory can obscure a stationary trainer; walls
 and trees block the ray. Clear swimmable water is not a wall to land eyes.
-Sight remains bounded to six Manhattan tiles; a missed look cannot refresh
+Ordinary sight reaches 30 tiles ahead in clear conditions; the separate
+close tactical ray remains six Manhattan tiles. A missed look cannot refresh
 the last confirmed location. Confirmation takes accumulated looks, with
 a stable, individually varied attention threshold. Psyduck has a bias
 toward needing another look, not a guarantee of one personality. These
@@ -47,8 +48,8 @@ audible cues and defensive withdrawal. Captures are in the ignored
 `build/atlas-emulator/perception-*.ppm`. Use `--wildlife-rtc` to change
 the seed. The independent forage-while-seen case is asserted by the host
 field adapter; a natural tour is evidence of a meal only when consumption
-itself is observed. Peer vision still uses its previous geometry. This
-batch does not add smell, weather acoustics, new sprite poses or a diary.
+itself is observed. That original perception batch did not extend peer
+vision; the wide-field pass below does. Neither adds smell or a diary.
 
 **Native acceptance (Generation 54).** On seed 2928217779, identical
 7,200-frame inputs gave zero quiet, non-approaching steps within two ticks
@@ -73,6 +74,78 @@ configurations, not physical GBA or full-production ROM-size measurements.
 Linker delta: +1,128 ROM bytes with identical EWRAM (261,112 B;
 1,032 B free) and IWRAM (27,296 B). The confidence nibble reuses the old
 per-visible-resident emotion byte; there are no new saved fields.
+
+### Wide-field individual awareness (surface and underwater)
+
+A clear **30-tile radius measured from the observer**, not the trainer or camera,
+is 480 pixels: two full screen widths, three screen heights. The forward
+cone has narrow peripheral movement detection; a stationary figure in thick
+cover is not visible beyond three tiles. Trees, cliffs and diagonal corner
+gaps interrupt sight. The local weather shortens visual reach to 16 in fog
+and 22 in heavy storms/snow. Sight never crosses surface/underwater layers.
+The physical terrain reader only accepts already-ready entries in the
+49×49 streaming ring; on the 35×34 native grid it also checks the current
+map word. An unready region does not turn transparent. Submerged checks
+need actual loaded seabed. No terrain generation is launched by sensing.
+
+An individual can notice the trainer, a battle, or a passing wild neighbor.
+Raising this **perception** range doesn't extend **attack** range, make
+strangers friends, or force every observer to stop. Normal sightings can
+produce a glance; an already-oriented or busy animal may carry on. Actual
+native warning/impact cues, unlike simple combat membership, can be heard
+from behind (at most 16 Manhattan tiles, with four tiles lost per solid
+crossing). Hearing gives only a bearing, not range, identity or a target.
+A bystander may turn, confirm the display by eye, or back away from a
+close fight if timid. Hunger, recovery and an individual's own encounter
+retain priority. No offscreen injury or spectator enlistment is invented.
+
+**Scheduling.** The default three native residents use staggered 0/4/8 turns,
+not three big scans each frame. A due active observer considers the other
+live generations and rotates through up to four registered candidates, with
+at most one detached-target ray. The existing round robin for 50 population
+records gives one actorless resident a turn per field tick. Only nearby
+records with concrete positions on the current loaded grid project sight;
+native-cull is not the same as simulation-cull. They can orient to a real
+neighbor, pause after a disturbance and age their cue even when moving
+farther away. No extra native actors, global all-pairs scan, growing event
+list or save fields. These are short-lived attention cues, not permanent
+identity memories or a simulation of all distant Pokémon.
+
+**Verification on native ARM/mGBA.** On seed 2928217779, a controlled
+Pikachu bystander heard the warning, turned toward it, then visually
+confirmed the clash. Across 167 observed frames it remained 12/12 HP and
+never joined. There were 12 sound-only and 132 sighted observations.
+In a separate 7,200-frame ordinary New Game input route, 135 fresh
+actorless visual notices were observed; 129 listeners were outside the
+viewport. Sixteen fresh long-range live-to-actorless notices were resolved
+with no qualifying native peer at that distance. The same route also had
+14 calm looks at the still trainer and three independently chosen steps.
+These are receipts on one real route, not claims that every pair sees
+one another or that every look produces visible movement.
+
+The ARM optics microbenchmark sampled 372 cardinal rays in a generated
+place: 282 clear (maximum 15,615 CPU cycles), 78 blocked (maximum 15,992),
+12 out of range (maximum 82). Longest clear cardinal on **that terrain**
+was 29 tiles. Moving the test witness into the camera frame produced a
+native clear 30-tile ray (sample maxima 16,128 clear, 15,558 blocked,
+82 out of range). Host tests independently verify 30 clear, 31 out,
+diagonals, occlusion and sound-only bearings. The sampled maxima are for one sensing primitive
+with interrupts masked, **not** worst-case frame times or measurements on
+a physical console. Matched soundtrack-free ARM links: EWRAM
+261,112 → 261,228 B (+116; 916 B free); IWRAM 27,232 → 27,240 B (+8);
+ROM 16,036,192 → 16,039,344 B (+3,152). The native Stantler ramp/cliff
+route passed, including a cold Continue with identical flash, terrain and
+position. The separate historical `transport-ground` script fails its
+second GEO-menu assertion on **both** parent and candidate.
+
+Repeat with `python3 dev_scripts/test_atlas.py --case peer_attention --case
+stream_optics --case perception_native --case tactical_choices` (one line).
+Set `ATLAS_POPULATION_SENSES=1` on the `perception` tour; set
+`ATLAS_PEER_TRACE=/tmp/peer.csv` on `close-footwork-controlled` for the
+witness timeline and cycle probe. Optional `ATLAS_BYSTANDER_SCENE=1` selects
+a same-terrain observer position in the camera frame without changing its
+response. A hardware field-time profile and broader species/light differences
+are separate follow-ups, not prerequisites for ordinary wider vision.
 
 ### Independent aquatic resource diets
 

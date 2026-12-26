@@ -92,6 +92,9 @@ static int duelFixtureSpot(struct DuelFixtureSpot *spot,const struct ActorView *
             for(int ty=py-4;ty<=py+4;ty++)for(int tx=px-6;tx<=px+6;tx++)
             {
                 int d=abs(tx-x)+abs(ty-y);
+                // Optional comparison framing only; both versions get the
+                // same legal staging. Never write the witness's reaction.
+                if(getenv("ATLAS_BYSTANDER_SCENE") && (ty<py || ty>py+2 || tx>=px))continue;
                 if(d<=5 || d<=far || (tx==px && ty==py)
                    || abs(tx-px)+abs(ty-py)<3 || !duelFixtureDry(map,tx,ty)
                    || (third&&!duelFixtureInRange(third,tx,ty)))continue;
@@ -344,6 +347,14 @@ static int duelControlledTour(void)
         pilotArt[0]=symbol("sPikachu");pilotArt[1]=symbol("sZigzagoon");
         fputs("frame,actor,cel,oamx,oamy,flip,phase,remaining,step,face,travel,hp\n",poseTrace);
     }
+    const char *peerPath=getenv("ATLAS_PEER_TRACE");
+    FILE *peerLog=peerPath?fopen(peerPath,"w"):NULL;
+    uint32_t peerAddr=peerLog ? symbol("sNearMind")+5*third : 0;
+    unsigned peerHeard=0,peerSaw=0,peerAligned=0;
+    if(peerPath) {
+        assert(peerLog);
+        fputs("frame,kind,ttl,bearing,range,face,x,y,pixelX,pixelY,firstX,firstY,secondX,secondY,hp,joined,active\n",peerLog);
+    }
     unsigned runups=0,shortStrikes=0;
     unsigned lastCd[2]={0},evadeHP=0;
     int lastX[2],lastY[2],rangeX=0,rangeY=0,aimX=0,aimY=0,evadeBy=-1,shotFrame=0;
@@ -360,6 +371,20 @@ static int duelControlledTour(void)
         struct ActorView v=actors();
         unsigned active=core->busRead8(core,duel+20),nowElapsed=core->busRead16(core,duel+50);
         unsigned priorPhase[2]={previous[0],previous[1]},priorTicks[2]={previousTicks[0],previousTicks[1]};
+        if(peerLog && (v.mask&(1u<<third)) && v.generation[third]==first.generation[third]) {
+            uint32_t body=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*third+21);
+            unsigned ttl=core->busRead8(core,peerAddr+1),kind=core->busRead8(core,peerAddr+2);
+            unsigned bearing=core->busRead8(core,peerAddr+3),range=core->busRead8(core,peerAddr+4);
+            unsigned face=core->busRead8(core,fixtureObject(third)+0x18)&15;
+            unsigned joined=core->busRead8(core,duel+82);
+            fprintf(peerLog,"%u,%u,%u,%u,%u,%u,%u,%u,%d,%d,%u,%u,%u,%u,%u,%u,%u\n",
+                t,kind,ttl,bearing,range,face,v.x[third],v.y[third],
+                (int16_t)core->busRead16(core,body+0x20),(int16_t)core->busRead16(core,body+0x22),
+                v.x[sideA],v.y[sideA],v.x[sideB],v.y[sideB],duelFixtureHP(wounds,thirdKey),joined,active);
+            if(active && ttl && kind==2){assert(!range);peerHeard++;}
+            if(active && ttl && kind==3){assert(range);peerSaw++;}
+            if(active && ttl && kind>=2 && face==bearing)peerAligned++;
+        }
         if(poseTrace)for(unsigned k=0;k<2;k++) {
             unsigned slot=pair[k];
             if(!(v.mask&(1u<<slot)) || v.generation[slot]!=first.generation[slot])continue;
@@ -601,6 +626,26 @@ static int duelControlledTour(void)
         }
         previousElapsed=nowElapsed;
         if(healed || (ended && withdrawn==2 && t>endedFrame+60 && (!mixed || postEnd>=60))) break;
+    }
+    if(peerLog) {
+        fclose(peerLog);
+        printf("PEER WITNESS: species=%u heard=%u seen=%u faced=%u, HP %u, supported=%u\n",
+               core->busRead16(core,rosterAddr+28*third+12),peerHeard,peerSaw,peerAligned,thirdHP,supportSeen);
+        if(!peerAligned || !(peerHeard||peerSaw) || supportSeen || thirdHP!=ATLAS_FIELD_MAX_HP)return 3;
+        // Post-gameplay microbenchmark. Fresh ordinary terrain callback, real
+        // ARM7 timing; this is not a whole-frame or physical hardware claim.
+        uint32_t cb=symbol("OpaqueToObserver")|1,cost[3]={0},covered[3]={0},maxClear=0;
+        static const int vx[]={1,-1,0,0},vy[]={0,0,1,-1};
+        for(unsigned i=0;i<3;i++)if(actors().mask&(1u<<i))
+        for(unsigned dir=0;dir<4;dir++)for(unsigned d=1;d<=31;d++) {
+            unsigned ok=fixtureCall("AtlasSight_Evidence",(const uint32_t[]){d*vx[dir],d*vy[dir],vx[dir],vy[dir],0,0,cb,fixtureObject(i)},8);
+            unsigned bucket=ok?0:d==31?2:1;
+            if(ok && d>maxClear)maxClear=d;
+            covered[bucket]++;
+            if(fixtureLastCycles>cost[bucket])cost[bucket]=fixtureLastCycles;
+        }
+        printf("ARM optics microbench maximum sampled cycles, clear / blocked / out-of-range: %u / %u / %u (%u / %u / %u calls; longest proven clear ray %u tiles)\n",
+               cost[0],cost[1],cost[2],covered[0],covered[1],covered[2],maxClear);
     }
     if(motionTrace)fclose(motionTrace);
     if(poseTrace) {

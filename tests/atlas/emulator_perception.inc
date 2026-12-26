@@ -5,6 +5,11 @@ static void perceptionTour(void)
 {
     uint32_t wild=symbol("sWild"), forage=symbol("sForage"), seed=symbol("gAtlasWorldSeed");
     unsigned calmLooks=0,autonomous=0,calmWalk=0,foodLooks=0,scares=0,bearings=0,quiet=0,sampled=0;
+    bool peerAudit=getenv("ATLAS_POPULATION_SENSES")!=NULL;
+    uint32_t liveMind=peerAudit?symbol("sNearMind"):0,fieldMind=peerAudit?symbol("sFieldMind"):0;
+    uint32_t pool=peerAudit?symbol("sRoam"):0,mapX=peerAudit?symbol("sMapX"):0,mapY=peerAudit?symbol("sMapY"):0;
+    unsigned remoteEvents=0,offEvents=0,maxPeer=0,liveFromRemote=0;
+    uint8_t prevFlags[50]={0};
     uint32_t oldMemory[3]={0};
     unsigned pending=0,pSlot=0,pGen=0,pFrame=0,pPX=0,pPY=0,pX=0,pY=0,settled=0;
     int startX=0,startY=0;
@@ -19,6 +24,36 @@ static void perceptionTour(void)
         frames(keys,1);
         struct ActorView v=actors();
         uint16_t px=core->busRead16(core,objectsAddr+0x10),py=core->busRead16(core,objectsAddr+0x12);
+        if(peerAudit) {
+            // No inputs or engine changes. A rising stored TTL=4 is a NEW
+            // optical peer receipt at the ordinary detached polling rate.
+            int wx=(int32_t)core->busRead32(core,mapX)+px,wy=(int32_t)core->busRead32(core,mapY)+py;
+            unsigned count=core->busRead8(core,pool+1201);assert(count<=50);
+            for(unsigned j=0;j<count;j++) {
+                uint32_t rec=pool+24*j;unsigned f=core->busRead8(core,fieldMind+2*j+1);
+                if(!core->busRead8(core,rec+22) && (f>>5)==4 && (prevFlags[j]>>5)!=4 && ((f>>3)&3)==1) {
+                    int dx=(int32_t)core->busRead32(core,rec+8)-wx,dy=(int32_t)core->busRead32(core,rec+12)-wy;
+                    if(dx>20037500)dx-=40075000;else if(dx< -20037500)dx+=40075000;
+                    if(abs(dx)>8 || abs(dy)>6) {
+                        if(!offEvents)printf("OFF-CAMERA PEER observer frame=%u resident=%u species=%u delta-from-player=(%d,%d) facing=%u, no native actor\n",
+                            frame,j+1,core->busRead16(core,rec+16),dx,dy,f&7);
+                        offEvents++;
+                    }
+                    remoteEvents++;
+                }
+                prevFlags[j]=f;
+            }
+            for(unsigned i=0;i<3;i++) if((v.mask&(1u<<i)) &&
+                core->busRead8(core,liveMind+5*i+1)==150 && core->busRead8(core,liveMind+5*i+2)==1) {
+                unsigned d=core->busRead8(core,liveMind+5*i+4);if(d>maxPeer)maxPeer=d;
+                // No other live actor at this distance on this stable frame:
+                // a live slot saw a genuine actorless resident, not the trainer.
+                bool couldBeLive=false;
+                for(unsigned j=0;j<3;j++)if(j!=i && (v.mask&(1u<<j)) &&
+                    (unsigned)(abs((int)v.x[i]-v.x[j])+abs((int)v.y[i]-v.y[j]))==d)couldBeLive=true;
+                if(!couldBeLive && d>7)liveFromRemote++;
+            }
+        }
         quiet=!keys && px==prevPX && py==prevPY ? quiet+1 : 0;
         for(unsigned i=0;i<3;i++)
         {
@@ -99,6 +134,11 @@ static void perceptionTour(void)
     }
     printf("PERCEPTION seed=%u stationary actor-frames=%u calm looks=%u post-recognition steps=%u non-approach=%u food-interest-looks=%u audible frames=%u withdrawals=%u\n",
            core->busRead32(core,seed),sampled,calmLooks,calmWalk,autonomous,foodLooks,bearings,scares);
+    if(peerAudit) {
+        printf("NATURAL PEERS new detached optical receipts=%u, outside viewport=%u, maximum live peer L1=%u, live-to-actorless L1>7 receipts=%u\n",
+               remoteEvents,offEvents,maxPeer,liveFromRemote);
+        assert(remoteEvents && offEvents && maxPeer>7 && liveFromRemote);
+    }
     assert(sampled && calmLooks && autonomous && settled && bearings && scares);
     puts("PASS actual native frames: calm visual recognition, self-directed step, footstep cue and withdrawal");
 }

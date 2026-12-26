@@ -68,6 +68,8 @@ void AtlasStream_Reset(void);
 /* Read an already rendered ring entry; never generate, schedule or mark a visit. */
 bool8 AtlasStream_ReadSemantics(s32 x,s32 y,u16 *out);
 /* Read native matching current backup grid; no generation or repair. */
+enum AtlasOptics { ATLAS_OPTIC_UNKNOWN, ATLAS_OPTIC_SOLID, ATLAS_OPTIC_OPEN, ATLAS_OPTIC_COVER };
+u8 AtlasStream_SightTile(const u16 *map,s32 x,s32 y,bool8 submerged);
 bool8 AtlasStream_ReadLocalSemantics(const u16 *map,s32 x,s32 y,u16 *entry,u16 *semantics);
 /* Verified current loaded vegetation, compressed leaf/invertebrate mask. */
 u8 AtlasStream_LandFoodHabitat(const u16 *map,s32 x,s32 y);

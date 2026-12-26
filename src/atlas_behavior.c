@@ -143,16 +143,39 @@ unsigned AtlasBehavior_Crop(unsigned bed, s32 px, s32 py, s16 *dx, s16 *dy)
     return b->tended || b->remaining<=300 ? 2 : 1;
 }
 
+// Transient notice, not a target, bond, actor reference or saved identity.
+// Native observers retain five bytes; detached residents keep only two.
+enum PeerNotice { PEER_NONE, PEER_SEEN, PEER_HEARD_CLASH, PEER_SEEN_CLASH };
+struct __attribute__((packed)) PeerMind { u8 cursor,ttl,kind,bearing,distance; };
+struct __attribute__((packed)) DetachedMind { u8 cursor, flags; };
+static EWRAM_DATA struct PeerMind sNearMind[ATLAS_ACTOR_ROSTER_CAPACITY] = {0};
+static EWRAM_DATA struct DetachedMind sFieldMind[ATLAS_TRACKS] = {0};
+static struct AtlasRoam *sSensingPool;
+static void ObserveDetached(struct AtlasRoam *,struct AtlasTrack *,int,int);
+_Static_assert(sizeof(struct DetachedMind)==2 && sizeof(struct PeerMind)==5,"bounded session-only peer attention");
+
 void AtlasBehavior_ResetFarm(void)
 {
+    memset(sNearMind,0,sizeof(sNearMind));
+    memset(sFieldMind,0,sizeof(sFieldMind));
     memset(&sOrchard,0,sizeof(sOrchard));
     memset(&sWaterFood,0,sizeof(sWaterFood));
     memset(&sLandFood,0,sizeof(sLandFood));
 }
 
+void AtlasBehavior_RecordFacing(unsigned id,u8 dir)
+{
+    if (id && id<=ATLAS_TRACKS && dir>=DIR_SOUTH && dir<=DIR_EAST)
+        sFieldMind[id-1].flags=(sFieldMind[id-1].flags&~7)|dir;
+}
+
 void AtlasBehavior_NewResident(u8 id)
 {
-    if (id && id<=ATLAS_TRACKS) sOrchard.hunger[id-1]=0;
+    if (id && id<=ATLAS_TRACKS)
+    {
+        sOrchard.hunger[id-1]=0;
+        sFieldMind[id-1]=(struct DetachedMind){0};
+    }
 }
 
 static EWRAM_DATA struct
@@ -216,7 +239,11 @@ void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
         .clear=layer==ATLAS_LAYER_UNDERWATER ? DiveGround : FarmGround,.flower=Flower,
         .water=&sWaterFood,.depth=DiveDepth,.land=&sLandFood,.landHabitat=LandHabitat,.permit=permit,.context=context,
     };
+    if (t->species && !t->live) ObserveDetached(pool,t,x,y);
+    s32 oldX=t->x,oldY=t->y;
     AtlasEcology_Poll(&sOrchard,pool,t,history,&view);
+    if ((oldX!=t->x || oldY!=t->y) && pool->count && t>=pool->tracks && t<pool->tracks+pool->count)
+        AtlasBehavior_RecordFacing(1+(t-pool->tracks),Toward(AtlasRoam_Delta(t->x,oldX),t->y-oldY));
 }
 
 // Directed memories belong to the current pair of live generations. Age in
@@ -1088,6 +1115,8 @@ void AtlasBehavior_LeaveLayer(struct AtlasBonds *history)
     memset(sDuel,0,sizeof(sDuel));
     memset(sRetreat,0,sizeof(sRetreat));
     memset(&sWild,0,sizeof(sWild));
+    memset(sNearMind,0,sizeof(sNearMind));
+    memset(sFieldMind,0,sizeof(sFieldMind));
     memset(sRivalry,0,sizeof(sRivalry));
     memset(sGroup,0,sizeof(sGroup));
     memset(&sCalls,0,sizeof(sCalls));
@@ -1671,18 +1700,15 @@ static bool OpaqueToObserver(int dx,int dy,void *context)
 {
     const struct ObjectEvent *a=context;
     int x=a->currentCoords.x+dx,y=a->currentCoords.y+dy;
-    if ((unsigned)x>=35 || (unsigned)y>=34) return TRUE;
-    if (AtlasSwim_Submerged()) return !AtlasStream_SubmergedPassable(gBackupMapLayout.map,x,y);
-    return MapGridGetCollisionAt(x,y) && !AtlasStream_Swimmable(gBackupMapLayout.map,x,y);
+    return AtlasStream_SightTile(gBackupMapLayout.map,x,y,AtlasSwim_Submerged())<ATLAS_OPTIC_OPEN;
 }
 
 static bool SoftCover(int x,int y)
 {
-    if ((unsigned)x>=35 || (unsigned)y>=34 || AtlasSwim_Submerged()) return FALSE;
-    unsigned tile=MapGridGetMetatileIdAt(x,y);
-    return tile==METATILE_General_TallGrass || tile==ATLAS_NATURE_MARSH_GRASS ||
-           (tile>=ATLAS_UNDERGROWTH_FIRST && tile<ATLAS_UNDERGROWTH_FIRST+ATLAS_UNDERGROWTH_COUNT);
+    return AtlasStream_SightTile(gBackupMapLayout.map,x,y,AtlasSwim_Submerged())==ATLAS_OPTIC_COVER;
 }
+
+#include "atlas_peer_attention.inc"
 
 static u8 AttentionProfile(u16 species,u32 hash)
 {
@@ -1710,7 +1736,9 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
         return;
     unsigned slot=b-sWild.brains, distance=Distance(dx,dy);
     unsigned strength=0;
-    if ((!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) && distance<=6)
+    unsigned visibility=AtlasField_Visibility(AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE);
+    if ((!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) && AtlasSight_InRange(dx,dy)
+     && (unsigned)(dx*dx+dy*dy)<=visibility*visibility)
         strength=AtlasSight_Evidence(dx,dy,sX[face],sY[face],sWild.stepping || sWild.running,
                      SoftCover(a->currentCoords.x+dx,a->currentCoords.y+dy),OpaqueToObserver,a);
     bool seen=Recognized(&sForage.actor[slot],strength);
@@ -1746,6 +1774,7 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
     sGroup[b-sWild.brains]=(struct GroupReceipt){0};
     b->intent=(struct AtlasIntent){0};
     b->turn++;
+    const unsigned noticed=NativeNoticed(slot,a,px-dx,py-dy);
     if (b->fear && b->sight)
     {
         dx += LongitudeDelta(b->seenX - px);
@@ -1778,10 +1807,11 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
          || PeerAction(b,a,TRUE)) return;
         bool dry=AtlasField_Dry(a->currentCoords.x,a->currentCoords.y);
         if (WaterForage(b,a,dx,dy,px,py) || (dry && Forage(b,a,dx,dy,px,py))
-         || (dry && LandForage(b,a,dx,dy,px,py)) || HearFood(slot,a)
+         || (dry && LandForage(b,a,dx,dy,px,py)) || HearFood(slot,a)) return;
+        if (noticed>=PEER_HEARD_CLASH && NoticeAction(slot,a,noticed)) return;
          // A real feeding opportunity wins. Hunger alone is not a lock: a
          // hungry animal with nothing to eat can still defend its own ground.
-         || (!heard && ChallengeRival(slot,a,px,py))
+        if ((!heard && ChallengeRival(slot,a,px,py))
          || (dry && Tend(b,a,dx,dy,px,py)) || RivalryAction(b,a,FALSE)
          || (!heard && (HearRally(slot,a) || GroupAction(b,a) || PeerAction(b,a,FALSE)))) return;
 
@@ -1799,6 +1829,7 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
             AtlasIntent_Offer(&b->intent,INTENT_ALERT,Toward(dx,dy),FALSE);
             return;
         }
+        if (noticed==PEER_SEEN && NoticeAction(slot,a,noticed)) return;
         if (b->rest) return;
         b->rest=72;
         if (seen && response==AR_APPROACH && distance>2)
@@ -1926,6 +1957,7 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
             if (!history || !residents[i]) ForgetActor(i);
             sRetreat[i].remaining = 0;
             sWild.rideSprintAlarm[i]=0;
+            sNearMind[i]=(struct PeerMind){0};
             sRivalry[i]=(struct RivalryReceipt){0};
             sGroup[i]=(struct GroupReceipt){0};
             const struct AtlasActorSpawnKey *k = &slot->key;
@@ -1945,6 +1977,7 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
         if (f->interest) f->interest--;
         if (f->avoid) f->avoid--;
         if (f->quiet) f->quiet--;
+        if (sNearMind[i].ttl && !--sNearMind[i].ttl) sNearMind[i].kind=PEER_NONE;
         if (b->rest) b->rest--;
         if (b->noise) b->noise--;
         if (sWild.rideSprintAlarm[i]) sWild.rideSprintAlarm[i]--;
@@ -2005,4 +2038,13 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
                 sOrchard.hunger[residents[i]-1]=1+sForage.actor[i].appetite;
     sInTick=FALSE;
     sPublished=FALSE;
+}
+
+// Bind the existing resident pool only for this synchronous native pass.
+void AtlasBehavior_WorldTick(struct AtlasActorAdmissionRoster *r,s32 x,s32 y,struct AtlasBonds *h,
+                             const u8 *ids,struct AtlasRoam *pool)
+{
+    sSensingPool=pool;
+    AtlasBehavior_Tick(r,x,y,h,ids);
+    sSensingPool=NULL;
 }

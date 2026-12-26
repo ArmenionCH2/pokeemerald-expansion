@@ -5,6 +5,9 @@
 #include <stdio.h>
 #define GUARD_EVENT_OBJECT_MOVEMENT_H
 #define GUARD_FIELDMAP_H
+#define GUARD_WEATHER_H
+static u8 localWeather;
+static u8 GetCurrentWeather(void) { return localWeather; }
 #define GUARD_SCRIPT_H
 #define GUARD_SPRITE_H
 #define GUARD_CONSTANTS_EVENT_OBJECT_MOVEMENT_H
@@ -78,6 +81,14 @@ u16 AtlasWorld_Generation(void) { return 34; }
 void AtlasWorld_GetPosition(s32 *x, s32 *y) { *x = longitude; *y = 10; }
 s8 AtlasStream_Grade(const u16 *map, s32 x, s32 y, s32 nx, s32 ny) { return 0; }
 
+static bool8 staleRay;
+u8 AtlasStream_SightTile(const u16 *map,s32 x,s32 y,bool8 dive)
+{
+    if (staleRay || (unsigned)x>=35 || (unsigned)y>=34) return ATLAS_OPTIC_UNKNOWN;
+    if (dive) return AtlasStream_SubmergedPassable(map,x,y)?ATLAS_OPTIC_OPEN:ATLAS_OPTIC_SOLID;
+    if (MapGridGetCollisionAt(x,y) && !AtlasStream_Swimmable(map,x,y)) return ATLAS_OPTIC_SOLID;
+    return MapGridGetMetatileIdAt(x,y)==METATILE_General_TallGrass?ATLAS_OPTIC_COVER:ATLAS_OPTIC_OPEN;
+}
 bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y) { return waterColumn && x==waterColumn && y>=0 && y<34 && !wall; }
 bool8 AtlasStream_Diveable(const u16 *map, s32 x, s32 y) { return AtlasStream_Swimmable(map,x,y); }
 bool8 AtlasStream_SubmergedPassable(const u16 *map, s32 x, s32 y) { return AtlasStream_Diveable(map,x,y); }

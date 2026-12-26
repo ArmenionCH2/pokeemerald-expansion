@@ -192,7 +192,9 @@ static void UpdateTracks(struct AtlasActorAdmissionRoster *r, struct RoamView *v
         sAttached[i]=1+(t-sRoam.tracks);
         t->live=TRUE;
         struct ObjectEvent *a=AtlasField_BoundAnyLayer(slot);
-        if (!a || a->singleMovementActive) continue;
+        if (!a) continue;
+        AtlasBehavior_RecordFacing(sAttached[i],a->facingDirection);
+        if (a->singleMovementActive) continue;
         int dx=a->currentCoords.x-view->x, dy=a->currentCoords.y-view->y;
         if (view->py+dy>=-ATLAS_WORLD_HALF_HEIGHT && view->py+dy<ATLAS_WORLD_HALF_HEIGHT)
             AtlasRoam_Record(t,view->px+dx,view->py+dy);
@@ -744,7 +746,7 @@ static void WildlifeTick(void)
             sSpatialArrivalResident=sSpatialArrivalWait=0;
         else sSpatialArrivalWait--;
     }
-    AtlasBehavior_Tick(roster,x,y,&sBonds,sAttached);
+    AtlasBehavior_WorldTick(roster,x,y,&sBonds,sAttached,&sRoam);
     struct AtlasTrack *remote=AtlasRoam_Next(&sRoam);
     if (remote && !remote->live && (!sSpatialArrivalResident || remote!=&sRoam.tracks[sSpatialArrivalResident-1]))
         AtlasBehavior_Offscreen(&sRoam,remote,&sBonds,view.x+AtlasRoam_Delta(remote->x,px),

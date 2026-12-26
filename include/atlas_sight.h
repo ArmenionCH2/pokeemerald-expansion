@@ -11,6 +11,12 @@ bool AtlasSight_Visible(int dx, int dy, int facingX, int facingY,
                         bool (*blocked)(int offsetX, int offsetY, void *context),
                         void *context);
 
+/* One screen is 15x10 field tiles. This is a radius measured from the
+ * observer, independent of camera position, not a social or attack range. */
+enum { ATLAS_EYE_RADIUS=30 };
+bool AtlasSight_InRange(int dx,int dy);
+bool AtlasSight_Clash(int dx,int dy,bool (*opaque)(int,int,void *),void *context);
+
 /* Evidence is intentionally not a decision to interrupt the observer. The
  * physical ray is shared, but other actors' legacy sight contracts are intact. */
 unsigned AtlasSight_Evidence(int dx,int dy,int fx,int fy,bool moving,bool concealed,

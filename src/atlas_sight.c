@@ -1,19 +1,9 @@
 #include "atlas_sight.h"
 
-bool AtlasSight_Visible(int dx, int dy, int facingX, int facingY,
-                        bool (*blocked)(int offsetX, int offsetY, void *context),
-                        void *context)
+static bool Ray(int dx, int dy, bool (*blocked)(int,int,void *),void *context)
 {
-    if (!blocked || dx < -6 || dx > 6 || dy < -6 || dy > 6)
-        return false;
-    if (!((facingX == 0 && (facingY == 1 || facingY == -1))
-       || (facingY == 0 && (facingX == 1 || facingX == -1))))
-        return false;
-
     int width = dx < 0 ? -dx : dx;
     int height = dy < 0 ? -dy : dy;
-    if (width + height == 0 || width + height > 6 || dx * facingX + dy * facingY < 0)
-        return false;
 
     int stepX = dx < 0 ? -1 : 1;
     int stepY = dy < 0 ? -1 : 1;
@@ -42,16 +32,36 @@ bool AtlasSight_Visible(int dx, int dy, int facingX, int facingY,
     return true;
 }
 
+static bool Cardinal(int x,int y)
+{
+    return (x==0 && (y==1 || y==-1)) || (y==0 && (x==1 || x==-1));
+}
+
+bool AtlasSight_Visible(int dx,int dy,int fx,int fy,bool (*blocked)(int,int,void *),void *context)
+{
+    if (!blocked || !Cardinal(fx,fy) || dx < -6 || dx > 6 || dy < -6 || dy > 6) return false;
+    int d=(dx<0?-dx:dx)+(dy<0?-dy:dy);
+    return d && d<=6 && dx*fx+dy*fy>=0 && Ray(dx,dy,blocked,context);
+}
+
+bool AtlasSight_InRange(int dx,int dy)
+{
+    return (dx || dy) && dx>=-ATLAS_EYE_RADIUS && dx<=ATLAS_EYE_RADIUS
+        && dy>=-ATLAS_EYE_RADIUS && dy<=ATLAS_EYE_RADIUS
+        && dx*dx+dy*dy<=ATLAS_EYE_RADIUS*ATLAS_EYE_RADIUS;
+}
+
 unsigned AtlasSight_Evidence(int dx,int dy,int fx,int fy,bool moving,bool concealed,
                              bool (*opaque)(int,int,void *),void *context)
 {
-    if (!AtlasSight_Visible(dx,dy,fx,fy,opaque,context)) return 0;
+    if (!opaque || !Cardinal(fx,fy) || !AtlasSight_InRange(dx,dy)) return 0;
     /* Off-axis movement is easier to notice than a stationary silhouette.
      * Diagonal cover and every intervening tile were checked by the ray. */
     int forward=dx*fx+dy*fy, side=dx*fy-dy*fx;
+    if (forward<0) return 0;
     if (side<0) side=-side;
     int distance=forward+side;
-    if (side>forward && distance>(moving ? 4 : 2)) return 0;
+    if (side>forward && distance>(moving ? 12 : 2)) return 0;
     unsigned strength=side>forward || distance>4 ? 1 : 2;
     if (distance<=2 && side<=forward) strength=3;
     if (moving && strength<3) strength++;
@@ -60,7 +70,7 @@ unsigned AtlasSight_Evidence(int dx,int dy,int fx,int fy,bool moving,bool concea
         if (!moving && (side>forward || distance>3)) return 0;
         if (strength>1) strength--;
     }
-    return strength;
+    return Ray(dx,dy,opaque,context) ? strength : 0;
 }
 
 struct Muffle
@@ -86,4 +96,14 @@ bool AtlasSight_Footstep(int dx,int dy,bool running,bool (*opaque)(int,int,void 
     /* Sound has no facing cone. Reuse the bounded supercover traversal,
      * each crossing of solid cover consuming one tile of audible range. */
     return AtlasSight_Visible(dx,dy,dx<0?-1:dx>0,dx?0:(dy<0?-1:1),TooQuiet,&m);
+}
+
+bool AtlasSight_Clash(int dx,int dy,bool (*opaque)(int,int,void *),void *context)
+{
+    enum { range=16 };
+    if (!opaque || dx < -range || dx > range || dy < -range || dy > range) return false;
+    int d=(dx<0?-dx:dx)+(dy<0?-dy:dy);
+    if (!d || d>range) return false;
+    struct Muffle m={opaque,context,(range-d)/4};
+    return Ray(dx,dy,TooQuiet,&m);
 }

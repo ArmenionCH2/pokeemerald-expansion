@@ -12,6 +12,8 @@
 #include "atlas_swim.h"
 #include "event_object_movement.h"
 #include "fieldmap.h"
+#include "field_weather.h"
+#include "constants/weather.h"
 #include "script.h"
 #include "sprite.h"
 #include "constants/species.h"
@@ -32,6 +34,17 @@ struct ObjectEvent *AtlasField_BoundAnyLayer(struct AtlasActorAdmissionSlot *slo
      || actor->movementType != MOVEMENT_TYPE_NONE)
         return NULL;
     return actor;
+}
+
+unsigned AtlasField_Visibility(unsigned layer)
+{
+    if (layer==ATLAS_LAYER_UNDERWATER) return ATLAS_EYE_RADIUS;
+    switch (GetCurrentWeather())
+    {
+    case WEATHER_FOG_HORIZONTAL: case WEATHER_FOG_DIAGONAL: return 16;
+    case WEATHER_SNOW: case WEATHER_DOWNPOUR: case WEATHER_RAIN_THUNDERSTORM: return 22;
+    default: return ATLAS_EYE_RADIUS;
+    }
 }
 
 static unsigned CurrentLayer(void)

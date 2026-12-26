@@ -19,12 +19,15 @@ void AtlasBehavior_LeaveLayer(struct AtlasBonds *history);
 unsigned AtlasBehavior_Crop(unsigned bed, s32 px, s32 py, s16 *dx, s16 *dy);
 void AtlasCrop_Update(s32 px, s32 py);
 void AtlasBehavior_ResetFarm(void);
+void AtlasBehavior_RecordFacing(unsigned id,u8 dir);
 void AtlasBehavior_NewResident(u8 id);
 void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
                              struct AtlasBonds *history, int x, int y,
                              AtlasRoamPermit permit, void *context);
 void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *roster, s32 px, s32 py,
                         struct AtlasBonds *history, const u8 *residents);
+void AtlasBehavior_WorldTick(struct AtlasActorAdmissionRoster *roster,s32 x,s32 y,struct AtlasBonds *h,
+                             const u8 *ids,struct AtlasRoam *pool);
 /* A single native stride may face a visible combat rival instead of its direction of travel. */
 bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face);
 bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action);

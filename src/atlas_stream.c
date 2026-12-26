@@ -158,6 +158,29 @@ bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y)
         && (!sHydraulicCount || !HydraulicSemantic(sSemantics[at]));
 }
 
+/* A read-only ray may use the ready surface apron outside the playable map,
+ * never a warm-up placeholder. Inside it, reject stale native cells. Underwater
+ * obstruction needs the actual seabed; do not guess outside its native grid. */
+u8 AtlasStream_SightTile(const u16 *map,s32 x,s32 y,bool8 submerged)
+{
+    if (!sActive || !map || map!=sMap || x < -48 || x>82 || y < -48 || y>81
+     || sMapY+y < -ATLAS_WORLD_HALF_HEIGHT || sMapY+y>=ATLAS_WORLD_HALF_HEIGHT) return ATLAS_OPTIC_UNKNOWN;
+    s32 at=Index(sMapX+x,sMapY+y);
+    if (at<0 || !(sEntries[at]&READY)) return ATLAS_OPTIC_UNKNOWN;
+    u16 entry=sEntries[at]&0x3FFF;
+    bool8 local=(u32)x<35 && (u32)y<34;
+    if (local && map[y*35+x]!=entry) return ATLAS_OPTIC_UNKNOWN;
+    if (submerged) return !local?ATLAS_OPTIC_UNKNOWN:
+            AtlasStream_SubmergedPassable(map,x,y)?ATLAS_OPTIC_OPEN:ATLAS_OPTIC_SOLID;
+    if ((entry&0x0c00) && (!AtlasSwim_Water(entry) || (sHydraulicCount && HydraulicSemantic(sSemantics[at]))))
+        return ATLAS_OPTIC_SOLID;
+    unsigned id=entry&1023;
+    if (entry==0x03ff) return ATLAS_OPTIC_UNKNOWN; // undefined WORD; metatile 1023 at ground elevation is valid
+    return id==METATILE_General_TallGrass || id==ATLAS_NATURE_MARSH_GRASS ||
+        (id>=ATLAS_UNDERGROWTH_FIRST && id<ATLAS_UNDERGROWTH_FIRST+ATLAS_UNDERGROWTH_COUNT)
+        ?ATLAS_OPTIC_COVER:ATLAS_OPTIC_OPEN;
+}
+
 u8 AtlasStream_HydraulicRole(const u16 *map,s32 x,s32 y)
 {
     u16 entry,semantic;

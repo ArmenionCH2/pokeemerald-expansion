@@ -30,6 +30,7 @@ static inline u8 Toward(int dx, int dy)
                                            : (dy < 0 ? DIR_NORTH : DIR_SOUTH);
 }
 
+unsigned AtlasField_Visibility(unsigned layer);
 void AtlasField_React(struct Brain *b, unsigned mood);
 struct AtlasActorHandle AtlasField_Voice(unsigned i);
 void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration);

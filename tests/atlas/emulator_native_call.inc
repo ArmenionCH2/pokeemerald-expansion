@@ -18,9 +18,11 @@ static void fixtureWriteReg(const char *name,uint32_t value)
 {
     assert(core->writeRegister(core,name,&value));
 }
+#include <mgba/core/timing.h>
+static uint64_t fixtureLastCycles;
 static uint32_t fixtureCall(const char *name,const uint32_t *args,unsigned count)
 {
-    assert(count<=6 && (!count || args));
+    assert(count<=8 && (!count || args));
     uint32_t pc,cpsr,original[16];
     // runFrame can stop in an IRQ or BIOS dispatch. Enter only after the
     // normal game has returned to its ROM in unbanked System mode.
@@ -35,7 +37,7 @@ static uint32_t fixtureCall(const char *name,const uint32_t *args,unsigned count
     for(unsigned i=0;i<16;i++)original[i]=fixtureReadReg(fixtureRegNames[i]);
     assert(original[15]==pc && original[13]>=0x03000100u && original[13]<=0x03007f00u);
     uint32_t resume=pc-((cpsr&0x20)?2u:4u);
-    uint32_t stack=(original[13]-8)&~7u;
+    uint32_t stack=(original[13]-(count>6?16:8))&~7u;
     uint32_t entry=symbol(name);
     assert(entry>=0x08000000u && entry<0x0a000000u);
     // All selected game functions are Thumb. IRQs are masked for this
@@ -46,11 +48,13 @@ static uint32_t fixtureCall(const char *name,const uint32_t *args,unsigned count
     for(unsigned i=4;i<count;i++)core->busWrite32(core,stack+4*(i-4),args[i]);
     fixtureWriteReg("lr",resume|((cpsr&0x20)?1u:0u));
     fixtureWriteReg("pc",entry|1u);
+    uint64_t timeStart=mTimingGlobalTime(core->timing);
     for(tries=0;tries<120000;tries++)
     {
         if(fixtureReadReg("pc")==pc && (fixtureReadReg("cpsr")&0x20)==(cpsr&0x20))break;
         core->step(core);
     }
+    fixtureLastCycles=mTimingGlobalTime(core->timing)-timeStart;
     if(tries==120000)fprintf(stderr,"Native fixture call did not return: %s pc=%08x\n",name,fixtureReadReg("pc"));
     assert(tries<120000 && fixtureReadReg("sp")==stack);
     uint32_t result=fixtureReadReg("r0");
