@@ -37,8 +37,61 @@ static void direct(unsigned lead,unsigned remaining)
                 .aimX=2,.aimY=lead?1:0,.lead=lead,.remaining=remaining};
     D.action[1].remaining=150;
 }
+static void motionContract(void)
+{
+    unsigned positions=0,releases=0;
+    for(unsigned m=0;m<=FIELD_ROCK_THROW;m++)
+    for(int dx=-3;dx<=3;dx++)for(int dy=-3;dy<=3;dy++)
+    for(unsigned t=1;t<=72;t++)
+    {
+        struct AtlasAction a={.phase=DUEL_WINDUP,.remaining=t,.move=m,.aimX=dx,.aimY=dy};
+        int x,y;unsigned f;
+        AtlasMotion_Body(&a,&x,&y);assert(x>=-7 && x<=7 && y>=-8 && y<=8);
+        if(m!=FIELD_TACKLE) {
+            AtlasMotion_Shot(&a,&x,&y,&f);
+            if(t>16)assert(x==dx*16 && y==dy*16 && (f==25 || f==31));
+            else {
+                int step=17-(int)t;
+                assert(x==dx*step);
+                if(m==FIELD_ROCK_THROW)assert(f==27 && dy*step-y>=0 && dy*step-y<=12);
+                else assert(y==dy*step && (f==26 || (f>=32 && f<=34)));
+                if(t==1)assert(x==dx*16 && y==dy*16);
+            }
+        }
+        positions++;
+    }
+    for(unsigned m=0;m<=FIELD_ROCK_THROW;m++)
+    for(int outcome=0;outcome<3;outcome++)
+    {
+        int gap=m==FIELD_TACKLE?1:2;
+        setup(SPECIES_GEODUDE,SPECIES_ZIGZAGOON,gap,AR_STEADY);
+        memset(landEvents,0,sizeof landEvents);
+        direct(0,1); D.action[0].move=m;D.action[0].aimX=gap;
+        if(outcome==1) {D.action[0].aimY=1;D.action[0].lead=DIR_SOUTH;}
+        if(outcome==2){D.action[0].missed=1;}
+        tick();
+        assert((AtlasDuel_Health(&roster.slots[1].key).hp<12)==(outcome==0));
+        assert(landEvents[ATLAS_LAND_CONTACT]==(unsigned)(outcome==0));
+        assert(landEvents[ATLAS_LAND_GRIT]==(unsigned)(outcome==1 && m==FIELD_ROCK_THROW));
+        assert(landEvents[ATLAS_LAND_SPLASH]==(unsigned)(outcome==1 && m==FIELD_WATER_GUN));
+        releases++;
+    }
+    setup(SPECIES_GEODUDE,SPECIES_ZIGZAGOON,2,AR_STEADY);
+    u8 action;
+    for(unsigned q=0;q<5;q++)
+    {
+        unsigned slot=q==1?0:1;
+        if(q==3)closed=1;
+        if(q==4){closed=0;assert(AtlasDuel_Hit(&roster.slots[1].key,3));}
+        AtlasIntent_Offer(&sWild.brains[slot].intent,q==2?INTENT_POSITION:INTENT_EVADE,DIR_NORTH,TRUE);
+        assert(AtlasBehavior_Action(&gObjectEvents[1+slot],&action));
+        assert(action==(q==3?DIR_NORTH:(q==0?16:8)+DIR_NORTH));
+    }
+    printf("PASS %u pose/trajectory samples, %u direct/miss/cancel Tackle/Water Gun/Rock Throw resolutions and five native gait dispatch cases\n",positions,releases);
+}
 int main(void)
 {
+    motionContract();
     // Every candidate is bounded to four steps from the dispute. Only an
     // available move in a cardinal lane can attack; all actors can tackle.
     unsigned n=0;

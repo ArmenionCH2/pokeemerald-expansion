@@ -3,6 +3,7 @@
 #include "atlas_actor_runtime.h"
 #include "atlas_behavior.h"
 #include "atlas_duel.h"
+#include "atlas_combat_motion.h"
 #include "atlas_calls.h"
 #include "atlas_plan.h"
 #include "data.h"
@@ -540,35 +541,39 @@ static void SupportPlan(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
 
 // Merge a coordinated hit before the two wound records are reserved.
 // Guard absorbs at most two points once and never erases a landed hit.
-static void SupportResolve(struct AtlasDuel *duel, struct ObjectEvent **actors, struct ObjectEvent *a, unsigned *damage)
+static bool8 SupportResolve(struct AtlasDuel *duel, struct ObjectEvent **actors, struct ObjectEvent *a, unsigned *damage,struct AtlasAction *landed)
 {
     struct AtlasSupport *s=&duel->support;
-    if (!a || !s->action.remaining) return;
+    if (!a || !s->action.remaining) return FALSE;
     unsigned k=s->side, i=s->owner.slot;
     struct AtlasAction *act=&s->action;
-    int reach=act->phase==DUEL_WINDUP && act->move==FIELD_TACKLE && act->remaining<=6
-        ? 6-act->remaining : 0;
-    AtlasField_Offset(a,reach*act->aimX,reach*act->aimY);
+    int bodyX,bodyY;
+    AtlasMotion_Body(act,&bodyX,&bodyY);
+    AtlasField_Offset(a,bodyX,bodyY);
     if (act->phase==DUEL_GUARD && damage[k^1] && GuardPosition(a,actors[k]))
     {
         damage[k^1]=damage[k^1]>2 ? damage[k^1]-2 : 1;
         *act=(struct AtlasAction){.phase=DUEL_RECOVERY,.remaining=96};
         AtlasField_Signal(i,FOLLOWER_EMOTION_HAPPY);
-        return;
+        return FALSE;
     }
-    if (--act->remaining || act->phase!=DUEL_WINDUP) return;
+    if (--act->remaining || act->phase!=DUEL_WINDUP) return FALSE;
     int x=a->currentCoords.x, y=a->currentCoords.y;
     int dx=act->aimX, dy=act->aimY;
     struct ObjectEvent *enemy=actors[k^1];
-    if (!a->singleMovementActive && x-actors[k]->currentCoords.x+duel->x[k]==s->x
+    bool8 contact=!a->singleMovementActive && x-actors[k]->currentCoords.x+duel->x[k]==s->x
      && y-actors[k]->currentCoords.y+duel->y[k]==s->y
      && enemy->currentCoords.x==x+dx && enemy->currentCoords.y==y+dy
      && AtlasField_Sees(a,dx,dy) && AtlasField_ClearLane(x,y,dx,dy,a,enemy)
-     && AtlasCombat_CanWithdraw(enemy,(dx<0)-(dx>0),(dy<0)-(dy>0)))
+     && AtlasCombat_CanWithdraw(enemy,(dx<0)-(dx>0),(dy<0)-(dy>0));
+    if(contact) {
+        if(landed)*landed=*act;
         damage[k]+=2;
+    }
     else
         AtlasField_Signal(i,FOLLOWER_EMOTION_CURIOUS);
     *act=(struct AtlasAction){.phase=DUEL_RECOVERY,.remaining=96};
+    return contact;
 }
 
 bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster *r, int x, int y)
@@ -617,23 +622,19 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
         }
         AtlasDuel_Busy(&r->slots[slot].key);
         AtlasField_Claim(duel,slot);
-        int reach=0;
-        if (aiming && act->move==FIELD_TACKLE)
-        {
-            if (act->remaining<=5) reach=7-act->remaining;
-            else if (act->remaining<=22) reach=-2;
-        }
+        int bodyX,bodyY;
+        AtlasMotion_Body(act,&bodyX,&bodyY);
         const struct AtlasAction *hit=&duel->action[k^1];
         int recoil=0;
         if (hit->phase==DUEL_RECOVERY && !hit->targetsSupport && !hit->missed)
         {
-            int duration=hit->committed ? 56 : hit->move==FIELD_TACKLE ? ATLAS_RECOVERY : 44;
+            int duration=AtlasMotion_Recovery(hit);
             int age=duration-hit->remaining;
-            if (age<8) recoil=(8-age)/2;
+            if (age>=0 && age<8) recoil=(8-age)/2;
         }
         AtlasField_Offset(a,
-            recoil*((hit->aimX>0)-(hit->aimX<0))+reach*((act->aimX>0)-(act->aimX<0)),
-            recoil*((hit->aimY>0)-(hit->aimY<0))+reach*((act->aimY>0)-(act->aimY<0)));
+            recoil*((hit->aimX>0)-(hit->aimX<0))+bodyX,
+            recoil*((hit->aimY>0)-(hit->aimY<0))+bodyY);
     }
 
     // Sample both releases before applying damage. A tied hit can injure both.
@@ -654,12 +655,18 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
             ty=support->currentCoords.y-actors[k]->currentCoords.y;
             if (!AtlasCombat_CanWithdraw(support,(tx<0)-(tx>0),(ty<0)-(ty>0))) act->missed=TRUE;
         }
+        /* Only a clear, resolved shot at a now-empty point gets ground art.
+         * A disappeared guard, invalid lane or interruption is not a hit. */
+        bool groundMiss=!act->missed && (tx!=act->aimX || ty!=act->aimY);
         act->missed |= tx!=act->aimX || ty!=act->aimY;
         act->phase=DUEL_RECOVERY;
         act->steps=0;
-        act->remaining=act->committed ? 56 : act->move==FIELD_TACKLE ? ATLAS_RECOVERY : 44;
+        act->remaining=AtlasMotion_Recovery(act);
         if (act->missed)
         {
+            if (groundMiss && act->move!=FIELD_TACKLE)
+                AtlasDuel_ShowLanding(slots[k],duel->pair[k].generation,act,
+                    act->move==FIELD_ROCK_THROW?ATLAS_LAND_GRIT:ATLAS_LAND_SPLASH);
             AtlasField_Signal(slots[k],FOLLOWER_EMOTION_CURIOUS);
             continue;
         }
@@ -675,7 +682,9 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
         unsigned range=Distance(tx-sX[act->lead],ty-sY[act->lead]);
         damage[k]=AtlasTactics_Damage(act->move,range,act->committed);
     }
-    SupportResolve(duel, actors,support,damage);
+    unsigned principalHits=(damage[0]!=0) | ((damage[1]!=0)<<1);
+    struct AtlasAction helperAction;
+    bool8 helperHit=SupportResolve(duel,actors,support,damage,&helperAction);
     if (support && duel->support.action.phase==DUEL_BLOCK && duel->support.action.remaining==1)
     {
         struct AtlasAction *block=&duel->support.action;
@@ -696,6 +705,7 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
         struct AtlasActorSpawnKey *key=&r->slots[i].key;
         if (damage[s->side] && !AtlasDuel_CanTrade(key,&r->slots[slots[enemy]].key)) return FALSE;
         if (!AtlasDuel_Hit(key,supportDamage)) return FALSE;
+        AtlasDuel_ShowLanding(slots[enemy],duel->pair[enemy].generation,&duel->action[enemy],ATLAS_LAND_CONTACT);
         struct AtlasVitals health=AtlasDuel_Health(key);
         AtlasField_Signal(i,health.hp ? FOLLOWER_EMOTION_UPSET : FOLLOWER_EMOTION_SAD);
         if (AtlasVitals_Condition(health)!=ATLAS_ACTIVE)
@@ -717,6 +727,10 @@ bool AtlasCombat_TickAt(struct AtlasDuel *duel, struct AtlasActorAdmissionRoster
         unsigned v=k^1, i=slots[v];
         struct AtlasActorSpawnKey *key=&r->slots[i].key;
         if (!AtlasDuel_Hit(key,damage[k])) return FALSE;
+        if(principalHits & (1u<<k))
+            AtlasDuel_ShowLanding(slots[k],duel->pair[k].generation,&duel->action[k],ATLAS_LAND_CONTACT);
+        else if(helperHit && k==duel->support.side)
+            AtlasDuel_ShowLanding(duel->support.owner.slot,duel->support.owner.generation,&helperAction,ATLAS_LAND_CONTACT);
         struct AtlasVitals health=AtlasDuel_Health(key);
         AtlasField_Signal(i,health.hp ? FOLLOWER_EMOTION_UPSET : FOLLOWER_EMOTION_SAD);
         if (AtlasVitals_Condition(health)!=ATLAS_ACTIVE)

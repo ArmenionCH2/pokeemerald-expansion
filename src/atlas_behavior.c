@@ -2,6 +2,7 @@
 #include "atlas_actor_runtime.h"
 #include "atlas_behavior.h"
 #include "atlas_duel.h"
+#include "atlas_combat_motion.h"
 #include "atlas_calls.h"
 #include "atlas_plan.h"
 #include "data.h"
@@ -848,10 +849,7 @@ bool8 AtlasDuel_Shot(unsigned slot, u32 generation, int *x, int *y, unsigned *fr
     }
     if (act->phase!=DUEL_WINDUP || act->move==FIELD_TACKLE
      || slot!=h.slot || generation!=h.generation) return FALSE;
-    int travel = act->remaining>16 ? 16 : 16-act->remaining;
-    *x = act->aimX*travel;
-    *y = act->aimY*travel;
-    *frame = act->remaining>16 ? 25 : act->move==FIELD_WATER_GUN ? 26 : 27;
+    AtlasMotion_Shot(act,x,y,frame);
     return TRUE;
 }
 

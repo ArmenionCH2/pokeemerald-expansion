@@ -470,7 +470,7 @@ static void Duel(void)
     assert(Supporter(&primary, &roster,group)==ally);
     SupportPlan(&primary, &roster,group,ally,FALSE);
     other->currentCoords.y++;
-    for (int t=0;t<36;t++) SupportResolve(&primary, group,ally,damage);
+    for (int t=0;t<36;t++) SupportResolve(&primary, group,ally,damage,NULL);
     assert(!damage[0] && !damage[1]);
     other->currentCoords.y--;
     primary.support.action.remaining=0;
@@ -496,13 +496,13 @@ static void Duel(void)
     SupportPlan(&primary, &roster,group,ally,FALSE);
     assert(sWild.brains[2].intent.direction==DIR_WEST && sWild.brains[2].intent.walk);
     ally->currentCoords.x=14;
-    for (int t=0;t<22;t++) SupportResolve(&primary, group,ally,damage);
+    for (int t=0;t<22;t++) SupportResolve(&primary, group,ally,damage,NULL);
     SupportPlan(&primary, &roster,group,ally,FALSE);
     assert(primary.support.action.phase==DUEL_GUARD);
     damage[0]=4;
-    SupportResolve(&primary, group,ally,damage);
+    SupportResolve(&primary, group,ally,damage,NULL);
     assert(damage[0]==2 && primary.support.action.remaining==96);
-    SupportResolve(&primary, group,ally,damage);
+    SupportResolve(&primary, group,ally,damage,NULL);
     assert(damage[0]==2);
     EndEncounter(&primary);
     // A perpendicular body block needs a real native step. Compare arrival,

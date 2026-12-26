@@ -50,6 +50,7 @@ void AtlasDuel_Second(void);
 void AtlasDuel_Reset(void);
 bool8 AtlasDuel_Care(const struct AtlasActorSpawnKey *key);
 bool8 AtlasDuel_Intervene(s16 x, s16 y);
+void AtlasDuel_ShowLanding(unsigned slot,u32 generation,const struct AtlasAction *action,unsigned kind);
 void AtlasDuel_ShowShot(unsigned slot, u32 generation);
 bool8 AtlasDuel_Shot(unsigned slot, u32 generation, int *x, int *y, unsigned *frame);
 void AtlasDuel_ShowBar(unsigned slot, u32 generation);

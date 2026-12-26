@@ -16,7 +16,7 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rom',type=Path,default=R/'pokeemerald.gba')
 parser.add_argument('--elf',type=Path,default=R/'pokeemerald.elf')
 parser.add_argument('--save',type=Path,help='Copy a test save; never alter the supplied file')
-parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','tactics-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','perception','territory-survey','territory-fixture','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga','map-revamp','map-v2-continue-fixture','habitat-sand','habitat-penguin','habitat-woodland','river-marill','roster500-water','habitat-volcano','transport-ground','transport-ramp','transport-water','transport-dive','transport-sky','transport-sky-water','transport-spatial','terrain-land-visual','terrain-water-visual','mountain-cave-visual','terrain-transitions','hydraulic-visual','rock-frames-visual','linked-terrain-visual','seabed-visual','waterfall-visual','gorge-visual','elevated-waterfall-visual','cave-landform-visual','underwater-polish-visual','deep-ocean-visual','deep-ocean-restore','mountain-landform-visual','mountain-landform-pair','mountain-biome-visual','water-polish-visual','coast-morphology-visual','beach-vegetation-visual','grove-visual','terrain54-visual'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
+parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','tactics-controlled','water-motion-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','perception','territory-survey','territory-fixture','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga','map-revamp','map-v2-continue-fixture','habitat-sand','habitat-penguin','habitat-woodland','river-marill','roster500-water','habitat-volcano','transport-ground','transport-ramp','transport-water','transport-dive','transport-sky','transport-sky-water','transport-spatial','terrain-land-visual','terrain-water-visual','mountain-cave-visual','terrain-transitions','hydraulic-visual','rock-frames-visual','linked-terrain-visual','seabed-visual','waterfall-visual','gorge-visual','elevated-waterfall-visual','cave-landform-visual','underwater-polish-visual','deep-ocean-visual','deep-ocean-restore','mountain-landform-visual','mountain-landform-pair','mountain-biome-visual','water-polish-visual','coast-morphology-visual','beach-vegetation-visual','grove-visual','terrain54-visual'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
 parser.add_argument('--smoke-rtc',type=int,help='fixed RTC for reproducible full new-game smoke; no tour/save/snapshot')
 parser.add_argument('--group-rtc',type=int,help='test-only fixed RTC for natural group route')
 parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC override for rivalry route (legacy option name)')
@@ -30,7 +30,8 @@ parser.add_argument('--snapshot',type=Path,help='Dump the live journal after wor
 args=parser.parse_args()
 # All use the normal wildlife New Game/RTC pipeline. Perception and survey
 # use controller input only; the separately named fixture arranges test inputs.
-tactics_fixture=args.tour=='tactics-controlled'
+water_motion=args.tour=='water-motion-controlled'
+tactics_fixture=args.tour=='tactics-controlled' or water_motion
 if tactics_fixture: args.tour='duel-controlled'
 perception=args.tour=='perception'
 territory_survey=args.tour=='territory-survey'
@@ -307,7 +308,7 @@ if args.tour in ('large','large-duel','large-forage','duel-controlled'):
             if row[0] != len(replacements) or any(a >= b for a,b in zip(row,row[1:])):
                 parser.error("Invalid land pool spans")
             for tier, (begin,end) in enumerate(zip(row,row[1:])):
-                choices = pattern[tier] if args.tour == 'large' else (74,263) if tactics_fixture else (74,) if args.tour == 'duel-controlled' else (321,)
+                choices = pattern[tier] if args.tour == 'large' else (278,263) if water_motion else (74,263) if tactics_fixture else (74,) if args.tour == 'duel-controlled' else (321,)
                 replacements.extend(choices[i % len(choices)] for i in range(end-begin))
         if len(replacements) != starts[-1]:
             parser.error("Incorrect fixture size")
@@ -315,7 +316,7 @@ if args.tour in ('large','large-duel','large-forage','duel-controlled'):
         if args.tour in ('large-duel','large-forage'):
             args.tour = args.tour.split('-')[1]
         elif args.tour == 'duel-controlled':
-            print('CONTROLLED HABITAT COPY:', 'mixed Geodude and Zigzagoon' if tactics_fixture else 'Geodude', 'land pools, no water; native placement and encounter Initialize only, no HP or attack-result injection.',flush=True)
+            print('CONTROLLED HABITAT COPY:', 'mixed Wingull and Zigzagoon' if water_motion else 'mixed Geodude and Zigzagoon' if tactics_fixture else 'Geodude', 'land pools, no water; native placement and encounter Initialize only, no HP or attack-result injection.',flush=True)
         f.seek(offset)
         f.write(struct.pack(f'<{entries}H', *replacements))
 exe=out/'emulator'
@@ -333,6 +334,8 @@ if args.tour=='land-food':
     rtc=args.land_food_rtc if args.land_food_rtc is not None else (1744718405000 if args.legacy150 else 1744718479000)
     option=['--land-food-rtc='+str(rtc)]
 observer_env=os.environ.copy()
+observer_env.pop('ATLAS_WATER_MOTION',None)
+if water_motion: observer_env['ATLAS_WATER_MOTION']='1'
 observer_env.pop('ATLAS_TACTICS_FIXTURE',None)
 if tactics_fixture: observer_env['ATLAS_TACTICS_FIXTURE']='1'
 observer_env.pop('ATLAS_PERCEPTION_TOUR',None)

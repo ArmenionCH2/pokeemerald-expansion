@@ -787,3 +787,58 @@ for the historical exact-sequence `duel` route. All use
 `dev_scripts/test_atlas_emulator.py` and disposable new-game copies.
 See the [architecture audit](ARCHITECTURE_AUDIT.md#controlled-native-qualification-of-protection-and-warnings)
 for exact build identity, setup boundaries, measured results and remaining gaps.
+
+## How field attacks should read
+
+**Reference and adaptation.** [Big Kid Nation's Pokémon Arena 2D](https://www.bigkidnation.com/)
+describes real-time pixel battles. Its public combat illustrations separate the opponents in
+space rather than presenting one frozen sprite opposite another. The
+[creator's battle trailer](https://www.youtube.com/watch?v=6lv3O1aGsH4) is a visual
+reference, not an asset source or a timing specification. Atlas adapts the *readability*
+of a contest on a tiny display: let a spectator see what was aimed at, whether
+the defender left in time, and where the attack actually finished. The actors
+continue to use their own senses, move options, motives and normal field tiles.
+Do not introduce an arena scene, a trainer trigger, invulnerable dodge frames,
+fixed species personalities or a second combat clock to achieve that look.
+
+### Authoring contract
+
+1. Give a move a recognisable sequence: warning, preparation, committed
+   flight or body movement, resolution, recovery. Sample an **existing**
+   `AtlasAction` in `atlas_combat_motion.h`. The projection is pure: it cannot
+   start a move, mutate its timer, change collision or write to the target.
+2. Distinguish silhouettes without imposing a new VRAM/palette requirement.
+   **Tackle** leans away, coils, lunges and settles; **Rock Throw** braces,
+   releases and arcs up to 12 pixels before returning to its assigned tile;
+   **Water Gun** issues a bead that stretches to a bright jet and rounds
+   again near its endpoint. The target ring contracts before either shot.
+   X/Y body offsets belong to the sprite, not the object event.
+3. A healthy, sufficiently quick animal uses the native fast one-tile gait
+   only after accepting a legal *evasion* (base Speed at least 55, HP at least
+   10/12). Ordinary approach, escape or positioning, slower/injured actors,
+   and native collision retain their existing dispatch. A dodge does not
+   confer immunity. Tactics can choose to stand, move, counter or yield.
+4. Convert the traveling 16×8 OBJ to two brief, ground-anchored stages at
+   its resolved location. **Empty locked tile**: stone grit or water splash;
+   **confirmed wound**: bright contact spark. A blocked/cancelled release
+   is not contact. Attribute combined support damage to its actual source;
+   do not stack two sparks at one contact point. Never infer damage from
+   screen overlap or from an animation finishing. Exact actor generation
+   and layer checks retire stale effects. Under sprite/palette pressure
+   drop decoration, not the action; retain four spare OBJ slots.
+5. Keep pictures, proofs and collision separate. To extend this vocabulary
+   run the sanitized `tactical_choices`, `behavior`, `territorial_encounter`
+   and `encounters` cases. Then run native `tactics-controlled`,
+   `water-motion-controlled`, `duel-controlled` and `territory-fixture`
+   via `dev_scripts/test_atlas_emulator.py --tour NAME`. The native observer
+   checks actual OAM and both 4bpp OBJ tile images against VRAM.
+   Set `ATLAS_ARENA_FRAMES` to an existing local directory to record silent
+   framebuffer PPMs (first 640 display frames, no game-state writes).
+   Controlled setup is not natural encounter-frequency evidence.
+
+**Scope.** This is a reusable motion score over the current field roster, not
+bespoke action drawings for every species or support choreography for every
+move. It adds no save fields, actor slots, affine matrices, permanent
+runtime RAM or gameplay sounds. **Next:** author one original species-specific
+movement set, compare it to the generic gait at 1×, and verify that the
+creature stays responsive when attention, movement or combat interrupts it.

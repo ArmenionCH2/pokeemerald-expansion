@@ -2,8 +2,10 @@
 #include "constants/rgb.h"
 #include "atlas_behavior.h"
 #include "atlas_duel.h"
+#include "atlas_combat_motion.h"
 #include "atlas_orchard.h"
 #include "atlas_swim.h"
+#include "atlas_world.h"
 #include "event_object_movement.h"
 #include "field_effect.h"
 #include "fieldmap.h"
@@ -37,6 +39,36 @@ static const u32 sPixels[][16] =
      0x000000bb, 0x00bb0bc4, 0x0bc4bcbb, 0x0cbcbcc4, 0x00bd3bcc, 0x00bd33bc, 0x000bbccb, 0x00000bbb},
     {0xbb000000, 0x4cbbb000, 0xcbcc4b00, 0xbbbcbcb0, 0xbeeeeb00, 0xe669eb00, 0xee66e000, 0xbbeeb000,
      0x0000000b, 0x00bbb0b4, 0x0bc4cbbb, 0x0bbcceee, 0x0bcbe69e, 0x0bbee66e, 0x00bbeeeb, 0x000bbbbb},
+    // focus: authored 16x8 effect; low nibble is the leftmost pixel.
+    {0x00000000,0x66000000,0x00600000,0x00060000,0x00060000,0x00600000,0x66000000,0x00000000,
+     0x00000000,0x00000660,0x00006000,0x00060009,0x00060000,0x00006000,0x00000660,0x00000000},
+    // jetE: authored 16x8 effect; low nibble is the leftmost pixel.
+    {0x00000000,0x70000000,0x87777000,0x88887771,0x87777770,0x77710000,0x00000000,0x00000000,
+     0x00000000,0x00008877,0x00077888,0x01789998,0x01788888,0x00177777,0x00017771,0x00000000},
+    // jetW: authored 16x8 effect; low nibble is the leftmost pixel.
+    {0x00000000,0x77880000,0x88877000,0x89998710,0x88888710,0x77777100,0x17771000,0x00000000,
+     0x00000000,0x00000007,0x00077778,0x17778888,0x07777778,0x00001777,0x00000000,0x00000000},
+    // jetV: authored 16x8 effect; low nibble is the leftmost pixel.
+    {0x78000000,0x88000000,0x88700000,0x98700000,0x98700000,0x87700000,0x71000000,0x10000000,
+     0x00000007,0x00000077,0x00000777,0x00000778,0x00001789,0x00001778,0x00000177,0x00000011},
+    // gritNear: authored 16x8 effect; low nibble is the leftmost pixel.
+    {0x00000000,0xa0000000,0x0a200000,0x0a000000,0x200a5000,0x52a00000,0x55000000,0x00000000,
+     0x00000000,0x00000000,0x0000000a,0x000000a0,0x000005a0,0x00000a02,0x00000055,0x00000000},
+    // gritFar: authored 16x8 effect; low nibble is the leftmost pixel.
+    {0x00000000,0x00000200,0x0000a000,0x00000000,0x00200000,0x00000000,0x05000500,0x00000000,
+     0x00000000,0x000a0000,0x00000000,0x00020000,0x000000a0,0x00000000,0x00005000,0x00000000},
+    // waterNear: authored 16x8 effect; low nibble is the leftmost pixel.
+    {0x00000000,0x00800000,0x08700000,0x87000000,0x97078000,0x88770000,0x77000000,0x00000000,
+     0x00000000,0x00000800,0x00000780,0x00000078,0x00087079,0x00007778,0x00000077,0x00000000},
+    // waterFar: authored 16x8 effect; low nibble is the leftmost pixel.
+    {0x00000000,0x00000800,0x00007000,0x00000000,0x00800000,0x00007000,0x07700000,0x00000000,
+     0x00000000,0x00080000,0x00000000,0x00070000,0x00000800,0x00070008,0x00000770,0x00000000},
+    // hitNear: authored 16x8 effect; low nibble is the leftmost pixel.
+    {0x30000000,0x93000300,0x99336000,0x99930000,0x99993660,0x99300000,0x93030000,0x30000000,
+     0x00000000,0x00030003,0x00006339,0x00000399,0x00669399,0x00000039,0x00003003,0x00000000},
+    // hitFar: authored 16x8 effect; low nibble is the leftmost pixel.
+    {0x00000000,0x90000030,0x00006000,0x00300000,0x00003000,0x00000600,0x03000000,0x00000000,
+     0x00000000,0x00300000,0x00030000,0x00000030,0x00006000,0x00000000,0x00000300,0x00000000},
 };
 #define FRAME(n) obj_frame_tiles(sPixels[n])
 static const struct SpriteFrameImage sFrames[] =
@@ -46,6 +78,7 @@ static const struct SpriteFrameImage sFrames[] =
     FRAME(13), FRAME(14), FRAME(15), FRAME(16), FRAME(17), FRAME(18),
     FRAME(19), FRAME(20), FRAME(21), FRAME(22), FRAME(23), FRAME(24),
     FRAME(25), FRAME(26), FRAME(27), FRAME(28), FRAME(29), FRAME(30),
+    FRAME(31),FRAME(32),FRAME(33),FRAME(34),FRAME(35),FRAME(36),FRAME(37),FRAME(38),FRAME(39),FRAME(40),
 };
 static const u16 sColors[16] = {0,RGB(3,4,6),RGB(16,17,19),RGB(31,25,4),RGB(6,29,11),RGB(6,7,9),
     RGB(31,9,4),RGB(3,18,31),RGB(18,29,31),RGB(31,31,31),RGB(28,20,11),
@@ -78,7 +111,7 @@ static void UpdateOverlay(struct Sprite *sprite, bool8 shot)
     if (shot)
     {
         sprite->x += x;
-        sprite->y = owner->y + y;
+        sprite->y = owner->y - owner->centerToCornerVecY - 8 + y; // ground-tile center even for large graphics
         sprite->invisible = owner->invisible;
         if ((unsigned)sprite->data[3]!=image)
         {
@@ -152,33 +185,73 @@ static void SpriteCB_AtlasCrop(struct Sprite *sprite)
     }
 }
 
+static void SpriteCB_AtlasLanding(struct Sprite *sprite)
+{
+    unsigned packed=(u16)sprite->data[0],slot=packed&255,age=packed>>10;
+    unsigned kind=(packed>>8)&3;
+    u32 gen=(u16)sprite->data[1]|((u32)(u16)sprite->data[2]<<16);
+    struct ObjectEvent *owner=AtlasBehavior_Owner(slot,gen);
+    if (!owner || !AtlasWorld_IsActive() || AtlasWorld_InCave() || age>=10)
+    {
+        u8 pal=sprite->oam.paletteNum;
+        DestroySprite(sprite);
+        if(GetSpritePaletteTagByPaletteNum(pal)==ATLAS_BAR_TAG)FieldEffectFreePaletteIfUnused(pal);
+        return;
+    }
+    s32 px,py;
+    AtlasWorld_GetPosition(&px,&py);
+    s32 wx=(s32)((u16)sprite->data[4]|((u32)(u16)sprite->data[5]<<16));
+    s32 wy=(s32)((u16)sprite->data[6]|((u32)(u16)sprite->data[7]<<16));
+    s32 dx=wx-px,dy=wy-py;
+    if(dx>ATLAS_WORLD_WIDTH/2)dx-=ATLAS_WORLD_WIDTH;
+    if(dx< -ATLAS_WORLD_WIDTH/2)dx+=ATLAS_WORLD_WIDTH;
+    sprite->invisible=dx< -9 || dx>9 || dy< -7 || dy>7;
+    if(!sprite->invisible)
+    {
+        s16 x=gSaveBlock1Ptr->pos.x+MAP_OFFSET+dx,y=gSaveBlock1Ptr->pos.y+MAP_OFFSET+dy;
+        SetSpritePosToOffsetMapCoords(&x,&y,8,kind==ATLAS_LAND_CONTACT?4:8);
+        sprite->x=x;sprite->y=y;
+        unsigned frame=AtlasMotion_LandImage(kind,age);
+        if(sprite->data[3]!=(int)frame)
+        {
+            RequestSpriteFrameImageCopy(frame,sprite->oam.tileNum,sFrames);
+            sprite->data[3]=frame;
+        }
+    }
+    sprite->data[0]+=1<<10;
+}
+
 void AtlasDuel_HideLayerOverlays(void)
 {
     for(unsigned i=0;i<MAX_SPRITES;i++)
         if(gSprites[i].inUse && (gSprites[i].callback==SpriteCB_AtlasHealth
-          || gSprites[i].callback==SpriteCB_AtlasShot || gSprites[i].callback==SpriteCB_AtlasCrop))
+          || gSprites[i].callback==SpriteCB_AtlasLanding || gSprites[i].callback==SpriteCB_AtlasShot || gSprites[i].callback==SpriteCB_AtlasCrop))
             gSprites[i].invisible=TRUE;
 }
 
-static void ShowOverlay(unsigned slot, u32 generation, SpriteCallback callback)
+static struct Sprite *ShowOverlay(unsigned slot, u32 generation, SpriteCallback callback)
 {
     unsigned freeCount=0, crops=0;
     for (unsigned i=0; i<MAX_SPRITES; i++)
     {
         if (!gSprites[i].inUse) freeCount++;
-        else if (callback==SpriteCB_AtlasCrop && gSprites[i].callback==callback && ++crops>=3) return;
-        else if (gSprites[i].callback==callback && (unsigned)gSprites[i].data[0]==slot) return;
+        else if (callback==SpriteCB_AtlasCrop && gSprites[i].callback==callback && ++crops>=3) return NULL;
+        else if (gSprites[i].callback==callback && (unsigned)gSprites[i].data[0]==slot
+               && (u16)gSprites[i].data[1]==(u16)generation && (u16)gSprites[i].data[2]==(generation>>16))
+            return &gSprites[i];
     }
     if (freeCount<=(callback==SpriteCB_AtlasCrop ? 8 : 4) || (IndexOfSpritePaletteTag(ATLAS_BAR_TAG)==0xFF
-                      && IndexOfSpritePaletteTag(TAG_NONE)==0xFF)) return;
-    unsigned id = CreateSpriteAtEndUnchecked(&sTemplate,0,0,0x51);
-    if (id==MAX_SPRITES) return;
+                      && IndexOfSpritePaletteTag(TAG_NONE)==0xFF)) return NULL;
+    // A sidestep can place a health bar exactly over the old target tile.
+    // The short-lived tell/projectile/landing draws in front of the bar.
+    unsigned id = CreateSpriteAtEndUnchecked(&sTemplate,0,0,callback==SpriteCB_AtlasShot?0x48:0x51);
+    if (id==MAX_SPRITES) return NULL;
     struct Sprite *sprite = &gSprites[id];
     unsigned pal = LoadSpritePalette(&sPalette);
     if (pal==0xFF)
     {
         DestroySprite(sprite);
-        return;
+        return NULL;
     }
     sprite->callback = callback;
     sprite->oam.paletteNum = pal;
@@ -189,6 +262,7 @@ static void ShowOverlay(unsigned slot, u32 generation, SpriteCallback callback)
     sprite->data[2] = generation>>16;
     sprite->data[3] = -1;
     sprite->animPaused = TRUE;
+    return sprite;
 }
 
 void AtlasDuel_ShowBar(unsigned slot, u32 generation)
@@ -210,4 +284,27 @@ void AtlasCrop_Update(s32 px, s32 py)
     next=(next+1)%ATLAS_BEDS;
     if (AtlasBehavior_Crop(bed,px,py,&dx,&dy))
         ShowOverlay(bed,0,SpriteCB_AtlasCrop);
+}
+
+
+// Ranged release converts its existing shot OBJ in place. A contact-only
+// Tackle can request one under the same four-free-object reserve. The exact
+// world point survives movement of either participant and camera rebasing.
+void AtlasDuel_ShowLanding(unsigned slot,u32 gen,const struct AtlasAction *a,unsigned kind)
+{
+    struct ObjectEvent *owner=AtlasBehavior_Owner(slot,gen);
+    if(!owner || kind>ATLAS_LAND_CONTACT || !AtlasWorld_IsActive() || AtlasWorld_InCave())return;
+    struct Sprite *sprite=ShowOverlay(slot,gen,SpriteCB_AtlasShot);
+    if(!sprite)return;
+    s32 x,y;
+    AtlasWorld_GetPosition(&x,&y);
+    x+=owner->currentCoords.x-(gSaveBlock1Ptr->pos.x+MAP_OFFSET)+a->aimX;
+    y+=owner->currentCoords.y-(gSaveBlock1Ptr->pos.y+MAP_OFFSET)+a->aimY;
+    if(x<0)x+=ATLAS_WORLD_WIDTH;
+    if(x>=ATLAS_WORLD_WIDTH)x-=ATLAS_WORLD_WIDTH;
+    sprite->data[0]=slot|(kind<<8);
+    sprite->data[4]=(u16)x;sprite->data[5]=(u32)x>>16;
+    sprite->data[6]=(u16)y;sprite->data[7]=(u32)y>>16;
+    sprite->callback=SpriteCB_AtlasLanding;
+    SpriteCB_AtlasLanding(sprite);
 }

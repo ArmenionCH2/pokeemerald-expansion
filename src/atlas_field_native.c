@@ -124,7 +124,7 @@ bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action)
     if (actor->singleMovementActive)
         return TRUE;
     u8 dir = b->intent.direction;
-    bool8 walk=b->intent.walk;
+    bool8 walk=b->intent.walk, evade=b->intent.priority==INTENT_EVADE;
     unsigned source=b->intent.source;
     AtlasIntent_Cancel(&b->intent);
     if (!dir || ArePlayerFieldControlsLocked() || !AtlasWorld_IsActive() || AtlasWorld_InCave())
@@ -148,8 +148,11 @@ bool8 AtlasBehavior_Action(struct ObjectEvent *actor, u8 *action)
         return TRUE;
     }
     AtlasBehavior_GroupClear(i);
-    *action = walk && AtlasField_Legal(actor, dir) ? GetWalkNormalMovementAction(dir)
-                                            : GetFaceDirectionMovementAction(dir);
+    if (!walk || !AtlasField_Legal(actor,dir)) *action=GetFaceDirectionMovementAction(dir);
+    else if (evade && GetSpeciesBaseSpeed(r->slots[i].key.species)>=55
+          && AtlasDuel_Health(&r->slots[i].key).hp>=10)
+        *action=GetWalkFastMovementAction(dir); // Native reservation, collision and 16px landing.
+    else *action=GetWalkNormalMovementAction(dir);
     return TRUE;
 }
 

@@ -115,14 +115,14 @@ static unsigned duelFixtureHP(uint32_t wounds,const uint8_t key[16])
     }
     return ATLAS_FIELD_MAX_HP;
 }
-static int duelFixturePairs(const struct ActorView *v,unsigned pair[2],uint32_t brains,uint32_t wounds,int mixed)
+static int duelFixturePairs(const struct ActorView *v,unsigned pair[2],uint32_t brains,uint32_t wounds,int mixed,unsigned shooter)
 {
     unsigned eligible[3],count=0;
     if(mixed && v->mask!=7)return 0;
     for(unsigned slot=0;slot<3;slot++)
     {
         unsigned species=core->busRead16(core,rosterAddr+28*slot+12);
-        if(!(v->mask&(1u<<slot)) || (species!=SPECIES_GEODUDE && !(mixed && species==SPECIES_ZIGZAGOON)))
+        if(!(v->mask&(1u<<slot)) || (species!=shooter && !(mixed && species==SPECIES_ZIGZAGOON)))
             continue;
         uint32_t obj=fixtureObject(slot);
         if((core->busRead8(core,obj)&0x42) || (core->busRead8(core,obj+1)&1)
@@ -171,6 +171,31 @@ static void duelFixtureWalkTo(uint32_t savePointer,int tx,int ty)
     }
     frames(0,60);
 }
+static void arenaCapture(const char *dir,unsigned frame)
+{
+    if(dir && frame<640) {
+        char path[512];int n=snprintf(path,sizeof path,"%s/f%04u.ppm",dir,frame);
+        assert(n>0 && (unsigned)n<sizeof path);shot(path);
+    }
+}
+/* Require actual, visible hardware OBJ and both 4bpp tiles in VRAM; a
+ * software callback or a queued tile number is not evidence of rendering. */
+static int duelRendered(uint32_t sprite,unsigned image,uint32_t pixelsAddr)
+{
+    if(core->busRead8(core,sprite+0x3e)&4)return 0;
+    unsigned attr=core->busRead16(core,sprite+4),tile=attr&1023;
+    int present=0;
+    for(unsigned n=0;n<128;n++) {
+        uint32_t oam=0x07000000+8*n;
+        unsigned a0=core->busRead16(core,oam),a1=core->busRead16(core,oam+2);
+        if(!(a0&0x0200) && (a0>>14)==1 && (a1>>14)==0
+            && core->busRead16(core,oam+4)==attr) {present=1;break;}
+    }
+    if(!present)return 0;
+    for(unsigned n=0;n<64;n+=4)
+        if(core->busRead32(core,0x06010000+32*tile+n)!=core->busRead32(core,pixelsAddr+64*image+n))return 0;
+    return 1;
+}
 static int duelControlledTour(void)
 {
     uint32_t duel=symbol("sDuel"),brains=symbol("sWild"),wounds=symbol("sWounds");
@@ -178,6 +203,8 @@ static int duelControlledTour(void)
     uint32_t patch=symbol("sForage"),retreat=symbol("sRetreat"),bar=symbol("SpriteCB_AtlasHealth");
     uint32_t projectile=symbol("SpriteCB_AtlasShot"),savePointer=symbol("gSaveBlock1Ptr");
     uint32_t updating=symbol("sWildlifeUpdating"),camera=symbol("sAtlasCameraUpdating");
+    int water=getenv("ATLAS_WATER_MOTION")!=NULL;
+    unsigned shooter=water?SPECIES_WINGULL:SPECIES_GEODUDE;
     int mixed=getenv("ATLAS_TACTICS_FIXTURE")!=NULL;
     struct DuelFixtureSpot spot={0};
     struct ActorView first={0};
@@ -198,7 +225,7 @@ static int duelControlledTour(void)
                 frames(0,1);
                 if((core->busRead8(core,updating) || core->busRead8(core,camera)) || core->busRead8(core,duel+20))continue;
                 first=actors();
-                if(!duelFixturePairs(&first,pair,brains,wounds,mixed))continue;
+                if(!duelFixturePairs(&first,pair,brains,wounds,mixed,shooter))continue;
                 if(duelFixtureSpot(&spot,&first,pair)){ready=1;break;}
                 // Terrain is unchanged until the player moves; no need to
                 // repeat this expensive search on each stationary frame.
@@ -236,7 +263,7 @@ static int duelControlledTour(void)
         return 3;
     }
     assert(fixtureCall("AtlasCombat_CanWithdraw",(const uint32_t[]){objB,-spot.sx,-spot.sy},3));
-    if(mixed && core->busRead16(core,rosterAddr+28*sideA+12)!=SPECIES_GEODUDE)
+    if(mixed && core->busRead16(core,rosterAddr+28*sideA+12)!=shooter)
         {unsigned swap=sideA;sideA=pair[0]=sideB;sideB=pair[1]=swap;}
     unsigned third=3-sideA-sideB;
     uint8_t thirdKey[16];bytes(rosterAddr+28*third,thirdKey,16);
@@ -275,6 +302,11 @@ static int duelControlledTour(void)
     int retreatX=0,retreatY=0;
     unsigned restLevels=0,postEnd=0,closeFrame=0,closeImage=0;
     unsigned watched=0,held=0,holdRun=0,closedRange=0,evaded=0,evadeMiss=0,woundInRing=0;
+    const char *capture=getenv("ATLAS_ARENA_FRAMES");
+    uint32_t land=symbol("SpriteCB_AtlasLanding"),art=symbol("sPixels");
+    unsigned rendered=0,fastSteps=0,peak=0;
+    int lastSX=0,lastSY=0;
+    unsigned lastSpriteFrame=0;
     unsigned lastCd[2]={0},evadeHP=0;
     int lastX[2],lastY[2],rangeX=0,rangeY=0,aimX=0,aimY=0,evadeBy=-1,shotFrame=0;
     for(unsigned k=0;k<2;k++){lastX[k]=first.x[pair[k]];lastY[k]=first.y[pair[k]];}
@@ -285,6 +317,7 @@ static int duelControlledTour(void)
     for(unsigned t=0;t<3600;t++)
     {
         frames(0,1);
+        arenaCapture(capture,t);
         if((core->busRead8(core,updating) || core->busRead8(core,camera)))continue;
         struct ActorView v=actors();
         unsigned active=core->busRead8(core,duel+20),nowElapsed=core->busRead16(core,duel+50);
@@ -310,7 +343,7 @@ static int duelControlledTour(void)
                 unsigned p0=core->busRead8(core,duel+24),m0=core->busRead8(core,duel+26);
                 assert((v.mask&(1u<<third)) && v.generation[third]==first.generation[third]);
                 assert(duelFixtureHP(wounds,thirdKey)==thirdHP);watched++;
-                if(p0==DUEL_WINDUP && m0==FIELD_ROCK_THROW && distance>=2 && distance<=3
+                if(p0==DUEL_WINDUP && m0==(unsigned)(water?FIELD_WATER_GUN:FIELD_ROCK_THROW) && distance>=2 && distance<=3
                    && v.x[sideA]==lastX[0] && v.y[sideA]==lastY[0])
                 {
                     holdRun++;
@@ -381,17 +414,43 @@ static int duelControlledTour(void)
                 previous[k]=phase;previousTicks[k]=ticks;
             }
         }
-        for(unsigned n=0;n<64 && !ended;n++)
+        if(mixed && (v.mask&(1u<<sideB))) {
+            uint32_t body=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*sideB+21);
+            int sx=(int16_t)core->busRead16(core,body+0x20),sy=(int16_t)core->busRead16(core,body+0x22);
+            if(evaded && t>(unsigned)shotFrame && t<=(unsigned)shotFrame+12 && lastSpriteFrame+1==t
+                && abs(sx-lastSX)+abs(sy-lastSY)==2)fastSteps++;
+            lastSX=sx;lastSY=sy;lastSpriteFrame=t;
+        }
+        for(unsigned n=0;n<64;n++)
         {
             uint32_t s=spritesAddr+0x44*n;
             if(!(core->busRead8(core,s+0x3e)&1))continue;
             unsigned cb=core->busRead32(core,s+0x1c)&~1u;
-            if(cb!=projectile && cb!=bar)continue;
-            unsigned slot=core->busRead16(core,s+0x2e);
+            if(cb!=projectile && cb!=bar && cb!=land)continue;
+            if(ended && cb!=land)continue;
+            unsigned slot=core->busRead16(core,s+0x2e)&255;
             if(slot!=sideA && slot!=sideB)continue;
             unsigned generation=core->busRead32(core,s+0x30);
             // A late overlay from a previous binding is not evidence.
             assert((v.mask&(1u<<slot)) && generation==first.generation[slot]);
+            unsigned img=core->busRead16(core,s+0x34);
+            if(cb!=bar && img>=25 && img<=40 && duelRendered(s,img,art))
+            {
+                unsigned flag=1u<<(img-25);
+                if(!(rendered&flag))
+                    printf("ARENA rendered frame=%u art=%u actor=%u at=(%d,%d) HP=%u,%u\n",
+                      t,img,slot,(int16_t)core->busRead16(core,s+0x20),(int16_t)core->busRead16(core,s+0x22),
+                      duelFixtureHP(wounds,identity[0]),duelFixtureHP(wounds,identity[1]));
+                rendered|=flag;
+                if(img==27 && spot.sy==0 && slot==sideA)
+                {
+                    uint32_t body=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*slot+21);
+                    int height=(int16_t)core->busRead16(core,body+0x22)
+                       -(int8_t)core->busRead8(core,body+0x29)-8-(int16_t)core->busRead16(core,s+0x22);
+                    if(height>0 && (unsigned)height>peak)peak=height;
+                }
+            }
+            if(cb==land)continue;
             if(cb==bar)barSeen|=1u<<(slot==sideB);
             else
             {
@@ -480,14 +539,28 @@ static int duelControlledTour(void)
     }
     printf("CONTROLLED DUEL evidence windups=%u hits=%u recovery=%u misses=%u counters=%u stagger=%u bars=%u ring=%u flight=%u ended=%u withdrawal_kind=%u moved=%u healed=%u support=%u\n",
            windups,hits,recover,misses,counters,stagger,barSeen,ring,flight,ended,withdrawalKind,retreated,healed,supportSeen);
+    printf("ARENA hardware art=%x apex=%u native two-pixel evade steps=%u\n",rendered,peak,fastSteps);
+    unsigned focus=1u<<(31-25), grit=(1u<<(35-25))|(1u<<(36-25)),hit=(1u<<(39-25))|(1u<<(40-25));
+    if(water)
+    {
+        unsigned jet=(1u<<(32-25))|(1u<<(33-25))|(1u<<(34-25));
+        unsigned splash=(1u<<(37-25))|(1u<<(38-25));
+        if(!(rendered&focus) || !(rendered&jet) || !(rendered&(1u<<(26-25)))
+           || ((rendered&splash)!=splash && (rendered&hit)!=hit) || !recover || !watched)return 3;
+        if(!hits && (rendered&hit))return 3;
+        puts("PASS native Water Gun bead / directed jet / bead and true resolved landing with unaffected bystander");return 0;
+    }
+    if((rendered&focus)!=focus || (rendered&grit)!=grit)return 3;
     if(mixed)
     {
+        if((!spot.sy && peak<10) || fastSteps<4 || (!hits && (rendered&hit)))return 3;
         printf("TACTICS controlled native: range-hold=%u frames, closing moves=%u, sidestep=%u confirmed-miss=%u lead-hit=%u, counters=%u, bystander-observations=%u healthy=%u post-end=%u\n",
                held,closedRange,evaded,evadeMiss,woundInRing,counters,watched,thirdHP,postEnd);
         if(held<12 || !closedRange || !closeImage || !evaded || !evadeMiss || !watched || !ended || postEnd<60 || supportSeen)return 3;
         puts("PASS controlled mixed native tactics: live actors held a firing range, dodged a real shot, closed distance and left the bystander unharmed");
         return 0;
     }
+    if((rendered&hit)!=hit)return 3;
     if(!windups || !hits || !recover || barSeen!=3 || !ring || !flight || !ended || !withdrawalKind || withdrawn==2 || !retreated || !healed || supportSeen)
         return 3;
     printf("PASS controlled native combat warning, real ranged windup/flight, exact-life wound, %s movement and recovery\n",withdrawalKind==2?"injury retreat":"voluntary surrender");

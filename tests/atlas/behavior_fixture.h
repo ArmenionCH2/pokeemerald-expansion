@@ -32,6 +32,7 @@ static int GetCollisionInDirection(struct ObjectEvent *a, int dir);
 #else
 static int GetCollisionInDirection(struct ObjectEvent *a, int dir) { return closed || (!openField && dir != DIR_WEST); }
 #endif
+static int GetWalkFastMovementAction(int dir) { return 16 + dir; }
 static int GetWalkNormalMovementAction(int dir) { return 8 + dir; }
 static int GetFaceDirectionMovementAction(int dir) { return dir; }
 static int ArePlayerFieldControlsLocked(void) { return locked; }
@@ -55,6 +56,11 @@ struct FollowerMessagePool { int unused; };
 u32 gAtlasWorldSeed;
 static int emote[ATLAS_ACTOR_ROSTER_CAPACITY];
 void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood) { emote[slot] = mood + 1; }
+static unsigned landEvents[3];
+void AtlasDuel_ShowLanding(unsigned slot,u32 gen,const struct AtlasAction *a,unsigned kind)
+{
+    assert(kind<3 && AtlasBehavior_Owner(slot,gen)); landEvents[kind]++;
+}
 void AtlasDuel_ShowShot(unsigned slot, u32 generation) {}
 void AtlasDuel_ShowBar(unsigned slot, u32 generation) {}
 
