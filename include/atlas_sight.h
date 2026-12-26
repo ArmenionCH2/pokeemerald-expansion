@@ -11,4 +11,11 @@ bool AtlasSight_Visible(int dx, int dy, int facingX, int facingY,
                         bool (*blocked)(int offsetX, int offsetY, void *context),
                         void *context);
 
+/* Evidence is intentionally not a decision to interrupt the observer. The
+ * physical ray is shared, but other actors' legacy sight contracts are intact. */
+unsigned AtlasSight_Evidence(int dx,int dy,int fx,int fy,bool moving,bool concealed,
+                             bool (*opaque)(int,int,void *),void *context);
+/* Completed footfalls only. A wall attenuates the sound; it never makes an
+ * opaque cell visually transparent. The caller retains only a bearing. */
+bool AtlasSight_Footstep(int dx,int dy,bool running,bool (*opaque)(int,int,void *),void *context);
 #endif

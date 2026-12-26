@@ -2198,8 +2198,13 @@ static int landFoodTour(unsigned berry)
     unsigned savePointer=symbol("gSaveBlock1Ptr");
     mealFrames(0,180);
     static const unsigned dirs[]={16,128,32,64,16,64,32,128};
-    for(unsigned batch=0;batch<28 && !visibleMeals;batch++)
+    /* The old two-grove circuit can yield only offscreen meals, even on
+     * unmodified master. If it does, actually visit further vegetated
+     * habitats and wait. Never count detached hunger as a native meal. */
+    for(unsigned batch=0;batch<(berry?28u:100u) && !visibleMeals;batch++)
     {
+        static const unsigned habitat[]={12,15,44,17,33,12,49,17,34};
+        if(!berry && batch>=28 && !((batch-28)%8))foodGeo(habitat[(batch-28)/8]);
         if(batch==8)foodGeo(berry?36:17);
         if(batch==18)foodGeo(berry?37:17);
         uint32_t before=core->busRead32(core,core->busRead32(core,savePointer));
@@ -3028,8 +3033,38 @@ static void aquaticTour(void)
     puts("PASS native aquatic movement beside swimming player");
 }
 
+#include "emulator_perception.inc"
+
+/* After the archived patrol route, seek actual opportunities for whichever
+ * native slot has not heard/seen/escaped. A more autonomous individual is
+ * not required to react on the old route. Keep every original receipt;
+ * this supplies only ordinary D-pad/B input, never actor or terrain writes. */
+static unsigned wildlifeExposureKeys(unsigned t,struct ActorView v,unsigned missing)
+{
+    static const unsigned roamKeys[]={16,128,16,64,32,64,16,128,32,128,64,32,32,64,128};
+    unsigned cycle=t/240,phase=t%240;
+    uint16_t px=core->busRead16(core,objectsAddr+0x10),py=core->busRead16(core,objectsAddr+0x12);
+    int choice=-1,best=1000;
+    for(unsigned i=0;i<3;i++) if((missing & v.mask & (1u<<i)))
+    {
+        int d=abs((int)v.x[i]-px)+abs((int)v.y[i]-py);
+        if(d<best){best=d;choice=i;}
+    }
+    if(choice<0 || phase>=190 || best>15) return roamKeys[cycle%15]|2;
+    if(phase>=160)return 0; // let the real observer finish a turn
+    uint32_t obj=objectsAddr+0x24*core->busRead8(core,rosterAddr+28*choice+20);
+    unsigned face=core->busRead8(core,obj+0x18)&15;
+    /* Cross its frontal field, rather than relying on radiating sight. */
+    int fx=face==4?1:face==3?-1:0,fy=face==1?1:face==2?-1:0;
+    int dx=(int)v.x[choice]-px+fx,dy=(int)v.y[choice]-py+fy;
+    if(!dx&&!dy)return ((t/12)&1 ? (fx?128:16) : (fx?64:32))|2;
+    if(dx && (!dy || ((t/20)&1)))return (dx>0?16:32)|2;
+    return (dy>0?128:64)|2;
+}
+
 static void wildlifeTour(int large)
 {
+    if (!large && getenv("ATLAS_PERCEPTION_TOUR")) { perceptionTour(); return; }
     uint32_t wild=symbol("sWild");
     unsigned heard=0,seen=0,afraid=0,thought=0,expired=0,moved=0;
     unsigned turns[3]={0},sight[3]={0};
@@ -3041,12 +3076,20 @@ static void wildlifeTour(int large)
     uint32_t avatar=symbol("gPlayerAvatar");
     unsigned generations[3]={0};
     unsigned remaining[50]={0}, bestDistance=1000;
-    for(unsigned t=0;t<(large ? 6800 : 3200);t++)
+    for(unsigned t=0;t<(large ? 6800 : 18000);t++)
     {
         static const unsigned dirs[]={16,128,32,64};
         unsigned key=t<180 ? 0 : t<220 ? 64 : t<300 ? 0 : t<370 ? 128 :
                      t<450 ? 0 : t<520 ? 16 : t<600 ? 0 : dirs[(t-600)/140%4];
         if (large && t>=3200) key=(t%300<240) ? 16 : 128;
+        if (!large && t>=3200)
+        {
+            unsigned missing=7u&~(heard&seen&afraid&thought);
+            if(!missing && expired && moved && returned && retraced && wandered && peak>3)break;
+            key=wildlifeExposureKeys(t-3200,prev,missing ? missing : 7);
+            if(t%1600==0)printf("Extended ordinary patrol frame=%u heard=%u seen=%u afraid=%u mask=%u\n",
+                                 t,heard,seen,afraid,prev.mask);
+        }
         frames(key ? key|2 : 0,1);
         // Fifty 24-byte ARM tracks. Compare birthplace and species within this world
         // before counting an offscreen step or a new native binding.

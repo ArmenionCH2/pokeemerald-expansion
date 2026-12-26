@@ -57,6 +57,28 @@ int main(void)
             assert((p.calls > 0) == inView);
         }
     }
+    p=(struct Probe){9,9,0};
+    assert(AtlasSight_Evidence(4,0,1,0,false,false,Blocked,&p)==2);
+    p.calls=0;
+    assert(!AtlasSight_Evidence(1,3,1,0,false,false,Blocked,&p)); // still, peripheral
+    p.calls=0;
+    assert(AtlasSight_Evidence(1,3,1,0,true,false,Blocked,&p)>0);
+    p.calls=0;
+    assert(!AtlasSight_Evidence(4,0,1,0,false,true,Blocked,&p)); // sheltered, still
+    p.calls=0;
+    assert(AtlasSight_Evidence(4,0,1,0,true,true,Blocked,&p)==2);
+    p=(struct Probe){2,0,0};
+    assert(!AtlasSight_Evidence(4,0,1,0,true,false,Blocked,&p)); // never through wall
+    p.calls=0;
+    assert(!AtlasSight_Footstep(4,0,false,Blocked,&p));
+    assert(AtlasSight_Footstep(4,0,true,Blocked,&p));
+    p.calls=0;
+    assert(!AtlasSight_Footstep(5,0,true,Blocked,&p)); // sound loses range in cover
+    p.calls=0;
+    assert(AtlasSight_Footstep(-2,0,false,Blocked,&p)); // no listener facing required
+    assert(!AtlasSight_Footstep(INT_MIN,0,true,Blocked,&p));
+    assert(!AtlasSight_Footstep(0,INT_MAX,true,Blocked,&p));
+    puts("Atlas evidence: vision geometry, motion, soft cover and muffled footfalls passed");
     puts("Atlas sight: all facings, ranges, wall placements and corner crossings passed");
     return 0;
 }

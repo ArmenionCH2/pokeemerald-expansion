@@ -258,6 +258,9 @@ wildlife retains its berry fallback and can also seek compatible leaf/seed
 and ambient invertebrate food on verified vegetation. Pokémon are never
 food for other Pokémon; species hostility follows separate lore-informed
 relationships, territoriality and individual behavior.
+A visible resident can recognize a quiet trainer yet continue its own meal,
+social interaction or wandering. [Field perception](docs/atlas/WILDLIFE_PLAN.md#playable-now)
+separates a true sighting from a muffled footstep that only hints at a direction.
 
 This repository is the development home: **ArmenionCH2/pokeemerald-expansion**.
 The full game vision is [FULL_PLAN.md](docs/atlas/FULL_PLAN.md). It includes goals

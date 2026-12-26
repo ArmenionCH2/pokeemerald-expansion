@@ -4,11 +4,75 @@ See the [regional species rollout and survey](REGIONAL_SPECIES.md) for the 1,025
 
 ## Playable now
 
-Stage 1 covers the player and up to three transient outdoor Pokémon. Each actor has a seed-derived temperament. At zero trust, timid, steady and bold actors flee a visible player within three, two and one tiles respectively. Running adds two tiles to those distances. A footstep heard through cover prompts a turn toward its source. Sound alone cannot trigger flight. Actors remember a sighting for 120 active ticks and use its position for the first 36 ticks of escape. If trapped they face the threat and retry. A surprise bubble accompanies a fresh alarm.
+The three visible residents have their own turns, hunger, social and danger
+decisions. Seeing a quiet trainer no longer stops a resident from eating,
+attending to peers, or wandering. A newly recognized visitor can get a
+single glance if the resident is free; the normal callback still owns every
+step. An individual that already trusts the trainer may approach on its
+idle turn, stopping short. Trust, riding consent and combat are independent.
+At zero trust, close approaches still threaten timid, steady and bold
+residents at three, two and one tiles respectively; running adds two.
 
-The [field adapter](../../src/atlas_behavior.c) rotates a decision opportunity every four unlocked ticks, including at full capacity. Busy actors finish native steps first. Wildlife can roam within five tiles of its birthplace on each axis. The native movement callback checks eligibility again when a step begins. No additional save data is used. Long-term relationships, player trust, partner commands and player food offers remain planned.
+**What they can actually perceive.** One resident has a decision opportunity
+every four unlocked field ticks (each resident every twelve), and finishes
+its current native step before reconsidering. Clear frontal movement is
+easier to recognize than a still silhouette at the edge of view. Tall
+grass, marsh grass and understory can obscure a stationary trainer; walls
+and trees block the ray. Clear swimmable water is not a wall to land eyes.
+Sight remains bounded to six Manhattan tiles; a missed look cannot refresh
+the last confirmed location. Confirmation takes accumulated looks, with
+a stable, individually varied attention threshold. Psyduck has a bias
+toward needing another look, not a guarantee of one personality. These
+are game design settings, not biological measurements or an anime rule.
 
-Run `python3 dev_scripts/test_atlas.py --case sight --case behavior --case actor_runtime` for the host contracts and `sh tools/atlas-rules/check.sh response` for I03. Run `python3 dev_scripts/test_atlas_emulator.py --tour wildlife` for a 1,600-frame mGBA fixture with a fixed clock. For a manual check, approach from behind, then run past the same area. Check for turning before flight and watch the other two actors keep moving. These timings are simulation ticks. Real elapsed time depends on frame load.
+A completed footstep can be heard from any facing: up to two tiles walking
+or five running before solid cover attenuates the sound. The memory is a
+one-tile cue along the bearing from the listener at the instant of the
+step, *not* the unseen trainer's coordinates. A free listener can turn;
+an already oriented, rested, bold listener can investigate one legal step.
+Fear requires visual recognition or an independent danger signal, not a
+footstep alone. A confirmed sighting lasts at most 120 unlocked ticks
+without renewal and can guide the first 36 ticks of escape. A trapped
+resident faces the remembered location. Slot replacement and layer changes
+discard transient evidence; no save storage or new native actor is required.
+
+**Test this slice.** Use `python3 dev_scripts/test_atlas.py --case sight
+--case behavior --case perception_native --case encounters --case ride_trust`
+(on one line) for bounded evidence, field-adapter and ten-resident host
+contracts. `python3 dev_scripts/test_atlas_emulator.py --tour perception`
+runs a separate 7,200-frame, fixed-clock New Game input route; it neither
+injects actors nor writes game state. It records actual recognition, calm
+movement not toward the trainer within two ticks of fresh recognition,
+audible cues and defensive withdrawal. Captures are in the ignored
+`build/atlas-emulator/perception-*.ppm`. Use `--wildlife-rtc` to change
+the seed. The independent forage-while-seen case is asserted by the host
+field adapter; a natural tour is evidence of a meal only when consumption
+itself is observed. Peer vision still uses its previous geometry. This
+batch does not add smell, weather acoustics, new sprite poses or a diary.
+
+**Native acceptance (Generation 54).** On seed 2928217779, identical
+7,200-frame inputs gave zero quiet, non-approaching steps within two ticks
+of fresh recognition on the prior build, versus two on this build. On seed
+1704718496 there were ten. The same Exeggcute observed the stationary
+trainer from four tiles at frame 1195, started an unrelated step at 1245,
+and visibly advanced fourteen pixels by 1259, increasing the distance to
+five tiles. A different Dewpider withdrew. The historical Stantler tour
+also verified earned boarding, both chunk seams, dismount and cold
+Continue; the berry tour observed a natural Smoliv reducing hunger after
+harvesting. The former two-grove alternative-food route saw four detached
+meals but no visible meal on *either* build. Continuing the actual route to
+a forest in seed 1704718496, the same native Chespin ate stock 600 and its
+hunger fell 1,174 → 1. Five detached meals were excluded from that receipt.
+The general wildlife patrol also passed its original all-three-slot hearing,
+sight, fear and busy-decision masks (7/7/7/7), awareness expiry, recovery
+of five returning native bindings, and 29 independent steps. Its extended
+route supplies ordinary controller input; neither tour moves actors by write.
+
+These were ARM/mGBA runs on identical isolated, soundtrack-free QA
+configurations, not physical GBA or full-production ROM-size measurements.
+Linker delta: +1,128 ROM bytes with identical EWRAM (261,112 B;
+1,032 B free) and IWRAM (27,296 B). The confidence nibble reuses the old
+per-visible-resident emotion byte; there are no new saved fields.
 
 ### Independent aquatic resource diets
 

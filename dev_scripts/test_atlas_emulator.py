@@ -16,7 +16,7 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rom',type=Path,default=R/'pokeemerald.gba')
 parser.add_argument('--elf',type=Path,default=R/'pokeemerald.elf')
 parser.add_argument('--save',type=Path,help='Copy a test save; never alter the supplied file')
-parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga','map-revamp','map-v2-continue-fixture','habitat-sand','habitat-penguin','habitat-woodland','river-marill','roster500-water','habitat-volcano','transport-ground','transport-ramp','transport-water','transport-dive','transport-sky','transport-sky-water','transport-spatial','terrain-land-visual','terrain-water-visual','mountain-cave-visual','terrain-transitions','hydraulic-visual','rock-frames-visual','linked-terrain-visual','seabed-visual','waterfall-visual','gorge-visual','elevated-waterfall-visual','cave-landform-visual','underwater-polish-visual','deep-ocean-visual','deep-ocean-restore','mountain-landform-visual','mountain-landform-pair','mountain-biome-visual','water-polish-visual','coast-morphology-visual','beach-vegetation-visual','grove-visual','terrain54-visual'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
+parser.add_argument('--tour',choices=['group','cooperation','cooperation-water-fixture','pride-guard','pride-guard-fixture','pride-controlled','duel-controlled','rival-warning','rival-warning-fixture','rival-warning-response','rally','rally-fixture','rivalry','rivalry-escape','rivalry-coast','predation','predation-escape','land-food','berry-food','water-food','underwater','dive','aquatic','large-duel','large-forage','large','duel','social','forage','wildlife','perception','population','planet','ford','crossing','crossing-ns','swim','opening','materials','caves','passes','cascades','floodplains','mesa','headwaters','coasts','rock-sand','karst','snowline','landmarks','canyons','wetlands','lakes','distributaries','rivers','forests','blooms','ice','corners','material-corners','hills','climb','taiga','map-revamp','map-v2-continue-fixture','habitat-sand','habitat-penguin','habitat-woodland','river-marill','roster500-water','habitat-volcano','transport-ground','transport-ramp','transport-water','transport-dive','transport-sky','transport-sky-water','transport-spatial','terrain-land-visual','terrain-water-visual','mountain-cave-visual','terrain-transitions','hydraulic-visual','rock-frames-visual','linked-terrain-visual','seabed-visual','waterfall-visual','gorge-visual','elevated-waterfall-visual','cave-landform-visual','underwater-polish-visual','deep-ocean-visual','deep-ocean-restore','mountain-landform-visual','mountain-landform-pair','mountain-biome-visual','water-polish-visual','coast-morphology-visual','beach-vegetation-visual','grove-visual','terrain54-visual'],help='Run a focused native field tour; explicit controlled modes prepare disposable test inputs')
 parser.add_argument('--smoke-rtc',type=int,help='fixed RTC for reproducible full new-game smoke; no tour/save/snapshot')
 parser.add_argument('--group-rtc',type=int,help='test-only fixed RTC for natural group route')
 parser.add_argument('--predation-rtc',type=int,help='test-only fixed RTC override for rivalry route (legacy option name)')
@@ -27,6 +27,10 @@ parser.add_argument('--generation',type=int,choices=[34,35,36,37,38,39,40,41,42,
 parser.add_argument('--legacy150',action='store_true',help='replay the prior 150-species roster in a disposable new-game ROM copy')
 parser.add_argument('--snapshot',type=Path,help='Dump the live journal after world entry instead of the full smoke test')
 args=parser.parse_args()
+# Uses the unmodified wildlife new-game/RTC pipeline; only the observer and
+# key sequence differ. No injected spawns, scripts or state writes.
+perception=args.tour=='perception'
+if perception: args.tour='wildlife'
 if args.generation and args.save:parser.error('Historical replay is only for New Game')
 if args.tour=='mountain-cave-visual' and args.generation!=35:parser.error('The generation-35 mountain visual witness requires --generation 35')
 if args.tour=='terrain-transitions' and args.generation not in (35,36):parser.error('The ground-transition witness requires --generation 35 or 36')
@@ -322,6 +326,8 @@ if args.tour=='land-food':
     rtc=args.land_food_rtc if args.land_food_rtc is not None else (1744718405000 if args.legacy150 else 1744718479000)
     option=['--land-food-rtc='+str(rtc)]
 observer_env=os.environ.copy()
+observer_env.pop('ATLAS_PERCEPTION_TOUR',None)
+if perception: observer_env['ATLAS_PERCEPTION_TOUR']='1'
 # The supplied external save carries its own generation. New Game must
 # explicitly prove it used the selected current or historical generation.
 observer_env.pop('ATLAS_EXPECT_GENERATION',None)

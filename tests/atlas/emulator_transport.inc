@@ -641,17 +641,21 @@ static int transportGroundTour(bool ramp)
     // All are in the independently qualified flat plateau component.
     // The immutable boarding origin must match the actual mounted start.
     assert(core->busRead32(core,mount+20)==(uint32_t)px&&core->busRead32(core,mount+24)==(uint32_t)py);
-    // The same natural resident can consent one tile south of the known
-    // central starting point. Join that existing route using an actual
-    // north pad step, verifying rider, native pin and sprite before/after.
-    // This does not grant a new location, move through memory or skip a seam.
-    if(px==4591859&&py==3617476){
+    // Free residents no longer freeze in front of a quiet trainer. A
+    // consented Stantler may board one or two cells south of either
+    // western staging lane. Walk back to that lane using real, separately
+    // verified native strides; never overwrite the origin or the pin.
+    if((px==4591857 || px==4591859) && py>3617475 && py<=3617477){
         unsigned id=core->busRead8(core,pin);
-        mountTestRideReceipt(mount,pin,id,sid,px,py);
-        assert(mountTestRideStep(2,px,py));
-        mountTestWorld(&px,&py);assert(px==4591859&&py==3617475);
-        mountTestRideReceipt(mount,pin,id,sid,px,py);
-        puts("PASS natural south boarding joins the qualified central plateau route by one native mounted stride");
+        int expectedX=px;
+        while(py>3617475){
+            int lastY=py;
+            mountTestRideReceipt(mount,pin,id,sid,px,py);
+            assert(mountTestRideStep(2,px,py));
+            mountTestWorld(&px,&py);assert(px==expectedX && py==lastY-1);
+            mountTestRideReceipt(mount,pin,id,sid,px,py);
+        }
+        puts("PASS natural south boarding joins the plateau route by verified mounted strides");
     }
     bool westernBoarding=px==4591857&&py==3617475;
     bool easternBoarding=px==4591863&&py==3617473;

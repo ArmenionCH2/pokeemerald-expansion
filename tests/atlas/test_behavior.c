@@ -770,6 +770,9 @@ int main(void)
     wall = 0;
     a->facingDirection = DIR_EAST;
     Advance(12);
+    // Farther and peripheral silhouettes require repeated looks; none sees
+    // through the earlier wall. All three are within the clear frontal cone.
+    Advance(36);
     for (int i = 0; i < 3; i++) assert(sWild.brains[i].sight);
     gObjectEvents[0].currentCoords.x = 11;
     longitude = ATLAS_WORLD_WIDTH - 1;

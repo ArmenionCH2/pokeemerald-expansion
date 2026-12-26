@@ -114,8 +114,12 @@ static u8 GroupStyle(u16 species)
 struct Forager
 {
     u16 appetite;
-    u8 interest, avoid, quiet, priority;
+    u8 interest, avoid, quiet;
+    /* Reuse the spare half of the old emotion byte. No per-life RAM
+     * growth, including the ten-actor host meeting build. */
+    u8 priority:4, evidence:4;
 };
+_Static_assert(FOLLOWER_EMOTION_LENGTH<=16 && sizeof(struct Forager)==sizeof(struct { u16 appetite; u8 oldFields[4]; }),"Perception budget");
 
 enum PatchPhase { DISCOVERED, CONTESTED, FEEDING };
 static EWRAM_DATA struct AtlasOrchard sOrchard = {0};
@@ -1475,13 +1479,57 @@ bool8 AtlasBehavior_GroupPermit(struct ObjectEvent *a,u8 dir,bool8 walk)
     return TRUE;
 }
 
+/* A water tile that blocks a land actor is not an opaque wall. Do not use
+ * this distinction to change what an actor can legally walk on or shoot at. */
+static bool OpaqueToObserver(int dx,int dy,void *context)
+{
+    const struct ObjectEvent *a=context;
+    int x=a->currentCoords.x+dx,y=a->currentCoords.y+dy;
+    if ((unsigned)x>=35 || (unsigned)y>=34) return TRUE;
+    if (AtlasSwim_Submerged()) return !AtlasStream_SubmergedPassable(gBackupMapLayout.map,x,y);
+    return MapGridGetCollisionAt(x,y) && !AtlasStream_Swimmable(gBackupMapLayout.map,x,y);
+}
+
+static bool SoftCover(int x,int y)
+{
+    if ((unsigned)x>=35 || (unsigned)y>=34 || AtlasSwim_Submerged()) return FALSE;
+    unsigned tile=MapGridGetMetatileIdAt(x,y);
+    return tile==METATILE_General_TallGrass || tile==ATLAS_NATURE_MARSH_GRASS ||
+           (tile>=ATLAS_UNDERGROWTH_FIRST && tile<ATLAS_UNDERGROWTH_FIRST+ATLAS_UNDERGROWTH_COUNT);
+}
+
+static u8 AttentionProfile(u16 species,u32 hash)
+{
+    /* Temper still controls social response; concentration varies separately.
+     * Psyduck leans distractible, but individuals overlap with other species. */
+    unsigned threshold=2+((hash>>27)&1);
+    if (species==SPECIES_PSYDUCK && ((hash>>24)&3)!=0) threshold++;
+    return (threshold-2)<<2;
+}
+
+static bool Recognized(struct Forager *f,unsigned strength)
+{
+    unsigned profile=f->evidence&12, threshold=2+(profile>>2);
+    /* Store at most three prior units. The current observation can reach
+     * the four-unit threshold without a fourth counter bit. */
+    unsigned sum=strength ? (f->evidence&3)+strength : 0;
+    f->evidence=profile|(sum>3 ? 3 : sum);
+    return strength && sum>=threshold;
+}
+
 static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px, int py)
 {
     u8 face = a->facingDirection;
     if (face > DIR_EAST || a->frozen || a->heldMovementActive || a->singleMovementActive)
         return;
-    bool seen = (!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y))
-             && AtlasSight_Visible(dx, dy, sX[face], sY[face], AtlasField_Blocked, a);
+    unsigned slot=b-sWild.brains, distance=Distance(dx,dy);
+    unsigned strength=0;
+    if ((!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) && distance<=6)
+        strength=AtlasSight_Evidence(dx,dy,sX[face],sY[face],sWild.stepping || sWild.running,
+                     SoftCover(a->currentCoords.x+dx,a->currentCoords.y+dy),OpaqueToObserver,a);
+    bool seen=Recognized(&sForage.actor[slot],strength);
+    bool discovered=seen && !b->sight;
+    unsigned response=AR_HOLD;
     if (seen)
     {
         b->seenX = px;
@@ -1491,12 +1539,13 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
         // The pre-existing response rule receives earned individual trust
         // only for an exact live generation. Zero trust preserves every
         // ordinary response; sprint/noise threats still override familiarity.
-        unsigned slot=b-sWild.brains,trust=0;
+        unsigned trust=0;
         struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
         if(r && slot<ATLAS_ACTOR_ROSTER_CAPACITY && r->slots[slot].generation==b->generation
          && AtlasField_Bound(&r->slots[slot])==a)
             trust=AtlasRideTrust_Points(&sRideTrust,&r->slots[slot].key)*64;
-        if (ar_response(trust, b->temper, sWild.running, Distance(dx,dy)) == AR_FLEE)
+        response=ar_response(trust,b->temper,sWild.running,distance);
+        if (response==AR_FLEE)
         {
             if (sWild.running) sWild.rideSprintAlarm[slot]=36;
             if (!b->fear)
@@ -1528,46 +1577,51 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
     }
     else if (AtlasField_Encounter(b-sWild.brains))
         return;
-    else if (b->noise)
+    else
     {
-        AtlasField_React(b, FOLLOWER_EMOTION_CURIOUS);
-        dx += LongitudeDelta(b->heardX - px);
-        dy += b->heardY - py;
-        b->noise = 0;
-    }
-    else if (!seen && HearAlarm(b-sWild.brains,a))
-        return;
-    else if (RivalryAction(b,a,TRUE))
-        return;
-    else if (!seen && HearRival(b-sWild.brains,a))
-        return;
-    else if (!seen && ChallengeRival(b-sWild.brains,a))
-        return;
-    else if (!seen && PeerAction(b,a,TRUE))
-        return;
-    else if ((!seen || Distance(dx,dy)>2) && WaterForage(b,a,dx,dy,px,py))
-        return;
-    else if (!seen && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && Forage(b,a,dx,dy,px,py))
-        return;
-    else if ((!seen || Distance(dx,dy)>2) && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && LandForage(b,a,dx,dy,px,py))
-        return;
-    else if (!seen && HearFood(b-sWild.brains,a))
-        return;
-    else if (!seen && AtlasField_Dry(a->currentCoords.x,a->currentCoords.y) && Tend(b,a,dx,dy,px,py))
-        return;
-    else if ((!seen || Distance(dx,dy)>2) && RivalryAction(b,a,FALSE))
-        return;
-    else if (!seen && HearRally(b-sWild.brains,a))
-        return;
-    else if ((!seen || Distance(dx,dy)>2) && GroupAction(b,a))
-        return;
-    else if (!seen && PeerAction(b,a,FALSE))
-        return;
-    else if (!seen)
-    {
+        /* Hearing isn't recognition. Consume the event once: the anchor is
+         * one tile along the bearing at emission, never the unseen player. */
+        bool heard=b->noise!=0;
+        u8 soundDir=DIR_NONE;
+        if (heard)
+        {
+            soundDir=Toward(dx+LongitudeDelta(b->heardX-px),dy+b->heardY-py);
+            b->noise=0;
+        }
+        if (HearAlarm(slot,a) || RivalryAction(b,a,TRUE) || HearRival(slot,a)
+         || ChallengeRival(slot,a) || PeerAction(b,a,TRUE)) return;
+        bool dry=AtlasField_Dry(a->currentCoords.x,a->currentCoords.y);
+        if (WaterForage(b,a,dx,dy,px,py) || (dry && Forage(b,a,dx,dy,px,py))
+         || (dry && LandForage(b,a,dx,dy,px,py)) || HearFood(slot,a)
+         || (dry && Tend(b,a,dx,dy,px,py)) || RivalryAction(b,a,FALSE)
+         || (!heard && (HearRally(slot,a) || GroupAction(b,a) || PeerAction(b,a,FALSE)))) return;
+
+        if (soundDir)
+        {
+            /* One orienting beat, or one legal investigation step for a
+             * bold, rested listener already facing the cue. No pursuit. */
+            bool investigate=b->temper==AR_BOLD && soundDir==face && !b->rest;
+            AtlasIntent_Offer(&b->intent,INTENT_ALERT,soundDir,investigate && AtlasField_Legal(a,soundDir));
+            b->rest=24;
+            return;
+        }
+        if (discovered && Toward(dx,dy)!=face)
+        {
+            AtlasIntent_Offer(&b->intent,INTENT_ALERT,Toward(dx,dy),FALSE);
+            return;
+        }
         if (b->rest) return;
-        b->rest = 72;
-        u8 dir = 1 + ((b->turn ^ (b->turn >> 2)) & 3);
+        b->rest=72;
+        if (seen && response==AR_APPROACH && distance>2)
+        {
+            u8 toward=Toward(dx,dy);
+            if (AtlasField_Legal(a,toward))
+            {
+                AtlasIntent_Offer(&b->intent,INTENT_SOCIAL,toward,TRUE);
+                return;
+            }
+        }
+        u8 dir=1+((b->turn^(b->turn>>2))&3);
         AtlasIntent_Offer(&b->intent,INTENT_IDLE,dir,AtlasField_Legal(a,dir));
         return;
     }
@@ -1693,7 +1747,8 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
                 if (k->species == SPECIES_ZIGZAGOON) temper = AR_TIMID;
                 if (k->species == SPECIES_POOCHYENA) temper = AR_BOLD;
             }
-            sForage.actor[i] = (struct Forager){.appetite = AtlasOrchard_Appetite(&sOrchard,residents ? residents[i] : 0,k,0)};
+            sForage.actor[i] = (struct Forager){.appetite = AtlasOrchard_Appetite(&sOrchard,residents ? residents[i] : 0,k,0),
+                .evidence=AttentionProfile(k->species,hash)};
             *b = (struct Brain){.generation = slot->generation, .temper = temper, .turn = hash >> 8, .rest = 24};
         }
         struct Forager *f = &sForage.actor[i];
@@ -1716,10 +1771,11 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
             AtlasDuel_Busy(&slot->key);
         int dx = p->currentCoords.x - a->currentCoords.x;
         int dy = p->currentCoords.y - a->currentCoords.y;
-        if (step && (!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) && Distance(dx, dy) <= (sWild.running ? 5 : 2))
+        if (step && (!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) && AtlasSight_Footstep(dx,dy,sWild.running,OpaqueToObserver,a))
         {
-            b->heardX = px;
-            b->heardY = py;
+            u8 bearing=Toward(dx,dy);
+            b->heardX = px-dx+sX[bearing];
+            b->heardY = py-dy+sY[bearing];
             b->noise = 36;
             if (sWild.running) sWild.rideSprintAlarm[i]=36;
         }
