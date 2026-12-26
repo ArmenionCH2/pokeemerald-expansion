@@ -196,6 +196,28 @@ static int duelRendered(uint32_t sprite,unsigned image,uint32_t pixelsAddr)
         if(core->busRead32(core,0x06010000+32*tile+n)!=core->busRead32(core,pixelsAddr+64*image+n))return 0;
     return 1;
 }
+/* Return the actual cel in the OBJ engine, not the desired bank pointer.
+ * Match an enabled 32x32 OAM entry and all 512 bytes in character VRAM. */
+static int livingCel(uint32_t sprite,uint32_t artwork,int *x,int *y,int *flip)
+{
+    unsigned tag=core->busRead16(core,sprite+4),tile=tag&1023;
+    for(unsigned o=0;o<128;o++) {
+        uint32_t ent=0x07000000+8*o;
+        unsigned a=core->busRead16(core,ent),b=core->busRead16(core,ent+2);
+        if((a&0x0300)==0x0200 || (a>>14)!=0 || (b>>14)!=2 || core->busRead16(core,ent+4)!=tag)continue;
+        *x=b&511;if(*x>=256)*x-=512;
+        *y=a&255;if(*y>=160)*y-=256;
+        if(*x>=240 || *x<=-32 || *y<=-32)continue;
+        *flip=(b>>12)&1;
+        uint32_t vram=0x06010000+32*tile;
+        for(unsigned cel=0;cel<18;cel++) {
+            unsigned n=0;
+            for(;n<512;n+=4) if(core->busRead32(core,vram+n)!=core->busRead32(core,artwork+cel*512+n))break;
+            if(n==512)return (int)cel;
+        }
+    }
+    return -1;
+}
 static int duelControlledTour(void)
 {
     uint32_t duel=symbol("sDuel"),brains=symbol("sWild"),wounds=symbol("sWounds");
@@ -314,6 +336,14 @@ static int duelControlledTour(void)
     FILE *motionTrace=tracePath?fopen(tracePath,"w"):NULL;
     if (tracePath)assert(motionTrace);
     if (motionTrace)fputs("frame,actor,phase,remaining,move,x,y,px,py,hp,aimx,aimy,face,walkdir\n",motionTrace);
+    const char *posePath = getenv("ATLAS_POSE_TRACE");
+    FILE *poseTrace = posePath ? fopen(posePath,"w") : NULL;
+    uint32_t pilotArt[2]={0}; unsigned poseMask[2]={0},poseObserved[2]={0};
+    if(posePath) {
+        assert(poseTrace && closePair);
+        pilotArt[0]=symbol("sPikachu");pilotArt[1]=symbol("sZigzagoon");
+        fputs("frame,actor,cel,oamx,oamy,flip,phase,remaining,step,face,travel,hp\n",poseTrace);
+    }
     unsigned runups=0,shortStrikes=0;
     unsigned lastCd[2]={0},evadeHP=0;
     int lastX[2],lastY[2],rangeX=0,rangeY=0,aimX=0,aimY=0,evadeBy=-1,shotFrame=0;
@@ -330,6 +360,19 @@ static int duelControlledTour(void)
         struct ActorView v=actors();
         unsigned active=core->busRead8(core,duel+20),nowElapsed=core->busRead16(core,duel+50);
         unsigned priorPhase[2]={previous[0],previous[1]},priorTicks[2]={previousTicks[0],previousTicks[1]};
+        if(poseTrace)for(unsigned k=0;k<2;k++) {
+            unsigned slot=pair[k];
+            if(!(v.mask&(1u<<slot)) || v.generation[slot]!=first.generation[slot])continue;
+            uint32_t a=duel+24+12*k, obj=fixtureObject(slot);
+            uint32_t body=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*slot+21);
+            unsigned facing=core->busRead8(core,obj+0x18);
+            int x=0,y=0,flip=0,cel=livingCel(body,pilotArt[k],&x,&y,&flip);
+            if(cel>=0){poseMask[k]|=1u<<cel;poseObserved[k]++;}
+            fprintf(poseTrace,"%u,%u,%d,%d,%d,%d,%u,%u,%d,%u,%u,%u\n",t,k,cel,x,y,flip,
+                    active?core->busRead8(core,a):0,active?core->busRead8(core,a+1):0,
+                    (int16_t)core->busRead16(core,body + 0x2e + 2*5),facing&15,facing>>4,
+                    duelFixtureHP(wounds,identity[k]));
+        }
         // Coordinates are reserved at the start of a native step. Let the
         // sprite actually traverse the tile before capturing its approach.
         if(mixed && closeFrame && !closeImage && t>=closeFrame+14)
@@ -560,6 +603,36 @@ static int duelControlledTour(void)
         if(healed || (ended && withdrawn==2 && t>endedFrame+60 && (!mixed || postEnd>=60))) break;
     }
     if(motionTrace)fclose(motionTrace);
+    if(poseTrace) {
+        fclose(poseTrace);
+        printf("LIVING CEL in hardware: Pikachu mask=%05x samples=%u; Zigzagoon mask=%05x samples=%u\n",
+                poseMask[0],poseObserved[0],poseMask[1],poseObserved[1]);
+        // The challenger gets interrupted before extending; do not demand a
+        // successful release from a creature that actually took a hit.
+        for(unsigned k=0;k<2;k++)
+            if(!(poseMask[k]&63) || !(poseMask[k]&(7u<<6)) ||
+               (k==0 && !(poseMask[k]&(7u<<9))) || !(poseMask[k]&(7u<<12)))return 3;
+        /* Isolated lifecycle check AFTER all gameplay evidence: verify the
+         * native retirement frees precisely this resident's 16 tiles while
+         * the other body and its exact allocation remain unchanged. */
+        struct ActorView current=actors();
+        unsigned slot=pair[0],other=pair[1];
+        if((current.mask&((1u<<slot)|(1u<<other)))!=((1u<<slot)|(1u<<other)))return 3;
+        unsigned tiles[2];
+        for(unsigned k=0;k<2;k++) {
+            uint32_t body=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*pair[k]+21);
+            tiles[k]=core->busRead16(core,body+4)&1023;
+        }
+        uint8_t intact[512];bytes(0x06010000+32*tiles[1],intact,512);
+        assert(fixtureCall("AtlasActorSpawn_TryRetireBound",
+                (const uint32_t[]){rosterAddr,current.generation[slot],slot},3)==4);
+        for(unsigned i=0;i<16;i++) {
+            unsigned t=tiles[0]+i;assert(!(core->busRead8(core,tileBitmap+t/8)&(1u<<(t&7))));
+            t=tiles[1]+i;assert(core->busRead8(core,tileBitmap+t/8)&(1u<<(t&7)));
+        }
+        uint8_t check[512];bytes(0x06010000+32*tiles[1],check,512);assert(!memcmp(intact,check,512));
+        printf("PASS native private-frame retirement: released exactly 16 checked tiles at %u; peer retained 16, same 512 bytes\n",tiles[0]);
+    }
     printf("CONTROLLED DUEL evidence windups=%u hits=%u recovery=%u misses=%u counters=%u stagger=%u bars=%u ring=%u flight=%u ended=%u withdrawal_kind=%u moved=%u healed=%u support=%u\n",
            windups,hits,recover,misses,counters,stagger,barSeen,ring,flight,ended,withdrawalKind,retreated,healed,supportSeen);
     printf("ARENA hardware art=%x apex=%u native two-pixel evade steps=%u\n",rendered,peak,fastSteps);

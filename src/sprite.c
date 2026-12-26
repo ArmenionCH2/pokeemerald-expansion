@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_species_pose.h"
 #include "sprite.h"
 #include "main.h"
 #include "overworld.h"
@@ -787,7 +788,28 @@ void ProcessSpriteCopyRequests(void)
     }
 }
 
-void RequestSpriteFrameImageCopy(u16 index, u16 tileNum, const struct SpriteFrameImage *images)
+/* Only Atlas private 32x32 leases opt into this handoff. A pending copy
+ * from the retiring generation must not paint a new owner at the same
+ * tile address. Native DestroySprite frees ordinary removals itself. */
+void AtlasSpeciesPose_EndLease(struct Sprite *s, bool8 swappingToSheet)
+{
+    if (!AtlasSpeciesPose_UsesPrivateTiles(s)) return;
+    u8 *dest = (u8 *)OBJ_VRAM0 + TILE_SIZE_4BPP*s->oam.tileNum;
+    u16 ime = REG_IME;
+    REG_IME = 0;
+    unsigned keep = 0;
+    for (unsigned i=0;i<sSpriteCopyRequestCount;i++) {
+        if (sSpriteCopyRequests[i].dest == dest) continue;
+        if (keep!=i) sSpriteCopyRequests[keep] = sSpriteCopyRequests[i];
+        keep++;
+    }
+    sSpriteCopyRequestCount = keep;
+    if (swappingToSheet)
+        for (unsigned i=s->oam.tileNum;i<s->oam.tileNum+16u;i++) FREE_SPRITE_TILE(i);
+    REG_IME = ime;
+}
+
+bool8 TryRequestSpriteFrameImageCopy(u16 index, u16 tileNum, const struct SpriteFrameImage *images)
 {
     if (sSpriteCopyRequestCount < MAX_SPRITE_COPY_REQUESTS)
     {
@@ -803,7 +825,14 @@ void RequestSpriteFrameImageCopy(u16 index, u16 tileNum, const struct SpriteFram
         }
         sSpriteCopyRequests[sSpriteCopyRequestCount].dest = (u8 *)OBJ_VRAM0 + TILE_SIZE_4BPP * tileNum;
         sSpriteCopyRequestCount++;
+        return TRUE;
     }
+    return FALSE;
+}
+
+void RequestSpriteFrameImageCopy(u16 index, u16 tileNum, const struct SpriteFrameImage *images)
+{
+    TryRequestSpriteFrameImageCopy(index,tileNum,images);
 }
 
 void RequestSpriteCopy(const u8 *src, u8 *dest, u16 size)

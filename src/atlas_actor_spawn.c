@@ -71,7 +71,7 @@ enum AtlasActorSpawnResult AtlasActorSpawn_TryCommitPending(
                                             mapGroup, &existingObjectId))
         return ATLAS_ACTOR_SPAWN_REJECTED;
 
-    objectEventId = SpawnSpecialObjectEvent(objectTemplate);
+    objectEventId = SpawnAtlasWildlifeObjectEvent(objectTemplate);
     if (objectEventId >= ATLAS_ACTOR_OBJECT_EVENT_LIMIT)
     {
         /* Emerald deactivates its object slot on CreateSprite failure.

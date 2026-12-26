@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_species_pose.h"
 #include <stdbool.h>
 #include "atlas_aquatic.h"
 #include "atlas_world.h"
@@ -517,6 +518,8 @@ static bool8 HasGraphicsSpace(u16 graphicsId)
     if (IndexOfSpritePaletteTag(graphicsId) == 0xFF && IndexOfSpritePaletteTag(TAG_NONE) == 0xFF)
         return FALSE;
 
+    if (AtlasSpeciesPose_Neutral(graphicsId))
+        return CanAllocSpriteTiles(info->size / TILE_SIZE_4BPP);
     if (info->compressed)
     {
         u16 tag = info->tileTag == TAG_NONE ? COMP_OW_TILE_TAG_BASE + graphicsId : info->tileTag;

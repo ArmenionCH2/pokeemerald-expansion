@@ -24,7 +24,8 @@ static color_t pixels[240*160];
 static struct mCore *core;
 static const char *symbolFile;
 static unsigned elapsedFrames;
-static uint32_t tileTags, tileRanges, paletteTags;
+static uint32_t tileTags, tileRanges, paletteTags, tileBitmap;
+static uint32_t symbol(const char *name);
 static uint32_t rosterAddr, objectsAddr, spritesAddr;
 static unsigned weatherMask;
 static uint32_t creationStateAddr,planStageAddr;
@@ -51,6 +52,7 @@ struct ActorView { uint32_t generation[3]; uint16_t x[3], y[3]; unsigned mask; }
 static struct ActorView actors(void)
 {
     struct ActorView view = {0};
+    unsigned privateStarts[3]={1024,1024,1024};
     for (unsigned i=0;i<3;i++)
     {
         uint32_t slot=rosterAddr+i*28;
@@ -73,13 +75,30 @@ static struct ActorView actors(void)
         unsigned gfx=core->busRead16(core,object+4);
         unsigned start=core->busRead16(core,sprite+0x40);
         unsigned palette=core->busRead16(core,sprite+4)>>12;
-        unsigned tag=(0xce00+gfx)&0xffff, index=0;
-        while(index<64 && core->busRead16(core,tileTags+2*index)!=tag) index++;
-        if(index==64)
-            printf("Missing sheet for gfx %x, start %u, palette %u\n",gfx,start,palette);
-        assert(index<64 && core->busRead16(core,tileRanges+4*index)==start);
-        unsigned count=core->busRead16(core,tileRanges+4*index+2);
-        assert(count && start+count<=1024);
+        if(core->busRead8(core,sprite+0x3f)&0x40) { // usingSheet
+            unsigned tag=(0xce00+gfx)&0xffff, index=0;
+            while(index<64 && core->busRead16(core,tileTags+2*index)!=tag) index++;
+            assert(index<64 && core->busRead16(core,tileRanges+4*index)==start);
+            unsigned count=core->busRead16(core,tileRanges+4*index+2);
+            assert(count && start+count<=1024);
+        } else { // Private native pose cels: all sixteen tiles must be owned.
+            static uint32_t bank=0;
+            if(!bank)bank=symbol("sPoseBanks");
+            unsigned species=core->busRead16(core,slot+12);
+            assert(species==SPECIES_PIKACHU || species==SPECIES_ZIGZAGOON);
+            uint32_t images=core->busRead32(core,sprite+12),base=bank+240*(species==SPECIES_ZIGZAGOON);
+            assert(images>=base && images<base+240 && (images-base)%48==0);
+            unsigned tile=core->busRead16(core,sprite+4)&1023;
+            assert(start==0 && tile+16<=1024);
+            for(unsigned j=tile;j<tile+16;j++)assert(core->busRead8(core,tileBitmap+j/8)&(1u<<(j&7)));
+            for(unsigned j=0;j<i;j++)if(privateStarts[j]!=1024)
+                assert(privateStarts[j]+16<=tile || tile+16<=privateStarts[j]);
+            for(unsigned j=0;j<64;j++)if(core->busRead16(core,tileTags+2*j)!=0xffff) {
+                unsigned st=core->busRead16(core,tileRanges+4*j),n=core->busRead16(core,tileRanges+4*j+2);
+                assert(st+n<=tile || tile+16<=st);
+            }
+            privateStarts[i]=tile;
+        }
         assert(core->busRead16(core,paletteTags+2*palette)==gfx);
         view.generation[i]=core->busRead32(core,slot+16);
         view.x[i]=core->busRead16(core,object+0x10);
@@ -3826,7 +3845,7 @@ int main(int argc,char **argv)
     stage=symbol("gAtlasCreationState");sav1=symbol("gSaveBlock1Ptr");sav3=symbol("gSaveBlock3Ptr");mapActive=symbol("gAtlasMapActive");
     creationStateAddr=stage;planStageAddr=symbol("sStage");profilingGeneration=1;
     rosterAddr=symbol("sAtlasActorRoster");objectsAddr=symbol("gObjectEvents");spritesAddr=symbol("gSprites");
-    tileTags=symbol("sSpriteTileRangeTags");tileRanges=symbol("sSpriteTileRanges");paletteTags=symbol("sSpritePaletteTags");
+    tileBitmap=symbol("sSpriteTileAllocBitmap");tileTags=symbol("sSpriteTileRangeTags");tileRanges=symbol("sSpriteTileRanges");paletteTags=symbol("sSpritePaletteTags");
     core=mCoreFind(argv[1]);assert(core&&core->init(core));mCoreInitConfig(core,NULL);
     core->setVideoBuffer(core,pixels,240);assert(mCoreLoadFile(core,argv[1]));assert(mCoreAutoloadSave(core));
     int waterAlt=argc==4 && !strncmp(argv[3],"--water-presentation-alt=",25);

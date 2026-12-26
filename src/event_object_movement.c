@@ -1,4 +1,5 @@
 #include "global.h"
+#include "atlas_species_pose.h"
 #include "atlas_ford.h"
 #include "atlas_swim.h"
 #include "atlas_mount.h"
@@ -1765,6 +1766,7 @@ bool8 AtlasTryRemoveTransientObjectEvent(u8 objectEventId, u8 localId, u8 mapNum
 static void RemoveObjectEventInternal(struct ObjectEvent *objectEvent)
 {
     struct SpriteFrameImage image;
+    AtlasSpeciesPose_EndLease(&gSprites[objectEvent->spriteId], FALSE);
     image.size = GetObjectEventGraphicsInfo(objectEvent->graphicsId)->size;
     gSprites[objectEvent->spriteId].images = &image;
     // It's possible that this function is called while the sprite pointed to `== sDummySprite`, i.e during map resume;
@@ -1898,7 +1900,7 @@ u16 LoadSheetGraphicsInfo(const struct ObjectEventGraphicsInfo *info, u16 uuid, 
     return tag;
 }
 
-static u8 TrySetupObjectEventSprite(const struct ObjectEventTemplate *objectEventTemplate, struct SpriteTemplate *spriteTemplate, u8 mapNum, u8 mapGroup, s16 cameraX, s16 cameraY)
+static u8 TrySetupObjectEventSprite(const struct ObjectEventTemplate *objectEventTemplate, struct SpriteTemplate *spriteTemplate, u8 mapNum, u8 mapGroup, s16 cameraX, s16 cameraY, bool8 frameFed)
 {
     u8 spriteId;
     u8 objectEventId;
@@ -1918,7 +1920,9 @@ static u8 TrySetupObjectEventSprite(const struct ObjectEventTemplate *objectEven
     if (objectEvent->movementType == MOVEMENT_TYPE_INVISIBLE)
         objectEvent->invisible = TRUE;
 
-    if (OW_GFX_COMPRESS)
+    if (frameFed)
+        spriteTemplate->tileTag = TAG_NONE;
+    else if (OW_GFX_COMPRESS)
         spriteTemplate->tileTag = LoadSheetGraphicsInfo(graphicsInfo, objectEvent->graphicsId, NULL);
 
     if (objectEvent->graphicsId & OBJ_EVENT_MON && objectEvent->graphicsId & OBJ_EVENT_MON_SHINY)
@@ -1954,7 +1958,7 @@ static u8 TrySetupObjectEventSprite(const struct ObjectEventTemplate *objectEven
     return objectEventId;
 }
 
-u8 TrySpawnObjectEventTemplate(const struct ObjectEventTemplate *objectEventTemplate, u8 mapNum, u8 mapGroup, s16 cameraX, s16 cameraY)
+static u8 TrySpawnWithFrames(const struct ObjectEventTemplate *objectEventTemplate, u8 mapNum, u8 mapGroup, s16 cameraX, s16 cameraY, bool8 atlasOwned)
 {
     u8 objectEventId;
     struct SpriteTemplate spriteTemplate;
@@ -1964,20 +1968,33 @@ u8 TrySpawnObjectEventTemplate(const struct ObjectEventTemplate *objectEventTemp
     const struct ObjectEventTemplate objectEventTemplateLocal = TryGetObjectEventTemplateForOWE(objectEventTemplate);
     u16 graphicsId = objectEventTemplateLocal.graphicsId;
 
+    const struct SpriteFrameImage *frames = atlasOwned ? AtlasSpeciesPose_Neutral(graphicsId) : NULL;
     graphicsInfo = GetObjectEventGraphicsInfo(graphicsId);
     CopyObjectGraphicsInfoToSpriteTemplate_WithMovementType(graphicsId, objectEventTemplateLocal.movementType, &spriteTemplate, &subspriteTables);
     spriteFrameImage.size = graphicsInfo->size;
-    spriteTemplate.images = &spriteFrameImage;
-    objectEventId = TrySetupObjectEventSprite(&objectEventTemplateLocal, &spriteTemplate, mapNum, mapGroup, cameraX, cameraY);
+    spriteTemplate.images = frames ? frames : &spriteFrameImage;
+    objectEventId = TrySetupObjectEventSprite(&objectEventTemplateLocal, &spriteTemplate, mapNum, mapGroup, cameraX, cameraY, frames != NULL);
     if (objectEventId == OBJECT_EVENTS_COUNT)
         return OBJECT_EVENTS_COUNT;
 
-    gSprites[gObjectEvents[objectEventId].spriteId].images = graphicsInfo->images;
+    gSprites[gObjectEvents[objectEventId].spriteId].images = frames ? frames : graphicsInfo->images;
     if (subspriteTables)
         SetSubspriteTables(&gSprites[gObjectEvents[objectEventId].spriteId], subspriteTables);
 
     OnOverworldWildEncounterSpawn(&gObjectEvents[objectEventId]);
     return objectEventId;
+}
+
+u8 TrySpawnObjectEventTemplate(const struct ObjectEventTemplate *t, u8 num, u8 group, s16 x, s16 y)
+{
+    return TrySpawnWithFrames(t, num, group, x, y, FALSE);
+}
+
+u8 SpawnAtlasWildlifeObjectEvent(struct ObjectEventTemplate *t)
+{
+    s16 x, y;
+    GetObjectEventMovingCameraOffset(&x,&y);
+    return TrySpawnWithFrames(t,gSaveBlock1Ptr->location.mapNum,gSaveBlock1Ptr->location.mapGroup,x,y,TRUE);
 }
 
 u8 SpawnSpecialObjectEvent(struct ObjectEventTemplate *objectEventTemplate)
@@ -3104,9 +3121,12 @@ static void SpawnObjectEventOnReturnToField(u8 objectEventId, s16 x, s16 y)
     graphicsInfo = GetObjectEventGraphicsInfo(objectEvent->graphicsId);
     CopyObjectGraphicsInfoToSpriteTemplate_WithMovementType(objectEvent->graphicsId, objectEvent->movementType, &spriteTemplate, &subspriteTables);
     spriteFrameImage.size = graphicsInfo->size;
-    spriteTemplate.images = &spriteFrameImage;
+    const struct SpriteFrameImage *frames = atlasOwned ? AtlasSpeciesPose_Neutral(objectEvent->graphicsId) : NULL;
+    spriteTemplate.images = frames ? frames : &spriteFrameImage;
 
-    if (OW_GFX_COMPRESS)
+    if (frames)
+        spriteTemplate.tileTag = TAG_NONE;
+    else if (OW_GFX_COMPRESS)
         spriteTemplate.tileTag = LoadSheetGraphicsInfo(graphicsInfo, objectEvent->graphicsId, NULL);
 
     if (spriteTemplate.paletteTag == OBJ_EVENT_PAL_TAG_DYNAMIC)
@@ -3131,7 +3151,7 @@ static void SpawnObjectEventOnReturnToField(u8 objectEventId, s16 x, s16 y)
         sprite->centerToCornerVecY = -(graphicsInfo->height >> 1);
         sprite->x += 8;
         sprite->y += 16 + sprite->centerToCornerVecY;
-        sprite->images = graphicsInfo->images;
+        sprite->images = frames ? frames : graphicsInfo->images;
         if (objectEvent->movementType == MOVEMENT_TYPE_PLAYER)
         {
             SetPlayerAvatarObjectEventIdAndObjectId(objectEventId, i);
@@ -3267,6 +3287,8 @@ static void ObjectEventSetGraphics(struct ObjectEvent *objectEvent, const struct
         ReallocSpriteTiles(sprite, graphicsInfo->images->size);
 
     #if OW_GFX_COMPRESS
+    if (graphicsInfo->compressed || graphicsInfo->tileTag != TAG_NONE)
+        AtlasSpeciesPose_EndLease(sprite, TRUE);
     LoadSheetGraphicsInfo(graphicsInfo, objectEvent->graphicsId, sprite);
     #endif
 
@@ -4004,7 +4026,9 @@ static bool8 MovementType_None_callback(struct ObjectEvent *actor, struct Sprite
 
 void MovementType_None(struct Sprite *sprite)
 {
-    UpdateObjectEventCurrentMovement(&gObjectEvents[sprite->sObjEventId], sprite, MovementType_None_callback);
+    struct ObjectEvent *actor = &gObjectEvents[sprite->sObjEventId];
+    UpdateObjectEventCurrentMovement(actor, sprite, MovementType_None_callback);
+    AtlasSpeciesPose_Update(actor, sprite);
 }
 movement_type_def(MovementType_WanderAround, gMovementTypeFuncs_WanderAround)
 movement_type_def(MovementType_WanderAroundSlower, gMovementTypeFuncs_WanderAroundSlower)

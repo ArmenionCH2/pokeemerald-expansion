@@ -905,3 +905,65 @@ change to when wildlife chooses to fight.
   at 1×. Does a player distinguish a cautious feint from pursuit without
   HUD labels? Tune the cadence only against that observation. There is no
   free-angle 360° flight, sliding through actors or all-species new run art.
+
+### Expressive field poses: Pikachu and Zigzagoon
+
+**Scope.** Real-time Atlas field wildlife only. The two reviewed base appearances
+keep their six original neutral/walking cels and gain twelve indexed 32×32
+cels each: gather, extend, plant and bank, in front/back/side views. Native
+east mirroring, palettes and foot timing remain. Pikachu's ears trail its
+forward lean; Zigzagoon compresses and extends its body with its brush acting
+as a counterweight. This is not 500 new sheets, an arena minigame or an AI
+speed multiplier. Story Pokémon, followers and unreviewed forms retain their
+normal graphics.
+
+**When motion shows.** Native tile acceptance, not the AI's requested direction,
+drives the pose. A fast step gathers on updates 1–2, extends (or banks when
+looking away from travel) on 3–5, and plants on 6–7. The eighth update is the
+native landing. An ordinary/injured walk gets a smaller weight transfer.
+Tackle's real countdown selects brace and release; its existing recovery
+selects the plant. No damage, step, dodge, hurtbox, sprite position, facing,
+camera offset or save field is written by the pose system. Rest alone does not
+loop a run; an interrupted move never earns a fake release.
+
+**Cost and lifecycle.** Each covered resident opts into Emerald's private
+frame-copy sprite path rather than sharing a mutable species sheet. It owns
+16 OBJ tiles (512 bytes), no extra OAM object and no palette; equal species
+can show different poses. A full VBlank queue retries a changed pose on its
+next callback. Native cull/return uses verified actor bindings. A departing
+owner drops only its own pending writes; native destroy, or an explicit
+switch back to a tagged sheet, releases the old tiles. The helpfully small
+ROM budget is not a reason to add bespoke art for the other 498 without
+reviewing the existing locomotion and silhouettes.
+
+**Evidence, not a new balance claim.** Matched note-free ARM builds from
+`d21d0e82` and this batch: EWRAM 261,112 / 262,144 and IWRAM 28,752 /
+32,768 unchanged; linked ROM 16,019,468 → 16,039,716 (+20,248 bytes).
+In seed 2928217779's controlled Pikachu–Zigzagoon encounter both versions
+made nine real steps and resolved two running Tackles; Zigzagoon went from 12
+to 9 to 6 HP. The third animal remained at 12. On the candidate we compared
+every 512-byte displayed body with the linked artwork using real OAM plus
+character VRAM, 653 observations per combatant. Pikachu displayed 11 new
+directional cels and Zigzagoon displayed four; Zigzagoon's own windups were
+interrupted. After combat both showed real ordinary off-combat weight
+transfers. In a separate post-observation retirement, all 16 of Pikachu's
+tiles were released while all 16 of its peer's tiles and their 512 bytes
+were unchanged. Camera/terrain transitions and mount refusal, climbing,
+release and cold Continue were exercised in the native Stantler ramp tour.
+No physical GBA test or spontaneous Pikachu–Zigzagoon duel is claimed.
+All 334 active-fight trace rows matched the baseline exactly (phase, timer,
+move, reserved tile, base pixel position, HP, aim, facing and travel). This
+is one matched start, not a bit-identical-world or natural-frequency claim.
+
+**Reproduce.** Run `python3 dev_scripts/test_atlas.py --case gait_score`
+(rebuilds the art in memory, audits all 24 cels and checks 4,096 native
+timing/facing combinations). Build the ARM ROM. Run
+`dev_scripts/test_atlas_emulator.py --tour close-footwork-controlled` with
+`ATLAS_POSE_TRACE=/tmp/body.csv` to verify real OBJ data/retirement;
+`ATLAS_ARENA_FRAMES` optionally points to an existing directory for the
+unmodified 240×160 framebuffer. Test `tactics-controlled`,
+`water-motion-controlled`, `territory-fixture`, `perception` and
+`transport-ramp` separately. For independent review, watch the gathering
+silhouette and interrupted counter **at 1×**, then compare the magnified
+replay. Next candidate: a contrasting heavy plant/throw body or a swimmer,
+not the same stretch applied blindly to the rest of the roster.
