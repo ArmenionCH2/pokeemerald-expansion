@@ -1,4 +1,5 @@
 #include "global.h"
+#include "constants/event_object_movement.h"
 #include "constants/rgb.h"
 #include "atlas_behavior.h"
 #include "atlas_duel.h"
@@ -105,6 +106,30 @@ static const u32 sPixels[][16] =
     // leaf chips far
     {0x00bc0000,0x000b0000,0x00000000,0x00000000,0x00000b00,0x00000000,0x00b00000,0x00c00000,
      0x000b0000,0x000c0000,0x00000000,0x00b00000,0x00000000,0x00bc0000,0x00000000,0x00000000},
+    // berry carried from bush
+    {0xb0000000,0xcb000000,0xeee00000,0x699e0000,0x669e0000,0x666e0000,0xeee00000,0x00000000,
+     0x000000b4,0x0000000b,0x0000000e,0x000000e6,0x000000e6,0x000000e6,0x0000000e,0x00000000},
+    // leaf to mouth
+    {0x00000000,0x00000000,0xb0000000,0x4cb00000,0xc4cb0000,0xbcb00000,0x00bd0000,0x00000000,
+     0x00000000,0x00000bb0,0x00000b44,0x000000b4,0x0000000b,0x00000000,0x00000000,0x00000000},
+    // litter morsel
+    {0x00000000,0x00000000,0xdd000000,0xaad00000,0x93d00000,0xad000000,0xd0000000,0x00000000,
+     0x00000000,0x00000000,0x00000000,0x000000dd,0x00000daa,0x00000dda,0x0000000d,0x00000000},
+    // aquatic forage morsel
+    {0x00000000,0x00000000,0x8b000000,0xc9b00000,0x8b000000,0xcb000000,0x00000000,0x00000000,
+     0x00000000,0x0000000b,0x000000bc,0x00000b8c,0x000000bc,0x0000000b,0x00000000,0x00000000},
+    // berry crumbs
+    {0x00000000,0x0e600000,0x0ee00000,0x00000000,0xe0000000,0x00000000,0x00000000,0x00000000,
+     0x00000000,0x00000e00,0x00000000,0x00000e60,0x00000000,0x00000000,0x00000000,0x00000000},
+    // plant crumbs
+    {0x00000000,0x00cb0000,0x00b00000,0x00000000,0xb0000000,0x00000000,0x00000000,0x00000000,
+     0x00000000,0x00000c00,0x00000000,0x00000b40,0x00000000,0x00000000,0x00000000,0x00000000},
+    // wet crumbs
+    {0x00000000,0x00800000,0x00790000,0x00000000,0x80000000,0x00000000,0x00000000,0x00000000,
+     0x00000000,0x00000700,0x00000000,0x00000780,0x00000000,0x00000000,0x00000000,0x00000000},
+    // soft earth scuff
+    {0x00000000,0x00000000,0x0a000000,0x000ad000,0x000d0000,0x0a000000,0x000d0000,0x00000000,
+     0x00000000,0x00000000,0x00000000,0x000a0000,0x00000002,0x000ad000,0x000d0000,0x00000000},
 };
 #define FRAME(n) obj_frame_tiles(sPixels[n])
 static const struct SpriteFrameImage sFrames[] =
@@ -116,6 +141,7 @@ static const struct SpriteFrameImage sFrames[] =
     FRAME(25), FRAME(26), FRAME(27), FRAME(28), FRAME(29), FRAME(30),
     FRAME(31),FRAME(32),FRAME(33),FRAME(34),FRAME(35),FRAME(36),FRAME(37),FRAME(38),FRAME(39),FRAME(40),
     FRAME(41),FRAME(42),FRAME(43),FRAME(44),FRAME(45),FRAME(46),FRAME(47),FRAME(48),FRAME(49),FRAME(50),FRAME(51),FRAME(52),
+    FRAME(53),FRAME(54),FRAME(55),FRAME(56),FRAME(57),FRAME(58),FRAME(59),FRAME(60),
 };
 static const u16 sColors[16] = {0,RGB(3,4,6),RGB(16,17,19),RGB(31,25,4),RGB(6,29,11),RGB(6,7,9),
     RGB(31,9,4),RGB(3,18,31),RGB(18,29,31),RGB(31,31,31),RGB(28,20,11),
@@ -212,13 +238,24 @@ static void SpriteCB_AtlasCrop(struct Sprite *sprite)
     SetSpritePosToOffsetMapCoords(&x,&y,8,7);
     sprite->x=x;
     sprite->y=y;
-    sprite->oam.priority=2;
-    sprite->subpriority=0xf0;
+    // Keep fruit at foot level, but do not let tall grass or the
+    // claimant's 32px sprite cover the sole clue to a food encounter.
+    bool8 focal=sprite->data[0]==ATLAS_BEDS;
+    sprite->oam.priority=focal ? 1 : 2;
+    sprite->subpriority=focal ? 0x50 : 0xf0;
     sprite->invisible=AtlasSwim_Submerged();
-    if (sprite->data[3]!=27+(int)stage)
+    // A plant is steady during approach. A real feeding wait dips the
+    // branch gently; two claimants make it rustle. Never shake other flowers.
+    u16 phase=(u16)(++sprite->data[4])&31;
+    sprite->data[4]=phase;
+    sprite->x2=(focal ? ((px+dx)&1 ? 4 : -4) : 0)
+        +(stage==5 ? (phase<6 ? -2 : phase<12 ? 2 : 0) : 0);
+    sprite->y2=(focal ? 5 : 0)+(stage==4 && phase<10 ? 2 : 0);
+    unsigned frame=stage>=3 ? 30 : 27+stage;
+    if (sprite->data[3]!=(int)frame)
     {
-        sprite->data[3]=27+stage;
-        RequestSpriteFrameImageCopy(27+stage,sprite->oam.tileNum,sFrames);
+        sprite->data[3]=frame;
+        RequestSpriteFrameImageCopy(frame,sprite->oam.tileNum,sFrames);
     }
 }
 
@@ -258,26 +295,89 @@ static void SpriteCB_AtlasLanding(struct Sprite *sprite)
     sprite->data[0]+=1<<11;
 }
 
+// One transaction, one brief action. Unlike the passive plant, morsels
+// are front-of-actor sprites: the viewer can follow the bite even when a
+// large species stands directly on top of its source tile.
+enum { FOOD_TRAVEL=14, FOOD_CHEW=28, FOOD_END=36, FOOD_SCUFF_END=12 };
+static void SpriteCB_AtlasFood(struct Sprite *sprite)
+{
+    unsigned slot=(u16)sprite->data[0]&255,cue=(u16)sprite->data[0]>>8;
+    u32 gen=(u16)sprite->data[1]|((u32)(u16)sprite->data[2]<<16);
+    unsigned age=(u16)sprite->data[3]>>8,last=(u8)sprite->data[3];
+    struct ObjectEvent *a=AtlasBehavior_Owner(slot,gen);
+    if (!a || !AtlasWorld_IsActive() || AtlasWorld_InCave()
+        || AtlasSwim_Submerged()!=(cue==ATLAS_CUE_AQUATIC)
+        || age>=(cue==ATLAS_CUE_YIELD ? FOOD_SCUFF_END : FOOD_END))
+    {
+        u8 pal=sprite->oam.paletteNum;
+        DestroySprite(sprite);
+        if (GetSpritePaletteTagByPaletteNum(pal)==ATLAS_BAR_TAG)
+            FieldEffectFreePaletteIfUnused(pal);
+        return;
+    }
+    struct Sprite *owner=&gSprites[a->spriteId];
+    s32 px,py;
+    AtlasWorld_GetPosition(&px,&py);
+    s32 wx=(s32)((u16)sprite->data[4]|((u32)(u16)sprite->data[5]<<16));
+    s32 wy=(s32)((u16)sprite->data[6]|((u32)(u16)sprite->data[7]<<16));
+    int dx=AtlasRoam_Delta(AtlasRoam_X(wx),AtlasRoam_X(px)),dy=wy-py;
+    sprite->invisible=owner->invisible || dx < -9 || dx > 9 || dy < -7 || dy > 7;
+    unsigned frame=53+cue;
+    if (!sprite->invisible)
+    {
+        s16 x=gSaveBlock1Ptr->pos.x+MAP_OFFSET+dx,y=gSaveBlock1Ptr->pos.y+MAP_OFFSET+dy;
+        SetSpritePosToOffsetMapCoords(&x,&y,8,6);
+        if (cue==ATLAS_CUE_YIELD)
+        {
+            frame=60; y-=age/4;
+        }
+        else
+        {
+            int facing=a->facingDirection;
+            int mx=owner->x+owner->x2+(facing==DIR_WEST ? -6 : facing==DIR_EAST ? 6 : 0);
+            int my=owner->y+owner->y2-owner->centerToCornerVecY-(facing==DIR_NORTH ? 17 : 12);
+            int t=age<FOOD_TRAVEL ? age : FOOD_TRAVEL;
+            x+=(mx-x)*t/FOOD_TRAVEL;
+            y+=(my-y)*t/FOOD_TRAVEL;
+            y-=t*(FOOD_TRAVEL-t)/12;
+            if (age>=FOOD_TRAVEL && age<FOOD_CHEW) y-=((age-FOOD_TRAVEL)/3)&1;
+            if (age>=FOOD_CHEW)
+            {
+                frame=cue==ATLAS_CUE_BERRY ? 57 : cue==ATLAS_CUE_AQUATIC ? 59 : 58;
+                y-=(age-FOOD_CHEW)/3;
+            }
+        }
+        sprite->x=x; sprite->y=y;
+        if (last!=frame) {RequestSpriteFrameImageCopy(frame,sprite->oam.tileNum,sFrames);last=frame;}
+    }
+    sprite->data[3]=((age+1)<<8)|last;
+}
+
 void AtlasDuel_HideLayerOverlays(void)
 {
     for(unsigned i=0;i<MAX_SPRITES;i++)
         if(gSprites[i].inUse && (gSprites[i].callback==SpriteCB_AtlasHealth
-          || gSprites[i].callback==SpriteCB_AtlasLanding || gSprites[i].callback==SpriteCB_AtlasShot || gSprites[i].callback==SpriteCB_AtlasCrop))
+          || gSprites[i].callback==SpriteCB_AtlasFood || gSprites[i].callback==SpriteCB_AtlasLanding || gSprites[i].callback==SpriteCB_AtlasShot || gSprites[i].callback==SpriteCB_AtlasCrop))
             gSprites[i].invisible=TRUE;
 }
 
 static struct Sprite *ShowOverlay(unsigned slot, u32 generation, SpriteCallback callback)
 {
-    unsigned freeCount=0, crops=0;
+    unsigned freeCount=0, crops=0, bites=0;
     for (unsigned i=0; i<MAX_SPRITES; i++)
     {
         if (!gSprites[i].inUse) freeCount++;
-        else if (callback==SpriteCB_AtlasCrop && gSprites[i].callback==callback && ++crops>=3) return NULL;
         else if (gSprites[i].callback==callback && (unsigned)gSprites[i].data[0]==slot
                && (u16)gSprites[i].data[1]==(u16)generation && (u16)gSprites[i].data[2]==(generation>>16))
             return &gSprites[i];
+        else if (gSprites[i].callback==SpriteCB_AtlasCrop && gSprites[i].data[0]!=ATLAS_BEDS) crops++;
+        else if (gSprites[i].callback==SpriteCB_AtlasFood) bites++;
     }
-    if (freeCount<=(callback==SpriteCB_AtlasCrop ? 8 : 4) || (IndexOfSpritePaletteTag(ATLAS_BAR_TAG)==0xFF
+    // Reserve a focal-plant slot so two background regrowth records
+    // cannot starve the current food story. All are optional under pressure.
+    if ((callback==SpriteCB_AtlasCrop && slot!=ATLAS_BEDS && crops>=2)
+      || (callback==SpriteCB_AtlasFood && bites>=2)) return NULL;
+    if (freeCount<=((callback==SpriteCB_AtlasCrop || callback==SpriteCB_AtlasFood) ? 8 : 4) || (IndexOfSpritePaletteTag(ATLAS_BAR_TAG)==0xFF
                       && IndexOfSpritePaletteTag(TAG_NONE)==0xFF)) return NULL;
     // A sidestep can place a health bar exactly over the old target tile.
     // The short-lived tell/projectile/landing draws in front of the bar.
@@ -318,7 +418,7 @@ void AtlasCrop_Update(s32 px, s32 py)
     static u8 next;
     s16 dx,dy;
     unsigned bed=next;
-    next=(next+1)%ATLAS_BEDS;
+    next=(next+1)%(ATLAS_BEDS+1);
     if (AtlasBehavior_Crop(bed,px,py,&dx,&dy))
         ShowOverlay(bed,0,SpriteCB_AtlasCrop);
 }
@@ -344,4 +444,17 @@ void AtlasDuel_ShowLanding(unsigned slot,u32 gen,const struct AtlasAction *a,uns
     sprite->data[6]=(u16)y;sprite->data[7]=(u32)y>>16;
     sprite->callback=SpriteCB_AtlasLanding;
     SpriteCB_AtlasLanding(sprite);
+}
+
+
+void AtlasFood_Show(unsigned slot,u32 generation,s32 x,s32 y,enum AtlasFoodCue cue)
+{
+    if (cue>ATLAS_CUE_YIELD || !AtlasBehavior_Owner(slot,generation)) return;
+    struct Sprite *sprite=ShowOverlay(slot|(cue<<8),generation,SpriteCB_AtlasFood);
+    if (!sprite) return;
+    sprite->data[3]=255;
+    sprite->data[4]=(u16)x; sprite->data[5]=(u32)x>>16;
+    sprite->data[6]=(u16)y; sprite->data[7]=(u32)y>>16;
+    sprite->subpriority=0x49;
+    SpriteCB_AtlasFood(sprite);
 }

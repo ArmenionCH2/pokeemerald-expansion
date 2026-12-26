@@ -17,7 +17,8 @@ static unsigned FindBed(const struct AtlasOrchard *farm, s32 x, s32 y)
 void AtlasOrchard_Tick(struct AtlasOrchard *farm)
 {
     for (unsigned i=0; i<ATLAS_BEDS; i++)
-        if (farm->beds[i].remaining) farm->beds[i].remaining--;
+        if (farm->beds[i].remaining && !--farm->beds[i].remaining)
+            farm->beds[i].wildRipe=TRUE;
 }
 
 unsigned AtlasOrchard_Stock(const struct AtlasOrchard *farm, s32 x, s32 y)
@@ -48,6 +49,11 @@ bool8 AtlasOrchard_Pick(struct AtlasOrchard *farm, s32 x, s32 y, bool8 remote)
         if (!farm->beds[i].tended) break;
     }
     if (spare==ATLAS_BEDS) return FALSE;
+    // A harmless mature visual can be evicted. Never show a stale fruit
+    // if this site is harvested again into a different available bed.
+    for (unsigned n=0;n<ATLAS_BEDS;n++)
+        if (farm->beds[n].wildRipe && farm->beds[n].x==AtlasRoam_X(x) && farm->beds[n].y==y)
+            farm->beds[n].wildRipe=FALSE;
     farm->beds[spare]=(struct AtlasBerryBed){.x=AtlasRoam_X(x),.y=y,.remaining=BERRY_GROWTH};
     return TRUE;
 }

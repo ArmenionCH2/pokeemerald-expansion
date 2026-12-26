@@ -128,21 +128,6 @@ _Static_assert(sizeof(sOrchard)<=292, "Berry beds and resident hunger");
 static EWRAM_DATA struct AtlasWaterFood sWaterFood = {0};
 static EWRAM_DATA struct AtlasLandFood sLandFood = {0};
 
-// Only tracked, harvested plants need an overlay. Ordinary ripe wild
-// sites retain the terrain's existing animated flowers.
-unsigned AtlasBehavior_Crop(unsigned bed, s32 px, s32 py, s16 *dx, s16 *dy)
-{
-    if (bed>=ATLAS_BEDS || AtlasSwim_Submerged()) return 0;
-    const struct AtlasBerryBed *b=&sOrchard.beds[bed];
-    if (!b->remaining && !b->tended) return 0;
-    int x=AtlasRoam_Delta(b->x,AtlasRoam_X(px));
-    if (x < -8 || x > 8 || py < b->y-6 || py > b->y+6) return 0;
-    *dx=x;
-    *dy=b->y-py;
-    if (!b->remaining) return 3;
-    return b->tended || b->remaining<=300 ? 2 : 1;
-}
-
 // Transient notice, not a target, bond, actor reference or saved identity.
 // Native observers retain five bytes; detached residents keep only two.
 enum PeerNotice { PEER_NONE, PEER_SEEN, PEER_HEARD_CLASH, PEER_SEEN_CLASH };
@@ -186,7 +171,38 @@ static EWRAM_DATA struct
     u16 idle;
     u8 active, wait, phase, tie;
     u8 regroup;
+    // Bit per slot; set only by an actual food withdrawal, cleared on
+    // rebind/end. Its one-shot scuff requires an accepted outward step.
+    u16 yieldPending;
 } sForage = {0};
+_Static_assert(ATLAS_ACTOR_ROSTER_CAPACITY<=16,"yield bitset");
+
+unsigned AtlasBehavior_Crop(unsigned bed,s32 px,s32 py,s16 *dx,s16 *dy)
+{
+    if (bed>ATLAS_BEDS || AtlasSwim_Submerged()) return 0;
+    s32 x,y;unsigned stage;
+    if (bed==ATLAS_BEDS)
+    {
+        // The only unharvested plant highlighted is the one actually
+        // discovered by wildlife. This is not a radar for hidden food.
+        if (!sForage.active || !sForage.idle || sForage.seed!=gAtlasWorldSeed
+            || !AtlasOrchard_Stock(&sOrchard,sForage.x,sForage.y)) return 0;
+        x=sForage.x; y=sForage.y;
+        stage=sForage.phase==CONTESTED ? 5 : sForage.phase==FEEDING ? 4 : 3;
+    }
+    else
+    {
+        const struct AtlasBerryBed *b=&sOrchard.beds[bed];
+        if (!b->remaining && !b->tended && !b->wildRipe) return 0;
+        x=b->x; y=b->y;
+        if (sForage.active && b->x==AtlasRoam_X(sForage.x) && b->y==sForage.y && !b->remaining) return 0;
+        stage=!b->remaining ? 3 : b->tended || b->remaining<=300 ? 2 : 1;
+    }
+    x=AtlasRoam_Delta(AtlasRoam_X(x),AtlasRoam_X(px));
+    if (x < -8 || x > 8 || py<y-6 || py>y+6) return 0;
+    *dx=x;*dy=y-py;
+    return stage;
+}
 
 
 void AtlasField_React(struct Brain *b, unsigned mood)
@@ -593,6 +609,7 @@ static bool WaterForage(struct Brain *b, struct ObjectEvent *a, int dx, int dy, 
             if (distance<=1)
             {
                 if (!AtlasWaterFood_Pick(&sWaterFood,wx,wy,key->layer,depth,diet,FALSE)) continue;
+                AtlasFood_Show(i,b->generation,wx,wy,ATLAS_CUE_AQUATIC);
                 sForage.actor[i].appetite=0;
                 sForage.actor[i].quiet=0;
                 b->rest=144;
@@ -645,6 +662,8 @@ static bool LandForage(struct Brain *b,struct ObjectEvent *a,int dx,int dy,int p
         if (distance<=1)
         {
             if (!AtlasLandFood_Pick(&sLandFood,bestX,bestY,key->layer,bestHabitat,key->species,f->appetite,FALSE)) continue;
+            unsigned kind=AtlasLandFood_Kind(&sLandFood,bestX,bestY,key->layer,bestHabitat);
+            AtlasFood_Show(i,b->generation,bestX,bestY,kind==ATLAS_LAND_FOOD_LEAF ? ATLAS_CUE_LEAF : ATLAS_CUE_LITTER);
             f->appetite=0;f->quiet=0;b->rest=144;
             AtlasField_React(b,FOLLOWER_EMOTION_HAPPY);
             return TRUE;
@@ -752,6 +771,8 @@ void AtlasField_Claim(struct AtlasDuel *d, unsigned i)
 }
 void AtlasField_Withdraw(unsigned i, u8 dir, u8 duration, u8 avoid)
 {
+    const struct AtlasDuel *duel=AtlasField_Encounter(i);
+    if (duration && duel && duel->kind==ENCOUNTER_FOOD) sForage.yieldPending|=1u<<i;
     sRetreat[i].remaining=duration;
     sRetreat[i].direction=dir;
     sForage.actor[i].interest=0;
@@ -1086,6 +1107,7 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
 
 static void DropPatch(void)
 {
+    sForage.yieldPending=0;
     sForage.active = sForage.wait = sForage.phase = 0;
     for (unsigned i=0; i<ATLAS_ACTOR_ROSTER_CAPACITY; i++)
     {
@@ -1189,6 +1211,7 @@ static void ResolvePatch(struct AtlasActorAdmissionRoster *r, int px, int py)
             }
             if (sWild.brains[i].temper != AR_BOLD)
             {
+                sForage.yieldPending|=1u<<i;
                 sForage.actor[i].avoid = 120;
                 AtlasField_React(&sWild.brains[i], FOLLOWER_EMOTION_SURPRISE);
             }
@@ -1207,6 +1230,7 @@ static void ResolvePatch(struct AtlasActorAdmissionRoster *r, int px, int py)
         DropPatch();
         return;
     }
+    AtlasFood_Show(winner,r->slots[winner].generation,sForage.x,sForage.y,ATLAS_CUE_BERRY);
     sForage.actor[winner].appetite = 0;
     sForage.actor[winner].quiet = 0;
     sWild.brains[winner].rest = 144;
@@ -1955,6 +1979,7 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
         {
             sPublished=FALSE;
             if (!history || !residents[i]) ForgetActor(i);
+            sForage.yieldPending&=~(1u<<i);
             sRetreat[i].remaining = 0;
             sWild.rideSprintAlarm[i]=0;
             sNearMind[i]=(struct PeerMind){0};
@@ -1993,6 +2018,17 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
             AtlasDuel_Busy(&slot->key);
         int dx = p->currentCoords.x - a->currentCoords.x;
         int dy = p->currentCoords.y - a->currentCoords.y;
+        if ((sForage.yieldPending&(1u<<i)) && sForage.active && !AtlasSwim_Submerged())
+        {
+            int sx=a->currentCoords.x-a->previousCoords.x,sy=a->currentCoords.y-a->previousCoords.y;
+            int rx=LongitudeDelta(sForage.x-px)+dx,ry=sForage.y-py+dy;
+            if (!f->avoid && !sRetreat[i].remaining) sForage.yieldPending&=~(1u<<i);
+            else if (a->singleMovementActive && Distance(sx,sy)==1 && Distance(rx,ry)>Distance(rx+sx,ry+sy))
+            {
+                AtlasFood_Show(i,slot->generation,AtlasRoam_X(px-dx-sx),py-dy-sy,ATLAS_CUE_YIELD);
+                sForage.yieldPending&=~(1u<<i);
+            }
+        }
         if (step && (!AtlasSwim_Submerged() || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)) && AtlasSight_Footstep(dx,dy,sWild.running,OpaqueToObserver,a))
         {
             u8 bearing=Toward(dx,dy);

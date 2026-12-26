@@ -93,6 +93,31 @@ static void LayerEcology(void)
 }
 int main(void)
 {
+    // Unvisited flowers are not a map overlay. Only a current, in-range,
+    // ripe wildlife objective may carry the focal branch presentation.
+    s16 vx,vy;
+    assert(!AtlasBehavior_Crop(ATLAS_BEDS,10,10,&vx,&vy));
+    sForage.active=1;sForage.idle=240;sForage.x=-1;sForage.y=10;
+    assert(AtlasBehavior_Crop(ATLAS_BEDS,0,10,&vx,&vy)==3 && vx==-1 && !vy);
+    sForage.phase=FEEDING;
+    assert(AtlasBehavior_Crop(ATLAS_BEDS,0,10,&vx,&vy)==4);
+    sForage.phase=CONTESTED;
+    assert(AtlasBehavior_Crop(ATLAS_BEDS,0,10,&vx,&vy)==5);
+    assert(!AtlasBehavior_Crop(ATLAS_BEDS,8,10,&vx,&vy));
+    assert(!AtlasBehavior_Crop(ATLAS_BEDS,0,17,&vx,&vy));
+    submerged=TRUE;assert(!AtlasBehavior_Crop(ATLAS_BEDS,0,10,&vx,&vy));submerged=FALSE;
+    assert(AtlasOrchard_Pick(&sOrchard,-1,10,TRUE));
+    assert(!AtlasBehavior_Crop(ATLAS_BEDS,0,10,&vx,&vy));
+    Grow(299);assert(AtlasBehavior_Crop(0,0,10,&vx,&vy)==1);
+    Grow(1);assert(AtlasBehavior_Crop(0,0,10,&vx,&vy)==2);
+    Grow(299);assert(AtlasBehavior_Crop(0,0,10,&vx,&vy)==2);
+    Grow(1);assert(!AtlasBehavior_Crop(0,0,10,&vx,&vy)); // focal, not duplicate
+    sForage.active=0;
+    assert(AtlasBehavior_Crop(0,0,10,&vx,&vy)==3);
+    assert(AtlasOrchard_Stock(&sOrchard,-1,10)==1);
+    assert(AtlasOrchard_Pick(&sOrchard,-1,10,FALSE) && !AtlasOrchard_Stock(&sOrchard,-1,10));
+    AtlasBehavior_ResetFarm();memset(&sForage,0,sizeof(sForage));
+    assert(!AtlasBehavior_Crop(0,0,10,&vx,&vy));
     AppetiteEquivalence();
     LayerEcology();
     struct AtlasTrack *t=Resident(8,10);

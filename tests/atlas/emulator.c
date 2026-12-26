@@ -1753,9 +1753,9 @@ struct LayerView
 };
 static uint32_t layerRoam,layerAttached,layerBreath,layerFault,layerMap,layerUpdating,layerCamera;
 static unsigned incompleteSince,incompleteMax,incompleteEvents;
-// The legacy underwater tour monitors every frame and can otherwise sample
+// Underwater travel and meals monitor every frame and can otherwise sample
 // successive distinct publications at the same phase of display refresh.
-// Use CPU stepping solely for that tour, without changing keys or ARM RAM.
+// Observe completed publications only; never change keys or ARM RAM.
 static bool8 coherentUnderwaterTour;
 static uint32_t layerBedVisibility;
 static unsigned layerStepEvents,layerStepDisplayFrames,layerStepMaxFrames;
@@ -2115,6 +2115,25 @@ static void observeMeal(void)
                     visibleMeals++;
                     printf("NATIVE MEAL species=%u generation=%u birth=%u,%d stock=%u hunger=%u->%u\n",key.species,now.resident[j].generation,key.x,(int32_t)key.y,stock,previousMeal.resident[prior].hunger,now.resident[j].hunger);
                     mealSlot=i;mealX=now.food[i].x;mealY=now.food[i].y;
+                    if(getenv("ATLAS_FOOD_RECEIPTS"))
+                    {
+                        unsigned matches=0;
+                        for(unsigned j=0;j<64;j++)
+                        {
+                            uint32_t sprite=spritesAddr+0x44*j;
+                            if(!(core->busRead8(core,sprite+0x3e)&1)
+                               || core->busRead32(core,sprite+0x1c)!=(symbol("SpriteCB_AtlasFood")|1))continue;
+                            unsigned code=core->busRead16(core,sprite+0x2e),slot=code&255,kind=code>>8;
+                            uint32_t sourceX=core->busRead16(core,sprite+0x36)|((uint32_t)core->busRead16(core,sprite+0x38)<<16);
+                            uint32_t sourceY=core->busRead16(core,sprite+0x3a)|((uint32_t)core->busRead16(core,sprite+0x3c)<<16);
+                            if(slot<3 && (now.layer.mask&(1u<<slot)) && layerEqual(now.layer.native[slot],key)
+                              && core->busRead32(core,sprite+0x30)==now.layer.generation[slot]
+                              && sourceX==mealX && sourceY==mealY
+                              && (mealMode==0 ? kind==3 : mealMode==2 ? kind==0 : kind==1||kind==2))matches++;
+                        }
+                        assert(matches==1);
+                        printf("PASS ordinary meal and OBJ receipt share exact life, layer, source and resource kind\n");
+                    }
                     shot(mealMode==1?"build/atlas-emulator/land-food-visible.ppm":mealMode==2?"build/atlas-emulator/berry-visible.ppm":"build/atlas-emulator/water-food-visible.ppm");
                 }
                 else if(!now.resident[j].live && !previousMeal.resident[prior].live)
@@ -2129,10 +2148,15 @@ static void observeMeal(void)
 }
 static void mealFrames(unsigned key,unsigned count)
 {
-    for(unsigned i=0;i<count;i++){frames(key,1);observeMeal();}
+    unsigned stop=elapsedFrames+count;
+    while(elapsedFrames<stop){frames(key,1);observeMeal();}
+
 }
 static int waterFoodTour(void)
 {
+    // Use the same bounded, read-only publication barrier as the dive
+    // tour: a true full-layer redraw is not an ordinary five-frame stall.
+    coherentUnderwaterTour=TRUE;layerBedVisibility=symbol("sBedVisible");
     layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");
     layerFault=symbol("sLayerFault");layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
     mealStock=symbol("sWaterFood");mealOrchard=symbol("sOrchard");
@@ -3083,8 +3107,10 @@ static unsigned wildlifeExposureKeys(unsigned t,struct ActorView v,unsigned miss
     return (dy>0?128:64)|2;
 }
 
+#include "emulator_food_story.inc"
 static void wildlifeTour(int large)
 {
+    if(!large && getenv("ATLAS_FOOD_STORY")) {foodStoryWatch(!strcmp(getenv("ATLAS_FOOD_STORY"),"wetland"));return;}
     if (!large && getenv("ATLAS_TERRITORY_FIXTURE")) { territoryFixture(); return; }
     if (!large && getenv("ATLAS_TERRITORY_SURVEY")) { territorySurvey(); return; }
     if (!large && getenv("ATLAS_PERCEPTION_TOUR")) { perceptionTour(); return; }

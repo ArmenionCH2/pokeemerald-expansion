@@ -7,7 +7,7 @@ struct AtlasBerryBed
 {
     s32 x, y;
     u16 remaining;
-    bool8 tended;
+    bool8 tended, wildRipe; // visual only; uses previous padding, never reserves a bed
 };
 
 struct AtlasOrchard

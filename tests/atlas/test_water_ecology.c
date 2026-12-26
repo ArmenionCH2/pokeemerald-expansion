@@ -104,6 +104,7 @@ int main(void)
     sForage.actor[0].appetite=900;
     assert(!WaterForage(&sWild.brains[0],&gObjectEvents[1],15,15,25,25));
     assert(sForage.actor[0].appetite==900&&Remaining()==600);
+    assert(foodCues[ATLAS_CUE_AQUATIC] && !foodCues[ATLAS_CUE_LEAF] && !foodCues[ATLAS_CUE_BERRY]);
     ExpansionMeals();
     puts("PASS visible/detached water meals share stock; wrong layer, species, inaccessible depth, live remote and exact recovery guarded");
     return 0;

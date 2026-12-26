@@ -1178,3 +1178,89 @@ native base coordinates, step age and body offsets. Use `ATLAS_ARENA_FRAMES`
 for the unaltered 240×160 framebuffer. Set `ATLAS_DODGE_CORRIDOR=1` on
 `tactics-controlled` or `thunder-shock-controlled --field-mirror` for the
 negative geometry control. Keep combat outcomes separate from HP fixtures.
+
+### Readable environmental food: a cause visible in the field
+
+The previous native wetland survey found two Psyduck fighting over an
+ordinary-looking flower. Their fight was real; its cause was largely invisible.
+The field now shows ripe berries on the **one already discovered and stocked**
+patch. Its branches dip during the feeding wait or rustle when a second claimant
+contests it. Fruit sits to one side at foot level, so tall grass and the claimant
+do not cover it. A withdrawal can leave one faint scuff, but only after a
+native outward step, not on a threat or a failed attempt to move. Quiet
+individuals can still walk away, eat, or ignore others. This does not add a
+battle trigger, resource, new relation, or input for the trainer.
+
+Only a **successful, live** resource transaction sends a little morsel from the
+environmental site to that individual's mouth. The existing terrestrial
+leaf/litter, underwater forage and berry transactions have distinct cues, but
+never eat another Pokémon. Stems, buds and ripe berries sit in the world at the
+actual bed through recovery; the presence of decorative fruit neither changes
+stock nor reserves a site. Detached simulation can still change stock but
+does not conjure a visible eater. The visuals are session-only. At most two
+ordinary bed sprites, one discovery patch and two short-lived meal/scuff objects
+can coexist; they reuse the existing palette, leave at least eight sprite slots
+free on admission and can be omitted under pressure. The food transaction and
+native collision/movement do not depend on a successful sprite allocation.
+
+**Measured on the same soundtrack-free mGBA build configuration as
+`ee1e3f57`:**
+
+- Wetland seed 1704718496, ordinary GEO menu site 15 plus identical keypad
+  route on both builds. The same two Psyduck contested the same berry at
+  (40074952, 1489493), with no trainer input at onset: parent frame 9314,
+  now 9318. A grounded withdrawal scuff was visible at 9527. Slot 1,
+  generation 9 harvested that site in both runs. On the new run the trainer
+  had walked too far away to see that particular finish, so the meal close-up
+  is a separate natural observation, not an invented shot of the winner.
+  Rendering changes can alter the exact subsequent timing; this was one
+  naturally recurring event, not an encounter-frequency benchmark.
+- River seed 2928217779: the same opening Sobble (slot 1, generation 2)
+  ate at frame 58 while the player stood still. Both runs recorded appetite
+  1200→0 and a 600-tick depleted bed, with no fight. Saving, resetting and
+  choosing Continue restored the exact seed, position, visible terrain and
+  flash discovery state in 21.732 emulated seconds.
+- In a separate wetland watch, stay still after the already witnessed meal at
+  (40074954, 1489495). The same bed's visible OBJ frames progress 28 (sprout,
+  570 ticks left at frame 5550) → 29 (buds, 300 left at 5670) → 30
+  (ripe, zero at 6000). This plant was tended during recovery: not all sites
+  should ripen in 450 field ticks. A host case also verified the full untended
+  600-tick cycle, stale/invalid/layer rejection and no duplicate focal plant.
+- Twenty-one sanitizer-backed host suites covered forage, terrestrial and
+  aquatic food, bonds, awareness, territory, tactical movement, state and
+  save encoding. Leak scanning was disabled under the tracer. The controlled
+  Geodude native duel separately kept its warning, windup, exact-life wound,
+  retreat and recovery; do not classify that test as a wild encounter.
+- A naturally visible Drapion terrestrial meal and Magikarp underwater meal
+  each matched the rendered pickup's exact live generation, resource kind
+  and source coordinates. Detached meals did not produce an actor pickup.
+  To require these graphics receipts on the matching ample-OBJ routes, set
+  `ATLAS_FOOD_RECEIPTS=1` in the land-food or water-food native observer.
+- Budget: EWRAM 261,232 / 262,144 (+4 bytes; 912 free), IWRAM 28,760 /
+  32,768 (unchanged), linked note-free QA ROM 15,893,636 bytes (+2,440).
+  No change to save format, actor capacity, generation version or terrain tilesets. Physical cartridge timing and every species' mouth alignment are
+  unverified. Mouth placement is an approximate sprite anchor, not a new
+  species-specific eating animation sheet; permanent ecological history is
+  still out of scope.
+
+**Reproduce:** use the repo's native wildlife launcher with a clean disposable
+save; set `ATLAS_FOOD_STORY=wetland` and `--tour wildlife --wildlife-rtc
+1744718479000`, or `ATLAS_FOOD_STORY=river` with RTC 1744718405000. Set
+`ATLAS_FOOD_FRAMES=<existing directory>` for unaltered framebuffer captures;
+`ATLAS_FOOD_LINGER=1` on the wetland route watches the one bed. Set
+`ATLAS_FOOD_CONTINUE=1` on the river route for the cold save check. The
+same observer accepts `ATLAS_FOOD_BASELINE=1` for the pre-feature parent
+without expecting new sprites. Each visual test uses real controls and
+read-only bus observations, with no actor or hunger injection.
+
+**Validation notes:** the fixed perception route on the new build had calm
+looks and withdrawals but no completed *independent non-approach* by 7,200
+frames; it saw that action at 8,103. The contract now continues the same
+natural route within a fixed 18,000-frame maximum if necessary, without
+changing the required behaviors. A second seed met the full test in its
+original window. The old water-food observer also aborted on the unmodified
+parent while sampling a long underwater layer redraw. It now uses the
+existing bounded CPU-step publication barrier from the underwater travel
+tour; both parent and candidate show the same actual Magikarp meal and
+581-frame post-ascent stock recovery. These are observer corrections, not
+shortcuts added to the game.

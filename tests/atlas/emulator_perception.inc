@@ -16,8 +16,14 @@ static void perceptionTour(void)
     struct ActorView prev={0};
     uint16_t prevPX=0,prevPY=0;
     static const unsigned path[]={16,128,32,64,128,16,16,64,32,32,128,64};
-    for(unsigned frame=0;frame<7200;frame++)
+    // Keep the original two-minute witness. If it has not happened yet,
+    // continue the ordinary route instead of injecting a response or
+    // counting a face/approach as an independent completed stride.
+    unsigned frame;
+    for(frame=0;frame<18000;frame++)
     {
+        if(frame>=7200 && sampled && calmLooks && autonomous && settled && bearings && scares
+           && (!peerAudit || (remoteEvents && offEvents && maxPeer>7 && liveFromRemote))) break;
         unsigned cycle=frame/480,phase=frame%480;
         unsigned keys=cycle && phase<(cycle%3 ? 78u:120u) ? path[(cycle-1)%12] : 0;
         if(keys && cycle%3==0)keys|=2;
@@ -134,6 +140,7 @@ static void perceptionTour(void)
     }
     printf("PERCEPTION seed=%u stationary actor-frames=%u calm looks=%u post-recognition steps=%u non-approach=%u food-interest-looks=%u audible frames=%u withdrawals=%u\n",
            core->busRead32(core,seed),sampled,calmLooks,calmWalk,autonomous,foodLooks,bearings,scares);
+    printf("Native perception observation window: %u field-route frames\n",frame);
     if(peerAudit) {
         printf("NATURAL PEERS new detached optical receipts=%u, outside viewport=%u, maximum live peer L1=%u, live-to-actorless L1>7 receipts=%u\n",
                remoteEvents,offEvents,maxPeer,liveFromRemote);

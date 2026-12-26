@@ -58,6 +58,13 @@ struct FollowerMessagePool { int unused; };
 #include "../../src/atlas_combat.c"
 u32 gAtlasWorldSeed;
 static int emote[ATLAS_ACTOR_ROSTER_CAPACITY];
+static unsigned foodCues[ATLAS_CUE_YIELD+1],lastFoodSlot;
+static s32 lastFoodX,lastFoodY;
+void AtlasFood_Show(unsigned slot,u32 generation,s32 x,s32 y,enum AtlasFoodCue cue)
+{
+    assert(cue<=ATLAS_CUE_YIELD && AtlasBehavior_Owner(slot,generation));
+    foodCues[cue]++;lastFoodX=x;lastFoodY=y;lastFoodSlot=slot;
+}
 void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood) { emote[slot] = mood + 1; }
 // Native compiled learnsets are verified separately on ARM. These stand-ins
 // keep the pure field tests independent of the full species table.
