@@ -354,6 +354,42 @@ static bool rallyTrace(const struct RallyPair *a)
     }
     return false;
 }
+/* Opt-in acoustic fixture, not evidence of a spontaneous alarm. Reuse two
+ * native-born acquaintances and their genuinely learned relationship. Change
+ * only the intermediate map word on a disposable map, then restore it. A
+ * mismatched visible word is exactly what makes a streamed ray UNKNOWN.
+ * The calling function and its audience storage are the actual ARM code. */
+static int familiarVoiceFixture(const struct RallyPair *a)
+{
+    struct ActorView v=actors();unsigned i=a->leader,j=a->follower;
+    int x=(v.x[i]+v.x[j])/2,y=(v.y[i]+v.y[j])/2;
+    assert(rallyMutual(a) && rallyDist(v.x[i],v.y[i],v.x[j],v.y[j])==2);
+    uint32_t map=core->busRead32(core,rallyMap+8),mid=map+2*(35*y+x);
+    uint16_t original=core->busRead16(core,mid);
+    unsigned heard[3]={0},optic[3]={0};
+    uint64_t cycles[3]={0};
+    for(unsigned k=0;k<3;k++)
+    {
+        if(k==1)core->busWrite16(core,mid,original^1u);
+        if(k==2)core->busWrite16(core,mid,original);
+        optic[k]=fixtureCall("AtlasStream_SightTile",(const uint32_t[]){map,x,y,0},4);
+        fixtureCall("AtlasField_CallPeers",(const uint32_t[]){i,ATLAS_CALL_ALARM,24},3);
+        cycles[k]=fixtureLastCycles;
+        uint32_t p=rallyCalls+8*i;
+        assert(core->busRead32(core,p)==a->lg && core->busRead8(core,p+6)==ATLAS_CALL_ALARM
+               && core->busRead8(core,p+7)==24);
+        heard[k]=!!(core->busRead8(core,p+4)&(1u<<j));
+    }
+    assert(core->busRead16(core,mid)==original && optic[0]>=ATLAS_OPTIC_OPEN
+           && optic[1]==ATLAS_OPTIC_UNKNOWN && optic[2]==optic[0]);
+    printf("VOICE CONTROLLED Politoed %u/gen%u -> Poliwhirl %u/gen%u, earned calm=%u/%u, "
+           "distance=2, intermediate=(%d,%d), optics=%u/%u/%u, audience=%u/%u/%u (expected 1/0/1)\n",
+           i,a->lg,j,a->fg,rallyCalm(i,j),rallyCalm(j,i),x,y,optic[0],optic[1],optic[2],heard[0],heard[1],heard[2]);
+    printf("VOICE native alarm send cycles=%llu/%llu/%llu (not whole frames)\n",
+           (unsigned long long)cycles[0],(unsigned long long)cycles[1],(unsigned long long)cycles[2]);
+    return !(heard[0] && !heard[1] && heard[2]);
+}
+
 static int rallyTour(bool fixture)
 {
     rallyNatural=!fixture;
@@ -396,6 +432,9 @@ static int rallyTour(bool fixture)
                 struct RallyPair a=rallyPair;
                 unsigned phase=core->busRead8(core,rallyBrains+84),i=a.leader,j=a.follower;
                 unsigned lt=core->busRead8(core,rallyBrains+28*i+25),ft=core->busRead8(core,rallyBrains+28*j+25);
+                if(getenv("ATLAS_VOICE_PATH_PROOF") && rallyMutual(&a) && rallyBoundary()
+                   && rallyPlace(&a,2,false,"familiar voice across one controlled stream tile"))
+                    return familiarVoiceFixture(&a);
                 if(!rallyMutual(&a) && learnInputs<16 && !(t%24)
                    && rallyPlace(&a,2,false,"observation only"))
                 {learnInputs++;}
@@ -420,7 +459,7 @@ static int rallyTour(bool fixture)
     }
     printf("RALLY %s pairs=%u max calm=%u,%u emitted=%u attention=%u voluntary cohesion=%u prepared=%u\n",
            fixture?"CONTROLLED":"PRODUCTION",rallyPairs,rallyMaxL,rallyMaxF,rallyEmitted,rallyAttention,rallyFollow,rallyPrepared);
-    if(!rallyDone())return 3;
+    if(!rallyDone() || (fixture && getenv("ATLAS_VOICE_PATH_PROOF")))return 3;
     puts("PASS native Politoed gathering call, Poliwhirl attention and independently validated voluntary following; reciprocal familiarity, no forced command");
     return 0;
 }

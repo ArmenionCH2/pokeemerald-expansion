@@ -21,6 +21,9 @@ bool AtlasSight_Clash(int dx,int dy,bool (*opaque)(int,int,void *),void *context
  * physical ray is shared, but other actors' legacy sight contracts are intact. */
 unsigned AtlasSight_Evidence(int dx,int dy,int fx,int fy,bool moving,bool concealed,
                              bool (*opaque)(int,int,void *),void *context);
+/* Short physical sounds: no facing requirement; every solid crossing uses
+ * one tile of the acoustic budget. Streaming validity belongs to the caller. */
+bool AtlasSight_LocalSound(int dx,int dy,int reach,bool (*opaque)(int,int,void *),void *context);
 /* Completed footfalls only. A wall attenuates the sound; it never makes an
  * opaque cell visually transparent. The caller retains only a bearing. */
 bool AtlasSight_Footstep(int dx,int dy,bool running,bool (*opaque)(int,int,void *),void *context);

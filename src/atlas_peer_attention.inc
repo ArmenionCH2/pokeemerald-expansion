@@ -17,15 +17,19 @@ static bool NativeStep(const struct ObjectEvent *a)
     return a->singleMovementActive && (a->currentCoords.x!=a->previousCoords.x || a->currentCoords.y!=a->previousCoords.y);
 }
 
+static bool LocalSound(int x,int y,int dx,int dy,int reach)
+{
+    if (Distance(dx,dy)>reach) return FALSE;
+    struct PeerObserver o={x,y,0,AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE,0};
+    // An unloaded tile is absence of evidence, not a known wall that sound
+    // can cross. Check the origin separately: the ray starts after it.
+    if (AtlasStream_SightTile(gBackupMapLayout.map,x,y,o.layer==ATLAS_LAYER_UNDERWATER)==ATLAS_OPTIC_UNKNOWN) return FALSE;
+    return (!dx && !dy) || (AtlasSight_LocalSound(dx,dy,reach,PeerOpaque,&o) && !o.unknown);
+}
+
 static bool HearNativeStep(const struct ObjectEvent *a,int dx,int dy,bool running)
 {
-    unsigned reach=running?5:2;
-    if (!Distance(dx,dy) || (unsigned)Distance(dx,dy)>reach) return FALSE;
-    struct PeerObserver o={a->currentCoords.x,a->currentCoords.y,0,
-                           AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE,0};
-    // Unknown space isn't a known wall with a small muffling cost.
-    if (AtlasStream_SightTile(gBackupMapLayout.map,o.x,o.y,o.layer==ATLAS_LAYER_UNDERWATER)==ATLAS_OPTIC_UNKNOWN) return FALSE;
-    return AtlasSight_Footstep(dx,dy,running,PeerOpaque,&o) && !o.unknown;
+    return (dx || dy) && LocalSound(a->currentCoords.x,a->currentCoords.y,dx,dy,running?5:2);
 }
 
 // 1 = visible display; 2 = actual warning or short impact window that carries

@@ -195,3 +195,58 @@ Next meaningful proof: observe a natural blocked escape without arranging
 the terrain or encounter, and trace longer-term crowd dispersal versus
 return to routine after an alert. Multi-step navigation and hardware
 frame pacing are not established here.
+
+## Familiar voices need an audible path
+
+A Pokémon that knows a caller can hear it behind its back. It should not
+receive a food or alarm signal across a gap the field hasn't loaded, or
+through solid cover at the outer limit of hearing. Previously the normal
+voice audience checked only familiarity and a five-tile Manhattan radius.
+
+Familiar broadcasts now use the existing footstep sound rule: no facing
+cone, at most five tiles, each touched solid cell costs an extra tile,
+and an unknown origin, crossing or destination disqualifies the path.
+Nearby sound can still cross some cover. Recognition, priority, expiry,
+one-shot delivery and the listener's own decision are unchanged. Rival
+warnings and gathering calls keep their additional eligibility rules;
+aquatic special calls still require continuous water. Ordinary calls take
+their audience at emission: opening a path later does not replay a missed call.
+This does not give listeners the caller's private target or summon new actors.
+
+- **Sanitized host field adapter:** five ordinary call kinds × six
+  distances × four listener facings × five terrain cases = 600.
+  Before: 500 audiences, including 300 across unknown terrain and 20
+  beyond the sound budget through a solid cell. After: all 180 expected
+  positives and all 420 negatives correct. The numbers are scenario
+  comparisons, not 320 distinct bugs. Reproduction:
+  `python3 dev_scripts/test_atlas.py --case context_reactions`.
+- **Controlled mGBA:** use `ATLAS_VOICE_PATH_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --tour rally-fixture`.
+  A temporary habitat fixture supplies native Politoed and Poliwhirl;
+  both learn recognition normally (10/10). The harness positions them
+  two tiles apart and invokes the actual ARM alarm path three times,
+  changing/restoring only the intervening map word. Verified terrain
+  readings were open → unknown → open. The old audience bit was
+  **1 → 1 → 1**; the repaired result was **1 → 0 → 1**.
+  This establishes native message eligibility, not a spontaneous
+  occurrence of a terrain-streaming race in ordinary gameplay.
+  The three native alarm sends took 3,828 / 3,846 / 3,828 emulator CPU
+  cycles on the exact parent and 5,991 / 5,894 / 5,991 on the fix.
+  At that two-tile spacing the added cost was 2,048–2,163 cycles per
+  broadcast (under 0.8% of one display frame), not a per-frame cost or a
+  worst-case bound.
+- **Ordinary mGBA field route:** `--tour perception`, seed 2928217779,
+  7,560 frames. Before and after: 20 calm looks, five independent steps
+  after recognition and seven withdrawals. The normal rally fixture also
+  retained the listener's stationary turn and independent following. A
+  separate ordinary land route produced one visible meal and five
+  detached meals; the integrated Field Study route recognized a wild
+  Yanma, preserved caught state and cold-continued in 21.732 s.
+- **Private silent ARM build on parent `f1ac9f91`:** EWRAM 261,232 /
+  262,144 B; IWRAM 28,840 / 32,768 B; linked ROM 15,899,740 /
+  33,554,432 B (+496 B ROM, unchanged static RAM). This is not the
+  soundtrack release size or a hardware timing result.
+
+Scope: this fixes native familiar calls, not worldwide broadcasting.
+Next useful test: in ordinary field play, follow a caller that moves
+between sending a warning and a listener acting on it. The pending
+event preserves eligibility but is not a stored historical bearing.

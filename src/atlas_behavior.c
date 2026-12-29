@@ -362,6 +362,7 @@ static const struct AtlasSocialFrame *SocialFrame(void)
     return &sFrame;
 }
 
+static bool LocalSound(int x,int y,int dx,int dy,int reach);
 static bool RivalryFishBlocked(int dx,int dy,void *context);
 static bool RallyPeer(unsigned speaker,unsigned listener,struct ObjectEvent *from,
                       struct ObjectEvent *to,bool emitting);
@@ -383,9 +384,9 @@ static bool RivalWarningPeer(unsigned speaker,unsigned listener,struct ObjectEve
      || !AtlasDuel_Health(a).hp || AtlasDuel_Health(b).hp<=ATLAS_FIELD_INJURY
      || !AtlasField_Habitable(from,from->currentCoords.x,from->currentCoords.y)
      || !AtlasField_Habitable(to,to->currentCoords.x,to->currentCoords.y)) return FALSE;
-    // Acoustic calls do not require facing. Aquatic warnings still need a
-    // continuous loaded water ray; two separated pools are not one medium.
-    // Land calls can carry around cover, just as existing acoustic alarms do.
+    // Aquatic voices also need a continuous water path: two separated
+    // pools are not one medium. Neither recipient has to be looking.
+    if (!LocalSound(from->currentCoords.x,from->currentCoords.y,dx,dy,5)) return FALSE;
     u8 dir=Toward(dx,dy);
     return !fish || AtlasSight_Visible(dx,dy,sX[dir],sY[dir],RivalryFishBlocked,from);
 }
@@ -413,6 +414,14 @@ void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration)
     if (i >= ATLAS_ACTOR_ROSTER_CAPACITY || !frame->actors[i].generation || kind==ATLAS_CALL_RIVAL || kind==ATLAS_CALL_RALLY) return;
     u32 audience[ATLAS_ACTOR_ROSTER_CAPACITY];
     AtlasSocial_Audience(frame,i,&sRelations,audience);
+    // Familiarity says who could recognize a voice, not who heard it.
+    // Freeze membership at emission: arriving after the call cannot reveal it.
+    const struct AtlasSocialActor *speaker=&frame->actors[i];
+    for (unsigned j=0;j<ATLAS_ACTOR_ROSTER_CAPACITY;j++)
+    {
+        if (audience[j] && !LocalSound(speaker->x,speaker->y,frame->actors[j].x-speaker->x,
+                                      frame->actors[j].y-speaker->y,5)) audience[j]=0;
+    }
     AtlasCalls_Send(&sCalls,AtlasField_Voice(i),kind,duration,audience);
 }
 

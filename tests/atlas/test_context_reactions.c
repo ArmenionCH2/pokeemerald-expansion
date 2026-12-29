@@ -78,6 +78,43 @@ static void Senses(void)
     }
 }
 
+// A familiar call may reach a listener who is facing away. Distance is a
+// maximum, not a substitute for the availability of the intervening terrain.
+static void VoiceAcoustics(void)
+{
+    unsigned mismatch[5]={0},cases=0,positive=0;
+    for (int kind=ATLAS_CALL_ALARM;kind<=ATLAS_CALL_FOOD;kind++)
+    for (int dist=1;dist<=6;dist++)
+    for (int face=DIR_SOUTH;face<=DIR_EAST;face++)
+    for (int terrain=0;terrain<5;terrain++)
+    {
+        Reset(); Actor(0,12,12,DIR_WEST); Actor(1,12+dist,12,face);
+        AtlasRelations_Write(&sRelations,1,0)->calm=FAMILIAR;
+        enum {OPEN, WALL, UNKNOWN_MIDDLE, UNKNOWN_CALLER, UNKNOWN_LISTENER};
+        opticOverride=terrain==OPEN?ATLAS_OPTIC_OPEN:terrain==WALL?ATLAS_OPTIC_SOLID:ATLAS_OPTIC_UNKNOWN;
+        opticOverrideX=terrain==UNKNOWN_CALLER?12:terrain==UNKNOWN_LISTENER?12+dist:12+(dist+1)/2;
+        opticOverrideY=12;
+        AtlasField_CallPeers(0,kind,24);
+        bool reached=AtlasCalls_Peek(&sCalls,AtlasField_Voice(0),AtlasField_Voice(1),kind)!=0;
+        bool expected=dist<=5 && (terrain==OPEN || (terrain==WALL && dist<5));
+        if (reached!=expected) mismatch[terrain]++;
+        positive+=reached; cases++;
+    }
+    fprintf(stderr,"Voice emission: %u cases, %u audible; mismatches open=%u wall=%u unknown-middle=%u unknown-caller=%u unknown-listener=%u\n",
+            cases,positive,mismatch[0],mismatch[1],mismatch[2],mismatch[3],mismatch[4]);
+    assert(cases==600 && positive==180 && !(mismatch[0]+mismatch[1]+mismatch[2]+mismatch[3]+mismatch[4]));
+    // Fixing the terrain after emission cannot resurrect an unheard prior
+    // event. A *new* call can then be heard even when the listener faces away.
+    Reset(); Actor(0,12,12,DIR_WEST); Actor(1,16,12,DIR_EAST);
+    AtlasRelations_Write(&sRelations,1,0)->calm=FAMILIAR;
+    opticOverrideX=14; opticOverrideY=12; opticOverride=ATLAS_OPTIC_UNKNOWN;
+    AtlasField_CallPeers(0,ATLAS_CALL_ALARM,24);
+    opticOverride=ATLAS_OPTIC_OPEN;
+    assert(!HearAlarm(1,&gObjectEvents[2]));
+    AtlasField_CallPeers(0,ATLAS_CALL_ALARM,24);
+    assert(HearAlarm(1,&gObjectEvents[2]) && !HearAlarm(1,&gObjectEvents[2]));
+}
+
 static void Affiliation(void)
 {
     const unsigned health[]={0,1,12},range[]={2,4,5};
@@ -148,6 +185,6 @@ static void Recovery(bool8 moving)
 
 int main(void)
 {
-    Senses(); Affiliation(); Recovery(FALSE); Recovery(TRUE);
+    Senses(); VoiceAcoustics(); Affiliation(); Recovery(FALSE); Recovery(TRUE);
     puts("PASS: 2,496 stationary sight comparisons; real movement/distress, streamed path/source/origin, 324 social contexts, earned memory and 20-second detached recovery controls.");
 }

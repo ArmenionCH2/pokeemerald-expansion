@@ -86,16 +86,20 @@ static bool TooQuiet(int x,int y,void *state)
     return m->opaque(x,y,m->context) && --m->spare<0;
 }
 
-bool AtlasSight_Footstep(int dx,int dy,bool running,bool (*opaque)(int,int,void *),void *context)
+bool AtlasSight_LocalSound(int dx,int dy,int reach,bool (*opaque)(int,int,void *),void *context)
 {
-    int reach=running?5:2;
-    if (!opaque || dx < -reach || dx > reach || dy < -reach || dy > reach) return false;
+    if (!opaque || reach<1 || reach>5 || dx < -reach || dx > reach || dy < -reach || dy > reach) return false;
     int x=dx<0?-dx:dx,y=dy<0?-dy:dy;
     if (!(x|y) || x+y>reach) return false;
     struct Muffle m={opaque,context,reach-x-y};
     /* Sound has no facing cone. Reuse the bounded supercover traversal,
      * each crossing of solid cover consuming one tile of audible range. */
-    return AtlasSight_Visible(dx,dy,dx<0?-1:dx>0,dx?0:(dy<0?-1:1),TooQuiet,&m);
+    return Ray(dx,dy,TooQuiet,&m);
+}
+
+bool AtlasSight_Footstep(int dx,int dy,bool running,bool (*opaque)(int,int,void *),void *context)
+{
+    return AtlasSight_LocalSound(dx,dy,running?5:2,opaque,context);
 }
 
 bool AtlasSight_Clash(int dx,int dy,bool (*opaque)(int,int,void *),void *context)
