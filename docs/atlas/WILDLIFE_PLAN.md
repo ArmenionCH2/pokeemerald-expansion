@@ -1287,6 +1287,63 @@ used 261,240 B EWRAM and 28,840 B IWRAM on both builds; ROM
 15,900,740 → 15,900,876 B (+136). No additional OBJ tile lease, palette,
 move, or save field.
 
+### Compact grounded stance: Torkoal
+
+A slow, compact shell-supported body should transfer weight rather than
+glide uniformly. The natural 0.5 m, 80.4 kg, base-speed-20 Torkoal was the
+first suitable ordinary native desert witness after exploratory foothill and
+mountain visits produced no qualifying heavy body. This is a **native
+presentation interpolation**, not a new behavior or a movement-speed
+buff/debuff. The reviewed compact-shell stance combines the actual creature
+height, mass and base speed with its native FOOT tracks. Floating bodies,
+water residents and other unreviewed shapes do not inherit it just because
+they weigh a lot.
+
+An owned, accepted normal dry-land stride has two small support transfers.
+The same native 16 updates reserve the same destination, reach the same
+eight-pixel midpoint and land at the same sixteen-pixel endpoint. Only
+intermediate base-pixel positions differ. Foot cels, terrain effects, turns,
+collision, held movement, fast movement, combat and dodge keep their
+existing native owners and timing. No vertical bounce, new artwork, graphics
+allocation, save data or new AI logic.
+
+**Native evidence:** ordinary GEO-assisted desert visit, Gen54 seed
+1571784640 (fixed test RTC 1744718435000). The GEO menu merely finds the
+environment; the test then walks using ordinary D-pad input and follows
+the naturally born Torkoal, never inserting a species or writing an actor.
+On the matched 431af surface-food parent and candidate, 1,685 visible
+observations yield 491 compared one-update steps. The parent's native deltas
+are 0/491/0 zero/one/two pixels; the weighted stride yields 95/220/176.
+Actual enabled hardware OBJ positions, under camera-stable comparisons,
+are 5/467/4 → 91/215/169. Both observed 44 starts, 44 midpoints, 43 landings
+and 612 unprofiled native movement samples. The 3,600-frame logical
+fingerprint agrees, excluding only the deliberately varied intermediate
+pixel coordinates and selected score.
+
+The separately labelled held control issues a normal native script movement
+to the naturally encountered animal after checking its actual collision lane.
+It observes all sixteen aged samples with the original normal step score.
+This is not an ordinary gameplay result. The normal surface swimmers,
+previous Yanma hover, close-combat footwork, and ordinary Field Study save
+and cold Continue remain valid. The short actual native-rate video shows a
+subtle plant and shell transfer, not a different AI or faster creature.
+No physical hardware or all-heavy-body claim.
+
+Replay after building:
+- `ATLAS_HEAVY_STRIDE_PROOF=verify python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1744718435000`
+- Use `ATLAS_HEAVY_STRIDE_PROOF=observe` on the parent for uniform-step
+  controls and `ATLAS_HEAVY_STRIDE_PROOF=held` for the labelled native control.
+- Host: `python3 dev_scripts/test_atlas.py --case ground_stride` plus the
+  normal gait, graphics ownership, behavior and swim cases.
+- Optional `ATLAS_HEAVY_CAPTURE` is an existing writable output directory
+  for the raw matched viewing segment (120 native displays). No audio.
+
+Exact final integrated parent/candidate mechanical fingerprint: frames=3600 hash=5097327a.
+Final native samples: visible=1685 pairs=491 native zero/one/two=0/491/0 displayed=5/467/4 start=44 mid=44 end=43 unprofiled controls=612 rebases=0 / visible=1685 pairs=491 native zero/one/two=95/220/176 displayed=91/215/169 start=44 mid=44 end=43 unprofiled controls=612 rebases=0.
+The initial 431af matched links used 261,240 B EWRAM / 28,840 B IWRAM on
+both builds; ROM 15,901,964 → 15,902,740 B (+776). Final integration
+261292 B EWRAM, 28840 B IWRAM, 15904412 B ROM (parent c1a29eb: same EWRAM/IWRAM, 15,903,636 B ROM; +776 B). No additional static RAM, OBJ tiles or palettes.
+
 ### Readable reactive dodge: load, push, plant
 
 An emergency evasion used to look like ordinary circling: a healthy agile

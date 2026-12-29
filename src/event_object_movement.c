@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_species_pose.h"
 #include "atlas_dodge_motion.h"
+#include "atlas_ground_stride.h"
 #include "atlas_ford.h"
 #include "atlas_swim.h"
 #include "atlas_mount.h"
@@ -92,6 +93,7 @@ enum {
     MOVE_SPEED_ATLAS_SWIM_FAST,
 };
 STATIC_ASSERT(MOVE_SPEED_ATLAS_SWIM_FAST + 1 == ATLAS_DODGE_WEIGHTED, AtlasStepSchedulesOverlap);
+STATIC_ASSERT(ATLAS_DODGE_QUICK + 1 == ATLAS_GROUND_WEIGHTED_WALK, AtlasWeightedWalkScheduleOverlap);
 
 enum {
     JUMP_DISTANCE_IN_PLACE,
@@ -7314,6 +7316,8 @@ static void InitMovementNormal(struct ObjectEvent *objectEvent, struct Sprite *s
         && AtlasSwim_RequiresStroke(objectEvent->previousCoords.x, objectEvent->previousCoords.y)
         && AtlasSwim_RequiresStroke(objectEvent->currentCoords.x, objectEvent->currentCoords.y))
         sprite->data[4] = speed == MOVE_SPEED_NORMAL ? MOVE_SPEED_ATLAS_SWIM : MOVE_SPEED_ATLAS_SWIM_FAST;
+    else if (speed == MOVE_SPEED_NORMAL && AtlasSpeciesPose_WeightedWalk(objectEvent))
+        sprite->data[4] = ATLAS_GROUND_WEIGHTED_WALK;
     SetStepAnimHandleAlternation(objectEvent, sprite, functions[speed](objectEvent->facingDirection));
 }
 
@@ -10993,6 +10997,7 @@ static const s16 sStepTimes[] = {
     [MOVE_SPEED_ATLAS_SWIM_FAST] = ARRAY_COUNT(sFastSwimSteps),
     [ATLAS_DODGE_WEIGHTED] = 16,
     [ATLAS_DODGE_QUICK] = 8,
+    [ATLAS_GROUND_WEIGHTED_WALK] = ATLAS_GROUND_WEIGHTED_TICKS,
 };
 
 static bool8 NpcTakeStep(struct Sprite *sprite)
@@ -11000,9 +11005,11 @@ static bool8 NpcTakeStep(struct Sprite *sprite)
     if (sprite->sTimer >= sStepTimes[sprite->sSpeed])
         return FALSE;
 
-    if (sprite->sSpeed == ATLAS_DODGE_QUICK || sprite->sSpeed == ATLAS_DODGE_WEIGHTED)
+    if (sprite->sSpeed == ATLAS_DODGE_QUICK || sprite->sSpeed == ATLAS_DODGE_WEIGHTED
+     || sprite->sSpeed == ATLAS_GROUND_WEIGHTED_WALK)
     {
-        int distance = AtlasDodge_Pixels(sprite->sSpeed, sprite->sTimer);
+        int distance = sprite->sSpeed == ATLAS_GROUND_WEIGHTED_WALK
+            ? AtlasGroundStride_Pixels(sprite->sTimer) : AtlasDodge_Pixels(sprite->sSpeed, sprite->sTimer);
         sprite->x += distance * sDirectionToVectors[sprite->sDirection].x;
         sprite->y += distance * sDirectionToVectors[sprite->sDirection].y;
     }

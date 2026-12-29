@@ -9,6 +9,9 @@
 #include "atlas_field_internal.h"
 #include "atlas_combat_motion.h"
 #include "atlas_gait_score.h"
+#include "atlas_ground_stride.h"
+#include "event_object_movement.h"
+#include "pokemon.h"
 #include "atlas_dodge_motion.h"
 #include "constants/event_objects.h"
 #include "constants/event_object_movement.h"
@@ -146,6 +149,38 @@ static void UpdateRestingBody(struct ObjectEvent *a, struct Sprite *s, unsigned 
             a->currentCoords.x,a->currentCoords.y,r->slots[slot].key.layer))
         return;
     s->oam.tileNum = next;
+}
+
+/* A shell supported by short legs is a reviewed stance property, not a
+ * generic speed penalty for Rock/Steel types, flying bodies or all mass.
+ * More body profiles can opt in after their native locomotion is reviewed. */
+static enum AtlasGroundStanceBody GroundStanceBody(u16 graphicsId)
+{
+    return graphicsId == (OBJ_EVENT_MON | SPECIES_TORKOAL)
+        ? ATLAS_STANCE_COMPACT_SHELL : ATLAS_STANCE_UNREVIEWED;
+}
+
+bool8 AtlasSpeciesPose_WeightedWalk(struct ObjectEvent *a)
+{
+    unsigned slot = a->localId-100;
+    if (slot >= ATLAS_ACTOR_ROSTER_CAPACITY || a->isPlayer || a->frozen
+     || a->heldMovementActive || !a->singleMovementActive || a->inanimate
+     || a->directionOverwrite || GroundStanceBody(a->graphicsId)==ATLAS_STANCE_UNREVIEWED)
+        return FALSE;
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if (!r || AtlasField_Bound(&r->slots[slot]) != a
+     || r->slots[slot].key.layer != ATLAS_LAYER_SURFACE || AtlasField_Encounter(slot))
+        return FALSE;
+    unsigned species=r->slots[slot].key.species;
+    if (a->graphicsId != (OBJ_EVENT_MON | species) || AtlasAquatic_Species(species)
+     || Distance(a->currentCoords.x-a->previousCoords.x,a->currentCoords.y-a->previousCoords.y)!=1
+     || !AtlasField_Dry(a->previousCoords.x,a->previousCoords.y)
+     || !AtlasField_Dry(a->currentCoords.x,a->currentCoords.y))
+        return FALSE;
+    const struct ObjectEventGraphicsInfo *info=GetObjectEventGraphicsInfo(a->graphicsId);
+    return info && AtlasGroundStride_Reviewed(GroundStanceBody(a->graphicsId),
+        GetSpeciesWeight(species),GetSpeciesHeight(species),GetSpeciesBaseSpeed(species),
+        info->tracks==TRACKS_FOOT);
 }
 
 void AtlasSpeciesPose_Update(struct ObjectEvent *a, struct Sprite *s)
