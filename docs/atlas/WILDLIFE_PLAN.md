@@ -1160,6 +1160,64 @@ differed on 14 isolated single-frame samples. Both ran 51 independent
 offscreen steps; the old tour's raw native-return counter (43 vs 33) should
 not be read as a ground-truth count of distinct returning individuals.
 
+### Water-treading fin motions: Goldeen and Magikarp
+
+Swimming wildlife already makes contact ripples: the original ordinary
+aquatic route found existing native ripple sprites near all 20 inspected
+step completions. All 1,447 eligible reflection readings had water-valued
+current and previous cells below the actor. No second wake or reflection system was needed. What was missing
+was the body itself: the finned fish held exactly one image throughout a
+stationary interval, even when conscious and free.
+
+The two reviewed ray-finned swimmer sheets contain visibly different
+fin/tail positions in each native orientation. Their settled bodies now
+select these existing poses in a brief stroke then longer hold (10 ticks
+of a 32-tick cycle, rather than the hovering insect's alternating
+eight-tick beat). A fresh FACE uses its own native refresh clock.
+This is a separate morphology motion kind in the existing presenter,
+not a whole-Water-type animation, a new 32×32 sheet, a step-speed change,
+or a new water effect. Buizel and Araquanid remain in their own poses.
+The current owned layer and actual published water habitat must be valid.
+Held/frozen, fainted, actively engaged and unreviewed sprites do not receive
+a new fin pose.
+
+**Matched ordinary native evidence:** same fixed RTC 1744718435000, generation
+54, seed 1571784640. No NPC insertion, HP editing or terrain substitutions.
+
+| Route / subject | Existing fin changes / settled comparisons | Candidate |
+| --- | ---: | ---: |
+| Surface Goldeen | 0 / 145 | 10 / 145 |
+| Surface Magikarp | 0 / 221 | 14 / 221 |
+| Surface Buizel (control) | 0 / 131 | 0 / 131 |
+| Surface Araquanid (control) | 0 / 563 | 0 / 563 |
+| Submerged Goldeen | 0 / 502 | 33 / 504 |
+| Submerged Magikarp | 0 / 817 | 59 / 820 |
+
+Surface fingerprints over 2,400 emulated frames match on live slots,
+generations, native movement state, facing, step age/speed and base/offset
+pixel coordinates. The ordinary underwater route also passed same-life
+movement of Magikarp, surface/redive identity checks and safe ascent. The underwater
+observer consumed three additional samples, so underwater frame timing
+is **not** claimed bit-identical. No physical GBA test or entire-roster
+motion claim.
+
+Reproduce after building: run
+`ATLAS_FINS_PROOF=verify python3 dev_scripts/test_atlas_emulator.py --tour aquatic`
+and
+`ATLAS_FINS_PROOF=verify python3 dev_scripts/test_atlas_emulator.py --tour underwater`.
+The observer uses actual hardware OBJ frames, compares unchanged same-life,
+same-cell and same-facing intervals, and requires both reviewed species to
+be witnessed. Use `ATLAS_FINS_PROOF=observe` on an older ROM for the
+comparative counts without expecting this feature. The optional observer
+also records raw visible frames for review under `build/atlas-emulator/`.
+
+Ten focused sanitizer host cases passed, previous native Yanma hover,
+controlled contact footwork, ordinary Field Study, Save/cold Continue,
+and both ordinary swimming routes passed. The matched soundless ARM links
+used 261,240 B EWRAM and 28,840 B IWRAM on both builds; ROM
+15,900,740 → 15,900,876 B (+136). No additional OBJ tile lease, palette,
+move, or save field.
+
 ### Readable reactive dodge: load, push, plant
 
 An emergency evasion used to look like ordinary circling: a healthy agile

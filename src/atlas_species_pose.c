@@ -4,6 +4,7 @@
 #include "main.h"
 #include "config/overworld.h"
 #include "atlas_species_pose.h"
+#include "atlas_aquatic.h"
 #include "atlas_actor_runtime.h"
 #include "atlas_field_internal.h"
 #include "atlas_combat_motion.h"
@@ -86,13 +87,27 @@ static enum AtlasGaitPose ActivePose(const struct ObjectEvent *a, const struct S
     return NEUTRAL;
 }
 
-/* A grounded creature can hold a foot pose; a hovering one must beat its
- * wings even when its movement controller has no step to take. Only opt
- * in a reviewed sheet: Flying type and having two walk cels do not mean
- * the body hovers. Never advance the native walk clock to fake movement. */
-static void UpdateRestingWings(struct ObjectEvent *a, struct Sprite *s, unsigned slot)
+/* A reviewed neutral-body motion is chosen from sheet morphology, not
+ * type or a generic walking-in-place rule. These two ray-finned swimmers
+ * have visible alternate fin/tail silhouettes in all three native views.
+ * Water walkers and unreviewed swimmer sheets are not given the fish beat. */
+enum AtlasRestMotion { REST_MOTION_NONE, REST_WINGS, REST_FINS };
+
+static enum AtlasRestMotion RestMotion(u16 id)
 {
-    if (!OW_GFX_COMPRESS || a->graphicsId != (OBJ_EVENT_MON | SPECIES_YANMA) || s->sheetSpan != 4
+    switch (id)
+    {
+    case OBJ_EVENT_MON | SPECIES_YANMA: return REST_WINGS;
+    case OBJ_EVENT_MON | SPECIES_GOLDEEN:
+    case OBJ_EVENT_MON | SPECIES_MAGIKARP: return REST_FINS;
+    default: return REST_MOTION_NONE;
+    }
+}
+
+static void UpdateRestingBody(struct ObjectEvent *a, struct Sprite *s, unsigned slot)
+{
+    enum AtlasRestMotion motion = RestMotion(a->graphicsId);
+    if (!OW_GFX_COMPRESS || !motion || s->sheetSpan != 4
      || s->animBeginning || s->animNum > ANIM_STD_GO_FAST_EAST
      || (!s->animPaused && s->animNum > ANIM_STD_FACE_EAST)
      || a->singleMovementActive || a->heldMovementActive
@@ -100,8 +115,8 @@ static void UpdateRestingWings(struct ObjectEvent *a, struct Sprite *s, unsigned
      || a->offScreen || s->invisible || a->facingDirection < DIR_SOUTH
      || a->facingDirection > DIR_EAST)
         return;
-    /* Packed 32x32 follower sheets reserve a leading frame. Keep the
-     * current directional pair and the native east/west flip untouched. */
+    /* Native packed follower sheet: leading frame, then one directional
+     * cel pair. Leave native mirroring and animation/movement clocks alone. */
     unsigned firstPair = a->facingDirection == DIR_SOUTH ? 0 : a->facingDirection == DIR_NORTH ? 2 : 4;
     unsigned first = s->sheetTileStart + ((1 + firstPair) << 4);
     if (s->oam.tileNum != first && s->oam.tileNum != first + 16)
@@ -109,15 +124,26 @@ static void UpdateRestingWings(struct ObjectEvent *a, struct Sprite *s, unsigned
     struct AtlasActorAdmissionRoster *r = AtlasActorRuntime_PeekRoster();
     if (!r)
         return;
-    /* An untouched native FACE repeats its neutral graphic at delay zero.
-     * Use the middle of that very clock so its refresh never snaps a wing.
-     * A paused step has no running clock, so use an offset eight-tick beat. */
     unsigned phase = gMain.vblankCounter1 + (unsigned)r->slots[slot].key.worldX;
-    bool second = s->animPaused ? (phase & 8) != 0
+    bool second;
+    if (motion == REST_WINGS)
+        second = s->animPaused ? (phase & 8) != 0
                                : s->animDelayCounter >= 4 && s->animDelayCounter < 12;
+    else
+        /* A brief fin stroke followed by a longer hold. Fresh native FACE
+         * repeats the neutral cel every 16 ticks; take its middle window.
+         * A settled swimmer uses an offset 32-tick cycle, not a wing beat. */
+        second = s->animPaused ? (phase & 31) < 10
+                               : s->animDelayCounter >= 5 && s->animDelayCounter < 10;
     unsigned next = first + (second ? 16 : 0);
     if (s->oam.tileNum == next || AtlasField_Bound(&r->slots[slot]) != a
      || AtlasField_Encounter(slot) || !AtlasDuel_Health(&r->slots[slot].key).hp)
+        return;
+    /* The stroke is a water-contact motion; prove the actual loaded habitat
+     * and layer before selecting the fin pose. Never apply it on dry land,
+     * an unpublished bed, or a native sprite belonging to another layer. */
+    if (motion == REST_FINS && !AtlasField_SurfaceLayer(r->slots[slot].key.species,
+            a->currentCoords.x,a->currentCoords.y,r->slots[slot].key.layer))
         return;
     s->oam.tileNum = next;
 }
@@ -128,7 +154,7 @@ void AtlasSpeciesPose_Update(struct ObjectEvent *a, struct Sprite *s)
     if (slot >= ATLAS_ACTOR_ROSTER_CAPACITY) return;
     if (s->usingSheet)
     {
-        UpdateRestingWings(a, s, slot);
+        UpdateRestingBody(a, s, slot);
         return;
     }
     int kind = CatalogIndex(a->graphicsId);

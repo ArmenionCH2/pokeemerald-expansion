@@ -213,6 +213,8 @@ static void shot(const char *path)
     FILE *f=fopen(path,"wb");assert(f);fprintf(f,"P6\n240 160\n255\n");
     for(unsigned i=0;i<240*160;i++) {unsigned char rgb[3]={pixels[i]&255,(pixels[i]>>8)&255,(pixels[i]>>16)&255};fwrite(rgb,1,3,f);} fclose(f);
 }
+#include "emulator_hover.inc"
+#include "emulator_fins.inc"
 static void bytes(uint32_t addr,void *out,unsigned size) {for(unsigned i=0;i<size;i++)((uint8_t*)out)[i]=core->busRead8(core,addr+i);}
 static void nativeAnimations(void)
 {
@@ -1901,7 +1903,11 @@ static void layerFrames(unsigned key,unsigned count)
     if(coherentUnderwaterTour)
     {
         unsigned limit=elapsedFrames+count;
-        while(elapsedFrames<limit){frames(key,1);observeLayers();}
+        while(elapsedFrames<limit){
+            frames(key,1);observeLayers();
+            if(getenv("ATLAS_FINS_PROOF") && !incompleteSince && core->busRead16(core,layerBreath))
+                finsObserve(elapsedFrames,1,actors());
+        }
         return;
     }
     for(unsigned t=0;t<count;t++){frames(key,1);observeLayers();}
@@ -2020,6 +2026,7 @@ static int underwaterTour(void)
     for(unsigned t=0;incompleteSince && t<6;t++)layerFrames(0,1);
     assert(!incompleteSince);
     printf("Underwater publication observer: %u CPU-step samples, %u stepped display frames total, maximum %u per receipt; %u actual redraws, maximum %u frames\n",layerStepEvents,layerStepDisplayFrames,layerStepMaxFrames,layerTransitionEvents,layerTransitionMaxFrames);
+    if(getenv("ATLAS_FINS_PROOF"))finsFinish(1);
     puts("PASS independent underwater birth, same-life movement, layer retention/redive, capped resident ownership and safe ascent");
     return 0;
 }
@@ -3056,6 +3063,7 @@ static void aquaticTour(void)
     {
         frames(t<240 ? 0 : t%480<340 ? 34 : 130,1);
         struct ActorView v=actors();
+        if(getenv("ATLAS_FINS_PROOF"))finsObserve(t,0,v);
         unsigned map=core->busRead32(core,layout+8);
         unsigned swims=core->busRead8(core,swimming);
         wet+=swims;
@@ -3090,6 +3098,7 @@ static void aquaticTour(void)
         }
     }
     printf("Swimming frames %u, aquatic observations %u, moving %u\n",wet,samples,moving);
+    if(getenv("ATLAS_FINS_PROOF"))finsFinish(0);
     assert(best<=6 && moving);
     puts("PASS native aquatic movement beside swimming player");
 }
@@ -3128,7 +3137,6 @@ static unsigned wildlifeExposureKeys(unsigned t,struct ActorView v,unsigned miss
 #include "emulator_danger.inc"
 #include "emulator_food_story.inc"
 #include "emulator_study.inc"
-#include "emulator_hover.inc"
 static void wildlifeTour(int large)
 {
     if(!large && getenv("ATLAS_STUDY_PROOF")) { studyTour(); return; }
