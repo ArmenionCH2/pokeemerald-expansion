@@ -833,6 +833,74 @@ checks. The earlier non-quiet candidate also passed broad smoke
 Both final combined native sky tours reran successfully on the exact
 quiet ROM. CI runs both tours using ordinary native game inputs.
 
+### Choosing the route, rather than always choosing a mount (Gen54)
+
+Matched real field itineraries on the silent ARM QA image of `d9dccaac`
+used separate fresh games, ordinary D-pad/A/R+A/B inputs and native
+read-only terrain/ownership observations. GEO visits are geographic
+inspection-assisted staging, not ordinary long-distance travel. The
+observer selects a route from committed terrain, rather than simulating
+a player's ability to navigate or proving a human's enjoyment.
+
+| Natural itinerary | Mode | Cardinal steps | Display frames from same departure to same endpoint |
+| --- | --- | ---: | ---: |
+| Taiga, seed 1704718496 | Dry walking detour | 6 | 176 |
+| Same single 3-cell tree | Willing Corviknight, including landing | 4 | 104 (78 in flight) |
+| Tributary, seed 2928217779 | Ordinary surface swim | 40 | 1208 |
+| Same broad river | B-assisted surface swim | 40 | 924 |
+| Same broad river | Willing Yanmega, including landing | 40 | 700 (674 in flight) |
+
+The Taiga walk starts at (18367662,7022245). A genuine held east input
+for 48 frames plus four neutral frames could not cross the solid tree;
+a one-tile north detour reached (18367666,7022245). The consenting
+Corviknight crossed all three actual blocked tree cells directly and
+landed at that same dry endpoint, preserving its distinct birth
+identity. Both cold Continues restored that endpoint in 23.875s.
+The blocked test is separate from the measured walk time.
+
+The second site starts at (11062491,4897720). The initial survey saw
+32 northward cells without reaching the opposite bank; it was a
+censored partial route, not an uncrossable river. Both ordinary and
+B-assisted swimming reached (11062491,4897680), with 36 wet commits
+and the first dry step at 38. The voluntarily boarded Yanmega
+traversed the same 40 tiles from that dry starting point without
+switching to swimming or consuming underwater air, and remained
+visible in hardware OAM throughout the actual chunk rebases. Flight
+used 45 of the existing 48-tile excursion radius at the destination.
+A safe ordinary A landing restored the rider and same resident.
+All three routes completed normal Save and cold Continue (21.230s)
+with exact position, seed, visible terrain and flash, without a
+residual mount.
+
+The flight times exclude acquiring the individual. The observed
+approach, refusals, three deliberately separated greetings, consent
+and travel to the matched departure cost 1679 display frames for
+Corviknight and 1639 for Yanmega. These are actual staging costs of
+this observer, not a minimum cost for every player. Frame times include
+single-step readiness and neutral waits; they are not sustained top
+speeds. This is a useful short-route tradeoff: existing transportation
+is not a universal upgrade, and a brief local shortcut alone does not
+justify chasing a new mount. Swimming is already a viable alternative
+over a real broad river; an already willing resident provides a
+different route and bypasses the wet environment. Do not increase speed
+or lower consent simply because the initial acquisition can dominate
+one short trip. Long-distance progression, meaningful activities along
+routes, and readable responses when a carrier must refuse a terrain
+or excursion edge remain distinct design problems.
+
+Reproduce the optional comparisons with `ATLAS_TRIP_CHOICE=walk` or
+`fly` and `python3 dev_scripts/test_atlas_emulator.py --tour transport-sky`;
+for `river-swim`, `river-fast` or `river-fly` use
+`--tour transport-sky-water`. Without these variables, the original
+native acceptance routes are unchanged. Keep each emulator run's ROM
+and SRAM sidecar independent (the wrapper creates a fresh disposable
+copy). Focused sanitized transport, mount-motion, trust, physical
+profile and terrain contracts, native asset provenance and the ARM
+observer ABI passed. This is a test/documentation-only addition:
+EWRAM 261,292 B, IWRAM 28,840 B, silent linked ROM 15,905,844 B,
+unchanged from the exact parent. No additional terrain, save data,
+assets, movement rules or physical hardware qualification.
+
 ## Local remembered spatial carrying (Gen54 transport increment)
 
 This is the first gameplay teleport adapter, not a GEO shortcut or a

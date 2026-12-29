@@ -277,6 +277,181 @@ static bool skFly(unsigned resident,unsigned sid,int gx,int gy,bool landing,unsi
     }
     return false;
 }
+/* Optional apples-to-apples surface itinerary, on an existing natural
+ * forest corridor rather than an injected obstacle. New Game plus ordinary
+ * geographic inspection is explicitly assisted staging. Native terrain
+ * reads choose directions; the actual trainer travels by ordinary keys. */
+static bool skJourneyWalk(int gx,int gy,unsigned *commits)
+{
+    unsigned moves=0;
+    for(unsigned i=0;i<64;i++){
+        mountTestWaitSettled();
+        int px,py;mountTestWorld(&px,&py);
+        if(px==gx&&py==gy){*commits=moves;return true;}
+        if(skWalk(gx,gy)){
+            int x,y;mountTestWorld(&x,&y);
+            assert(abs(huntDelta(x,px))+abs(y-py)==1);
+            assert(!core->busRead8(core,skMount+17));
+            assert(skDry(x,y,NULL));
+            printf("WALK commit %u: (%d,%d)\n",++moves,x,y);
+        }else frames(0,12);
+    }
+    return false;
+}
+/* Distinct wider natural water route. An initial 32-tile survey was
+ * still entirely wet; further real travel found the opposite bank.
+ * The fixed 40-cardinal-tile itinerary below reaches the same actual
+ * dry position via unassisted swimming or a consenting sky carrier. */
+static bool skJourneyPacedStep(int direction,int px,int py,bool strong)
+{
+    if(!strong)return mountTestRideStep(direction,px,py);
+    int x,y;mountTestWaitSettled();mountTestWorld(&x,&y);assert(x==px&&y==py);
+    for(unsigned retry=0;retry<3;retry++){
+        for(unsigned f=0;f<100;f++){
+            frames(mtDirKey[direction]|2,1);
+            if(mountTestBusy())break;
+            mountTestWorld(&x,&y);
+            if(x!=px||y!=py)break;
+        }
+        frames(0,2);mountTestWaitSettled();mountTestWorld(&x,&y);
+        if(x!=px||y!=py){
+            frames(0,2);mountTestWaitSettled();mountTestWorld(&x,&y);
+            assert(huntDelta(x,px)==mtDx[direction]&&y-py==mtDy[direction]);
+            return true;
+        }
+        frames(0,30);
+    }
+    return false;
+}
+static int skJourneyRiverSwim(bool strong)
+{
+    const int sx=skBirth.x,sy=4897720,gy=4897680;
+    unsigned n;
+    assert(skJourneyWalk(sx,sy,&n));
+    int px,py;mountTestWorld(&px,&py);
+    assert(px==sx&&py==sy&&skDry(px,py,NULL));
+    shot("build/atlas-emulator/river-south.ppm");
+    unsigned start=elapsedFrames,swims=0,firstDry=0;
+    for(unsigned i=1;i<=(unsigned)(sy-gy);i++){
+        assert(mwCell(px,py-1));
+        bool wetInput=core->busRead8(core,symbol("sSwimming"))||mwCell(px,py-1)==2;
+        assert(skJourneyPacedStep(2,px,py,strong&&wetInput));py--;
+        mountTestWorld(&px,&py);assert(px==sx&&py==sy-(int)i);
+        bool wet=core->busRead8(core,symbol("sSwimming"));
+        assert(!core->busRead16(core,layerBreath)&&!core->busRead8(core,skMount+17));
+        if(wet){swims++;if(swims==20)shot("build/atlas-emulator/river-swimming.ppm");}
+        else if(swims&&!firstDry)firstDry=i;
+        printf("River %s step %u (%d,%d) wet=%u\n",strong?"strong":"easy",i,px,py,wet);
+    }
+    assert(swims>=30&&firstDry>32&&px==sx&&py==gy);
+    assert(!core->busRead8(core,symbol("sSwimming"))&&skDry(px,py,NULL));
+    printf("PASS surface river %s: 40 native tiles, %u swimming commits, first dry step %u, %u display frames to (%d,%d)\n",strong?"strong":"easy",swims,firstDry,elapsedFrames-start,px,py);
+    shot("build/atlas-emulator/river-dry.ppm");
+    featureColdContinue(0);
+    int x,y;mountTestWorld(&x,&y);assert(x==sx&&y==gy&&!core->busRead8(core,symbol("sSwimming"))&&!core->busRead8(core,skMount+17));
+    puts("PASS natural river swim cold Continue exact opposite dry destination");
+    return 0;
+}
+static int skJourneyRiverAir(unsigned resident,unsigned sid,unsigned acquisitionStart)
+{
+    const int sx=skBirth.x,sy=4897720,gy=4897680;
+    const int ox=(int32_t)core->busRead32(core,skMount+20),oy=(int32_t)core->busRead32(core,skMount+24);
+    assert(skFly(resident,sid,sx,sy,false,40));
+    int px,py;mountTestWorld(&px,&py);assert(px==sx&&py==sy&&skDry(px,py,NULL));
+    printf("SKY river acquisition+approach %u display frames origin (%d,%d)\n",elapsedFrames-acquisitionStart,ox,oy);
+    shot("build/atlas-emulator/river-south.ppm");
+    unsigned start=elapsedFrames,moves=0,water=0;
+    while(py>gy){
+        assert(moves<40&&skAirEdge(px,py,2));
+        assert(mountTestDistance(px,py-1,ox,oy)<=48);
+        assert(mountTestRideStep(2,px,py));py--;moves++;
+        skReceipt(resident,sid,px,py);
+        unsigned e,s;assert(skCell(px,py,&e,&s));if(s&3)water++;
+        const uint32_t sp=spritesAddr+0x44*sid,r=mwRider();
+        /* Screenspace OAM must remain visible after multiple chunk rebases,
+         * not just retain matching wrapped raw native world sprite positions. */
+        for(unsigned i=0;i<2;i++){
+            uint32_t obj=i?r:sp;
+            unsigned a0=core->busRead16(core,obj),a1=core->busRead16(core,obj+2);
+            assert((a0&0x300)!=0x200&&(a0&0xff)<160&&(a1&0x1ff)<240);
+        }
+        if(moves==20)shot("build/atlas-emulator/river-overflight.ppm");
+        if(moves%10==0)printf("River sky north step %u (%d,%d) range=%u visible OAM\n",moves,px,py,mountTestDistance(px,py,ox,oy));
+    }
+    assert(px==sx&&py==gy&&moves==40&&water>=30&&skDry(px,py,NULL));
+    unsigned wait=0;
+    while(!skLandHere(px,py)&&wait++<120){frames(0,1);skReceipt(resident,sid,px,py);}
+    assert(skLandHere(px,py));
+    unsigned flight=elapsedFrames-start,range=mountTestDistance(px,py,ox,oy);
+    frames(1,2);frames(0,24);mountTestWaitSettled();
+    assert(!core->busRead8(core,skMount+17)&&!core->busRead8(core,skPin));
+    int x,y;mountTestWorld(&x,&y);assert(x==sx&&y==gy);
+    struct LayerView v;struct ActorView a;
+    assert(mountTestRead(&v,&a)&&mountTestTarget(&v)>=0&&layerFind(&v,skBirth)==resident);
+    assert((int16_t)core->busRead16(core,mwRider()+0x26)==0);
+    printf("PASS surface river sky: %u native tiles, %u over water, %u flight display frames, %u incl safe landing, range=%u at (%d,%d)\n",moves,water,flight,elapsedFrames-start,range,x,y);
+    shot("build/atlas-emulator/river-dry.ppm");
+    featureColdContinue(0);
+    mountTestWorld(&x,&y);assert(x==sx&&y==gy&&!core->busRead8(core,skMount+17)&&!core->busRead8(core,skPin)&&!mtPoints());
+    puts("PASS natural river sky cold Continue exact unmounted opposite dry destination");
+    return 0;
+}
+static int skJourneyFoot(void)
+{
+    const int sx=skBirth.x+2,sy=skBirth.y,gx=skBirth.x+6,gy=skBirth.y;
+    unsigned n=0,e,s;
+    assert(skJourneyWalk(sx,sy,&n));
+    mountTestWaitSettled();assert(skDry(sx,sy,NULL)&&skDry(gx,gy,NULL));
+    for(int i=1;i<=3;i++)assert(skCell(sx+i,sy,&e,&s)&&(e&0xc00)&&!(s&3));
+    shot("build/atlas-emulator/journey-west.ppm");
+    unsigned blockedStart=elapsedFrames;
+    frames(16,48);frames(0,4);mountTestWaitSettled();
+    int x,y;mountTestWorld(&x,&y);assert(x==sx&&y==sy);
+    printf("WALK direct held east refusal: %u display frames, stayed (%d,%d)\n",elapsedFrames-blockedStart,x,y);
+    shot("build/atlas-emulator/journey-blocked.ppm");
+    unsigned start=elapsedFrames;
+    assert(skJourneyWalk(gx,gy,&n));
+    assert(n>4&&n<=24);
+    printf("PASS journey walk: %u native commits, %u display frames, no mount, exact (%d,%d)\n",n,elapsedFrames-start,gx,gy);
+    shot("build/atlas-emulator/journey-destination.ppm");
+    featureColdContinue(0);
+    mountTestWorld(&x,&y);assert(x==gx&&y==gy&&!core->busRead8(core,skMount+17)&&!core->busRead8(core,skPin));
+    puts("PASS ordinary detour cold Continue exact unmounted destination");
+    return 0;
+}
+static int skJourneyAir(unsigned resident,unsigned sid,unsigned acquisitionStart)
+{
+    const int sx=skBirth.x+2,sy=skBirth.y,gx=skBirth.x+6,gy=skBirth.y;
+    int x,y;unsigned e,s;
+    assert(skFly(resident,sid,sx,sy,false,40));
+    mountTestWorld(&x,&y);assert(x==sx&&y==sy);
+    assert(skDry(sx,sy,NULL)&&skDry(gx,gy,NULL));
+    assert(skLandHere(gx,gy));
+    printf("SKY voluntary acquisition+approach %u display frames, trust=%u\n",elapsedFrames-acquisitionStart,mtPoints());
+    shot("build/atlas-emulator/journey-west.ppm");
+    unsigned start=elapsedFrames;
+    for(int i=1;i<=4;i++){
+        assert(skCell(x+1,y,&e,&s)&&!(s&3));
+        assert(i==4?!(e&0xc00):(e&0xc00)!=0);
+        assert(mountTestRideStep(4,x,y));x++;skReceipt(resident,sid,x,y);
+        if(i==2)shot("build/atlas-emulator/journey-overflight.ppm");
+        printf("SKY commit %d: (%d,%d) entry %u\n",i,x,y,e&1023);
+    }
+    assert(x==gx&&y==gy);
+    unsigned flight=elapsedFrames-start;
+    frames(1,2);frames(0,24);mountTestWaitSettled();
+    assert(!core->busRead8(core,skMount+17)&&!core->busRead8(core,skPin));
+    mountTestWorld(&x,&y);assert(x==gx&&y==gy);
+    struct LayerView v;struct ActorView a;
+    assert(mountTestRead(&v,&a)&&mountTestTarget(&v)>=0&&layerFind(&v,skBirth)==resident);
+    assert((int16_t)core->busRead16(core,mwRider()+0x26)==0);
+    printf("PASS journey sky: 4 native commits, %u flight display frames, %u incl safe landing; exact (%d,%d)\n",flight,elapsedFrames-start,x,y);
+    shot("build/atlas-emulator/journey-destination.ppm");
+    featureColdContinue(0);
+    mountTestWorld(&x,&y);assert(x==gx&&y==gy&&!core->busRead8(core,skMount+17)&&!core->busRead8(core,skPin)&&!mtPoints());
+    puts("PASS voluntary overflight cold Continue exact unmounted destination");
+    return 0;
+}
 static int transportSkyTour(bool waterRoute)
 {
     if(waterRoute){
@@ -297,6 +472,11 @@ static int transportSkyTour(bool waterRoute)
     uint32_t geo=symbol("gAtlasGeoResult");
     trInit();for(unsigned i=0;i<skGeoVisits;i++)assert(gvGeo(skGeoType));
     assert(core->busRead32(core,geo)==(uint32_t)skLandingX&&core->busRead32(core,geo+4)==(uint32_t)skLandingY);
+    const char *journey=getenv("ATLAS_TRIP_CHOICE");
+    assert(!journey||(waterRoute?(!strcmp(journey,"river-swim")||!strcmp(journey,"river-fast")||!strcmp(journey,"river-fly")):(!strcmp(journey,"walk")||!strcmp(journey,"fly"))));
+    unsigned acquisitionStart=elapsedFrames;
+    if(journey&&(!strcmp(journey,"river-swim")||!strcmp(journey,"river-fast")))return skJourneyRiverSwim(!strcmp(journey,"river-fast"));
+    if(journey&&!strcmp(journey,"walk"))return skJourneyFoot();
     // Corviknight birth is one tile south of GEO landing; avoid spawning
     // beside the player by ordinary north movement to the surveyed pad.
     if(!waterRoute){
@@ -362,6 +542,8 @@ static int transportSkyTour(bool waterRoute)
     shot("build/atlas-emulator/transport-sky-takeoff.ppm");
     printf("PASS native voluntary takeoff at %d,%d resident=%u sprite=%u with elevated OBJ and original identity\n",x,y,resident,sid);
 
+    if(journey&&!strcmp(journey,"fly"))return skJourneyAir(resident,sid,acquisitionStart);
+    if(journey&&!strcmp(journey,"river-fly"))return skJourneyRiverAir(resident,sid,acquisitionStart);
     unsigned obstacle,sem;
     if(!waterRoute){
         // Host actual ready stream identified a connected 3x3 tree at
