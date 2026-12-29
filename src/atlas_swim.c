@@ -175,7 +175,7 @@ static void DrawDiveAvatar46(unsigned phase, unsigned pose, const u32 *head)
     }
 }
 
-static void DrawDive(unsigned phase, unsigned pose, const u32 *head)
+static void DrawDive(unsigned phase, unsigned pose, const u32 *head, bool8 hardKick)
 {
     memset(sSwimFrame,0,sizeof(sSwimFrame));
     bool8 readable=AtlasWorld_Generation()>=46;
@@ -194,6 +194,13 @@ static void DrawDive(unsigned phase, unsigned pose, const u32 *head)
         unsigned y=readable ? 12-((sStrokeClock/4+i)%3) : 18-((sStrokeClock/4+i*3)%9);
         unsigned dst=Row(y)+(i&1)*8;
         sSwimFrame[dst]|=0xE6u << (4*(1+((phase+i)&3)));
+    }
+    // Strenuous strokes leave a second pair at the outer edges of the trail.
+    // These rows are above the trainer and below the air gauge.
+    if (hardKick)
+    {
+        sSwimFrame[Row(10 + (phase & 1))] |= 0x000000E6;
+        sSwimFrame[Row(12 - (phase & 1)) + 8] |= 0x6E000000;
     }
     sSwimFrame[Row(7)]=sSwimFrame[Row(7)+8]=0x88888888;
     sSwimFrame[Row(8)]=sSwimFrame[Row(8)+8]=0x88888888;
@@ -286,11 +293,22 @@ void AtlasSwim_Update(void)
         if (!DiveGround(feet->x,feet->y))
             SurfaceInField();
     }
+    // The native stride, not the held button, proves the trainer is doing
+    // work. A blocked input or resting on a carrier never incurs the surcharge.
+    bool8 hardKick = FALSE;
     if (sBreath && !ArePlayerFieldControlsLocked())
-    {if(sBreath==1)SurfaceInField();else sBreath--;}
+    {
+        hardKick = fast && gPlayerAvatar.tileTransitionState == T_TILE_TRANSITION
+                && !AtlasMount_Diving() && AtlasWorld_Generation() >= 54;
+        u16 remaining = AtlasSwim_BreathAfterKick(sBreath, hardKick);
+        if (remaining)
+            sBreath = remaining;
+        else
+            SurfaceInField(); // change both native layers while breath is still nonzero
+    }
     if (sBreath)
     {
-        DrawDive(phase,pose,head);
+        DrawDive(phase,pose,head,hardKick);
         RequestSpriteCopy((const u8 *)sSwimFrame, (u8 *)OBJ_VRAM0 + sprite->oam.tileNum * TILE_SIZE_4BPP, sizeof(sSwimFrame));
         return;
     }

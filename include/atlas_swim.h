@@ -15,6 +15,12 @@ bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y);
 bool8 AtlasSwim_CanEnter(s16 x, s16 y);
 bool8 AtlasSwim_RequiresStroke(s16 x, s16 y);
 enum { ATLAS_DIVE_MIN_METERS = 3, ATLAS_DIVE_BREATH = 600 };
+// A hard unassisted kick spends one extra unit on an active field update.
+static inline u16 AtlasSwim_BreathAfterKick(u16 air, bool8 hardKick)
+{
+    const unsigned cost = hardKick ? 2u : 1u;
+    return air > cost ? air - cost : 0;
+}
 bool8 AtlasStream_Diveable(const u16 *map, s32 x, s32 y);
 struct AtlasBedCell;
 bool8 AtlasStream_BedGeometry(const u16 *map,s32 x,s32 y,struct AtlasBedCell *bed);

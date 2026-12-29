@@ -1674,6 +1674,8 @@ static void checkBed(int submerged)
     checkBedWithFrames(submerged,frames);
 }
 
+#include "emulator_dive_pace.inc"
+
 static void diveTour(void)
 {
     unsigned breath=symbol("sBreath"), swim=symbol("sSwimming");
@@ -1691,6 +1693,12 @@ static void diveTour(void)
     assert(core->busRead16(core,breath)>550);
     checkBed(1);
     shot("build/atlas-emulator/dive-under.ppm");
+    if (getenv("ATLAS_DIVE_PACE"))
+    {
+        divePaceTour(getenv("ATLAS_DIVE_PACE"), breath, swim);
+        return;
+    }
+
     frames(1,4);
     frames(0,20);
     assert(!core->busRead16(core,breath) && core->busRead8(core,swim));
@@ -1702,17 +1710,27 @@ static void diveTour(void)
     printf("Remaining air %u\n",air);
     assert(air && air<=100);
     shot("build/atlas-emulator/dive-low.ppm");
-    frames(0,100);
-    assert(!core->busRead16(core,breath) && core->busRead8(core,swim));
-    // Measure actual breath-expiry publication separately while retaining
-    // the strict four-display-frame surface-redraw budget.
-    if(core->busRead16(core,symbol("sAtlasGenerationVersion"))>=40)
+    unsigned generation=core->busRead16(core,symbol("sAtlasGenerationVersion"));
+    if (generation>=54)
     {
-        unsigned wait=0,marker=symbol("sBedVisible");
-        while(core->busRead8(core,marker)&&wait<4){frames(0,1);wait++;}
-        printf("Gen40 post-expiry surface publication waited %u display frames, bedVisible=%u\n",wait,core->busRead8(core,marker));
-        assert(!core->busRead8(core,marker));
+        // Bound the actual transition from its first zero. A fixed hundred-
+        // display sleep landed mid-redraw even on the unmodified Gen54 ROM.
+        unsigned waited=0;
+        while(core->busRead16(core,breath) && waited<180) {frames(0,1);waited++;}
+        assert(!core->busRead16(core,breath));
+        divePaceSurfacePublication("resting");
     }
+    else
+    {
+        frames(0,100);
+        if(generation>=40)
+        {
+            unsigned wait=0, marker=symbol("sBedVisible");
+            while(core->busRead8(core,marker)&&wait<4){frames(0,1);wait++;}
+            assert(!core->busRead8(core,marker));
+        }
+    }
+    assert(!core->busRead16(core,breath) && core->busRead8(core,swim));
     shot("build/atlas-emulator/dive-end.ppm");
     checkBed(0);
     frames(1,4);
@@ -3946,6 +3964,7 @@ int main(int argc,char **argv)
     int predation=argc==4 && (warningTour || rivalryCoast || predationEscape || !strcmp(argv[3],"--predation") || !strncmp(argv[3],"--predation-rtc=",16));
     int berryFood=argc==4 && !strcmp(argv[3],"--berry-food");
     int dive=argc==4 && !strcmp(argv[3],"--dive");
+    int surfaceSwim=argc==4 && !strcmp(argv[3],"--swim");
     int underwater=argc==4 && (!strcmp(argv[3],"--underwater") || !strncmp(argv[3],"--underwater-rtc=",17));
     int aquatic=argc==4 && !strcmp(argv[3],"--aquatic");
     int large=argc==4 && !strcmp(argv[3],"--large");
@@ -3953,7 +3972,7 @@ int main(int argc,char **argv)
     int forage=argc==4 && !strcmp(argv[3],"--forage");
     int duel=argc==4 && !strcmp(argv[3],"--duel");
     int social=argc==4 && !strcmp(argv[3],"--social");
-    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || transportWater || transportDive || transportSky || transportSpatial || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
+    if(smokeRtc || presentation || rally || prideControlled || duelControlled || group || predation || landFood || berryFood || waterFood || underwater || dive || surfaceSwim || aquatic || large || population || wildlife || forage || social || duel || mapRevamp || mapV2Fixture || habitatSand || habitatPenguin || habitatWoodland || riverMarill || roster500Water || habitatVolcano || transportGround || transportWater || transportDive || transportSky || transportSpatial || terrainLandVisual || terrainWaterVisual || mountainCaveVisual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || seabedVisual || underwaterPolish || deepOcean || deepOceanRestore || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual)
     {
         core->rtc.override=RTC_FIXED;
         core->rtc.value=transportSkyWater ? 1744718405000LL : (transportSky || transportSpatial) ? 1744718479000LL : (transportGround || transportWater || transportDive || terrainLandVisual || mountainCaveVisual || mountainLandform || mountainBiome || waterPolish || coastMorph || groveVisual || terrain54Visual || caveTourMode || terrainTransitions || hydraulicVisual || rockFramesVisual || linkedTerrainVisual || waterfallVisual || gorgeVisual || elevatedVisual || caveLandformVisual) ? 1744718405000LL : (rally && !rallyFixture) ? 1744718479000LL : cooperationWaterFixture ? 1744718435000LL : duel ? 1744718465000LL : (social || wildlife || landFood || group || prideControlled || duelControlled || rally || habitatPenguin || roster500Water) ? 1744718405000LL : (forage || berryFood || predation || habitatSand || habitatWoodland) ? 1744718479000LL : 1744718435000LL;
@@ -4089,7 +4108,7 @@ int main(int argc,char **argv)
         core->deinit(core);
         return 0;
     }
-    if (argc==4 && !strcmp(argv[3],"--swim"))
+    if (surfaceSwim)
     {
         swimTour(sav1);
         core->deinit(core);

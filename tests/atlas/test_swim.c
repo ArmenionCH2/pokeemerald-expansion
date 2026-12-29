@@ -10,6 +10,12 @@ static u16 map[35*34];
 
 int main(void)
 {
+    // Includes the last odd/even unit: an easy or hard kick must never wrap.
+    for (unsigned air = 0; air <= ATLAS_DIVE_BREATH; ++air)
+    {
+        assert(AtlasSwim_BreathAfterKick(air, FALSE) == (air ? air - 1 : 0));
+        assert(AtlasSwim_BreathAfterKick(air, TRUE) == (air > 1 ? air - 2 : 0));
+    }
     for (unsigned water = ATLAS_SEA; water <= ATLAS_LAKE; water++)
         for (unsigned bank = 0; bank < 4; bank++)
             for (unsigned mask = 0; mask < 256; mask++)

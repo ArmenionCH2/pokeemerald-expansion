@@ -232,7 +232,11 @@ bank to walk again. Ice, rapids and waterfalls remain blocked. You can
 save while swimming and Continue in the water.
 
 Press **A** in open water at least three meters deep to dive. Press **A**
-again to surface. Watch the air gauge and check depth in **Start → GEO TP**.
+again to surface. On current worlds, paddle normally underwater to stretch
+your air supply. Hold **B** and a direction for a harder kick: you move faster
+and leave a bigger bubble trail, but cover less distance on one breath.
+Holding B while still costs nothing extra. Watch the air gauge and check depth
+in **Start → GEO TP**.
 Try **Coast** or **Lake shore** to compare regional swimmers. Offshore
 and deep ocean basins have distinct wildlife; there are cold-sea specialists
 without treating cold freshwater as seawater.

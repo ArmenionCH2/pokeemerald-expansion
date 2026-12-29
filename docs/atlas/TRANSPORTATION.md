@@ -22,6 +22,45 @@ and must leave everybody at a valid location.
   Portals are separate, established connections; their precise mechanics remain
   open.
 
+## Free-dive pace: time or range (Gen54+)
+
+On an unassisted dive, the D-pad makes easy strokes. Hold B with a direction
+for a hard kick: quicker travel and a fuller bubble trail, but a shorter
+journey on one breath. Surfacing is always available with A. There is no
+new stamina bar. A real fast stride consumes an extra unit of air per
+active movement update; merely holding B, a paused field and being carried
+do not trigger the surcharge. Surface pace, old-world breathing rules,
+carrier safety, terrain and save formats are unchanged.
+
+On the same four natural riverbed tiles in two fresh Gen54 mGBA games
+(seed 1571784640), easy strokes used **80 air in 111 display frames**.
+On the parent, fast strokes used only 48 air in 76 frames: B was better at
+both speed and range. Now those kicks use **92 air in the same 76 frames**.
+Only hard kicks showed the extra bubbles in uploaded OBJ tiles. Holding B
+at rest used 63 air over 64 display frames with no extra bubbles. At low
+air, the mid-stride ascent restored the same surface buffer and VRAM as the
+parent (20 + 3 display frames); that existing redraw delay is not a new
+movement bonus. At-rest expiry separately took 18 + 2 frames on both ROMs.
+The previous observer sampled after a fixed sleep and rejected the unmodified
+parent mid-redraw; the new check starts at the actual zero, bounds both
+phases and inspects all 1,024 hardware entries per layer. Gen53 replays
+retain the original 48-air fast stride and show no extra bubbles. The separate
+unmounted surface tour had implicitly used wall time: seed 1733660254 could
+not execute its fixed nine-step return. That observer now uses the same fixed
+RTC as the dive tour. Both reference and candidate completed 20-/12-update
+surface strokes, a wet cold Continue, and the exact return to dry ground.
+
+The soundtrack-free ARM link against `21a119df` uses 261,232 bytes of EWRAM
+and 28,840 bytes of IWRAM (both unchanged); linked ROM rises by 128 bytes
+to 15,900,172. The route numbers above are one corridor's measurements, not
+a cross-world average or a physical-GBA timing claim.
+
+Replay with `ATLAS_DIVE_PACE=easy` and then `ATLAS_DIVE_PACE=strong` before
+`python3 dev_scripts/test_atlas_emulator.py --tour dive`. Without the variable
+the existing manual/expiry/shallow-water tour is unchanged. The next useful
+playtest is whether players spot the tradeoff without a hint on a longer
+route containing an optional underwater sighting, not a larger air budget.
+
 ## Shared model
 
 Species supply default physical characteristics (height, mass, reviewed width
