@@ -304,6 +304,7 @@ static void SpriteCB_AtlasFood(struct Sprite *sprite)
     unsigned slot=(u16)sprite->data[0]&255,cue=(u16)sprite->data[0]>>8;
     u32 gen=(u16)sprite->data[1]|((u32)(u16)sprite->data[2]<<16);
     unsigned age=(u16)sprite->data[3]>>8,last=(u8)sprite->data[3];
+    bool8 aquatic=cue==ATLAS_CUE_AQUATIC || cue==ATLAS_CUE_SURFACE_AQUATIC;
     struct ObjectEvent *a=AtlasBehavior_Owner(slot,gen);
     if (!a || !AtlasWorld_IsActive() || AtlasWorld_InCave()
         || AtlasSwim_Submerged()!=(cue==ATLAS_CUE_AQUATIC)
@@ -322,7 +323,7 @@ static void SpriteCB_AtlasFood(struct Sprite *sprite)
     s32 wy=(s32)((u16)sprite->data[6]|((u32)(u16)sprite->data[7]<<16));
     int dx=AtlasRoam_Delta(AtlasRoam_X(wx),AtlasRoam_X(px)),dy=wy-py;
     sprite->invisible=owner->invisible || dx < -9 || dx > 9 || dy < -7 || dy > 7;
-    unsigned frame=53+cue;
+    unsigned frame=aquatic?56:53+cue;
     if (!sprite->invisible)
     {
         s16 x=gSaveBlock1Ptr->pos.x+MAP_OFFSET+dx,y=gSaveBlock1Ptr->pos.y+MAP_OFFSET+dy;
@@ -343,7 +344,7 @@ static void SpriteCB_AtlasFood(struct Sprite *sprite)
             if (age>=FOOD_TRAVEL && age<FOOD_CHEW) y-=((age-FOOD_TRAVEL)/3)&1;
             if (age>=FOOD_CHEW)
             {
-                frame=cue==ATLAS_CUE_BERRY ? 57 : cue==ATLAS_CUE_AQUATIC ? 59 : 58;
+                frame=cue==ATLAS_CUE_BERRY ? 57 : aquatic ? 59 : 58;
                 y-=(age-FOOD_CHEW)/3;
             }
         }
@@ -449,7 +450,7 @@ void AtlasDuel_ShowLanding(unsigned slot,u32 gen,const struct AtlasAction *a,uns
 
 void AtlasFood_Show(unsigned slot,u32 generation,s32 x,s32 y,enum AtlasFoodCue cue)
 {
-    if (cue>ATLAS_CUE_YIELD || !AtlasBehavior_Owner(slot,generation)) return;
+    if ((unsigned)cue>=ATLAS_CUE_COUNT || !AtlasBehavior_Owner(slot,generation)) return;
     struct Sprite *sprite=ShowOverlay(slot|(cue<<8),generation,SpriteCB_AtlasFood);
     if (!sprite) return;
     sprite->data[3]=255;

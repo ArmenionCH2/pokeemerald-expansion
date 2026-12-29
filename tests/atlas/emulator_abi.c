@@ -121,3 +121,10 @@ SIZE(AtlasPlanNode, 12);
 OFFSET(AtlasPlanNode, height, 8);
 OFFSET(AtlasPlanNode, rain, 9);
 OFFSET(AtlasPlanNode, humidity, 10);
+
+#include "atlas_water_food.h"
+SIZE(AtlasWaterFoodSite, 12);
+OFFSET(AtlasWaterFoodSite, remaining, 8);
+OFFSET(AtlasWaterFoodSite, layer, 10);
+SIZE(AtlasWaterFood, 104);
+_Static_assert(ATLAS_CUE_AQUATIC==3 && ATLAS_CUE_SURFACE_AQUATIC==5, "native meal cue ABI");

@@ -270,9 +270,13 @@ static bool8 DiveGround(int x, int y)
     return (unsigned)x<35 && (unsigned)y<34 && AtlasStream_SubmergedPassable(gBackupMapLayout.map,x,y);
 }
 
-static u16 DiveDepth(int x,int y)
+static u16 WaterDepth(int x,int y)
 {
-    return DiveGround(x,y) ? AtlasStream_Depth(gBackupMapLayout.map,x,y) : 0;
+    // The depth sampler itself validates a ready, matching, swimmable
+    // surface tile and rejects fords. Underwater also requires the existing
+    // dive-passable layer contract. Zero is not an edible water site.
+    if (AtlasSwim_Submerged() && !DiveGround(x,y)) return 0;
+    return AtlasStream_Depth(gBackupMapLayout.map,x,y);
 }
 
 static u8 LandHabitat(int x,int y)
@@ -289,7 +293,7 @@ void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
     const struct AtlasFarmView view={
         .x=x,.y=y,.layer=layer,.reserved=sForage.active,.patchX=sForage.x,.patchY=sForage.y,
         .clear=layer==ATLAS_LAYER_UNDERWATER ? DiveGround : FarmGround,.flower=Flower,
-        .water=&sWaterFood,.depth=DiveDepth,.land=&sLandFood,.landHabitat=LandHabitat,.permit=permit,.context=context,
+        .water=&sWaterFood,.depth=WaterDepth,.land=&sLandFood,.landHabitat=LandHabitat,.permit=permit,.context=context,
     };
     s32 oldX=t->x,oldY=t->y;
     bool reacted=t->species && !t->live && sDanger.age && DangerDetached(pool,t,x,y,history,permit,context);
@@ -683,21 +687,32 @@ static bool Forage(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int p
     return FALSE;
 }
 
-// A hungry submerged resident checks at most thirteen nearby cells on its
-// scheduled turn. The site is determined by geographic identity, not the
-// rendered seabed art. Eat only at verified current/adjacent sites, and
-// revalidate any intended approach on the subsequent native movement.
+// Hungry aquatic residents check at most thirteen nearby cells in their
+// actual layer. Food is environmental stock, not another creature. Surface
+// sites require real water; approach only along connected swimmable tiles.
+// Revalidate any planned approach on the actual native movement.
 static bool WaterForage(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px, int py)
 {
     unsigned i=b-sWild.brains;
     struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
-    if (!AtlasSwim_Submerged() || !r || i>=ATLAS_ACTOR_ROSTER_CAPACITY
+    if (!r || i>=ATLAS_ACTOR_ROSTER_CAPACITY
      || AtlasBehavior_Owner(i,b->generation)!=a || b->fear || b->noise
      || sForage.actor[i].avoid || sForage.actor[i].appetite<BERRY_HUNGRY
      || AtlasField_Encounter(i)) return FALSE;
     const struct AtlasActorSpawnKey *key=&r->slots[i].key;
     u8 diet=AtlasDiet_AquaticResourceMask(key->species);
-    if (!diet || key->layer!=ATLAS_LAYER_UNDERWATER) return FALSE;
+    bool8 surface=!AtlasSwim_Submerged();
+    if (!diet || !AtlasAquatic_Species(key->species)
+     || key->layer!=(surface?ATLAS_LAYER_SURFACE:ATLAS_LAYER_UNDERWATER)
+     || (surface && sWaterFood.version<54)) return FALSE;
+    unsigned here=0;
+    int x=a->currentCoords.x,y=a->currentCoords.y;
+    if (surface)
+    {
+        here=WaterDepth(x,y);
+        if (!here) return FALSE;
+    }
+    else if (!DiveGround(x,y)) return FALSE;
     // Orientations are the native cardinal movement directions.
     for (unsigned distance=0;distance<=3;distance++)
         for (unsigned dir=DIR_SOUTH;dir<=(distance ? DIR_EAST : DIR_SOUTH);dir++)
@@ -706,17 +721,25 @@ static bool WaterForage(struct Brain *b, struct ObjectEvent *a, int dx, int dy, 
             s32 wx=AtlasRoam_X(px-dx+ox),wy=py-dy+oy;
             if (!AtlasWaterFood_Candidate(&sWaterFood,wx,wy,key->layer)
              || (distance && !AtlasField_Sees(a,ox,oy))) continue;
-            unsigned depth=DiveDepth(a->currentCoords.x+ox,a->currentCoords.y+oy);
+            unsigned depth=(!distance && surface)?here:WaterDepth(x+ox,y+oy);
             if (!AtlasWaterFood_Available(&sWaterFood,wx,wy,key->layer,depth,diet,FALSE)) continue;
             if (distance<=1)
             {
                 if (!AtlasWaterFood_Pick(&sWaterFood,wx,wy,key->layer,depth,diet,FALSE)) continue;
-                AtlasFood_Show(i,b->generation,wx,wy,ATLAS_CUE_AQUATIC);
+                AtlasFood_Show(i,b->generation,wx,wy,surface?ATLAS_CUE_SURFACE_AQUATIC:ATLAS_CUE_AQUATIC);
                 sForage.actor[i].appetite=0;
                 sForage.actor[i].quiet=0;
                 b->rest=144;
                 AtlasField_React(b,FOLLOWER_EMOTION_HAPPY);
                 return TRUE;
+            }
+            if (surface)
+            {
+                bool8 connected=TRUE;
+                for (unsigned step=1;step<distance;step++)
+                    if (!AtlasStream_Swimmable(gBackupMapLayout.map,x+sX[dir]*(int)step,y+sY[dir]*(int)step))
+                    {connected=FALSE;break;}
+                if (!connected) continue;
             }
             if (AtlasField_Legal(a,dir))
             {

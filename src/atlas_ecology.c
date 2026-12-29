@@ -3,6 +3,7 @@
 #include "atlas_duel.h"
 #include "atlas_relations.h"
 #include "atlas_diet.h"
+#include "atlas_aquatic.h"
 #include "atlas_water_food.h"
 #include "atlas_land_food.h"
 
@@ -94,22 +95,30 @@ static bool8 Farm(const struct AtlasFarmView *view, struct AtlasRoam *pool, stru
     return FALSE;
 }
 
-// Detached creatures can consume only locally verified, adjacent resources.
-// No underwater search, consumption, or communication across unloaded layers.
+// Detached aquatic creatures can consume only locally verified resources
+// in their own or adjacent connected water tiles of the loaded layer.
 static bool8 WaterMeal(const struct AtlasFarmView *view, struct AtlasTrack *t,
                       struct AtlasOrchard *farm, u8 id)
 {
-    if (!view->water || !view->depth) return FALSE;
+    if (!view->water || !view->depth || !AtlasAquatic_Species(t->species)) return FALSE;
     u8 diet=AtlasDiet_AquaticResourceMask(t->species);
-    if (!diet) return FALSE;
+    bool8 surface=t->layer==ATLAS_LAYER_SURFACE;
+    if (!diet || (surface && view->water->version<54)) return FALSE;
+    unsigned here=0;
+    if (surface)
+    {
+        here=view->depth(view->x,view->y);
+        if (!here) return FALSE;
+    }
+    else if (!view->clear(view->x,view->y)) return FALSE;
     static const s8 dx[]={0,-1,1,0,0},dy[]={0,0,0,-1,1};
     for (unsigned i=0;i<5;i++)
     {
         s32 x=AtlasRoam_X(t->x+dx[i]),y=t->y+dy[i];
         int lx=view->x+dx[i],ly=view->y+dy[i];
         if (!AtlasWaterFood_Candidate(view->water,x,y,t->layer)
-         || !view->clear(lx,ly)) continue;
-        unsigned depth=view->depth(lx,ly);
+         || (!surface && !view->clear(lx,ly))) continue;
+        unsigned depth=(!i && surface)?here:view->depth(lx,ly);
         if (AtlasWaterFood_Pick(view->water,x,y,t->layer,depth,diet,TRUE))
         {
             farm->hunger[id-1]=1;
@@ -159,14 +168,19 @@ void AtlasEcology_Poll(struct AtlasOrchard *farm, struct AtlasRoam *pool, struct
     if (!hp) return;
     u8 id=1+(t-pool->tracks);
     unsigned hunger=AtlasOrchard_Appetite(farm,id,&key,ATLAS_TRACKS);
-    if (t->layer==view->layer && hp>ATLAS_FIELD_INJURY && view->clear(view->x,view->y))
+    if (t->layer==view->layer && hp>ATLAS_FIELD_INJURY)
     {
-        Meet(view,pool,t,history);
-        if (t->layer==ATLAS_LAYER_SURFACE && t->wait<=ATLAS_TRACKS && Farm(view,pool,t,farm,id,hunger>=BERRY_HUNGRY)) return;
-        if (t->layer==ATLAS_LAYER_SURFACE && t->wait<=ATLAS_TRACKS && hunger>=BERRY_HUNGRY
-         && LandMeal(view,t,farm,id,hunger)) return;
-        if (t->layer==ATLAS_LAYER_UNDERWATER && t->wait<=ATLAS_TRACKS && hunger>=BERRY_HUNGRY
-         && WaterMeal(view,t,farm,id)) return;
+        // Keep existing dry/underwater social, berry and land-food rules.
+        if (view->clear(view->x,view->y))
+        {
+            Meet(view,pool,t,history);
+            if (t->layer==ATLAS_LAYER_SURFACE && t->wait<=ATLAS_TRACKS && Farm(view,pool,t,farm,id,hunger>=BERRY_HUNGRY)) return;
+            if (t->layer==ATLAS_LAYER_SURFACE && t->wait<=ATLAS_TRACKS && hunger>=BERRY_HUNGRY
+             && LandMeal(view,t,farm,id,hunger)) return;
+        }
+        // Surface fish are excluded by dry clearance. Their own water
+        // validation is a separate policy, not a relaxation of land rules.
+        if (t->wait<=ATLAS_TRACKS && hunger>=BERRY_HUNGRY && WaterMeal(view,t,farm,id)) return;
     }
     AtlasRoam_Step(pool,t,TRUE,ATLAS_TRACKS,view->permit,view->context);
 }

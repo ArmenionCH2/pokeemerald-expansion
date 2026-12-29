@@ -18,7 +18,7 @@ struct AtlasBonds;
 void AtlasBehavior_LeaveLayer(struct AtlasBonds *history);
 unsigned AtlasBehavior_Crop(unsigned bed, s32 px, s32 py, s16 *dx, s16 *dy);
 // Graphics are consumers of committed ecology state, never authorities on it.
-enum AtlasFoodCue { ATLAS_CUE_BERRY, ATLAS_CUE_LEAF, ATLAS_CUE_LITTER, ATLAS_CUE_AQUATIC, ATLAS_CUE_YIELD };
+enum AtlasFoodCue { ATLAS_CUE_BERRY, ATLAS_CUE_LEAF, ATLAS_CUE_LITTER, ATLAS_CUE_AQUATIC, ATLAS_CUE_YIELD, ATLAS_CUE_SURFACE_AQUATIC, ATLAS_CUE_COUNT };
 void AtlasFood_Show(unsigned slot,u32 generation,s32 worldX,s32 worldY,enum AtlasFoodCue cue);
 void AtlasCrop_Update(s32 px, s32 py);
 void AtlasBehavior_ResetFarm(void);

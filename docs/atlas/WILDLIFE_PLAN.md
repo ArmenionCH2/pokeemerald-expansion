@@ -270,6 +270,75 @@ resource survived surfacing, then regenerated after 887 display frames
 with 887 ticks remaining at surfacing. Detached feeding is host-tested,
 not a native observation in that route.
 
+
+**Gen54+ addition: surface-water foraging.** Previously surface fish could
+become hungry without an ordinary aquatic meal path: both native WaterForage
+and detached WaterMeal excluded surface residents. Four prior
+200-step unassisted river-start outings identified nine visible river
+individuals; in the selected observations Marill appetite rose 1,024→1,126,
+and Buizel reached the cap. These observations are an appetite/behavior
+gap, not evidence of damage or starvation.
+
+Surface residents can now search and consume compatible floating algae
+or plankton in their own loaded ordinary water layer. Their separate
+deterministic site identity is seeded by world/generation and wrapped
+coordinate with a surface salt. They share the same eight countdown
+records with underwater residents, two still reserved for visible
+wildlife. The existing per-site padding identifies layer; identical
+coordinates in different layers are not the same stock. All old
+underwater hash, resource, depth and renewal rules are unchanged.
+Earlier world generations do not gain surface sites.
+
+The visible decision checks at most 13 cells and requires the resident's
+actual species/medium, current water, appetite, sight for an adjacent
+source, and lawful connected water for a farther approach. The detached
+decision only checks its own and four adjacent loaded water cells. Dry
+land, unloaded cells, fords, hazardous water, wrong layer and unsuitable
+diets cannot generate a meal. Land foraging, berry contests and existing
+fear/injury/combat priority remain separate. The visible surface meal
+reuses the aquatic morsel images/emote with a distinct layer-bound cue;
+no additional sprite art, persistent data or resource pool is needed.
+There is no Pokémon predation. Pure benthic diets cannot feed from
+surface floating stock; genuinely accessible shallow-bottom resources
+are not inferred from approximate bank depth.
+
+Evidence:
+- The specialist resource tests compare 307,200 legacy underwater and
+  307,200 floating surface classifications, plus wrapped alias, exact
+  same-coordinate layer independence, shared-capacity and renewal
+  controls (Host, ASan/UBSan).
+- With the resource module alone, a verified surface site still gave
+  native appetite 900→900 and detached encoded hunger 1,201→1,201.
+  Integrated field adapters gave 900→0 and 1,201→1 on that site, rejected
+  subsequent duplicate harvests, and preserved original submerged and
+  land-food cases. The dry-gap control rejects a disconnected visible
+  food approach but accepts the same target over a continuous water lane. `python3 dev_scripts/test_atlas.py --case water_food
+  --case water_ecology --case land_ecology --case diet`.
+- Native mGBA: `ATLAS_SURFACE_FOOD_PROOF=1 python3
+  dev_scripts/test_atlas_emulator.py --tour water-food`. Ordinary New
+  Game, Gen54, seed 1571784640; real controller movement and waiting
+  only, no injected hunger, actor or stock. Two same-generation native
+  meals (Araquanid: algae stock 600, hunger 725→1; Goldeen: plankton
+  stock 300, hunger 966→1); one genuine detached Goldeen meal
+  (plankton, encoded hunger 1,201→1). The latter visible Goldeen meal
+  had one matching on-screen aquatic OBJ cue with exact generation,
+  source coordinate and surface layer. On the exact older parent, the same
+  beginning route plus an extended search produced zero native/detached
+  surface meals through frame 10,217. The integrated route witnessed all
+  three meals by frame 2,732. The first visible Goldeen plankton site
+  renewed naturally after another 300 actual field frames.
+- Silent ARM comparison on `e27d710f`: EWRAM 261,240 / 262,144 bytes,
+  IWRAM 28,840 / 32,768 bytes, ROM 15,901,964 / 33,554,432 bytes
+  (+0 / +0 / +936). This is not a soundtrack build or a physical
+  cartridge performance/timing result. Eight sanitized host suites and
+  five positive native tours (surface food, original underwater food and
+  renewal, land food, layer distinction/redive, Study cold Continue) passed.
+
+Next useful observation: visit another naturally populated surface
+habitat (lake/coast) and witness post-meal activity, rather than rerun
+the same deterministic river setup. Surface diet coverage and natural
+meal frequency at world scale remain open.
+
 ### Terrestrial food alternatives
 
 The live terrestrial diet table projects all 126 land species into

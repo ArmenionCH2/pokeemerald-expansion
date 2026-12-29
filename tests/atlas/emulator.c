@@ -2038,13 +2038,20 @@ static int underwaterTour(void)
 struct WaterMealView
 {
     struct LayerView layer;
-    struct { uint32_t x,y; unsigned remaining; } food[16];
+    struct { uint32_t x,y; unsigned remaining,layer; } food[16];
     struct { uint32_t x,y,generation; unsigned hunger,live; } resident[50];
     unsigned valid;
 };
 static uint32_t mealStock,mealOrchard;
 static struct WaterMealView previousMeal;
-static unsigned visibleMeals,detachedMeals,mealSlot,mealMode;
+// Keep previous numerical modes; 3 is the new surface-water witness.
+static unsigned visibleMeals,detachedMeals,mealSlot,mealMode,surfaceScreenMeals;
+static unsigned surfaceSlot;
+static uint32_t surfaceX,surfaceY;
+static void trInit(void);
+static bool wfRead(int x,int y,unsigned *entry,unsigned *semantic);
+static bool wfWater(unsigned entry,unsigned semantic);
+static bool trWater(unsigned entry);
 static unsigned landDietMask(unsigned species)
 {
     switch(species)
@@ -2077,17 +2084,22 @@ static void observeMeal(void)
     now.layer=observeLayers();
     if(incompleteSince)return;
     now.valid=1;
+    bool water=mealMode==0 || mealMode==3;
+    unsigned targetLayer=mealMode==0?1:0;
     for(unsigned i=0;i<(mealMode==2?16:mealMode==1?6:8);i++)
     {
         uint32_t p=mealStock+12*i;
         now.food[i].x=core->busRead32(core,p);
         now.food[i].y=core->busRead32(core,p+4);
         now.food[i].remaining=core->busRead16(core,p+8);
+        now.food[i].layer=water?core->busRead8(core,p+10):0;
         assert(now.food[i].remaining<=900);
         if(now.food[i].remaining)
         {
             assert(now.food[i].x<40075000);
-            for(unsigned j=0;j<i;j++)assert(!now.food[j].remaining || now.food[j].x!=now.food[i].x || now.food[j].y!=now.food[i].y);
+            assert(now.food[i].layer<=1);
+            for(unsigned j=0;j<i;j++)assert(!now.food[j].remaining || now.food[j].x!=now.food[i].x
+                || now.food[j].y!=now.food[i].y || now.food[j].layer!=now.food[i].layer);
         }
     }
     for(unsigned i=0;i<now.layer.count;i++)
@@ -2106,9 +2118,10 @@ static void observeMeal(void)
         for(unsigned i=0;i<(mealMode==2?16:mealMode==1?6:8);i++)
         {
             unsigned stock=now.food[i].remaining;
-            if(stock<295 || (previousMeal.food[i].remaining>5 && previousMeal.food[i].x==now.food[i].x && previousMeal.food[i].y==now.food[i].y))continue;
-            assert(now.layer.layer==(mealMode?0:1));
-            if(previousMeal.layer.layer!=now.layer.layer)continue;
+            if(stock<295 || now.food[i].layer!=targetLayer
+               || (previousMeal.food[i].remaining>5 && previousMeal.food[i].x==now.food[i].x
+                && previousMeal.food[i].y==now.food[i].y && previousMeal.food[i].layer==now.food[i].layer))continue;
+            if(now.layer.layer!=targetLayer || previousMeal.layer.layer!=now.layer.layer)continue;
             for(unsigned j=0;j<now.layer.count;j++)
             {
                 struct LayerKey key=now.layer.resident[j];
@@ -2122,9 +2135,15 @@ static void observeMeal(void)
                 int y=(int32_t)now.resident[j].y-(int32_t)now.food[i].y;
                 if(abs(x)+abs(y)>1)continue;
                 unsigned kind=mealMode==2 ? (stock>550 && stock<=600?1:0) :
-                    stock>850?4:stock>550?(mealMode?2:1):stock>250&&stock<=300&&!mealMode?2:0;
-                assert(kind && ((mealMode?landDietMask(key.species):dietMask(key.species))&kind));
-                if(mealMode)
+                    stock>850?4:stock>550?(water?1:2):stock>250&&stock<=300&&water?2:0;
+                assert(kind && ((water?dietMask(key.species):landDietMask(key.species))&kind));
+                if(mealMode==3)
+                {
+                    unsigned entry,semantic;
+                    assert(kind<=2 && wfRead(now.food[i].x,now.food[i].y,&entry,&semantic));
+                    assert(trWater(entry) && (semantic&3) && ((semantic&3)!=2 || wfWater(entry,semantic)));
+                }
+                if(!water)
                 {
                     int lx=(int32_t)now.food[i].x-(int32_t)core->busRead32(core,symbol("sMapX"));
                     if(lx>20037500)lx-=40075000;if(lx<-20037500)lx+=40075000;
@@ -2142,9 +2161,9 @@ static void observeMeal(void)
                     visibleMeals++;
                     printf("NATIVE MEAL species=%u generation=%u birth=%u,%d stock=%u hunger=%u->%u\n",key.species,now.resident[j].generation,key.x,(int32_t)key.y,stock,previousMeal.resident[prior].hunger,now.resident[j].hunger);
                     mealSlot=i;mealX=now.food[i].x;mealY=now.food[i].y;
-                    if(getenv("ATLAS_FOOD_RECEIPTS"))
+                    if(getenv("ATLAS_FOOD_RECEIPTS") || mealMode==3)
                     {
-                        unsigned matches=0;
+                        unsigned matches=0,onScreen=0;
                         for(unsigned j=0;j<64;j++)
                         {
                             uint32_t sprite=spritesAddr+0x44*j;
@@ -2156,12 +2175,37 @@ static void observeMeal(void)
                             if(slot<3 && (now.layer.mask&(1u<<slot)) && layerEqual(now.layer.native[slot],key)
                               && core->busRead32(core,sprite+0x30)==now.layer.generation[slot]
                               && sourceX==mealX && sourceY==mealY
-                              && (mealMode==0 ? kind==3 : mealMode==2 ? kind==0 : kind==1||kind==2))matches++;
+                              && (mealMode==3 ? kind==5 : mealMode==0 ? kind==3 : mealMode==2 ? kind==0 : kind==1||kind==2))
+                            {
+                                matches++;
+                                unsigned obj=objectsAddr+36*core->busRead8(core,rosterAddr+28*slot+20);
+                                unsigned player=objectsAddr+36*core->busRead8(core,symbol("gPlayerAvatar")+5);
+                                int sx=(int16_t)core->busRead16(core,obj+16)-(int16_t)core->busRead16(core,player+16);
+                                int sy=(int16_t)core->busRead16(core,obj+18)-(int16_t)core->busRead16(core,player+18);
+                                if(!(core->busRead8(core,sprite+0x3e)&4)&&abs(sx)<=5&&abs(sy)<=3)onScreen++;
+                            }
                         }
-                        assert(matches==1);
-                        printf("PASS ordinary meal and OBJ receipt share exact life, layer, source and resource kind\n");
+                        if(mealMode==3)
+                        {
+                            assert(matches<=1);
+                            if(onScreen)
+                            {
+                                if(!surfaceScreenMeals)
+                                {
+                                    surfaceSlot=i;surfaceX=mealX;surfaceY=mealY;
+                                    shot("build/atlas-emulator/surface-food-visible.ppm");
+                                }
+                                surfaceScreenMeals++;
+                                puts("PASS surface meal: matching on-screen aquatic OBJ cue, exact life/source/layer");
+                            }
+                        }
+                        else
+                        {
+                            assert(matches==1);
+                            printf("PASS ordinary meal and OBJ receipt share exact life, layer, source and resource kind\n");
+                        }
                     }
-                    shot(mealMode==1?"build/atlas-emulator/land-food-visible.ppm":mealMode==2?"build/atlas-emulator/berry-visible.ppm":"build/atlas-emulator/water-food-visible.ppm");
+                    if(mealMode!=3)shot(mealMode==1?"build/atlas-emulator/land-food-visible.ppm":mealMode==2?"build/atlas-emulator/berry-visible.ppm":"build/atlas-emulator/water-food-visible.ppm");
                 }
                 else if(!now.resident[j].live && !previousMeal.resident[prior].live)
                 {
@@ -2187,8 +2231,38 @@ static int waterFoodTour(void)
     layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");
     layerFault=symbol("sLayerFault");layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
     mealStock=symbol("sWaterFood");mealOrchard=symbol("sOrchard");
+    if(getenv("ATLAS_SURFACE_FOOD_PROOF")){mealMode=3;trInit();}
     mealFrames(0,240);mealFrames(34,100);mealFrames(130,140);mealFrames(34,130);mealFrames(0,60);
     assert(core->busRead8(core,symbol("sSwimming")));
+    if(mealMode==3)
+    {
+        // Real inputs only; remain at surface, observe actual renewable
+        // stock and same-generation residents rather than injecting hunger.
+        const unsigned moves[]={16,32,64,128,16,64};
+        for(unsigned batch=0;batch<6 && !surfaceScreenMeals;batch++)
+        {
+            for(unsigned t=0;t<1200 && !surfaceScreenMeals;t++)mealFrames(0,1);
+            if(!surfaceScreenMeals)mealFrames(moves[batch],48);
+        }
+        printf("Surface meals native=%u detached=%u on-screen receipt=%u frame=%u\n",
+               visibleMeals,detachedMeals,surfaceScreenMeals,elapsedFrames);
+        if(!surfaceScreenMeals)return 3;
+        uint32_t site=mealStock+12*surfaceSlot;
+        unsigned remaining=core->busRead16(core,site+8);
+        // Preserve the first visible meal's actual identity. It is either
+        // renewed already during subsequent ordinary input, or can now be
+        // watched without moving, diving or accelerating the game clock.
+        if(!remaining || core->busRead32(core,site)!=surfaceX
+         || core->busRead32(core,site+4)!=surfaceY || core->busRead8(core,site+10)!=0)
+        {puts("Surface food witness already renewed during route; no measured remaining interval");return 0;}
+        unsigned wait=0;
+        while(core->busRead16(core,site+8) && core->busRead32(core,site)==surfaceX
+          && core->busRead32(core,site+4)==surfaceY && core->busRead8(core,site+10)==0 && wait<900)
+        {mealFrames(0,1);wait++;}
+        assert(wait<900);
+        printf("PASS surface resource renewed after %u actual field frames (%u remaining at start)\n",wait,remaining);
+        return 0;
+    }
     mealFrames(1,4);mealFrames(0,20);
     assert(core->busRead16(core,layerBreath)>550);
     mealFrames(34,48);mealFrames(0,12);
@@ -2210,10 +2284,15 @@ static int waterFoodTour(void)
     assert(!core->busRead16(core,layerBreath));
     uint32_t site=mealStock+12*mealSlot;
     unsigned remaining=core->busRead16(core,site+8);
-    assert(remaining && core->busRead32(core,site)==mealX && core->busRead32(core,site+4)==mealY);
+    assert(remaining && core->busRead32(core,site)==mealX && core->busRead32(core,site+4)==mealY
+           && core->busRead8(core,site+10)==1);
     unsigned wait=0;
-    while(core->busRead16(core,site+8) && wait<1000){mealFrames(0,1);wait++;}
-    assert(wait<1000 && !core->busRead16(core,site+8));
+    // A renewed slot can immediately be allocated to a different layer
+    // or coordinate; that does not resurrect an old depletion record.
+    while(core->busRead16(core,site+8) && core->busRead32(core,site)==mealX
+      && core->busRead32(core,site+4)==mealY && core->busRead8(core,site+10)==1 && wait<1000)
+    {mealFrames(0,1);wait++;}
+    assert(wait<1000);
     printf("Resource retained after rising, then regenerated after %u display frames (remaining=%u)\n",wait,remaining);
     puts("PASS naturally spawned native fish ate a renewable underwater resource, exact birth and binding retained");
 

@@ -58,11 +58,11 @@ struct FollowerMessagePool { int unused; };
 #include "../../src/atlas_combat.c"
 u32 gAtlasWorldSeed;
 static int emote[ATLAS_ACTOR_ROSTER_CAPACITY];
-static unsigned foodCues[ATLAS_CUE_YIELD+1],lastFoodSlot;
+static unsigned foodCues[ATLAS_CUE_COUNT],lastFoodSlot;
 static s32 lastFoodX,lastFoodY;
 void AtlasFood_Show(unsigned slot,u32 generation,s32 x,s32 y,enum AtlasFoodCue cue)
 {
-    assert(cue<=ATLAS_CUE_YIELD && AtlasBehavior_Owner(slot,generation));
+    assert((unsigned)cue<ATLAS_CUE_COUNT && AtlasBehavior_Owner(slot,generation));
     foodCues[cue]++;lastFoodX=x;lastFoodY=y;lastFoodSlot=slot;
 }
 void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood) { emote[slot] = mood + 1; }
@@ -108,10 +108,12 @@ u8 AtlasStream_SightTile(const u16 *map,s32 x,s32 y,bool8 dive)
     if (MapGridGetCollisionAt(x,y) && !AtlasStream_Swimmable(map,x,y)) return ATLAS_OPTIC_SOLID;
     return MapGridGetMetatileIdAt(x,y)==METATILE_General_TallGrass?ATLAS_OPTIC_COVER:ATLAS_OPTIC_OPEN;
 }
-bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y) { return waterColumn && x==waterColumn && y>=0 && y<34 && !wall; }
+static bool8 staleWater, surfaceFord;
+static int waterHoleY=-1;
+bool8 AtlasStream_Swimmable(const u16 *map, s32 x, s32 y) { return !staleWater && waterColumn && x==waterColumn && y>=0 && y<34 && y!=waterHoleY && !wall; }
 bool8 AtlasStream_Diveable(const u16 *map, s32 x, s32 y) { return AtlasStream_Swimmable(map,x,y); }
 bool8 AtlasStream_SubmergedPassable(const u16 *map, s32 x, s32 y) { return AtlasStream_Diveable(map,x,y); }
-u16 AtlasStream_Depth(const u16 *map, s32 x, s32 y) { return AtlasStream_Diveable(map,x,y) ? 3 : 0; }
+u16 AtlasStream_Depth(const u16 *map, s32 x, s32 y) { return !surfaceFord && AtlasStream_Diveable(map,x,y) ? 3 : 0; }
 u8 AtlasStream_LandFoodHabitat(const u16 *map,s32 x,s32 y) { return landCover && x==landCover && y==landCoverY && !MapGridGetCollisionAt(x,y) ? 6 : 0; }
 static bool8 submerged;
 bool8 AtlasSwim_Submerged(void) { return submerged; }
