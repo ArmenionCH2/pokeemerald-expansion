@@ -28,6 +28,7 @@
 #include "atlas_group.h"
 #include "atlas_relations.h"
 #include "atlas_ride_trust.h"
+#include "atlas_greeting_feedback.h"
 #include "atlas_mount.h"
 #include "atlas_spatial.h"
 #include "atlas_spatial_wildlife.h"
@@ -1233,6 +1234,14 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
             }
             else if(consent!=ATLAS_RIDE_TRUST_WAIT)
                 AtlasField_Signal(i,FOLLOWER_EMOTION_PENSIVE);
+
+            // The native decision above remains the sole authority. Teach
+            // the next choice only for this deliberate dry adjacent offer;
+            // never infer consent from motion, a prior menu, or an emote.
+            if(consent!=ATLAS_RIDE_TRUST_WAIT && !diving && !water && distance==1
+                && AtlasField_Dry(p->currentCoords.x,p->currentCoords.y)
+                && AtlasField_Dry(tx,ty))
+                AtlasLocation_GreetingFeedback(consent,TRUE);
         }
         return TRUE;
     }

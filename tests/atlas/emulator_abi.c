@@ -5,6 +5,7 @@
 #include "global.fieldmap.h"
 #include "sprite.h"
 #include "window.h"
+#include "constants/flags.h"
 #include "field_weather.h"
 #include "atlas_geo.h"
 #include "atlas_field_internal.h"
@@ -14,6 +15,7 @@
 #define SIZE(type, expected) \
     _Static_assert(sizeof(struct type) == expected, #type " ABI drift")
 
+_Static_assert(FLAG_HIDE_MAP_NAME_POPUP == 0x4000 && SPECIAL_FLAGS_START == 0x4000, "popup-only fixture bit drift");
 SIZE(Window, 12);
 OFFSET(Window, tileData, 8);
 OFFSET(WindowTemplate, tilemapLeft, 1);

@@ -145,3 +145,55 @@ view. It still recorded a sighting, recognized the repeat, resurfaced after
 19 underwater steps and preserved the sighting through wet Save/Continue.
 This is a scoped Study compatibility check rather than expanded aquatic
 greeting behavior.
+
+### Readable responses to ordinary greetings
+
+The same existing trust/consent decision now supplies a brief, nonblocking
+field caption for an actual dry-land adjacent greeting: acceptance says
+"Greeted! Visit later", refusal says "Give it some room", and a completed
+same-visit response says "Visit another time". Immediate cooldown waits,
+ride requests, wet/distant interactions, unknown results and unavailable
+field presentation do not generate a new caption. None changes how the
+resident senses, decides, moves, gains trust or accepts transportation.
+
+The caption borrows the existing location banner only when idle. An active
+or requested navigation cue, an existing location popup, hidden map-name
+flag, mount, cave, unready terrain or locked field controls take precedence.
+There is no waiting queue: if unavailable, the original native expression
+still communicates the response. No extra static memory or save data.
+
+The original ordinary scene on seed 1548080719 (RTC 1798508101000) gave
+three accepted greetings and then a fourth, distinct Crabrawler refusal:
+the exact birth receipt had zero trust and cooldown 84, pensive emote 5,
+unchanged Dex; the old build had no explicit caption. An unmodified
+ordinary candidate acceptance showed the caption, an actual 0→1 receipt
+and happy emote 8; immediate repeating A added no point and did not restart
+the caption, normal movement remained unlocked, and Save/cold Continue
+preserved Dex and dropped session-only trust.
+
+The recorded baseline refusal experiment is reproducible with the
+following **presentation-prefix control**. The first three actual A
+offers temporarily suppress location banners through the existing
+volatile hide-popup flag, restoring the original bit at each receipt;
+the fourth A has no such control. This avoids normal popup-render timing
+differences from the preceding accepted greetings changing the later
+encounter. No creature, geometry, trust, encounter decision or save data
+is injected. The fourth actual candidate A again produced zero trust for
+the exact original birth, the original pensive response, fully visible
+"Give it some room", unlocked controls and successful give-room movement.
+The unmodified full candidate replay diverged earlier; the matched
+controlled prefix is not proof of that ordinary full route. Neither
+manually forcing refusal nor repeatedly pressing A to farm trust is part
+of this experiment.
+
+    ATLAS_STUDY_RESPONSE_FEEDBACK=1 ATLAS_STUDY_GREETING=1 ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --rom ./pokeemerald.gba --elf ./pokeemerald.elf --tour wildlife --wildlife-rtc 1798508101000
+
+    ATLAS_STUDY_RESPONSE_PREFIX_CONTROL=1 ATLAS_STUDY_RESPONSE_REPLAY=tests/atlas/greeting_refusal_route.txt ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --rom ./pokeemerald.gba --elf ./pokeemerald.elf --tour wildlife --wildlife-rtc 1798508101000
+
+The compact recorded K instructions are ordinary keypad/frame sequences;
+R instructions only observe the four expected birth receipts. The host
+test independently enumerates 96 result/presentation combinations. This
+is native emulator evidence, not a physical GBA test. Natural opportunity
+to learn the A gesture earlier in an encounter and broader care
+discoverability remain distinct future work. This caption does not widen
+the introductory Study greeting offer or promise eventual consent.

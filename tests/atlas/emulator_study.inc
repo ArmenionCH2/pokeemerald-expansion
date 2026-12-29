@@ -171,6 +171,232 @@ static void studyAssertOfferView(unsigned slot,uint32_t player)
     assert(((core->busRead8(core,brain+27)>>1)&15)<=4);
 }
 
+static unsigned oamMatch(unsigned a0,unsigned a1,unsigned a2);
+
+static bool8 studyPopupBusy(void)
+{
+    uint32_t tasks=symbol("gTasks"),callback=symbol("Task_MapNamePopUpWindow")|1;
+    for(unsigned t=0;t<16;t++)
+        if(core->busRead8(core,tasks+40*t+4)&&core->busRead32(core,tasks+40*t)==callback)return 1;
+    return 0;
+}
+
+static uint32_t studyPopupTask(void)
+{
+    uint32_t tasks=symbol("gTasks"),callback=symbol("Task_MapNamePopUpWindow")|1;
+    for(unsigned t=0;t<16;t++)
+        if(core->busRead8(core,tasks+40*t+4)&&core->busRead32(core,tasks+40*t)==callback)return tasks+40*t;
+    return 0;
+}
+
+static void studyCheckResponseBanner(const char *expected,const char *path)
+{
+    uint32_t task=studyPopupTask();
+    char actual[40];
+    assert(task);
+    studyDecode(symbol("sAtlasLocationPopup"),actual,sizeof actual);
+    assert(!strcmp(actual,expected));
+    for(unsigned f=0;f<60 && (core->busRead16(core,task+8)!=1 ||
+        core->busRead16(core,task+12));f++) {
+        assert(studyPopupTask()==task);
+        assert(!core->busRead8(core,symbol("sLockFieldControls")));
+        frames(0,1);
+    }
+    unsigned id=core->busRead8(core,symbol("sMapNamePopupWindowId"));
+    assert(studyPopupTask()==task && core->busRead16(core,task+8)==1 &&
+        !core->busRead16(core,task+12) && id<32);
+    assert(core->busRead32(core,symbol("gWindows")+12*id+8));
+    studyDecode(symbol("sAtlasLocationPopup"),actual,sizeof actual);
+    assert(!strcmp(actual,expected));
+    printf("PASS actual visible, nonblocking greeting caption: %s\n",actual);
+    shot(path);
+}
+
+static void studyFollowResponse(void)
+{
+    uint32_t avatar=symbol("gPlayerAvatar");
+    uint32_t p=objectsAddr+36*core->busRead8(core,avatar+5);
+    int x=core->busRead16(core,p+16),y=core->busRead16(core,p+18);
+    unsigned dir=core->busRead8(core,p+0x18)&15;
+    const unsigned reverse[]={0,64,128,16,32};
+    unsigned keys[3]={reverse[dir],dir<=2?16:128,dir<=2?32:64};
+    for(unsigned i=0;i<3;i++){
+        assert(!core->busRead8(core,symbol("sLockFieldControls")));
+        frames(keys[i],16);frames(0,12);
+        p=objectsAddr+36*core->busRead8(core,avatar+5);
+        if(x!=core->busRead16(core,p+16)||y!=core->busRead16(core,p+18)){
+            printf("PASS ordinary movement following the greeting advice, no input lock\n");
+            return;
+        }
+    }
+    assert(!"No ordinary give-room or detour step after feedback");
+}
+
+static void studyObserveResponse(unsigned slot,uint32_t generation,unsigned mood,const char *path)
+{
+    unsigned visible=0;
+    for(unsigned f=0;f<15&&!visible;f++){
+        for(unsigned i=0;i<64;i++){
+            uint32_t sp=spritesAddr+0x44*i;
+            if((core->busRead8(core,sp+0x3e)&5)!=1 ||
+               (core->busRead32(core,sp+0x1c)&~1u)!=symbol("SpriteCB_AtlasEmote") ||
+               core->busRead16(core,sp+0x2e)!=slot ||
+               core->busRead32(core,sp+0x30)!=generation ||
+               core->busRead8(core,sp+0x2a)!=mood)continue;
+            visible=oamMatch(core->busRead16(core,sp),core->busRead16(core,sp+2),core->busRead16(core,sp+4));
+        }
+        if(!visible)frames(0,1);
+    }
+    assert(visible);
+    char banner[40]={0};if(studyPopupBusy())studyDecode(symbol("sAtlasLocationPopup"),banner,sizeof banner);
+    printf("PASS ordinary visible native emote %u exact slot %u generation %u; field banner=%s\n",mood,slot,generation,banner[0]?banner:"(none)");
+    shot(path);
+}
+
+/* Record ordinary inputs only, not memory mutations, around the baseline
+ * refusal. Replay the same input trace against the presentation change
+ * to distinguish a real logical discrepancy from the observer choosing
+ * a different time to approach after a visible caption. */
+static FILE *studyResponseTrace;
+static void studyResponseFrames(unsigned key,unsigned ticks)
+{
+    if(studyResponseTrace)fprintf(studyResponseTrace,"K %u %u\n",key,ticks);
+    frames(key,ticks);
+}
+
+static void studyReplayResponse(void)
+{
+    const char *path=getenv("ATLAS_STUDY_RESPONSE_REPLAY");
+    FILE *file=fopen(path,"r");assert(file);
+    unsigned kind,events=0;
+    bool8 controlPrefix=getenv("ATLAS_STUDY_RESPONSE_PREFIX_CONTROL")!=NULL;
+    uint32_t popupFlag=0;unsigned savedBit=0;bool8 hiding=FALSE;
+    if(controlPrefix){
+        popupFlag=symbol("sSpecialFlags"); // FLAG_HIDE_MAP_NAME_POPUP, 0x4000 bit0; not save storage
+        assert(!(core->busRead8(core,popupFlag)&1));
+        printf("CONTROLLED presentation prefix only: suppress banners during the first three recorded A offers, restore immediately; no actor/trust/map/save writes. Fourth A is normal with visible feedback.\n");
+    }
+    struct StudyDex before,after;studyReadDex(&before);
+    while((kind=fgetc(file))!=EOF){
+        if(kind=='\n')continue;
+        if(kind=='K'){
+            unsigned key,ticks;assert(fscanf(file,"%u %u",&key,&ticks)==2 && key<=1023 && ticks<=1200);
+            if(controlPrefix && key==1 && events<3 && !hiding){
+                savedBit=core->busRead8(core,popupFlag)&1;
+                core->busWrite8(core,popupFlag,core->busRead8(core,popupFlag)|1);
+                hiding=TRUE;
+            }
+            frames(key,ticks);continue;
+        }
+        assert(kind=='R');
+        unsigned words[4],expected;
+        assert(fscanf(file,"%x %x %x %x %u",&words[0],&words[1],&words[2],&words[3],&expected)==5);
+        struct StudyTrustReceipt actual=studyTrust(words);
+        if(hiding){
+            core->busWrite8(core,popupFlag,(core->busRead8(core,popupFlag)&~1)|savedBit);
+            hiding=FALSE;
+            assert(!studyPopupBusy()); // no response banner on controlled prefix
+        }
+        printf("Matched replay receipt %u species=%u expected=%u observed=%u cooldown=%u found=%u\n",++events,words[3]&65535,expected,actual.points,actual.cooldown,actual.found);
+        assert(actual.found && actual.cooldown && actual.points==expected);
+        if(expected==0){
+            assert(!hiding && (!controlPrefix || !(core->busRead8(core,popupFlag)&1)));
+            struct ActorView v=actors();int slot=-1;
+            for(unsigned i=0;i<3;i++)if(v.mask&(1u<<i)){
+                uint32_t key[4];studyReadBirth(i,key);
+                if(!memcmp(key,words,sizeof key))slot=i;
+            }
+            assert(slot>=0);
+            studyObserveResponse(slot,v.generation[slot],5,"build/atlas-emulator/greeting-refusal-after.ppm");
+            studyCheckResponseBanner("Give it some room","build/atlas-emulator/greeting-refusal-caption.ppm");
+            studyFollowResponse();
+            studyReadDex(&after);assert(!memcmp(&before,&after,sizeof before));
+            fclose(file);
+            printf("PASS matched refusal replay (%s): exact recorded birth receipt, pensive response, visible caption, independent give-room movement and unchanged Dex\n",
+                   controlPrefix?"controlled presentation prefix; actual final A ordinary":"ordinary inputs");
+            return;
+        }
+    }
+    fclose(file);assert(!"Recorded refusal was not exercised");
+}
+
+static void studyRefusalTour(void)
+{
+    const char *record=getenv("ATLAS_STUDY_RESPONSE_RECORD");
+    if(record){studyResponseTrace=fopen(record,"w");assert(studyResponseTrace);}
+    uint32_t avatar=symbol("gPlayerAvatar");
+    uint32_t attempted[24][4]={{0}};unsigned count=0,missed=0,accepted=0;
+    struct StudyDex before,after;studyReadDex(&before);
+    for(unsigned t=0;t<22000&&count<24;t++){
+        struct ActorView v=actors();
+        uint32_t player=objectsAddr+36*core->busRead8(core,avatar+5);
+        int x=core->busRead16(core,player+16),y=core->busRead16(core,player+18);
+        int face=core->busRead8(core,player+0x18)&15;
+        int nearest=-1,best=999,dx=0,dy=0,dir=0;
+        for(unsigned i=0;i<3;i++)if(v.mask&(1u<<i)){
+            uint32_t birth[4];studyReadBirth(i,birth);unsigned repeated=0;
+            for(unsigned j=0;j<count;j++)repeated|=!memcmp(birth,attempted[j],sizeof birth);
+            if(repeated)continue;
+            int a=(int)v.x[i]-x,b=(int)v.y[i]-y,d=abs(a)+abs(b);
+            if(d&&d<best){best=d;nearest=i;dx=a;dy=b;}
+        }
+        static const unsigned roam[]={128,16,64,32,128,16,16,128,64,32};
+        unsigned key=roam[(t/75)%10];
+        if(nearest>=0&&best<=15){
+            dir=dx&&(!dy||((t/48)&1))?(dx>0?4:3):(dy>0?1:2);
+            const unsigned keys[]={0,128,64,32,16};key=keys[dir];
+            if(best==1&&face==dir&&!(core->busRead8(core,player)&2)
+             &&core->busRead32(core,player+16)==core->busRead32(core,player+20)
+             &&!core->busRead8(core,avatar+3)
+             &&!core->busRead8(core,symbol("sSwimming"))&&!core->busRead16(core,symbol("sBreath"))
+             &&!studyPopupBusy()){
+                uint32_t actor=objectsAddr+36*core->busRead8(core,rosterAddr+28*nearest+20);
+                // A genuine nearby wild resident can accept or decline.
+                // One ordinary attempt only per immutable birth identity;
+                // do not induce a retreat, injury, or forced animation.
+                if(t%5==0){
+                    uint32_t birth[4];studyReadBirth(nearest,birth);
+                    struct StudyTrustReceipt prior=studyTrust(birth);
+                    if(!prior.found){
+                        uint32_t generation=v.generation[nearest];
+                        uint32_t brain=symbol("sWild")+28*nearest;
+                        if(core->busRead32(core,brain)!=generation){studyResponseFrames(0,1);continue;}
+                        printf("OBS ordinary adjacent target species=%u motion=%u intent=%u t=%u\n",birth[3]&0xffff,!!(core->busRead8(core,actor)&0x42),(core->busRead8(core,brain+27)>>1)&15,t);
+                        memcpy(attempted[count++],birth,sizeof birth);
+                        shot("build/atlas-emulator/greeting-refusal-before.ppm");
+                        studyResponseFrames(1,2);studyResponseFrames(0,4);
+                        struct StudyTrustReceipt actual=studyTrust(birth);
+                        if(actual.found&&actual.cooldown){
+                            if(studyResponseTrace)
+                                fprintf(studyResponseTrace,"R %08x %08x %08x %08x %u\n",
+                                        birth[0],birth[1],birth[2],birth[3],actual.points);
+                            unsigned species=birth[3]&0xffff;
+                            printf("NATIVE ordinary offered A to species %u, new exact receipt points %u cooldown %u\n",species,actual.points,actual.cooldown);
+                            if(!actual.points){
+                                studyObserveResponse(nearest,generation,5,"build/atlas-emulator/greeting-refusal-after.ppm");
+                                if(getenv("ATLAS_STUDY_RESPONSE_FEEDBACK")){
+                                    studyCheckResponseBanner("Give it some room","build/atlas-emulator/greeting-refusal-caption.ppm");
+                                    studyFollowResponse();
+                                }
+                                studyReadDex(&after);assert(!memcmp(&before,&after,sizeof before));
+                                printf("PASS genuine ordinary greeting declined (fresh birth key points 0, new cooldown) and pensive OAM visible; attempts=%u accepted=%u missed=%u\n",count,accepted,missed);
+                                if(studyResponseTrace){fclose(studyResponseTrace);studyResponseTrace=NULL;}
+                                return;
+                            }
+                            accepted++;
+                        }else missed++;
+                        studyResponseFrames(0,100);continue;
+                    }
+                }
+                if(t%120<76)key=0;
+            }
+        }
+        studyResponseFrames(key,1);
+    }
+    fprintf(stderr,"INCONCLUSIVE ordinary refusal: attempted %u distinct birth keys, accepted %u, missed %u\n",count,accepted,missed);
+    assert(!"No natural refusal witness");
+}
+
 static void studyGreetingTour(void)
 {
     struct StudyDex before,after,restore;
@@ -239,6 +465,14 @@ static void studyGreetingTour(void)
                     assert(earned.points<=check.points+1);
                     if(earned.points==check.points){refused++;frames(0,120);continue;}
                     assert(earned.points==1);
+                    if(getenv("ATLAS_STUDY_RESPONSE_BASELINE")||getenv("ATLAS_STUDY_RESPONSE_FEEDBACK"))
+                        studyObserveResponse(selected,locked.generation[selected],8,"build/atlas-emulator/greeting-accepted-emote.ppm");
+                    uint32_t acceptedPopup=0;
+                    if(getenv("ATLAS_STUDY_RESPONSE_FEEDBACK")){
+                        acceptedPopup=studyPopupTask();assert(acceptedPopup);
+                        char actual[40];studyDecode(symbol("sAtlasLocationPopup"),actual,sizeof actual);
+                        assert(!strcmp(actual,"Greeted! Visit later"));
+                    }
                     shot("build/atlas-emulator/study-greeting-accepted.ppm");
                     // The same close visit is not a free source of trust.
                     locked=actors();player=objectsAddr+36*core->busRead8(core,avatar+5);
@@ -249,6 +483,14 @@ static void studyGreetingTour(void)
                             frames(1,2);frames(0,4);
                             assert(studyTrust(actualBirth).points==earned.points);
                             printf("PASS ordinary A repeat in the same visit did not grant another trust point\n");
+                            if(getenv("ATLAS_STUDY_RESPONSE_FEEDBACK")){
+                                // The genuine cooldown wait must not restart
+                                // or replace the accepted caption.
+                                assert(studyPopupTask()==acceptedPopup);
+                                assert(!core->busRead16(core,acceptedPopup+14)); // no incoming popup
+                                studyCheckResponseBanner("Greeted! Visit later","build/atlas-emulator/greeting-accepted-caption.ppm");
+                                studyFollowResponse();
+                            }
                         }else continue;
                     }else continue;
                     studyReadDex(&after);
@@ -379,6 +621,8 @@ static void studyContextTour(void)
 
 static void studyTour(void)
 {
+    if (getenv("ATLAS_STUDY_RESPONSE_REPLAY")) { studyReplayResponse(); return; }
+    if (getenv("ATLAS_STUDY_REFUSAL")) { studyRefusalTour(); return; }
     if (getenv("ATLAS_STUDY_GREETING")) { studyGreetingTour(); return; }
     if (getenv("ATLAS_STUDY_CONTEXT")) { studyContextTour(); return; }
     struct StudyDex before,first,repeat,restore;
