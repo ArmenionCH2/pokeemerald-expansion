@@ -57,9 +57,47 @@ a cross-world average or a physical-GBA timing claim.
 
 Replay with `ATLAS_DIVE_PACE=easy` and then `ATLAS_DIVE_PACE=strong` before
 `python3 dev_scripts/test_atlas_emulator.py --tour dive`. Without the variable
-the existing manual/expiry/shallow-water tour is unchanged. The next useful
-playtest is whether players spot the tradeoff without a hint on a longer
-route containing an optional underwater sighting, not a larger air budget.
+the existing manual/expiry/shallow-water tour is unchanged. The next qualification targets a longer route with an optional underwater
+sighting, not a larger air budget.
+
+### Natural underwater expedition (Generation 54)
+
+A separate ordinary New Game tour uses the same seed `1571784640` (fixed
+RTC `1744718435000`) and ordinary keypad input. No GEO inspection
+teleport, injected actor, supplied save, or Dex flag write. First measured
+on `f7575b0`. The 17-tile west/north/east/south
+route with turns and rests took 561 display frames and 405 air at the easy
+pace, versus 442 frames and 476 air with hard kicks on a separate new game.
+Both reached the same local endpoint `(17,22)` with 179 versus 108 air.
+After integrating the familiar-call and fin-animation changes, the three
+optional tests repeated: 561/406 (178 left) and 442/476 (108 left), with
+the same Study, red-air and cold Continue readings below.
+These are measured route costs, including rests, not a universal per-tile
+rate. The six-segment gauge gives feedback on remaining air, but the
+screenshots do not establish that a human will discover B's cost unaided.
+
+The same ordinary approach yielded a visible Goldeen and Magikarp after
+four westward submerged steps. Goldeen was three tiles due east. A brief
+right input turned the trainer without walking toward it; normal
+START → FIELD STUDY recorded only seen bit #118. The menu occupied 383
+display frames with 485 air before and after; 90 more locked frames left
+air unchanged. B dismissal followed by another study showed recognition,
+not another new Dex bit or any caught bits. Continuing the route reached
+a red gauge with 89 air after 19 submerged tiles. B+A restored the real
+surface map, then normal Save and cold Continue (21.632 emulated seconds)
+restored the swimming state, seen/caught arrays, position, seed, terrain
+and flash. Earlier diagonal approaches correctly returned the empty Study
+hint, but it did not explain the head-on/three-tile requirement; this is a
+wording/discoverability issue, not evidence of incorrect line-of-sight.
+
+Reproduce with `ATLAS_EXPEDITION=study`, `ATLAS_EXPEDITION=loop-easy` or
+`ATLAS_EXPEDITION=loop-strong` before
+`python3 dev_scripts/test_atlas_emulator.py --tour underwater`. These are
+optional **current generation** fixed-route regressions, not a replacement
+for the existing independent underwater wildlife/layer tour. All three
+modes assert the current world, each ordinary cardinal step and visible
+field exit. The study mode also verifies the actual air gauge OBJ and the
+Dex/save contract. No ROM/runtime or save-layout change in this proof.
 
 ## Shared model
 

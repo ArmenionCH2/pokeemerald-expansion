@@ -1919,8 +1919,10 @@ static unsigned nativeKey(const struct LayerView *v,struct LayerKey key)
 }
 #include "emulator_habitat_water.inc"
 
+static int expeditionTour(void);
 static int underwaterTour(void)
 {
+    if(getenv("ATLAS_EXPEDITION"))return expeditionTour();
     coherentUnderwaterTour=TRUE;
     layerBedVisibility=symbol("sBedVisible");
     layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");
@@ -3137,6 +3139,7 @@ static unsigned wildlifeExposureKeys(unsigned t,struct ActorView v,unsigned miss
 #include "emulator_danger.inc"
 #include "emulator_food_story.inc"
 #include "emulator_study.inc"
+#include "emulator_expedition.inc"
 static void wildlifeTour(int large)
 {
     if(!large && getenv("ATLAS_STUDY_PROOF")) { studyTour(); return; }
