@@ -391,10 +391,22 @@ void DisplayYesNoMenuWithDefault(u8 initialCursorPos)
     CreateYesNoMenu(&sYesNo_WindowTemplates, STD_WINDOW_BASE_TILE_NUM, STD_WINDOW_PALETTE_NUM, initialCursorPos);
 }
 
-u8 AddStartMenuWindow(u8 numActions)
+u8 AddStartMenuWindow(u8 numActions, bool8 atlasMenu)
 {
     if (sStartMenuWindowId == WINDOW_NONE)
-        sStartMenuWindowId = AddWindowParameterized(0, 22, 1, 7, (numActions * 2) + 2, 15, 0x139);
+    {
+        if (atlasMenu)
+        {
+            // FIELD STUDY needs 63px, plus the 8px cursor gutter and
+            // breathing room. Keep the right frame at x=232.
+            // The 10x14 maximum uses tiles 8..147, below the map name
+            // (0x107) and persistent dialogue window (0x194). Save's
+            // information window reuses tile 8 only after this is removed.
+            sStartMenuWindowId = AddWindowParameterized(0, 19, 1, 10, (numActions * 2) + 2, 15, 8);
+        }
+        else
+            sStartMenuWindowId = AddWindowParameterized(0, 22, 1, 7, (numActions * 2) + 2, 15, 0x139);
+    }
     return sStartMenuWindowId;
 }
 

@@ -31,3 +31,24 @@ The normal-input observer compares the displayed name with the live species tabl
 Both routes showed an empty-view hint, one new seen bit, no caught change, repeat recognition, normal A/B dismissal, and an identical restored position/terrain/seed and Pokédex state. These are surface observations. Underwater, injury and encounter-specific text were not independently witnessed in these runs; a real cartridge has not been tested. These routes verify the interaction, not a long-term increase in player engagement. Next useful playtest: follow a naturally injured resident, study it, and see whether a player can discover the separate care action without debug text.
 
 The matching locally built **silent QA configuration** linked at 261,232 / 262,144 bytes EWRAM, 28,840 / 32,768 bytes IWRAM and 15,899,244 / 33,554,432 bytes ROM. Compared with the same configuration before Study: +0 / +0 / +1,256 bytes. This is not the full soundtrack release footprint.
+
+## Pause menu legibility
+
+The initial field-study menu inherited a seven-tile window. Its eight-pixel
+cursor gutter left only 48 pixels for the longest labels; WORLD MAP and FIELD
+STUDY were visibly clipped. Its six-action tile allocation could also reach
+past the fixed dialogue window's first tile. The Atlas-only menu now uses ten
+tiles (80 pixels), keeps the same right edge, and uses BG0 tiles 8–147 for six
+entries or 8–127 for five. The full buffer costs 1,344 additional transient
+heap bytes at six entries (1,152 at five). Save info may reuse base tile 8
+only after the pause menu has been removed. Original non-Atlas menu geometry
+and placement are unchanged.
+
+`python3 tests/atlas/test_start_menu_layout.py` compiles the actual allocation
+function with a recording host stub: nine ordinary counts and two Atlas counts,
+including repeat use without reallocation. The Study mGBA regression also
+checks actual live BG0 allocations for intersections and verifies the painted
+rightmost pixels of both long labels (58 and 70). The ordinary six-entry menu
+and five-entry menu (QA-only build with the start-menu translation unit's
+`RELEASE` flag, not a whole release build) both completed real study, A/B
+dismissal, save and cold Continue. See the same RTC routes above.

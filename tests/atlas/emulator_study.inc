@@ -21,6 +21,51 @@ static unsigned studyShownText(void)
     return core->busRead8(core,text);
 }
 
+// Validate allocated tile storage and painted label extents, not just
+// Win geometry. A full-width window with clipped glyphs still fails.
+static unsigned studyRightmostInk(uint32_t tiles,unsigned width,unsigned row)
+{
+    unsigned right=0;
+    for(unsigned y=9+row*16;y<9+row*16+16;y++)
+    for(unsigned x=8;x<width*8;x++)
+    {
+        uint32_t addr=tiles+32*((y/8)*width+x/8)+(y%8)*4+(x%8)/2;
+        unsigned pix=(core->busRead8(core,addr)>>((x&1)*4))&15;
+        if(pix!=1 && pix!=0 && x>right) right=x;
+    }
+    return right;
+}
+
+static void studyCheckMenu(unsigned studyRow,unsigned count)
+{
+    uint32_t windows=symbol("gWindows");
+    unsigned id=core->busRead8(core,symbol("sStartMenuWindowId"));
+    assert(id<32);
+    uint32_t w=windows+id*12;
+    unsigned x=core->busRead8(core,w+1),width=core->busRead8(core,w+3);
+    unsigned height=core->busRead8(core,w+4),base=core->busRead16(core,w+6);
+    assert((count==5 || count==6) && width==10 && x+width==29 && height==count*2+2);
+    assert(base>=8 && base+width*height<=0x107);
+    for(unsigned j=0;j<32;j++) if(j!=id) {
+        uint32_t other=windows+12*j;
+        if(core->busRead8(core,other)!=0)continue;
+        unsigned begin=core->busRead16(core,other+6);
+        unsigned end=begin+core->busRead8(core,other+3)*core->busRead8(core,other+4);
+        assert(base+width*height<=begin || end<=base);
+    }
+    uint32_t tiles=core->busRead32(core,w+8);
+    unsigned mapInk=studyRightmostInk(tiles,width,0);
+    unsigned studyInk=studyRightmostInk(tiles,width,studyRow);
+    assert(mapInk>=56 && studyInk>=67 && studyInk+4<width*8);
+    static unsigned verified=0;
+    if(!verified++) {
+        frames(0,32);
+        printf("PASS full native labels: %u actions, %u px, tiles %u..%u; rightmost map ink %u, study ink %u\n",
+               count,width*8,base,base+width*height-1,mapInk,studyInk);
+        shot("build/atlas-emulator/study-menu.ppm");
+    }
+}
+
 static void studyOpen(void)
 {
     openStartMenu();
@@ -29,6 +74,7 @@ static void studyOpen(void)
     unsigned i, count=core->busRead8(core,n);
     for(i=0;i<count && core->busRead8(core,list+i)!=17;i++);
     assert(i<count);
+    studyCheckMenu(i,count);
     for(unsigned k=0;k<count+1 && core->busRead8(core,cursor)!=i;k++) press(128);
     assert(core->busRead8(core,cursor)==i);
     press(1);

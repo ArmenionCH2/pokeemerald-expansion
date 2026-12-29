@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include "global.fieldmap.h"
 #include "sprite.h"
+#include "window.h"
 #include "field_weather.h"
 #include "atlas_geo.h"
 #include "atlas_field_internal.h"
@@ -13,6 +14,12 @@
 #define SIZE(type, expected) \
     _Static_assert(sizeof(struct type) == expected, #type " ABI drift")
 
+SIZE(Window, 12);
+OFFSET(Window, tileData, 8);
+OFFSET(WindowTemplate, tilemapLeft, 1);
+OFFSET(WindowTemplate, width, 3);
+OFFSET(WindowTemplate, height, 4);
+OFFSET(WindowTemplate, baseBlock, 6);
 SIZE(SpeciesInfo, 264);
 OFFSET(SpeciesInfo, speciesName, 44);
 OFFSET(SpeciesInfo, height, 62); // packed 16-bit natDexNum immediately precedes it
