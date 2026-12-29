@@ -314,7 +314,10 @@ static EWRAM_DATA struct AtlasRelations sRelations = {0};
 _Static_assert(sizeof(sForage) + sizeof(sWild) + sizeof(sRelations) <= (ATLAS_ACTOR_ROSTER_CAPACITY==10 ? 896 : 256), "Encounter state budget");
 
 static EWRAM_DATA struct AtlasCalls sCalls = {0};
-_Static_assert(sizeof(struct AtlasCalls)<=(ATLAS_ACTOR_ROSTER_CAPACITY==10 ? 480 : 60), "Wildlife voice budget");
+// One four-way bearing (or no direction) per listener of a current voice.
+// Pack two in a byte. Native roster=3: six bytes, no world coordinates.
+static EWRAM_DATA u8 sCallBearing[ATLAS_ACTOR_ROSTER_CAPACITY][(ATLAS_ACTOR_ROSTER_CAPACITY+1)/2] = {0};
+_Static_assert(sizeof(struct AtlasCalls)+sizeof(sCallBearing)<=(ATLAS_ACTOR_ROSTER_CAPACITY==10 ? 480 : 60), "Wildlife voice budget");
 
 struct AtlasActorHandle AtlasField_Voice(unsigned i)
 {
@@ -362,6 +365,33 @@ static const struct AtlasSocialFrame *SocialFrame(void)
     return &sFrame;
 }
 
+// Pair the bearing payload with acceptance by the existing call priority
+// and generation machinery. Rejected advisories must not change a pending
+// urgent cue's direction; a reused slot cannot receive its predecessor's.
+static void SendFieldCall(unsigned i, enum AtlasCallKind kind, u8 duration,const u32 *audience)
+{
+    struct AtlasActorHandle voice=AtlasField_Voice(i);
+    const struct ObjectEvent *speaker=AtlasBehavior_Owner(i,voice.generation);
+    if (!speaker || !AtlasCalls_Send(&sCalls,voice,kind,duration,audience)) return;
+    memset(sCallBearing[i],0,sizeof(sCallBearing[i]));
+    for (unsigned j=0;j<ATLAS_ACTOR_ROSTER_CAPACITY;j++)
+    {
+        if (!audience[j] || j==i) continue;
+        const struct ObjectEvent *listener=AtlasBehavior_Owner(j,audience[j]);
+        if (!listener) continue;
+        u8 bearing=Toward(speaker->currentCoords.x-listener->currentCoords.x,
+                          speaker->currentCoords.y-listener->currentCoords.y);
+        sCallBearing[i][j/2] |= bearing << (4*(j%2));
+    }
+}
+
+u8 AtlasField_ReceiveBearing(struct AtlasActorHandle speaker,struct AtlasActorHandle listener,
+                            enum AtlasCallKind kind)
+{
+    if (!AtlasCalls_Receive(&sCalls,speaker,listener,kind)) return DIR_NONE;
+    return (sCallBearing[speaker.slot][listener.slot/2] >> (4*(listener.slot%2))) & 15;
+}
+
 static bool LocalSound(int x,int y,int dx,int dy,int reach);
 static bool RivalryFishBlocked(int dx,int dy,void *context);
 static bool RallyPeer(unsigned speaker,unsigned listener,struct ObjectEvent *from,
@@ -405,7 +435,7 @@ static void CallRivalWarning(unsigned speaker,struct ObjectEvent *from)
         }
     }
     // Use actual live positions instead of a social frame cached before movement.
-    if (any) AtlasCalls_Send(&sCalls,AtlasField_Voice(speaker),ATLAS_CALL_RIVAL,36,audience);
+    if (any) SendFieldCall(speaker,ATLAS_CALL_RIVAL,36,audience);
 }
 
 void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration)
@@ -422,7 +452,7 @@ void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration)
         if (audience[j] && !LocalSound(speaker->x,speaker->y,frame->actors[j].x-speaker->x,
                                       frame->actors[j].y-speaker->y,5)) audience[j]=0;
     }
-    AtlasCalls_Send(&sCalls,AtlasField_Voice(i),kind,duration,audience);
+    SendFieldCall(i,kind,duration,audience);
 }
 
 static bool HearSignal(unsigned i, struct ObjectEvent *a, enum AtlasCallKind kind)
@@ -438,11 +468,8 @@ static bool HearSignal(unsigned i, struct ObjectEvent *a, enum AtlasCallKind kin
         if (kind==ATLAS_CALL_RALLY
          && (!AtlasCalls_Peek(&sCalls,AtlasField_Voice(j),AtlasField_Voice(i),kind)
           || !RallyPeer(j,i,other,a,FALSE))) continue;
-        if (!AtlasCalls_Receive(&sCalls,AtlasField_Voice(j),AtlasField_Voice(i),kind)) continue;
-        int dx=other->currentCoords.x-a->currentCoords.x;
-        int dy=other->currentCoords.y-a->currentCoords.y;
-        if (Distance(dx,dy)>5 || (kind==ATLAS_CALL_RIVAL && !RivalWarningPeer(j,i,other,a))) continue;
-        u8 direction=Toward(dx,dy);
+        u8 direction=AtlasField_ReceiveBearing(AtlasField_Voice(j),AtlasField_Voice(i),kind);
+        if (!direction || (kind==ATLAS_CALL_RIVAL && !RivalWarningPeer(j,i,other,a))) continue;
         // A listener already looking toward this familiar caller needs no
         // attention turn. Acknowledge once, then let its own decision continue.
         if (kind==ATLAS_CALL_RALLY && a->facingDirection==direction) continue;
@@ -1227,6 +1254,7 @@ void AtlasBehavior_LeaveLayer(struct AtlasBonds *history)
     memset(sRivalry,0,sizeof(sRivalry));
     memset(sGroup,0,sizeof(sGroup));
     memset(&sCalls,0,sizeof(sCalls));
+    memset(sCallBearing,0,sizeof(sCallBearing));
     sForage=(__typeof__(sForage)){.seed=gAtlasWorldSeed};
     sInTick=sPublished=FALSE;
 }
@@ -1691,7 +1719,7 @@ static void CallRally(struct Brain *b,struct ObjectEvent *a)
         }
     }
     if (!any) return;
-    AtlasCalls_Send(&sCalls,AtlasField_Voice(i),ATLAS_CALL_RALLY,ATLAS_RALLY_TICKS,audience);
+    SendFieldCall(i,ATLAS_CALL_RALLY,ATLAS_RALLY_TICKS,audience);
     AtlasField_React(b,FOLLOWER_EMOTION_MUSIC);
 }
 
@@ -2055,6 +2083,7 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
         memset(sGroup,0,sizeof(sGroup));
         AtlasRelations_Reset(&sRelations);
         memset(&sCalls,0,sizeof(sCalls));
+        memset(sCallBearing,0,sizeof(sCallBearing));
     }
     AgeDanger();
     AtlasCalls_Tick(&sCalls);

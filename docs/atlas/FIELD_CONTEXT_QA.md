@@ -247,6 +247,62 @@ This does not give listeners the caller's private target or summon new actors.
   soundtrack release size or a hardware timing result.
 
 Scope: this fixes native familiar calls, not worldwide broadcasting.
-Next useful test: in ordinary field play, follow a caller that moves
-between sending a warning and a listener acting on it. The pending
-event preserves eligibility but is not a stored historical bearing.
+
+
+## Delayed voices remember the direction that was heard
+
+Ordinary familiar voices and a combat help call previously selected an
+audience at emission, but their attention response calculated a direction
+from the speaker's **current** coordinates. A single real legal tile
+change at a diagonal can change that direction before the listener's
+next scheduled decision. The listener could therefore turn to an unseen
+position it had no evidence for. This is independent of the prior
+audibility-path correction.
+
+The field adapter retains only one cardinal emission bearing per eligible
+recipient (two per byte), not an exact world position or a target ID.
+Payload updates only after an accepted send, so a denied food cue cannot
+rewrite the direction of a pending warning. Generation, one-shot delivery,
+lifetime and direct-visual support recruitment remain the old contracts.
+An ordinary remembered cue may briefly outlive the speaker's earshot range,
+but a new distant cue cannot be acquired. Rival/gathering advisories still
+require their stricter current eligibility. No pursuit or shared combat
+target comes from this memory.
+
+- Host comparison: 20 one-step changes (five ordinary kinds and four
+  facings), with two listeners whose original bearings differ. All 20
+  cases oriented incorrectly before; all 20 correctly after. Additional
+  controls cover priority rejection, fresh emission, expiry, both actor
+  generations and distance after transmission. The separate combat-help
+  consumer also retains the old bearing; only actual sight allows support
+  recruitment. Generic host population tests passed from 3 to 64 actors,
+  with their existing call-record sizes unchanged. See
+  `python3 dev_scripts/test_atlas.py --case context_reactions`.
+- Matched native mGBA fixture:
+  `ATLAS_VOICE_BEARING_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --tour rally-fixture`.
+  The genuinely familiar Politoed/Poliwhirl pair (calm 10/10) has its
+  caller at (15,28), listener at (16,29). One alarm is sent, then the
+  harness moves the caller to (14,28) with the native relocation routine
+  after validating legal adjacency. The actual ARM hearing function
+  consumed the same audience bit once in both trials. Old: requested a west
+  turn toward the new caller position. Fixed: requested north, the original
+  perceived bearing. No walk or additional call. The observer reads the
+  emitted decision, not a subsequent rendered turn. This is a controlled
+  state-order result rather than naturally observed movement timing.
+- On the silent comparison build at baseline `21a119df`, aligned EWRAM
+  grew from 261,232 to 261,240 bytes (+8; actual payload 6); IWRAM stayed
+  28,840; linked ROM grew from 15,900,044 to 15,900,420 bytes (+376).
+  Reintegrated against `f7575b04` (world-pool, diving and menu repairs):
+  261,240 EWRAM / 28,840 IWRAM / 15,900,740 ROM bytes; compared with the
+  same silent parent, +8 / +0 / +376 bytes. Remaining EWRAM: 904 bytes.
+  Twelve focused sanitized host suites passed, including receiving-water
+  habitat and swimming. Five actual mGBA scenarios also passed: delayed
+  bearing, prior acoustic path gate, familiar gathering and following,
+  ordinary perception (7,560 field frames, 20 calm looks, 5 independent
+  post-recognition steps, 7 withdrawals), and Field Study with save/Continue.
+  These are not a full-audio ROM size or physical hardware measurement.
+
+Next useful observation: see whether several independently moving familiar
+creatures can react and return to their own routines during an ordinary
+encounter. The controlled test does not establish natural frequency or
+whole-frame cost.

@@ -115,6 +115,83 @@ static void VoiceAcoustics(void)
     assert(HearAlarm(1,&gObjectEvents[2]) && !HearAlarm(1,&gObjectEvents[2]));
 }
 
+/* One real tile step can switch a dominant bearing at the diagonal.
+ * No new voice is emitted. Two listeners remember distinct directions. */
+static void RememberedVoices(void)
+{
+    unsigned cases=0,bad=0;
+    for(int kind=ATLAS_CALL_ALARM;kind<=ATLAS_CALL_FOOD;kind++)
+    for(int face=DIR_SOUTH;face<=DIR_EAST;face++)
+    {
+        Reset();
+        Actor(0,14,13,DIR_SOUTH); Actor(1,13,12,face); Actor(2,16,13,face);
+        AtlasRelations_Write(&sRelations,1,0)->calm=FAMILIAR;
+        AtlasRelations_Write(&sRelations,2,0)->calm=FAMILIAR;
+        AtlasField_CallPeers(0,kind,36);
+        // Listener one's pre-call bearing is south (diagonal); move the
+        // speaker east one tile: its *current* bearing becomes east.
+        gObjectEvents[1].currentCoords.x++;
+        AtlasCalls_Tick(&sCalls);
+        bool reacted=HearSignal(1,&gObjectEvents[2],kind);
+        bool other=HearSignal(2,&gObjectEvents[3],kind);
+        if(!reacted || !other || sWild.brains[1].intent.direction!=DIR_SOUTH
+           || sWild.brains[2].intent.direction!=DIR_WEST
+           || sWild.brains[1].intent.walk || sWild.brains[2].intent.walk)bad++;
+        assert(!HearSignal(1,&gObjectEvents[2],kind));
+        cases++;
+    }
+    fprintf(stderr,"Delayed familiar voice: %u one-tile changes, %u wrong reactions\n",cases,bad);
+    assert(cases==20 && !bad);
+    Reset(); Actor(0,14,13,DIR_EAST); Actor(1,13,12,DIR_WEST);
+    AtlasRelations_Write(&sRelations,1,0)->calm=FAMILIAR;
+    AtlasField_CallPeers(0,ATLAS_CALL_ALARM,36);
+    gObjectEvents[1].currentCoords.x++;
+    AtlasField_CallPeers(0,ATLAS_CALL_FOOD,36); // cannot overwrite an alarm
+    assert(HearSignal(1,&gObjectEvents[2],ATLAS_CALL_ALARM));
+    assert(sWild.brains[1].intent.direction==DIR_SOUTH);
+    AtlasField_CallPeers(0,ATLAS_CALL_ALARM,36); // new real call at new place
+    assert(HearSignal(1,&gObjectEvents[2],ATLAS_CALL_ALARM));
+    assert(sWild.brains[1].intent.direction==DIR_EAST);
+    AtlasField_CallPeers(0,ATLAS_CALL_ALARM,1);
+    AtlasCalls_Tick(&sCalls);
+    assert(!HearSignal(1,&gObjectEvents[2],ATLAS_CALL_ALARM));
+    AtlasField_CallPeers(0,ATLAS_CALL_ALARM,36);
+    roster.slots[1].generation++;
+    sWild.brains[1].generation++;
+    assert(!HearSignal(1,&gObjectEvents[2],ATLAS_CALL_ALARM));
+    Reset(); Actor(0,13,12,DIR_EAST); Actor(1,13,17,DIR_SOUTH);
+    AtlasRelations_Write(&sRelations,1,0)->calm=FAMILIAR;
+    AtlasField_CallPeers(0,ATLAS_CALL_ALARM,36);
+    gObjectEvents[1].currentCoords.y--; // out of earshot only AFTER hearing it
+    assert(HearSignal(1,&gObjectEvents[2],ATLAS_CALL_ALARM));
+    assert(sWild.brains[1].intent.direction==DIR_NORTH);
+    AtlasField_CallPeers(0,ATLAS_CALL_ALARM,36); // a fresh distant voice cannot be heard
+    assert(!HearSignal(1,&gObjectEvents[2],ATLAS_CALL_ALARM));
+    Reset(); Actor(0,14,13,DIR_EAST); Actor(1,13,12,DIR_WEST);
+    AtlasRelations_Write(&sRelations,1,0)->calm=FAMILIAR;
+    AtlasField_CallPeers(0,ATLAS_CALL_ALARM,36);
+    roster.slots[0].generation++;sWild.brains[0].generation++;
+    assert(!HearSignal(1,&gObjectEvents[2],ATLAS_CALL_ALARM));
+}
+
+static void HelpBearing(void)
+{
+    Reset(); Actor(0,14,13,DIR_EAST); Actor(1,14,12,DIR_WEST); Actor(2,13,12,DIR_WEST);
+    sWild.brains[2].temper=AR_STEADY;
+    AtlasRelations_Write(&sRelations,2,0)->calm=FAMILIAR;
+    struct AtlasDuel *duel=&sDuel[0];
+    AtlasCombat_Begin(duel,0,1,14,13);
+    duel->elapsed=ATLAS_WARNING;
+    AtlasField_CallPeers(0,ATLAS_CALL_HELP,36);
+    gObjectEvents[1].currentCoords.x++;
+    struct ObjectEvent *pair[]={&gObjectEvents[1],&gObjectEvents[2]};
+    assert(!Supporter(duel,&roster,pair));
+    assert(sWild.brains[2].intent.direction==DIR_SOUTH && !sWild.brains[2].intent.walk);
+    assert(!duel->support.active); // it heard help, not a target lock
+    gObjectEvents[3].facingDirection=DIR_EAST;
+    assert(Supporter(duel,&roster,pair)==&gObjectEvents[3] && duel->support.active);
+}
+
 static void Affiliation(void)
 {
     const unsigned health[]={0,1,12},range[]={2,4,5};
@@ -185,6 +262,6 @@ static void Recovery(bool8 moving)
 
 int main(void)
 {
-    Senses(); VoiceAcoustics(); Affiliation(); Recovery(FALSE); Recovery(TRUE);
+    Senses(); VoiceAcoustics(); RememberedVoices(); HelpBearing(); Affiliation(); Recovery(FALSE); Recovery(TRUE);
     puts("PASS: 2,496 stationary sight comparisons; real movement/distress, streamed path/source/origin, 324 social contexts, earned memory and 20-second detached recovery controls.");
 }

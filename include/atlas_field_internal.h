@@ -34,6 +34,9 @@ unsigned AtlasField_Visibility(unsigned layer);
 void AtlasField_React(struct Brain *b, unsigned mood);
 struct AtlasActorHandle AtlasField_Voice(unsigned i);
 void AtlasField_CallPeers(unsigned i, enum AtlasCallKind kind, u8 duration);
+// Consume the known voice once. Return only the direction heard at emission.
+u8 AtlasField_ReceiveBearing(struct AtlasActorHandle speaker, struct AtlasActorHandle listener,
+                             enum AtlasCallKind kind);
 struct Brain *AtlasField_Brain(unsigned i);
 unsigned AtlasField_Calm(unsigned i, unsigned j);
 bool AtlasField_Wary(unsigned i, unsigned j);

@@ -390,6 +390,50 @@ static int familiarVoiceFixture(const struct RallyPair *a)
     return !(heard[0] && !heard[1] && heard[2]);
 }
 
+/* Arrange a genuine familiar pair, emit one alarm, then move its caller
+ * exactly one legal adjacent tile. Invoke the actual receiving decision
+ * without a second emission or visual recognition of the destination.
+ * Returns -1 when there is no qualified native scene, 0 on pass, 1 on fail. */
+static int delayedVoiceFixture(const struct RallyPair *a)
+{
+    struct RallyScene scene;
+    if(!rallyScene(a,2,false,&scene))return -1;
+    unsigned i=a->leader,j=a->follower;
+    uint32_t save=core->busRead32(core,rallySave),map=core->busRead32(core,rallyMap+8);
+    int px=(int16_t)core->busRead16(core,save)+7,py=(int16_t)core->busRead16(core,save+2)+7;
+    for(int sx=-1;sx<=1;sx+=2)for(int sy=-1;sy<=1;sy+=2)
+    {
+        int x=scene.fx+sx,y=scene.fy+sy,nx=x+sx;
+        // Cardinal-facing listener initially has its back to the heard
+        // diagonal. Both origin/destination and the supercover corners
+        // must be clear and in the actor's real movement limits.
+        if(!rallyDryTile(map,x,y,px,py,i,j)||!rallyDryTile(map,nx,y,px,py,i,j)
+           ||!rallyDryTile(map,scene.fx,y,px,py,i,j)||!rallyDryTile(map,x,scene.fy,px,py,i,j)
+           ||!fixtureInMovementRange(i,x,y)||!fixtureInMovementRange(i,nx,y))continue;
+        unsigned initial=sy<0?2:1, moved=sx<0?3:4;
+        fixtureRelocate(j,scene.fx,scene.fy,rallyOpposite(initial));
+        fixtureRelocate(i,x,y,moved);
+        uint32_t speaker=fixtureObject(i),listener=fixtureObject(j);
+        assert(rallyMutual(a));
+        if(!fixtureCall("AtlasField_Legal",(const uint32_t[]){speaker,moved},2))continue;
+        fixtureCall("AtlasField_CallPeers",(const uint32_t[]){i,ATLAS_CALL_ALARM,36},3);
+        unsigned pending=core->busRead8(core,rallyCalls+8*i+4)&(1u<<j);
+        if(!pending)continue;
+        fixtureRelocate(i,nx,y,moved);
+        assert(core->busRead16(core,speaker+0x10)==(unsigned)nx
+            && core->busRead16(core,speaker+0x12)==(unsigned)y);
+        uint32_t heard=fixtureCall("HearSignal",(const uint32_t[]){j,listener,ATLAS_CALL_ALARM},3);
+        unsigned bearing=core->busRead8(core,rallyBrains+28*j+26);
+        unsigned walk=core->busRead8(core,rallyBrains+28*j+27)&1;
+        unsigned left=core->busRead8(core,rallyCalls+8*i+4)&(1u<<j);
+        printf("DELAYED VOICE eligible Politoed/Poliwhirl %u/%u calm=%u/%u speaker=(%d,%d)->(%d,%d) "
+               "listener=(%d,%d) expected=%u current-source=%u heard=%u turn=%u walk=%u pending-after=%u\n",
+               a->lg,a->fg,rallyCalm(i,j),rallyCalm(j,i),x,y,nx,y,scene.fx,scene.fy,initial,moved,heard,bearing,walk,!!left);
+        return !(heard && !left && bearing==initial && !walk);
+    }
+    return -1;
+}
+
 static int rallyTour(bool fixture)
 {
     rallyNatural=!fixture;
@@ -432,6 +476,11 @@ static int rallyTour(bool fixture)
                 struct RallyPair a=rallyPair;
                 unsigned phase=core->busRead8(core,rallyBrains+84),i=a.leader,j=a.follower;
                 unsigned lt=core->busRead8(core,rallyBrains+28*i+25),ft=core->busRead8(core,rallyBrains+28*j+25);
+                if(getenv("ATLAS_VOICE_BEARING_PROOF") && rallyMutual(&a) && rallyBoundary())
+                {
+                    int result=delayedVoiceFixture(&a);
+                    if(result>=0)return result;
+                }
                 if(getenv("ATLAS_VOICE_PATH_PROOF") && rallyMutual(&a) && rallyBoundary()
                    && rallyPlace(&a,2,false,"familiar voice across one controlled stream tile"))
                     return familiarVoiceFixture(&a);
@@ -459,7 +508,7 @@ static int rallyTour(bool fixture)
     }
     printf("RALLY %s pairs=%u max calm=%u,%u emitted=%u attention=%u voluntary cohesion=%u prepared=%u\n",
            fixture?"CONTROLLED":"PRODUCTION",rallyPairs,rallyMaxL,rallyMaxF,rallyEmitted,rallyAttention,rallyFollow,rallyPrepared);
-    if(!rallyDone() || (fixture && getenv("ATLAS_VOICE_PATH_PROOF")))return 3;
+    if(!rallyDone() || (fixture && (getenv("ATLAS_VOICE_PATH_PROOF") || getenv("ATLAS_VOICE_BEARING_PROOF"))))return 3;
     puts("PASS native Politoed gathering call, Poliwhirl attention and independently validated voluntary following; reciprocal familiarity, no forced command");
     return 0;
 }

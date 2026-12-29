@@ -40,24 +40,24 @@ void AtlasCalls_Tick(struct AtlasCalls *calls)
     }
 }
 
-void AtlasCalls_Send(struct AtlasCalls *calls, struct AtlasActorHandle speaker,
+bool8 AtlasCalls_Send(struct AtlasCalls *calls, struct AtlasActorHandle speaker,
                      enum AtlasCallKind kind, u8 duration, const u32 *audience)
 {
     if (speaker.slot >= ATLAS_ACTOR_ROSTER_CAPACITY || !speaker.generation
-     || !duration || kind <= ATLAS_CALL_NONE || kind > ATLAS_CALL_RALLY) return;
+     || !duration || kind <= ATLAS_CALL_NONE || kind > ATLAS_CALL_RALLY) return FALSE;
     BindSlot(calls, speaker.slot, speaker.generation);
     struct AtlasCall *call = &calls->voice[speaker.slot];
     // Rally is the lowest-priority advisory. It cannot displace an active
     // voice, refresh itself, or rearm an already acknowledged recipient.
-    if (kind == ATLAS_CALL_RALLY && call->remaining) return;
+    if (kind == ATLAS_CALL_RALLY && call->remaining) return FALSE;
     // Food cues cannot overwrite an urgent current broadcast, but may
     // replace a lower-priority rally.
     if (kind == ATLAS_CALL_FOOD && call->remaining
-     && call->kind != ATLAS_CALL_FOOD && call->kind != ATLAS_CALL_RALLY) return;
+     && call->kind != ATLAS_CALL_FOOD && call->kind != ATLAS_CALL_RALLY) return FALSE;
     // Rival warnings share the existing voice and do not reset listeners
     // every time the same frightened actor takes another escape step.
     if (kind == ATLAS_CALL_RIVAL && call->remaining
-     && call->kind != ATLAS_CALL_FOOD && call->kind != ATLAS_CALL_RALLY) return;
+     && call->kind != ATLAS_CALL_FOOD && call->kind != ATLAS_CALL_RALLY) return FALSE;
     call->kind = kind;
     call->remaining = duration;
     memset(call->audience, 0, sizeof(call->audience));
@@ -67,6 +67,7 @@ void AtlasCalls_Send(struct AtlasCalls *calls, struct AtlasActorHandle speaker,
         BindSlot(calls, i, audience[i]);
         call->audience[i / 8] |= 1u << (i % 8);
     }
+    return TRUE;
 }
 
 unsigned AtlasCalls_Peek(const struct AtlasCalls *calls, struct AtlasActorHandle speaker,

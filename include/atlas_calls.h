@@ -39,7 +39,8 @@ void AtlasCalls_Cancel(struct AtlasCalls *calls, struct AtlasActorHandle speaker
 void AtlasCalls_Tick(struct AtlasCalls *calls);
 // Supply current live generations for listeners in range, zero elsewhere.
 // Sending records slot ownership. A replaced actor loses all queued calls.
-void AtlasCalls_Send(struct AtlasCalls *calls, struct AtlasActorHandle speaker,
+// False means rejected; the old pending voice and its payload remain intact.
+bool8 AtlasCalls_Send(struct AtlasCalls *calls, struct AtlasActorHandle speaker,
                      enum AtlasCallKind kind, u8 duration, const u32 *audience);
 // Both return remaining ticks. Only Receive consumes the listener's bit.
 unsigned AtlasCalls_Peek(const struct AtlasCalls *calls, struct AtlasActorHandle speaker,

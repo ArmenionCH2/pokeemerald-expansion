@@ -457,9 +457,10 @@ static struct ObjectEvent *Supporter(struct AtlasDuel *duel, struct AtlasActorAd
         if (a->singleMovementActive) continue;
         if (!AtlasField_Sees(a,dx,dy))
         {
-            if (AtlasCalls_Receive(AtlasField_Calls(),duel->pair[right],AtlasField_Voice(i),ATLAS_CALL_HELP))
+            u8 bearing=AtlasField_ReceiveBearing(duel->pair[right],AtlasField_Voice(i),ATLAS_CALL_HELP);
+            if (bearing)
             {
-                AtlasIntent_Offer(&b->intent,INTENT_ALERT,Toward(dx,dy),FALSE);
+                AtlasIntent_Offer(&b->intent,INTENT_ALERT,bearing,FALSE);
                 AtlasField_React(b,FOLLOWER_EMOTION_CURIOUS);
             }
             continue;
