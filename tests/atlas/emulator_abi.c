@@ -13,6 +13,12 @@
 #define SIZE(type, expected) \
     _Static_assert(sizeof(struct type) == expected, #type " ABI drift")
 
+SIZE(SpeciesInfo, 264);
+OFFSET(SpeciesInfo, speciesName, 44);
+OFFSET(SpeciesInfo, height, 62); // packed 16-bit natDexNum immediately precedes it
+OFFSET(SaveBlock1, dexSeen, 13720);
+OFFSET(SaveBlock1, dexCaught, 13849);
+_Static_assert(sizeof(((struct SaveBlock1 *)0)->dexSeen) == 129, "save dex flag width");
 SIZE(LevelUpMove, 4);
 OFFSET(LevelUpMove, level, 2);
 SIZE(AtlasActorAdmissionSlot, 28);

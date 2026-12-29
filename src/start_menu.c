@@ -1,6 +1,8 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_geo.h"
+#include "atlas_study.h"
+#include "field_message_box.h"
 #include "atlas_state.h"
 #include "config/save.h"
 #include "battle_pike.h"
@@ -74,6 +76,7 @@ enum
     MENU_ACTION_DEXNAV,
     MENU_ACTION_GEO,
     MENU_ACTION_ATLAS_MAP,
+    MENU_ACTION_FIELD_STUDY,
 };
 
 // Save status
@@ -112,6 +115,9 @@ static bool8 StartMenuOptionCallback(void);
 static bool8 StartMenuExitCallback(void);
 static bool8 StartMenuGeoCallback(void);
 static bool8 StartMenuAtlasMapCallback(void);
+static bool8 StartMenuFieldStudy(void);
+static bool8 CloseFieldStudy(void);
+static const u8 sFieldStudyText[] = _("FIELD STUDY");
 static const u8 sAtlasMapText[] = _("WORLD MAP");
 static const u8 sGeoText[] = _("GEO TP");
 static bool8 StartMenuSafariZoneRetireCallback(void);
@@ -215,6 +221,7 @@ static const struct MenuAction sStartMenuItems[] =
     [MENU_ACTION_PYRAMID_BAG]     = {gText_MenuBag,     {.u8_void = StartMenuBattlePyramidBagCallback}},
     [MENU_ACTION_DEBUG]           = {sText_MenuDebug,   {.u8_void = StartMenuDebugCallback}},
     [MENU_ACTION_DEXNAV]          = {gText_MenuDexNav,  {.u8_void = StartMenuDexNavCallback}},
+    [MENU_ACTION_FIELD_STUDY] = {sFieldStudyText,{.u8_void = StartMenuFieldStudy}},
     [MENU_ACTION_ATLAS_MAP] = {sAtlasMapText, {.u8_void = StartMenuAtlasMapCallback}},
     [MENU_ACTION_GEO]             = {sGeoText, {.u8_void = StartMenuGeoCallback}},
 };
@@ -343,6 +350,7 @@ static void BuildNormalStartMenu(void)
 #ifndef NDEBUG
         if (!AtlasWorld_InCave()) AddStartMenuAction(MENU_ACTION_GEO);
 #endif
+        AddStartMenuAction(MENU_ACTION_FIELD_STUDY);
         AddStartMenuAction(MENU_ACTION_EXIT);
         return;
     }
@@ -675,6 +683,7 @@ static bool8 HandleStartMenuInput(void)
         gMenuCallback = sStartMenuItems[sCurrentStartMenuActions[sStartMenuCursorPos]].func.u8_void;
 
         if (gMenuCallback != StartMenuSaveCallback
+            && gMenuCallback != StartMenuFieldStudy
             && gMenuCallback != StartMenuExitCallback
             && gMenuCallback != StartMenuDebugCallback
             && gMenuCallback != StartMenuSafariZoneRetireCallback
@@ -802,6 +811,29 @@ static bool8 StartMenuOptionCallback(void)
     }
 
     return FALSE;
+}
+
+// Use the ordinary in-world dialog while the pause menu still owns the
+// field lock. Closing never forwards the same key to care, dive or talk.
+static bool8 StartMenuFieldStudy(void)
+{
+    if (!IsFieldMessageBoxHidden())
+        return FALSE;
+    RemoveExtraStartMenuWindows();
+    HideStartMenuDebug();
+    ShowFieldMessage(AtlasStudy_RecordFacing());
+    gMenuCallback = CloseFieldStudy;
+    return FALSE;
+}
+
+static bool8 CloseFieldStudy(void)
+{
+    if (!IsFieldMessageBoxHidden() || !JOY_NEW(A_BUTTON | B_BUTTON))
+        return FALSE;
+    HideFieldMessageBox();
+    ScriptUnfreezeObjectEvents();
+    UnlockPlayerFieldControls();
+    return TRUE;
 }
 
 static bool8 StartMenuExitCallback(void)

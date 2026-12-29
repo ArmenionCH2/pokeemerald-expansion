@@ -1,0 +1,107 @@
+#include "global.h"
+#include <stdbool.h>
+#include "atlas_study.h"
+#include "atlas_actor_runtime.h"
+#include "atlas_field_internal.h"
+#include "atlas_plan.h"
+#include "atlas_world.h"
+#include "atlas_swim.h"
+#include "field_player_avatar.h"
+#include "fieldmap.h"
+#include "pokemon.h"
+#include "pokedex.h"
+#include "sprite.h"
+#include "string_util.h"
+#include "constants/event_objects.h"
+#include "constants/pokedex.h"
+#include "constants/species.h"
+
+static const u8 sLook[] = _("Species seen: {STR_VAR_2}\nFace a nearby Pokémon and study it.");
+static const u8 sCave[] = _("Species seen: {STR_VAR_2}\nNo wildlife in sight here.");
+static const u8 sFirst[] = _("First sighting: {STR_VAR_1}!\n{STR_VAR_3}");
+static const u8 sKnown[] = _("You recognize {STR_VAR_1}.\n{STR_VAR_3}");
+static const u8 sWatch[] = _("Watch what it does next.");
+static const u8 sMoving[] = _("See where it's headed.");
+static const u8 sHelp[] = _("Get close. Press A to offer care.");
+static const u8 sInjury[] = _("It looks hurt. Give it room.");
+static const u8 sDuel[] = _("Give the encounter some space.");
+
+static const u8 *StudyHint(const u8 *hint)
+{
+    u16 count = gSaveBlock1Ptr ? GetNationalPokedexCount(FLAG_GET_SEEN) : 0;
+    ConvertIntToDecimalStringN(gStringVar2, count, STR_CONV_MODE_LEFT_ALIGN, 4);
+    return hint;
+}
+
+// Called only on an explicit menu choice. The roster scan is bounded to
+// the live native slots. Never scan the habitat, remote records or save
+// for a possible target. Retain no actor pointers across calls.
+const u8 *AtlasStudy_RecordFacing(void)
+{
+    if (!gSaveBlock1Ptr || !AtlasWorld_IsActive() || AtlasWorld_InCave())
+        return StudyHint(sCave);
+
+    struct AtlasActorAdmissionRoster *roster = AtlasActorRuntime_PeekRoster();
+    if (!roster || !gBackupMapLayout.map || gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT)
+        return StudyHint(sLook);
+
+    struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
+    unsigned dir = GetPlayerFacingDirection();
+    if (!player->active || !player->isPlayer || dir < DIR_SOUTH || dir > DIR_EAST)
+        return StudyHint(sLook);
+
+    unsigned nearest = ATLAS_ACTOR_ROSTER_CAPACITY;
+    struct ObjectEvent *resident = NULL;
+    int distance = 4;
+    for (unsigned i = 0; i < ATLAS_ACTOR_ROSTER_CAPACITY; i++)
+    {
+        const struct AtlasActorAdmissionSlot *slot = &roster->slots[i];
+        // Owner validates layer, slot generation, map, active native
+        // object and sprite binding before any sprite array access.
+        struct ObjectEvent *actor = AtlasBehavior_Owner(i, slot->generation);
+        if (!actor || actor->invisible || actor->offScreen || gSprites[actor->spriteId].invisible)
+            continue;
+        int dx = actor->currentCoords.x - player->currentCoords.x;
+        int dy = actor->currentCoords.y - player->currentCoords.y;
+        int ahead = dx * sX[dir] + dy * sY[dir];
+        if (ahead <= 0 || ahead >= distance || dx != ahead * sX[dir] || dy != ahead * sY[dir])
+            continue;
+        nearest = i;
+        resident = actor;
+        distance = ahead;
+    }
+    if (!resident)
+        return StudyHint(sLook);
+
+    const struct AtlasActorSpawnKey *key = &roster->slots[nearest].key;
+    // Look from the resident back along the same lane: this trace understands
+    // the resident's medium. A dry-only ray would hide ordinary swimmers.
+    if (key->worldSeed != gAtlasWorldSeed || key->generationVersion != AtlasWorld_Generation()
+     || !AtlasField_ClearLane(resident->currentCoords.x, resident->currentCoords.y,
+                              -distance * sX[dir], -distance * sY[dir], resident, player))
+        return StudyHint(sLook);
+    u16 species = key->species;
+    if (species == SPECIES_NONE || species >= NUM_SPECIES || !(resident->graphicsId & OBJ_EVENT_MON)
+     || (resident->graphicsId & OBJ_EVENT_MON_SPECIES_MASK) != species)
+        return StudyHint(sLook);
+    enum NationalDexOrder dex = SpeciesToNationalPokedexNum(species);
+    if (dex == NATIONAL_DEX_NONE || dex > NATIONAL_DEX_COUNT)
+        return StudyHint(sLook);
+
+    bool8 known = GetSetPokedexFlag(dex, FLAG_GET_SEEN);
+    StringCopy(gStringVar1, GetSpeciesName(species));
+    struct AtlasVitals v = AtlasDuel_Health(key);
+    const u8 *cue = sWatch;
+    if (AtlasField_Encounter(nearest))
+        cue = sDuel;
+    else if (v.hp < ATLAS_FIELD_MAX_HP)
+        cue = (!v.aided && !AtlasSwim_Submerged()) ? sHelp : sInjury;
+    else if (resident->singleMovementActive &&
+             (resident->currentCoords.x != resident->previousCoords.x ||
+              resident->currentCoords.y != resident->previousCoords.y))
+        cue = sMoving;
+    StringCopy(gStringVar3, cue);
+    if (!known)
+        GetSetPokedexFlag(dex, FLAG_SET_SEEN);
+    return known ? sKnown : sFirst;
+}

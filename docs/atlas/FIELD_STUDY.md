@@ -1,0 +1,33 @@
+# Field Study: identifying a free-roaming Pokémon
+
+Face a resident within **three tiles directly ahead**, then open **START → FIELD STUDY**.
+A clear, visible subject is named. A first sighting records its National Dex **seen** flag. Returning to the same species produces recognition, not another reward. Choose Study without a qualifying subject to see the number of species already seen. A or B dismisses the observation and returns to the field.
+
+Study is optional. It has no passive scan, does not reveal a biome's roster, and does not capture, heal, recruit or change how an individual feels about the trainer. A short cue can point toward movement, an encounter, visible injury or ordinary care. Actually caring for a resident is still a **separate** field action. Save normally to retain sightings.
+
+## Implementation and limits
+
+- `src/atlas_study.c` inspects at most the three bound native slots on explicit input, never the tracked or distant populations. It considers the nearest visible resident directly ahead, verifies the sprite, world/generation, current layer, collision/grade and clear lane, then checks its species and National Dex entry. A blocked subject is not replaced with a guessed subject behind it. Caves currently have no studyable residents.
+- `src/start_menu.c` adds an entry to the normal Atlas field menu without changing the world map and save positions, ordinary field controls, original non-Atlas menus or developer teleport function.
+- Progress reuses the original Pokédex flags and includes any species already seen by other means. There is no new save allocation or generation change. This is **not** a diary of individuals, dates, locations or behaviors.
+- The interaction is deliberately close-range. It does **not** change the distance at which Pokémon can see or react to one another.
+
+## Reproduce the native regression
+
+From an authorized local build, use the existing mGBA runner. It copies the ROM and uses its own test save. Do not point the test at a personal save.
+
+```sh
+ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --rom ./pokeemerald.gba --elf ./pokeemerald.elf --tour wildlife --wildlife-rtc 1798508101000
+ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --rom ./pokeemerald.gba --elf ./pokeemerald.elf --tour wildlife --wildlife-rtc 1798594501000
+```
+
+The normal-input observer compares the displayed name with the live species table, the actual added bit with its National Dex number, and both complete seen/caught arrays before and after repeat and cold Continue. No injected species, coordinates, damage, or dex flags. The diagnostic uses established fixed RTC seeds after first identifying the issue in ordinary field play.
+
+| Gen 54 world | Observed first sighting | New Game to field | Cold Continue to field |
+|---|---|---:|---:|
+| 1548080719 | Yanma, #193 | 23.189 emulated seconds | 21.732 emulated seconds |
+| 1736181888 | Sobble, #816 | 23.004 emulated seconds | 21.950 emulated seconds |
+
+Both routes showed an empty-view hint, one new seen bit, no caught change, repeat recognition, normal A/B dismissal, and an identical restored position/terrain/seed and Pokédex state. These are surface observations. Underwater, injury and encounter-specific text were not independently witnessed in these runs; a real cartridge has not been tested. These routes verify the interaction, not a long-term increase in player engagement. Next useful playtest: follow a naturally injured resident, study it, and see whether a player can discover the separate care action without debug text.
+
+The matching locally built **silent QA configuration** linked at 261,232 / 262,144 bytes EWRAM, 28,840 / 32,768 bytes IWRAM and 15,899,244 / 33,554,432 bytes ROM. Compared with the same configuration before Study: +0 / +0 / +1,256 bytes. This is not the full soundtrack release footprint.

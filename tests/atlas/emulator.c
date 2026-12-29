@@ -3109,8 +3109,10 @@ static unsigned wildlifeExposureKeys(unsigned t,struct ActorView v,unsigned miss
 
 #include "emulator_danger.inc"
 #include "emulator_food_story.inc"
+#include "emulator_study.inc"
 static void wildlifeTour(int large)
 {
+    if(!large && getenv("ATLAS_STUDY_PROOF")) { studyTour(); return; }
     if(!large && getenv("ATLAS_FOOD_STORY")) {foodStoryWatch(!strcmp(getenv("ATLAS_FOOD_STORY"),"wetland"));return;}
     if (!large && getenv("ATLAS_TERRITORY_FIXTURE")) { territoryFixture(); return; }
     if (!large && getenv("ATLAS_TERRITORY_SURVEY")) { territorySurvey(); return; }
