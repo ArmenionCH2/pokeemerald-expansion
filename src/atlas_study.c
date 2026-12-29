@@ -7,6 +7,7 @@
 #include "atlas_plan.h"
 #include "atlas_world.h"
 #include "atlas_swim.h"
+#include "atlas_mount.h"
 #include "field_player_avatar.h"
 #include "fieldmap.h"
 #include "pokemon.h"
@@ -23,6 +24,7 @@ static const u8 sFirst[] = _("First sighting: {STR_VAR_1}!\n{STR_VAR_3}");
 static const u8 sKnown[] = _("You recognize {STR_VAR_1}.\n{STR_VAR_3}");
 static const u8 sWatch[] = _("It's still. Wait quietly.");
 static const u8 sAway[] = _("Moving away. Give it room.");
+static const u8 sGreeting[] = _("If it stays, press A to greet.");
 static const u8 sMoving[] = _("Let it finish moving.");
 static const u8 sHelp[] = _("Get close. Press A to offer care.");
 static const u8 sInjury[] = _("It looks hurt. Give it room.");
@@ -112,6 +114,40 @@ const u8 *AtlasStudy_RecordFacing(void)
             cue = sAway;
         else if (motion == ATLAS_STUDY_MOVING)
             cue = sMoving;
+        else
+        {
+            // Dry, adjacent, stationary residents already accept the
+            // ordinary A greeting offer in the field. Do not call the
+            // interaction here: menus freeze the actors, and the actual
+            // response must be decided again after returning to the world.
+            const struct Brain *brain = AtlasField_Brain(nearest);
+            struct AtlasStudyGreetingView greeting = {
+                .distance = distance,
+                .motion = motion,
+                .nativeCurrent = brain && brain->generation == roster->slots[nearest].generation,
+                .drySurface = key->layer == ATLAS_LAYER_SURFACE && !AtlasSwim_Submerged()
+                    && !AtlasSwim_RequiresStroke(player->currentCoords.x, player->currentCoords.y)
+                    && AtlasField_Dry(player->currentCoords.x, player->currentCoords.y)
+                    && AtlasField_Dry(resident->currentCoords.x, resident->currentCoords.y),
+                .unmounted = !AtlasMount_Active(),
+                .settled = !player->singleMovementActive
+                    && player->currentCoords.x == player->previousCoords.x
+                    && player->currentCoords.y == player->previousCoords.y
+                    && gPlayerAvatar.tileTransitionState != T_TILE_TRANSITION
+                    && !resident->singleMovementActive && !resident->heldMovementActive
+                    && resident->currentCoords.x == resident->previousCoords.x
+                    && resident->currentCoords.y == resident->previousCoords.y,
+                .facingEachOther = resident->facingDirection == Toward(
+                    player->currentCoords.x - resident->currentCoords.x,
+                    player->currentCoords.y - resident->currentCoords.y),
+                // Suppression only, not displayed emotional measurements.
+                // Never instruct a player to chase an agitated resident.
+                .untroubled = brain && !brain->fear && !brain->noise
+                    && brain->intent.priority <= INTENT_ALERT,
+            };
+            if (AtlasStudy_OfferGreeting(greeting))
+                cue = sGreeting;
+        }
     }
     StringCopy(gStringVar3, cue);
     if (!known)

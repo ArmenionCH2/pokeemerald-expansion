@@ -27,4 +27,22 @@ static inline enum AtlasStudyMotion AtlasStudy_VisibleMotion(
         return ATLAS_STUDY_AWAY;
     return ATLAS_STUDY_MOVING;
 }
+/* These are presentation-only observations sufficient to offer a dry land
+ * greeting input, not a projection of the hidden consent/cooldown state.
+ * The actual A action must independently revalidate the current native
+ * individual after Study closes, and may still decline. */
+struct AtlasStudyGreetingView
+{
+    unsigned distance;
+    enum AtlasStudyMotion motion;
+    int nativeCurrent, drySurface, unmounted, settled,
+        facingEachOther, untroubled;
+};
+
+static inline int AtlasStudy_OfferGreeting(struct AtlasStudyGreetingView view)
+{
+    return view.distance == 1 && view.motion == ATLAS_STUDY_STILL
+        && view.nativeCurrent && view.drySurface && view.unmounted
+        && view.settled && view.facingEachOther && view.untroubled;
+}
 #endif

@@ -104,12 +104,168 @@ static void studyOpen(void)
         || core->busRead8(core,symbol("sFieldMessageBoxMode")));k++) frames(0,1);
     assert(core->busRead32(core,cb)==(symbol("CloseFieldStudy")|1));
     assert(core->busRead8(core,symbol("sLockFieldControls")));
+    if(core->busRead16(core,symbol("sBreath")) || core->busRead8(core,symbol("sSwimming"))){
+        unsigned lead=studyShownText();
+        if(lead==0xbb+'F'-'A'||lead==0xbb+'Y'-'A'){
+            char cue[80];studyDecode(symbol("gStringVar3"),cue,sizeof cue);
+            assert(strcmp(cue,"If it stays, press A to greet."));
+        }
+    }
 }
 
 static void studyClose(unsigned button)
 {
     press(button);
     assert(!core->busRead8(core,symbol("sLockFieldControls")));
+}
+
+// Native receipt for the exact immutable birth key, not a slot or species
+// shortcut. Test observers use read-only bus access; no points are granted
+// except through actual ordinary field input.
+struct StudyTrustReceipt { unsigned points, cooldown, found; };
+static struct StudyTrustReceipt studyTrust(const uint32_t key[4])
+{
+    uint32_t base=symbol("sRideTrust");
+    struct StudyTrustReceipt result={0};
+    for(unsigned n=0;n<4;n++){
+        uint32_t entry=base+20*n;
+        if(!core->busRead16(core,entry+12))continue;
+        unsigned same=1;
+        for(unsigned k=0;k<4;k++)same&=core->busRead32(core,entry+4*k)==key[k];
+        if(same){
+            result.found=1;result.points=core->busRead8(core,entry+16);
+            result.cooldown=core->busRead8(core,entry+17);break;
+        }
+    }
+    return result;
+}
+
+static int studyAdjacentFacing(uint32_t player,struct ActorView view)
+{
+    int x=core->busRead16(core,player+16),y=core->busRead16(core,player+18);
+    int face=core->busRead8(core,player+0x18)&15;
+    int dx=face==4?1:face==3?-1:0,dy=face==1?1:face==2?-1:0;
+    for(unsigned i=0;i<3;i++)if(view.mask&(1u<<i))
+        if(view.x[i]==x+dx&&view.y[i]==y+dy)return (int)i;
+    return -1;
+}
+
+static void studyReadBirth(unsigned slot,uint32_t key[4])
+{
+    for(unsigned k=0;k<4;k++)key[k]=core->busRead32(core,rosterAddr+28*slot+4*k);
+}
+
+static void studyAssertOfferView(unsigned slot,uint32_t player)
+{
+    uint32_t actor=objectsAddr+36*core->busRead8(core,rosterAddr+28*slot+20);
+    int face=core->busRead8(core,player+0x18)&15;
+    static const int opposite[]={0,2,1,4,3};
+    assert(face>=1&&face<=4);
+    assert((core->busRead8(core,actor+0x18)&15)==opposite[face]);
+    assert(!(core->busRead8(core,actor)&0x42));
+    assert(core->busRead32(core,actor+16)==core->busRead32(core,actor+20));
+    assert(!core->busRead8(core,symbol("sSwimming"))&&!core->busRead16(core,symbol("sBreath")));
+    uint32_t brain=symbol("sWild")+28*slot;
+    assert(core->busRead32(core,brain)==core->busRead32(core,rosterAddr+28*slot+16));
+    assert(!core->busRead8(core,brain+20)&&!core->busRead8(core,brain+22));
+    assert(((core->busRead8(core,brain+27)>>1)&15)<=4);
+}
+
+static void studyGreetingTour(void)
+{
+    struct StudyDex before,after,restore;
+    uint32_t avatar=symbol("gPlayerAvatar");
+    unsigned attempts=0,routed=0,refused=0,negative=0;
+    studyReadDex(&before);
+    studyOpen();assert(studyShownText()==0xbb+'S'-'A');studyCheckEmptyHint();studyClose(2);
+    for(unsigned t=0;t<22000&&attempts<150;t++){
+        struct ActorView view=actors();
+        uint32_t player=objectsAddr+36*core->busRead8(core,avatar+5);
+        int x=core->busRead16(core,player+16),y=core->busRead16(core,player+18);
+        int face=core->busRead8(core,player+0x18)&15;
+        int nearest=-1,best=999,dx=0,dy=0,dir=0;
+        for(unsigned i=0;i<3;i++)if(view.mask&(1u<<i)){
+            int a=(int)view.x[i]-x,b=(int)view.y[i]-y,d=abs(a)+abs(b);
+            if(d&&d<best){best=d;nearest=i;dx=a;dy=b;}
+        }
+        static const unsigned roam[]={128,16,64,32,128,16,16,128,64,32};
+        unsigned key=roam[(t/75)%10];
+        if(nearest>=0&&best<=15){
+            dir=dx&&(!dy||((t/48)&1))?(dx>0?4:3):(dy>0?1:2);
+            const unsigned keys[]={0,128,64,32,16};key=keys[dir];
+            if(best==1&&face==dir&&!(core->busRead8(core,player)&2)){
+                uint32_t actor=objectsAddr+36*core->busRead8(core,rosterAddr+28*nearest+20);
+                static const int opposite[]={0,2,1,4,3};
+                uint32_t birth[4];studyReadBirth(nearest,birth);
+                struct StudyTrustReceipt prior=studyTrust(birth);
+                bool8 facing=(core->busRead8(core,actor+0x18)&15)==opposite[face];
+                bool8 quiet=!(core->busRead8(core,actor)&0x42);
+                if(!prior.cooldown&&quiet&&facing&&!(t%7)){
+                    studyOpen();attempts++;
+                    char cue[80];studyDecode(symbol("gStringVar3"),cue,sizeof cue);
+                    unsigned lead=studyShownText();
+                    if(lead==0xbb+'S'-'A'){
+                        studyCheckEmptyHint();negative++;studyClose(2);continue;
+                    }
+                    assert(lead==0xbb+'F'-'A'||lead==0xbb+'Y'-'A');
+                    uint32_t actualBirth[4];
+                    struct ActorView locked=actors();
+                    player=objectsAddr+36*core->busRead8(core,avatar+5);
+                    int selected=studyAdjacentFacing(player,locked);
+                    if(strcmp(cue,"If it stays, press A to greet.")){
+                        negative++;studyClose(2);frames(0,24);continue;
+                    }
+                    assert(selected>=0);studyAssertOfferView(selected,player);
+                    studyReadBirth(selected,actualBirth);
+                    struct StudyTrustReceipt check=studyTrust(actualBirth);
+                    if(!memcmp(birth,actualBirth,sizeof birth))assert(check.points==prior.points);
+                    if((check.found&&check.points)||check.cooldown){studyClose(2);continue;}
+                    shot("build/atlas-emulator/study-greeting-offer.ppm");
+                    // Ordinary B release followed by ordinary A. No held R,
+                    // native calls, ownership writes, injected points or gifts.
+                    frames(2,1);frames(0,1);
+                    assert(!core->busRead8(core,symbol("sLockFieldControls")));
+                    locked=actors();player=objectsAddr+36*core->busRead8(core,avatar+5);
+                    int afterClose=studyAdjacentFacing(player,locked);
+                    uint32_t closeBirth[4]={0};
+                    if(afterClose>=0)studyReadBirth(afterClose,closeBirth);
+                    if(memcmp(closeBirth,actualBirth,sizeof closeBirth))continue;
+                    frames(1,2);frames(0,4);
+                    struct StudyTrustReceipt earned=studyTrust(actualBirth);
+                    if(!earned.found||!earned.cooldown)continue;
+                    routed++;
+                    uint16_t species=actualBirth[3]&0xffff;
+                    printf("NATIVE greeting offer: species %u, points %u -> %u, cooldown %u\n",species,check.points,earned.points,earned.cooldown);
+                    assert(earned.points<=check.points+1);
+                    if(earned.points==check.points){refused++;frames(0,120);continue;}
+                    assert(earned.points==1);
+                    shot("build/atlas-emulator/study-greeting-accepted.ppm");
+                    // The same close visit is not a free source of trust.
+                    locked=actors();player=objectsAddr+36*core->busRead8(core,avatar+5);
+                    afterClose=studyAdjacentFacing(player,locked);
+                    if(afterClose>=0){
+                        studyReadBirth(afterClose,closeBirth);
+                        if(!memcmp(closeBirth,actualBirth,sizeof closeBirth)){
+                            frames(1,2);frames(0,4);
+                            assert(studyTrust(actualBirth).points==earned.points);
+                            printf("PASS ordinary A repeat in the same visit did not grant another trust point\n");
+                        }else continue;
+                    }else continue;
+                    studyReadDex(&after);
+                    assert(!memcmp(before.caught,after.caught,sizeof before.caught));
+                    featureColdContinue(0);studyReadDex(&restore);
+                    assert(!memcmp(&after,&restore,sizeof after));
+                    assert(!studyTrust(actualBirth).found); // existing session-only consent
+                    printf("PASS native Study -> dry ordinary A offer -> earned trust -> no repeat reward -> normal save, seen-only persistence; %u routed, %u refused, %u non-offer observations\n",routed,refused,negative);
+                    return;
+                }
+                if(t%120<90)key=0;
+            }
+        }
+        frames(key,1);
+    }
+    printf("INCONCLUSIVE natural greeting: attempts=%u routed=%u refused=%u non-offer=%u\n",attempts,routed,refused,negative);
+    assert(!"No complete natural greeting witness in bounded ordinary route");
 }
 
 // Scripted ordinary input to find visible examples of two different
@@ -191,8 +347,12 @@ static void studyContextTour(void)
                     const char *expected=outward?"Moving away. Give it room.":
                                          active?"Let it finish moving.":"It's still. Wait quietly.";
                     printf("NATIVE Study motion: species %u step=%u relative (%d,%d)->(%d,%d) says %s\n",species,step,oldX,oldY,dx,dy,cue);
-                    assert(!strcmp(cue,expected));
                     unsigned kind=outward?1:active?0:2;
+                    if(!strcmp(cue,"If it stays, press A to greet.")){
+                        assert(!active && dist==1);
+                        studyAssertOfferView(chosen,player);
+                        kind=0; // don't replace real still-only witness
+                    }else assert(!strcmp(cue,expected));
                     if(kind&&!(witnessed&kind)){
                         witnessed|=kind;
                         shot(outward?"build/atlas-emulator/study-away.ppm":"build/atlas-emulator/study-still.ppm");
@@ -219,6 +379,7 @@ static void studyContextTour(void)
 
 static void studyTour(void)
 {
+    if (getenv("ATLAS_STUDY_GREETING")) { studyGreetingTour(); return; }
     if (getenv("ATLAS_STUDY_CONTEXT")) { studyContextTour(); return; }
     struct StudyDex before,first,repeat,restore;
     const unsigned firstText=0xbb+'F'-'A', repeatText=0xbb+'Y'-'A', countText=0xbb+'S'-'A';

@@ -92,3 +92,56 @@ were inspected. This is genuine observed movement, not proof of its private
 motive or a general social bond. Other cardinal steps are covered by the
 host rule checks; the natural injury-to-care route and physical GBA remain
 unverified.
+
+## Discovering a greeting without chasing
+
+A healthy, settled, mutually facing native Pokémon one tile away on dry
+surface terrain can now show **If it stays, press A to greet.** in Field
+Study. The hint merely describes the ordinary **A offer**, not permission
+to ride, friendship, or guaranteed acceptance. It is suppressed for visible
+movement, a greater distance, a wet/submerged or mounted player, a stale
+native brain binding, an agitated/busy brain, and visible injury/encounter
+conditions. Normal still/moving/away, care and encounter cues retain their
+priority. The game does not show internal mood or trust values.
+
+Study itself never performs that A action. When the player returns to the
+field, the existing interaction code independently rechecks the living
+individual, current medium, pursuit/retreat/feeding state, consent and
+cooldown. The resident can still decline or leave: no prompt freezes it,
+supplies trust, or bypasses a refusal. This intentionally narrow tutorial
+does not teach the other, more specialized underwater or distant-carrier
+greeting paths.
+
+The existing four-entry keyed visit memory remains session-local. Repeat
+input in the same visit does not automatically earn new trust; deliberate
+separate greetings and eventual transportation remain governed by
+[the transport consent rules](TRANSPORTATION.md).
+
+Host regression: 960 greeting-view combinations independently enumerate
+1–4 tiles or zero distance, the three motion classes, and all six boolean
+view gates. Exactly one all-valid combination offers the introductory
+instruction. The previous 539 movement observations still pass.
+
+Native regression using only ordinary inputs in generation 54:
+
+    ATLAS_STUDY_GREETING=1 ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --rom ./pokeemerald.gba --elf ./pokeemerald.elf --tour wildlife --wildlife-rtc 1798508101000
+
+On world 1548080719 the actual adjacent Crabrawler supplied the visible
+instruction. Study changed no trust. Closing it and making one deliberate
+ordinary A offer produced a native receipt for that exact birth identity:
+0→1 trust point, cooldown 84 at the observation. Repeating A in the same
+visit did not grant another point. Normal Save and cold Continue retained
+the existing seen/caught bitmaps and cleared the old session-only consent.
+One other nearby observation did not display the instruction. This proves
+a successful learnable interaction path; it does not imply that all
+apparently calm residents accept every offer. Natural injured-care
+discoverability remains unverified.
+
+The existing ordinary Yanma motion witness remains unchanged (stationary
+at three/two tiles, then moving away). The existing natural Goldeen
+underwater expedition exercised Study twice while wet: the native observer
+rejects any appearance of this dry-land greeting instruction in either
+view. It still recorded a sighting, recognized the repeat, resurfaced after
+19 underwater steps and preserved the sighting through wet Save/Continue.
+This is a scoped Study compatibility check rather than expanded aquatic
+greeting behavior.
