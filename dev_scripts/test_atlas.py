@@ -37,7 +37,7 @@ groups = {
     'pokemon': ['atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint', 'volcanic_habitat_legacy'],
     'range': ['range'],
     'pokemon range': ['habitat_ranges', 'volcanic_habitat'],
-    ' '.join(world)+' pokemon range': ['habitat_witnesses','family_habitat_witnesses'],
+    ' '.join(world)+' pokemon range': ['habitat_witnesses','family_habitat_witnesses','receiving_water_habitat'],
     'actor_identity roam': ['roam'],
     'actor_identity': ['atlas_actor_identity', 'actor_identity_property'],
     'actor_identity actor_admission': ['actor_admission'],

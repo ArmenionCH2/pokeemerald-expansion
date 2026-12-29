@@ -14,13 +14,14 @@ enum AtlasPokemonRarity
     ATLAS_POKEMON_VERY_RARE
 };
 
-/* Dormant volcano morphology only. This describes a prospective birthplace,
+/* Local morphology describes a prospective birthplace,
  * not a lava simulation, continuous movement constraint, or saved property. */
 enum AtlasPokemonMicrohabitat
 {
     ATLAS_MICROHABITAT_NONE,
     ATLAS_MICROHABITAT_VOLCANIC_SLOPE,
-    ATLAS_MICROHABITAT_VOLCANIC_CRATER
+    ATLAS_MICROHABITAT_VOLCANIC_CRATER,
+    ATLAS_MICROHABITAT_RECEIVING_WATER
 };
 
 struct AtlasPokemonSpawn
@@ -50,6 +51,14 @@ static inline bool8 AtlasPokemon_MicrohabitatCell(const struct AtlasCell *cell, 
         && cell->landform <= ATLAS_KNOLL;
 }
 
+/* Only the two receiving-water roles are ordinary freshwater: other
+ * hydraulic codes include the falling curtain, rapids, and unused values. */
+static inline bool8 AtlasPokemon_ReceivingWaterCell(const struct AtlasCell *cell, unsigned layer)
+{
+    return cell && layer == ATLAS_LAYER_SURFACE && cell->waterform == ATLAS_RIVER
+        && (cell->landform == ATLAS_SMALL_FALL_FOOT || cell->landform == ATLAS_PLUNGE_POOL);
+}
+
 /* Only actual candidate coordinates in the matching prepared world may
  * consult the cached geographic sampler. No seed or plan changes, terrain
  * generation, stream writes or new state. The terrain's own octagonal
@@ -57,6 +66,12 @@ static inline bool8 AtlasPokemon_MicrohabitatCell(const struct AtlasCell *cell, 
 static inline enum AtlasPokemonMicrohabitat AtlasPokemon_WorldMicrohabitat(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, unsigned layer)
 {
 #ifndef ATLAS_HABITAT_LEGACY
+    /* The toe and the basin carry graphic roles but hold ordinary river
+     * water. Do not open historical populations, unloaded worlds, the
+     * waterfall itself, or a separate dive-layer habitat. */
+    if (AtlasPokemon_ReceivingWaterCell(cell, layer)
+        && gAtlasPlanReady && seed == gAtlasWorldSeed && AtlasWorld_Generation() >= 54)
+        return ATLAS_MICROHABITAT_RECEIVING_WATER;
     if (AtlasPokemon_MicrohabitatCell(cell, layer) && gAtlasPlanReady
         && seed == gAtlasWorldSeed && AtlasWorld_Generation() >= 13
         && AtlasPokemon_IsCandidateLayer(x, y, seed, layer))

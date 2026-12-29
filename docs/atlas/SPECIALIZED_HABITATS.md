@@ -1,5 +1,61 @@
 # Specialized wildlife habitats
 
+## Freshwater wildlife below waterfalls
+
+A waterfall is a barrier, but the water just below it is habitat. In
+generation 54 the first ordinary receiving row below a compact waterfall
+and its downstream basin can now host **normal surface river draws**.
+Previously, a generic rejection of newer landform IDs removed all births
+on that water, even though the player and an existing swimmer could enter
+it. The falling lip, curtain, rapids, other hydraulic obstacles and unknown
+roles remain ineligible. This does not change the terrain, the 1% candidate
+rate, rarity, eligible family geography, aquatic diets, movement, or any
+save structure. It does not grant guaranteed encounters at tourist sites.
+Older terrain generations, underwater selection, and legacy roster fixtures
+retain their former birth behaviour.
+
+**Evidence.** In six seeded, physically swimmable generation-54 receiving
+pools the host selector matched the ordinary same-coordinate freshwater
+result on all 385 cells. Three freshwater candidate births, across
+three seeds, qualified: Goldeen, Carvanha, and Dewpider. The other three
+pools had zero qualifying births. All 72 checked waterfall hazard cells
+remained closed. Unknown, dry, stale-world and submerged controls are
+separate from the natural sample. No individual was added to the roster.
+
+| Playtest world | Natural immutable birthplace | Result |
+|---|---|---|
+| 2928217779 | 27546587, −124454 | Surface Goldeen appeared below the fall. |
+| 1571784640 | 4183146, 1128346 | Surface Carvanha appeared in the receiving pool. |
+| 4220706268 | 27966773, −222568 | Dewpider was a host candidate only; no native sighting asserted. |
+
+The first two are **GEO-assisted** silent mGBA expeditions. The standard
+geographic menu took the player to each natural waterfall; ordinary
+controller navigation approached its bank/pool. The observer verified the
+native actor's immutable birthplace, river role, binding and visible
+sprite near the player. The parent build did not show that individual
+on either matched search. Other wild visitors may still enter a pool by
+walking or swimming there. These are not random-start discovery rates,
+a player enjoyment measure, or physical GBA testing.
+
+Against `a66cf9c3`, the isolated soundless ARM build linked at 261,232 bytes
+EWRAM, 28,840 bytes IWRAM (no change to either), and 15,900,332 bytes ROM
+(+160). These are QA-build figures, not the size of a music-bearing release.
+
+Replay on a locally prepared build:
+
+```sh
+python3 dev_scripts/test_atlas.py --case receiving_water_habitat
+ATLAS_POOL_ENCOUNTER=after ATLAS_ELEVATED_WATERFALL_RTC=1744718405000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
+ATLAS_POOL_ENCOUNTER=after ATLAS_ELEVATED_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
+```
+
+To compare, use the same observer with `ATLAS_POOL_ENCOUNTER=before` and the
+parent's explicit `--rom` and `--elf`. Outside the opt-in observer, the
+normal waterfall route still checks physical swimming, cliff contact,
+climbing and cold Continue. If more wetlands feel empty, measure ordinary
+travel and habitat eligibility before increasing spawn density or importing
+species into every region.
+
 ## Volcanic affinity: five existing species
 
 The 500-species roster already contains five land species suitable for a

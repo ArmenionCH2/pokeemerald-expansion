@@ -341,6 +341,60 @@ static bool ewClimb(const struct WfScene *w,int side)
         up.up,down.down,up.initial,up.final,down.final);
     return true;
 }
+/* An optional read-only observer of ordinary current-generation gameplay.
+ * Compare the same waypoints, sampling budget and RTC on a parent ROM with "before"; the
+ * two immutable coordinates come from the independent six-world host survey.
+ * No species substitution, guest write, teleport injection or actor creation. */
+static int ewPoolEncounter(const char *mode)
+{
+    const unsigned seed=core->busRead32(core,symbol("gAtlasWorldSeed"));
+    int wx,wy;unsigned species;
+    if(seed==2928217779u){wx=27546587;wy=-124454;species=SPECIES_GOLDEEN;}
+    else if(seed==1571784640u){wx=4183146;wy=1128346;species=SPECIES_CARVANHA;}
+    else {fprintf(stderr,"Unsupported receiving-pool evidence seed %u\n",seed);return 3;}
+    assert(!strcmp(mode,"before")||!strcmp(mode,"after"));
+    layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");
+    layerBreath=symbol("sBreath");layerFault=symbol("sLayerFault");
+    layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
+    static const int dx[]={0,-2,2,0},dy[]={-2,0,0,2};
+    unsigned receipted=0,near=0,examined=0;
+    for(unsigned j=0;j<4;j++)
+    {
+        int px,py,lx,ly;trPosition(&px,&py,&lx,&ly);
+        if(abs(wx-px)+abs(wy-py)>28){fprintf(stderr,"Wrong natural waterfall selected\n");return 3;}
+        (void)wfRoute(wx+dx[j],wy+dy[j]);
+        trPosition(&px,&py,&lx,&ly);
+        if(abs(wx-px)>6 || abs(wy-py)>4)continue;
+        near++;
+        unsigned e,semantic;
+        if(!wfRead(wx,wy,&e,&semantic)||((semantic>>4)&15)!=8||!trWater(e))continue;
+        for(unsigned f=0;f<200;f++){
+            frames(0,1);
+            if(core->busRead8(core,layerUpdating)||core->busRead8(core,layerCamera))continue;
+            struct LayerView view=observeLayers();
+            examined++;
+            for(unsigned i=0;i<3;i++)if(view.mask&(1u<<i)){
+                struct LayerKey k=view.native[i];
+                if(k.x!=(unsigned)wx||(int)k.y!=wy||k.layer||k.species!=species)continue;
+                assert(view.generation[i] && layerFind(&view,k));
+                struct ActorView a=actors();unsigned sprite=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*i+21);
+                int sx=(int)a.x[i]-lx,sy=(int)a.y[i]-ly;
+                if(abs(sx)>7||abs(sy)>4||(core->busRead8(core,sprite+0x3e)&4)) continue;
+                if(!receipted){
+                    printf("RECEIVING live seed=%u species=%u birth=(%d,%d) surface role=8 slot=%u gen=%u relative=(%d,%d) frame=%u\n",
+                            seed,k.species,wx,wy,i,view.generation[i],sx,sy,elapsedFrames);
+                    shot("build/atlas-emulator/receiving-water.ppm");
+                }
+                receipted=1;
+            }
+        }
+    }
+    if(!near || examined<80 || receipted!=(!strcmp(mode,"after"))){
+        fprintf(stderr,"Receiving-water proof failed near=%u ready frames=%u visible=%u mode=%s\n",near,examined,receipted,mode);return 3;
+    }
+    printf("PASS matched receiving-water route %s seed=%u, approaches=%u, ready frames=%u, resident seen=%u\n",mode,seed,near,examined,receipted);
+    return 0;
+}
 static int elevatedWaterfallTour(void)
 {
     unsigned generation=core->busRead16(core,symbol("sAtlasGenerationVersion"));
@@ -357,6 +411,8 @@ static int elevatedWaterfallTour(void)
         wfShot("01-landing");
         struct WfScene w;
         if(!wfFind(&w,true)){fprintf(stderr,"Elevated waterfall incomplete near landing %d,%d\n",bx,by);continue;}
+        const char *poolMode=getenv("ATLAS_POOL_ENCOUNTER");
+        if(poolMode)return ewPoolEncounter(poolMode);
         printf("NATURAL elevated waterfall seed=%u visit=%u, landing=(%d,%d) lip=(%d,%d) width=%d rows=%d water heights %u -> %u\n",
             core->busRead32(core,symbol("gAtlasWorldSeed")),visit,bx,by,w.left,w.y,w.width,w.rows,w.high,w.low);
         // The GEO landing can sit at a streamed-map seam; walk to the
