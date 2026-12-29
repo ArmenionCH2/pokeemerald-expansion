@@ -1,6 +1,7 @@
 #include "global.h"
 #include <stdbool.h>
 #include "atlas_study.h"
+#include "atlas_study_motion.h"
 #include "atlas_actor_runtime.h"
 #include "atlas_field_internal.h"
 #include "atlas_plan.h"
@@ -16,12 +17,13 @@
 #include "constants/pokedex.h"
 #include "constants/species.h"
 
-static const u8 sLook[] = _("Species seen: {STR_VAR_2}\nFace a nearby Pokémon and study it.");
+static const u8 sLook[] = _("Species seen: {STR_VAR_2}\nFace it head-on, 1-3 tiles away.");
 static const u8 sCave[] = _("Species seen: {STR_VAR_2}\nNo wildlife in sight here.");
 static const u8 sFirst[] = _("First sighting: {STR_VAR_1}!\n{STR_VAR_3}");
 static const u8 sKnown[] = _("You recognize {STR_VAR_1}.\n{STR_VAR_3}");
-static const u8 sWatch[] = _("Watch what it does next.");
-static const u8 sMoving[] = _("See where it's headed.");
+static const u8 sWatch[] = _("It's still. Wait quietly.");
+static const u8 sAway[] = _("Moving away. Give it room.");
+static const u8 sMoving[] = _("Let it finish moving.");
 static const u8 sHelp[] = _("Get close. Press A to offer care.");
 static const u8 sInjury[] = _("It looks hurt. Give it room.");
 static const u8 sDuel[] = _("Give the encounter some space.");
@@ -96,10 +98,21 @@ const u8 *AtlasStudy_RecordFacing(void)
         cue = sDuel;
     else if (v.hp < ATLAS_FIELD_MAX_HP)
         cue = (!v.aided && !AtlasSwim_Submerged()) ? sHelp : sInjury;
-    else if (resident->singleMovementActive &&
-             (resident->currentCoords.x != resident->previousCoords.x ||
-              resident->currentCoords.y != resident->previousCoords.y))
-        cue = sMoving;
+    else
+    {
+        // Describe the native observable step rather than reading private
+        // fear/trust state. A resident may be leaving for its own purposes.
+        enum AtlasStudyMotion motion = AtlasStudy_VisibleMotion(
+            resident->singleMovementActive,
+            resident->currentCoords.x - player->currentCoords.x,
+            resident->currentCoords.y - player->currentCoords.y,
+            resident->previousCoords.x - player->currentCoords.x,
+            resident->previousCoords.y - player->currentCoords.y);
+        if (motion == ATLAS_STUDY_AWAY)
+            cue = sAway;
+        else if (motion == ATLAS_STUDY_MOVING)
+            cue = sMoving;
+    }
     StringCopy(gStringVar3, cue);
     if (!known)
         GetSetPokedexFlag(dex, FLAG_SET_SEEN);

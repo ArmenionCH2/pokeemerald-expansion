@@ -52,3 +52,43 @@ rightmost pixels of both long labels (58 and 70). The ordinary six-entry menu
 and five-entry menu (QA-only build with the start-menu translation unit's
 `RELEASE` flag, not a whole release build) both completed real study, A/B
 dismissal, save and cold Continue. See the same RTC routes above.
+
+## Observable context cues
+
+Field Study remains a close-range sighting, not an interaction command.
+The empty prompt now explicitly requires a head-on view one to three tiles
+away, which also explains why an otherwise visible diagonal fish is not a
+valid target. When a qualifying uninjured resident is not in an encounter,
+the hint follows its actual native movement state:
+
+- **It's still. Wait quietly.** No active displacement is visible.
+- **Let it finish moving.** An ordinary movement is in progress.
+- **Moving away. Give it room.** A real cardinal step increases its distance
+  from the trainer's current position.
+
+The text does not read fear or temperament counters, assign motive to a
+departure, promise a greeting, or override encounter and injury guidance.
+A wild animal may simply be going about its own business. A coordinate jump
+or other noncardinal displacement cannot be classified as retreat. The same
+motion rules apply to visible surface and submerged residents; no new field
+A action or targeting range is introduced.
+
+Controlled host rule check (245 stationary observations, 196 ordinary
+cardinal steps in all directions, 98 anomalous jumps; 112 outward steps and
+84 other steps):
+
+    cc -std=c99 -Wall -Wextra -Werror -Iinclude tests/atlas/test_study_motion.c -o /tmp/test_study_motion
+    /tmp/test_study_motion
+
+Native ordinary input observation (unmodified habitat and actor states):
+
+    ATLAS_STUDY_CONTEXT=1 ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --rom ./pokeemerald.gba --elf ./pokeemerald.elf --tour wildlife --wildlife-rtc 1798508101000
+
+In Gen54 world 1548080719, the actual native Yanma at distance three
+and two tiles yielded the stationary cue. A visible active step from
+relative coordinates (2,0) to (3,0) yielded the moving-away cue, with no
+change to the caught flags. All three complete rendered guidance strings
+were inspected. This is genuine observed movement, not proof of its private
+motive or a general social bond. Other cardinal steps are covered by the
+host rule checks; the natural injury-to-care route and physical GBA remain
+unverified.

@@ -21,6 +21,28 @@ static unsigned studyShownText(void)
     return core->busRead8(core,text);
 }
 
+// Decode only the Latin characters used by these actual rendered cues.
+// A missing/control glyph fails the literal comparison instead of silently
+// treating it as whitespace.
+static void studyDecode(uint32_t addr,char *out,unsigned capacity)
+{
+    for(unsigned i=0;i<capacity-1;i++) {
+        unsigned c=core->busRead8(core,addr+i);
+        if(c==0xff){out[i]=0;return;}
+        out[i]=c>=0xbb&&c<=0xd4?'A'+c-0xbb:
+               c>=0xd5&&c<=0xee?'a'+c-0xd5:
+               c>=0xa1&&c<=0xaa?'0'+c-0xa1:
+               c==0?' ':c==0xad?'.':c==0xae?'-':c==0xb4?39:
+               c==0xb8?',':c==0xab?'!':c==0xfe?10:'?';
+    }
+    out[capacity-1]=0;
+}
+
+static void studyCheckEmptyHint(void)
+{
+    char actual[112];studyDecode(symbol("gStringVar4"),actual,sizeof actual);
+    assert(strstr(actual,"\nFace it head-on, 1-3 tiles away.")!=NULL);
+}
 // Validate allocated tile storage and painted label extents, not just
 // Win geometry. A full-width window with clipped glyphs still fails.
 static unsigned studyRightmostInk(uint32_t tiles,unsigned width,unsigned row)
@@ -90,13 +112,120 @@ static void studyClose(unsigned button)
     assert(!core->busRead8(core,symbol("sLockFieldControls")));
 }
 
+// Scripted ordinary input to find visible examples of two different
+// movements in a natural population. Read native object coordinates and
+// printed strings; never seed, modify stats or arrange actor positions.
+static void studyContextTour(void)
+{
+    unsigned witnessed=0,attempts=0,empty=0;
+    uint32_t avatar=symbol("gPlayerAvatar");
+    struct StudyDex initial,after;
+    studyReadDex(&initial);
+    studyOpen();assert(studyShownText()==0xBB+'S'-'A');studyCheckEmptyHint();
+    shot("build/atlas-emulator/study-head-on.ppm");
+    studyClose(2);
+    for(unsigned t=0;t<24000 && witnessed!=3 && attempts<180;t++)
+    {
+        struct ActorView view=actors();
+        uint32_t player=objectsAddr+36*core->busRead8(core,avatar+5);
+        int x=core->busRead16(core,player+16),y=core->busRead16(core,player+18);
+        int face=core->busRead8(core,player+0x18)&15;
+        int nearest=-1,best=999,dx=0,dy=0,dir=0;
+        for(unsigned i=0;i<3;i++)if(view.mask&(1u<<i)){
+            int a=(int)view.x[i]-x,b=(int)view.y[i]-y,d=abs(a)+abs(b);
+            if(d && d<best){best=d;nearest=i;dx=a;dy=b;}
+        }
+        static const unsigned roam[]={128,16,64,32,128,16,16,128,64,32};
+        unsigned key=roam[(t/75)%10];
+        if(nearest>=0 && best<=15){
+            dir=dx&&(!dy||((t/48)&1))?(dx>0?4:3):(dy>0?1:2);
+            const unsigned keys[]={0,128,64,32,16};key=keys[dir];
+            if(best<=3&&(!dx||!dy)&&face==dir && !(core->busRead8(core,player)&2)){
+                // Sample the resident actually selected *after* the menu
+                // takes control and freezes the native field objects.
+                uint32_t actor=objectsAddr+36*core->busRead8(core,rosterAddr+28*nearest+20);
+                int oldX=core->busRead16(core,actor+20),oldY=core->busRead16(core,actor+22);
+                bool8 step=!!(core->busRead8(core,actor)&2);
+                unsigned wanted=(step&&(abs(dx)+abs(dy)>abs(oldX-x)+abs(oldY-y)))?1:step?0:2;
+                // Don't repeat an already obtained kind every frame.
+                if(wanted && !(witnessed&wanted) && t%5==0){
+                    studyOpen();attempts++;
+                    unsigned lead=studyShownText();
+                    if(lead==0xBB+'S'-'A'){studyCheckEmptyHint();empty++;studyClose(2);continue;}
+                    assert(lead==0xBB+'F'-'A'||lead==0xBB+'Y'-'A');
+                    // Compare nearest *currently bound* subject in the
+                    // locked scene. A step between approach and START
+                    // is allowed, and must not fabricate an old cue.
+                    struct ActorView locked=actors();
+                    player=objectsAddr+36*core->busRead8(core,avatar+5);
+                    x=core->busRead16(core,player+16);y=core->busRead16(core,player+18);
+                    face=core->busRead8(core,player+0x18)&15;
+                    int chosen=-1,dist=4;
+                    for(unsigned i=0;i<3;i++)if(locked.mask&(1u<<i)){
+                        uint32_t a=objectsAddr+36*core->busRead8(core,rosterAddr+28*i+20);
+                        if(core->busRead8(core,a+1)&0x60)continue;
+                        int adx=(int)locked.x[i]-x,ady=(int)locked.y[i]-y;
+                        int along=face==1?ady:face==2?-ady:face==3?-adx:adx;
+                        if(along>0&&along<dist&&(!adx||!ady)){chosen=i;dist=along;}
+                    }
+                    assert(chosen>=0);
+                    actor=objectsAddr+36*core->busRead8(core,rosterAddr+28*chosen+20);
+                    unsigned species=core->busRead16(core,rosterAddr+28*chosen+12);
+                    dx=(int)locked.x[chosen]-x;dy=(int)locked.y[chosen]-y;
+                    oldX=(int)core->busRead16(core,actor+20)-x;
+                    oldY=(int)core->busRead16(core,actor+22)-y;
+                    step=!!(core->busRead8(core,actor)&2);
+                    char cue[80],shown[112];
+                    studyDecode(symbol("gStringVar3"),cue,sizeof cue);
+                    studyDecode(symbol("gStringVar4"),shown,sizeof shown);
+                    assert(strstr(shown,cue)!=NULL);
+                    // Higher priority injury/encounter prompts are not
+                    // targets of this motion-only ordinary observation.
+                    if(!strcmp(cue,"Give the encounter some space.")||
+                       !strcmp(cue,"Get close. Press A to offer care.")||
+                       !strcmp(cue,"It looks hurt. Give it room.")){
+                        studyClose(2);continue;
+                    }
+                    bool8 active=step&&(dx!=oldX||dy!=oldY);
+                    bool8 outward=active&&abs(dx-oldX)+abs(dy-oldY)==1&&abs(dx)+abs(dy)>abs(oldX)+abs(oldY);
+                    const char *expected=outward?"Moving away. Give it room.":
+                                         active?"Let it finish moving.":"It's still. Wait quietly.";
+                    printf("NATIVE Study motion: species %u step=%u relative (%d,%d)->(%d,%d) says %s\n",species,step,oldX,oldY,dx,dy,cue);
+                    assert(!strcmp(cue,expected));
+                    unsigned kind=outward?1:active?0:2;
+                    if(kind&&!(witnessed&kind)){
+                        witnessed|=kind;
+                        shot(outward?"build/atlas-emulator/study-away.ppm":"build/atlas-emulator/study-still.ppm");
+                    }
+                    studyReadDex(&after);
+                    assert(!memcmp(initial.caught,after.caught,sizeof initial.caught));
+                    studyClose(2);
+                    if(witnessed!=3)frames(0,18);
+                    continue;
+                }
+                // Remain quiet briefly to observe new movement before
+                // resuming the ordinary exploration route.
+                if(t%120<72)key=0;
+            }
+        }
+        frames(key,1);
+    }
+    printf("Native study context: witnessed=%u (away=1, still=2), attempts=%u, empty=%u\n",witnessed,attempts,empty);
+    // The full proof requires both visible examples. Inconclusive natural
+    // seeds cannot be promoted to passing context coverage.
+    assert(witnessed==3);
+    printf("PASS motion cues from real ordinary residents and complete head-on hint; no caught flags changed\n");
+}
+
 static void studyTour(void)
 {
+    if (getenv("ATLAS_STUDY_CONTEXT")) { studyContextTour(); return; }
     struct StudyDex before,first,repeat,restore;
     const unsigned firstText=0xbb+'F'-'A', repeatText=0xbb+'Y'-'A', countText=0xbb+'S'-'A';
     studyReadDex(&before);
     studyOpen();
     assert(studyShownText()==countText);
+    studyCheckEmptyHint();
     shot("build/atlas-emulator/study-empty.ppm");
     studyReadDex(&repeat);
     assert(memcmp(&before,&repeat,sizeof before)==0);
