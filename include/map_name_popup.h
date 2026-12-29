@@ -8,6 +8,8 @@
 // Exported ROM declarations
 void HideMapNamePopUpWindow(void);
 void ShowMapNamePopup(void);
+// A user-requested field cue reuses the same native popup allocation.
+void ShowMapNamePopupImmediately(void);
 bool8 IsMapNamePopupActive(void);
 u8 *GetPopUpMapName(u8 *dest, const struct MapHeader *mapHeader);
 

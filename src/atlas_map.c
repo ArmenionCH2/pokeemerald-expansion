@@ -371,6 +371,15 @@ static void DrawFooter(void)
         AtlasWorld_GetPosition(&x,&y); AtlasTerrain_Sample(x,y,&cell);
         line=sWeather[AtlasWeather_Regional(state,x,y)];
     }
+    if (!sPinPanel && !sAdminView && line && !sActionMsg
+        && gSaveBlock1Ptr->registeredItem == ITEM_NONE && AtlasMapNav_Selected(state) != ATLAS_PIN_NONE)
+    {
+        // The ordinary map SELECT button still switches discovery layers;
+        // the hint explicitly identifies the separate field shortcut.
+        u8 *end = line == buffer ? buffer + StringLength(buffer) : StringCopy(buffer,line);
+        StringCopy(end,COMPOUND_STRING(" - Field SEL"));
+        line=buffer;
+    }
     if (line) AddTextPrinterParameterized3(0,FONT_SMALL,0,132,sColors,TEXT_SKIP_DRAW,line);
     AddTextPrinterParameterized3(0,FONT_SMALL,0,144,sColors,TEXT_SKIP_DRAW,sPinPanel?sPinHelp:sAdminView?sAdminHelp:sHelp);
 }
@@ -831,6 +840,10 @@ static bool8 HandlePinPanel(void)
             sActionMsg=slot>=0 && AtlasMapNav_Delete(state,slot)?sPinRemoved:sNoPin;
         else if (sPinAction==2)
             sActionMsg=AtlasMapNav_Select(state,ATLAS_PIN_NONE)?sGuideCleared:sNoPin;
+        // Successful pin actions renew or clear the field guide identity.
+        // Cancel/ambiguous/refused actions do not affect transient guidance.
+        if (!sActionMsg || sActionMsg==sPinRemoved || sActionMsg==sGuideCleared)
+            AtlasLocation_PinChanged();
         sPinPanel=FALSE;
         Draw(); // erases removed marker; redraws geometry from saved discovery.
         return TRUE;

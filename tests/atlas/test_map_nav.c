@@ -201,11 +201,68 @@ static void Geometry(void)
     }
 }
 
+static void FieldCue(void)
+{
+    struct AtlasSaveState state, before;
+    struct AtlasMapCueTracker trace={0};
+    struct AtlasMapGuide guide;
+    struct AtlasMapPin p=World(ATLAS_DISCOVERY_SURFACE,ATLAS_WORLD_WIDTH-2,12);
+    struct AtlasMapPin t=World(ATLAS_DISCOVERY_SURFACE,1,12);
+    AtlasState_Init(&state, 42);
+    assert(AtlasMapNav_Add(&state,&t)==0);
+    before=state;
+    assert(AtlasMapNav_UpdateCue(&state,&p,TRUE,&trace,&guide)==ATLAS_MAP_CUE_NONE);
+    assert(!memcmp(&state,&before,sizeof state)); // marker alone is not opt-in
+    assert(AtlasMapNav_Select(&state,0));before=state;
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_SNAPSHOT);
+    assert(guide.bearing==ATLAS_MAP_BEARING_E && guide.distance==3);
+    for(int i=0;i<120;i++)assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_NONE);
+    p.x=ATLAS_WORLD_WIDTH-1;
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_MOVED);
+    assert(AtlasMapNav_UpdateCue(&state,&p,TRUE,&trace,&guide)==ATLAS_MAP_CUE_SNAPSHOT);
+    assert(guide.bearing==ATLAS_MAP_BEARING_E && guide.distance==2);
+    p=t;
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_ARRIVAL);
+    assert(guide.status==ATLAS_MAP_GUIDE_DIRECT && guide.distance==0);
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_NONE);
+    p.x++;
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_MOVED);
+    assert(AtlasMapNav_UpdateCue(&state,&p,TRUE,&trace,&guide)==ATLAS_MAP_CUE_SNAPSHOT);
+    assert(guide.bearing==ATLAS_MAP_BEARING_W && guide.distance==1);
+    p=t; p.layer=ATLAS_DISCOVERY_UNDERWATER;
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_SNAPSHOT);
+    assert(guide.status==ATLAS_MAP_GUIDE_OTHER_LAYER && guide.bearing==ATLAS_MAP_BEARING_NONE);
+    p=t;
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_ARRIVAL);
+    assert(!memcmp(&state,&before,sizeof state));
+    assert(AtlasMapNav_Select(&state,ATLAS_PIN_NONE));
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_CLEAR);
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_NONE);
+    t=Cave(1,12,3,4);assert(AtlasState_SetPin(&state,0,&t));assert(AtlasMapNav_Select(&state,0));before=state;
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_SNAPSHOT);
+    assert(guide.status==ATLAS_MAP_GUIDE_ENTRANCE && guide.bearing==ATLAS_MAP_BEARING_HERE);
+    p=t;p.caveX++;
+    assert(AtlasMapNav_UpdateCue(&state,&p,TRUE,&trace,&guide)==ATLAS_MAP_CUE_SNAPSHOT);
+    assert(guide.status==ATLAS_MAP_GUIDE_OTHER_CAVE && guide.bearing==ATLAS_MAP_BEARING_NONE);
+    p=t;
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_ARRIVAL);
+    assert(!memcmp(&state,&before,sizeof state));
+    assert(AtlasMapNav_UpdateCue(&state,NULL,FALSE,&trace,&guide)==ATLAS_MAP_CUE_CLEAR);
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_ARRIVAL);
+    // A replacement target in the same slot must invalidate the snapshot.
+    t.x++;assert(AtlasState_SetPin(&state,0,&t));before=state;
+    assert(AtlasMapNav_UpdateCue(&state,&p,FALSE,&trace,&guide)==ATLAS_MAP_CUE_SNAPSHOT);
+    assert(guide.bearing==ATLAS_MAP_BEARING_E && guide.distance==1);
+    assert(!memcmp(&state,&before,sizeof state));
+    puts("Field cue: explicit selection, one-shot arrival, moving snapshot cancellation, seam/layers/cave entrance and exact read-only state passed");
+}
+
 int main(void)
 {
     Pins();
     Invalid();
     Guides();
     Geometry();
+    FieldCue();
     puts("Persistent bounded pins, wrapped coordinates, independent caves/layers and nonrouting guidance passed");
 }

@@ -4,6 +4,7 @@
 #include "atlas_behavior.h"
 #include "atlas_mount.h"
 #include "atlas_spatial.h"
+#include "atlas_place.h"
 #include "atlas_duel.h"
 #include "battle_setup.h"
 #include "bike.h"
@@ -345,6 +346,9 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     if (input->tookStep && TryFindHiddenPokemon())
         return TRUE;
 
+    // Only use the otherwise empty item shortcut for an explicitly selected
+    // destination. Existing registered items and mounted dismounts win.
+    if (input->pressedSelectButton && AtlasLocation_RequestGuide()) return FALSE;
     if (input->pressedSelectButton && UseRegisteredKeyItemOnField() == TRUE)
         return TRUE;
 

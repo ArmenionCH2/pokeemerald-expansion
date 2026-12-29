@@ -404,6 +404,13 @@ void ShowMapNamePopup(void)
     }
 }
 
+void ShowMapNamePopupImmediately(void)
+{
+    ShowMapNamePopup();
+    if (IsMapNamePopupActive() && gTasks[gPopupTaskId].tState == STATE_PRINT)
+        gTasks[gPopupTaskId].tPrintTimer = 30;
+}
+
 static void Task_MapNamePopUpWindow(u8 taskId)
 {
     struct Task *task = &gTasks[taskId];

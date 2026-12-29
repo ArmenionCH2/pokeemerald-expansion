@@ -44,4 +44,21 @@ bool8 AtlasMapNav_Select(struct AtlasSaveState *state, u8 slot);
 bool8 AtlasMapNav_Guide(const struct AtlasSaveState *state, const struct AtlasMapPin *current,
                          struct AtlasMapGuide *out);
 
+// Transient opt-in field guidance. A position is an already occupied tile,
+// not a movement claim. The cache is never saved or used to reveal terrain.
+enum AtlasMapCueEvent
+{
+    ATLAS_MAP_CUE_NONE, ATLAS_MAP_CUE_MOVED, ATLAS_MAP_CUE_CLEAR,
+    ATLAS_MAP_CUE_SNAPSHOT, ATLAS_MAP_CUE_ARRIVAL
+};
+struct AtlasMapCueTracker
+{
+    struct AtlasMapPin position, target;
+    u8 slot;
+    bool8 valid, atPoint;
+};
+u8 AtlasMapNav_UpdateCue(const struct AtlasSaveState *state, const struct AtlasMapPin *current,
+                        bool8 requested, struct AtlasMapCueTracker *tracker,
+                        struct AtlasMapGuide *guide);
+
 #endif

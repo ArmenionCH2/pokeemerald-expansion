@@ -560,8 +560,10 @@ static void mapHeldTravel(unsigned keys,unsigned duration)
         heldPrevious=total;
     }
 }
+#include "emulator_pin_cue.inc"
 static void mapRevampTour(uint32_t savePointer)
 {
+    if (getenv("ATLAS_PIN_CUE")) { fieldPinCueTour(); return; }
     struct AtlasSaveState initial,view,afterWalk,beforeDive,afterDive,afterSurface;
     mapSnapshot(&initial);
     assert(mapHistoryCount(&initial,ATLAS_DISCOVERY_SURFACE)>0);

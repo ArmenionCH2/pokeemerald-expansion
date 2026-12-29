@@ -113,7 +113,23 @@ static int expeditionTour(void)
     unsigned reserve=expAir();
     // Use the existing explicit B+A escape, then continue ordinary gameplay
     // at the surface. This route proves unassisted escape, not carrier release.
-    frames(3,4);frames(0,28);assert(!expAir());checkBed(0);
+    // A display can end while the last stride still owns its destination.
+    // Native FieldGetPlayerInput only accepts new A/B edges at a tile
+    // center/stationary field. Wait for actual, not presumed, input readiness.
+    uint32_t player=objectsAddr+36*core->busRead8(core,expAvatar+5);
+    unsigned transition=core->busRead8(core,expAvatar+3),settled=0;
+    while(settled<12 && (core->busRead8(core,expAvatar+3)!=0
+        || core->busRead16(core,player+16)!=core->busRead16(core,player+20)
+        || core->busRead16(core,player+18)!=core->busRead16(core,player+22)))
+    {frames(0,1);settled++;}
+    assert(settled<12 && !core->busRead8(core,symbol("sLockFieldControls")));
+    // A real new key edge must surface immediately with a substantial
+    // reserve. It cannot pass just by waiting out a breath counter.
+    assert(expAir()>20 && expAir()<=100);
+    printf("Native ascent input readiness: initial transition %u, settled after %u display frames, air %u\n",transition,settled,expAir());
+    for(unsigned i=0;i<4 && expAir();i++)frames(3,1);
+    assert(!expAir());
+    frames(0,28);checkBed(0);
     expView("surface after red gauge");
     printf("PASS deliberate free dive: %u total underwater steps; ascent at %u air after red gauge\n",steps,reserve);
     featureColdContinue(50);studyReadDex(&restored);assert(!memcmp(&after,&restored,sizeof after));

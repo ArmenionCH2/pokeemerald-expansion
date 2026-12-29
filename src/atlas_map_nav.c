@@ -182,3 +182,43 @@ bool8 AtlasMapNav_Guide(const struct AtlasSaveState *state, const struct AtlasMa
     out->bearing = Bearing(out->dx, out->dy);
     return TRUE;
 }
+
+// Only emit on selection, a requested glance, layer change or exact arrival.
+// Moving invalidates a previously displayed distance snapshot. A stable
+// position does not continually allocate or refresh a notification.
+u8 AtlasMapNav_UpdateCue(const struct AtlasSaveState *state, const struct AtlasMapPin *current,
+                        bool8 requested, struct AtlasMapCueTracker *tracker,
+                        struct AtlasMapGuide *guide)
+{
+    struct AtlasMapPin from, to;
+    if (!tracker || !guide) return ATLAS_MAP_CUE_NONE;
+    u8 slot = state ? AtlasState_GetDestination(state) : ATLAS_PIN_NONE;
+    if (slot == ATLAS_PIN_NONE || !Normalize(current, &from) || !AtlasMapNav_Get(state, slot, &to))
+    {
+        bool8 wasValid = tracker->valid;
+        tracker->valid = FALSE;
+        return wasValid ? ATLAS_MAP_CUE_CLEAR : ATLAS_MAP_CUE_NONE;
+    }
+    bool8 changed = !tracker->valid || slot != tracker->slot || !SamePoint(&to, &tracker->target);
+    bool8 moved = changed || !SamePoint(&from, &tracker->position);
+    bool8 layerChanged = tracker->valid && (from.layer != tracker->position.layer
+        || from.caveX != tracker->position.caveX || from.caveY != tracker->position.caveY);
+    if (!requested && !moved) return ATLAS_MAP_CUE_NONE;
+    bool8 direct = SamePoint(&from, &to);
+    bool8 entrance = from.layer == ATLAS_DISCOVERY_SURFACE && to.layer == ATLAS_DISCOVERY_CAVE
+                  && from.x == to.caveX && from.y == to.caveY;
+    bool8 atPoint = direct || entrance;
+    bool8 arrived = atPoint && (changed || !tracker->atPoint);
+    tracker->position = from;
+    tracker->target = to;
+    tracker->slot = slot;
+    tracker->valid = TRUE;
+    tracker->atPoint = atPoint;
+    if (changed || requested || arrived || layerChanged)
+    {
+        if (!AtlasMapNav_Guide(state, &from, guide)) return ATLAS_MAP_CUE_CLEAR;
+        // Arriving at a cave's surface anchor is not arriving at its pin.
+        return direct ? ATLAS_MAP_CUE_ARRIVAL : ATLAS_MAP_CUE_SNAPSHOT;
+    }
+    return moved ? ATLAS_MAP_CUE_MOVED : ATLAS_MAP_CUE_NONE;
+}

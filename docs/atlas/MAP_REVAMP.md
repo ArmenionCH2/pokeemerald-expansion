@@ -24,6 +24,15 @@ No teleportation or route generation through unseen terrain.
   and straight-line tile distance are guidance, not a path or a guarantee
   of traversal. Cave-local coordinates must be scoped to their actual
   surface entrance; a different cave is not navigable as the same local map.
+- Choosing **Set / guide pin** opts into an ordinary field notice: the
+  existing location banner gives a bearing and straight-line distance on
+  selection, and reports **Pin reached!** at a genuinely occupied destination.
+  Press **SELECT** while unmounted and without a registered item to glance
+  at the selected pin again. The map footer advertises `Field SEL` only
+  when the item shortcut is available; the map remains the fallback.
+  Moving dismisses a distance snapshot so an outdated number never follows
+  the trainer. Arrival is an event, not a constantly refreshed HUD.
+  Clearing the destination disables guidance but keeps its saved marker.
 
 ## Engineering constraints
 
@@ -211,3 +220,86 @@ unexplored local terrain appear archived. Native screenshots verified
 black unknown terrain, coastline outline, local pins, cave and dive
 views, and a contiguous explored surface path after Continue. Physical
 GBA performance and indefinite exact cave-local history are not claimed.
+
+### Field guidance: temporary compass, not a route
+
+The original uncurated Gen54 playtest (seed `2811747619`, RTC
+`1798905600000`) placed a pin five tiles east in fog, overshot it by two
+and reopened the map repeatedly to consult Guide E5, W2 and Here0. The
+field implementation reuses the existing location banner and
+`AtlasMapNav_Guide`, using the discovery caller's already validated and
+actually occupied tile. The reusable cue tracker is transient: no pin
+write, journey interpolation, fog change, pathfinding, auto-steering or
+new persistent memory. A cave entrance anchor is explicitly an entrance,
+not arrival at a location inside it. Wrong-layer/different-cave guidance
+uses the existing status; actual layer changes refresh the notice. Sky
+projection is not an occupied arrival; native carrier, registered-item
+and field script/menu ownership retain priority. Non-guided markers do
+not create notices, and no-registered-item SELECT remains the original
+native interaction when no pin is selected. On a long journey the compact
+`t` suffix means straight-line tiles, not route length.
+
+Native replay modes:
+
+```sh
+ATLAS_PIN_CUE=surface python3 dev_scripts/test_atlas_emulator.py --tour map-revamp
+ATLAS_PIN_CUE=layers python3 dev_scripts/test_atlas_emulator.py --tour map-revamp
+python3 dev_scripts/test_atlas.py --case map_nav --case discovery --case state --case place
+```
+
+The surface tour sets a pin in genuine fog using ordinary map controls,
+walks seven tiles east across it, requests a west-two glance, returns two
+tiles west, waits for the arrival notice to expire, opens the real pause
+menu with popup ownership released, clears only the selection, and tests
+normal field SELECT and Save/Continue. The layer tour uses the ordinary
+river dive site on seed `1571784640`; it requests guidance underwater for a
+surface pin, surfaces, saves and restores the selected destination. No
+teleports, injected item/actor/save, or hidden terrain operations. The
+shortcut host test compiles the actual admission routine for all 64
+combinations of world, valid save pointers, item, mount and selected pin.
+
+#### Qualification on integrated `431af744`
+
+- Actual surface field: five-east selected pin displayed `Pin E 5 tiles`;
+  seven real east steps crossed the pin once, without leaving ordinary
+  field control. One SELECT glance showed `Pin W 2 tiles`. Returning two
+  west steps produced another exact arrival, then the notice expired at
+  rest. Zero intermediate map openings (the original route used three
+  map consultations). The displayed text and native popup's 22×3 tile
+  allocation at base `0x107` were checked. Opening START removed that
+  popup before the menu acquired its window. Clearing selection preserved
+  the actual pin and restored the original no-registered-item SELECT
+  script. Normal cold Continue in 22.067 emulated seconds preserved it.
+- Actual freshwater layer: a surface pin at the swim position reported
+  arrival on the surface, `Pin: change layer` underwater, arrival again
+  after native ascent and after wet cold Continue (21.615 s). Pin and
+  destination bytes were unchanged through ordinary dive/save/restore.
+- Sanitizer host map-nav/state/discovery/place and the actual-function
+  shortcut matrix passed. The matching silent ARM parent/candidate
+  links were 261,240→261,292 EWRAM bytes (+52, 852 free), 28,840 IWRAM
+  unchanged, and 15,901,964→15,903,636 linked ROM bytes (+1,672). The
+  existing popup/window, palette and heap budget are reused, without
+  another permanent HUD tile or sprite allocation.
+- No destination: the fast path only checks the saved map schema and
+  nonzero destination byte before calling the cue owner; successful map
+  actions invalidate transient tracking. On this ARM link the local
+  no-pin gate has 12 Thumb branch/load/check instructions in discovery
+  and nine popup-state instructions in the location tick; this is static
+  inspection, not measured CPU-cycle timing. No geo distance, nav decode
+  or new window work occurs for the unselected pin. The native underwater
+  Study route retained New Game readiness 23.021 s, the same 19 completed
+  steps and first/repeat sights. Both ROMs reached the red gauge at display
+  4100 and real surface at 4132 and restored at 21.632 s. The old fixed
+  B+A pulse on the candidate landed during its last movement transition
+  (previous tile 17,23 vs destination 17,24); three neutral frames reached
+  actual stationary readiness at 84 air. A single new B+A edge caused
+  immediate ascent; the parent was already stationary at 89 air. The
+  regression now requires actual ready position within 12 display frames,
+  at least 21 remaining air, and zero breath within four displays of the
+  real input, not automatic expiry. Game ascent logic is unchanged.
+
+This establishes native operation against the fixed ordinary routes, not
+physical hardware performance, human route-finding ability, or proof
+that every geographic destination is reachable. Cave/longitude/layer
+selection and registered-item/mount admission have additional host
+coverage; this batch did not equip a real registered item or sky carrier.

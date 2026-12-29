@@ -55,5 +55,9 @@ void AtlasPlace_ApplyShore(struct AtlasPlace *place,u8 watermask);
 u8 AtlasPlace_Update(struct AtlasPlaceTracker *tracker, const struct AtlasPlace *place);
 void AtlasLocation_Reset(void);
 void AtlasLocation_Tick(void);
+struct AtlasDiscoverySite;
+void AtlasLocation_ObservePin(const struct AtlasDiscoverySite *site);
+bool8 AtlasLocation_RequestGuide(void);
+void AtlasLocation_PinChanged(void);
 u8 *AtlasLocation_PopupName(u8 *dest);
 #endif

@@ -1,6 +1,9 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_cave.h"
+#include "atlas_discovery.h"
+#include "atlas_map_nav.h"
+#include "atlas_mount.h"
 #include "fieldmap.h"
 #include "string_util.h"
 #include "atlas_plan.h"
@@ -20,11 +23,95 @@ static const u8 sEnter[] = _("Walk up to enter");
 static const u8 sClimb[] = _("Walk up to climb");
 static EWRAM_DATA bool8 sPositionValid = FALSE;
 static EWRAM_DATA u8 sAtlasLocationPopup[ATLAS_PLACE_NAME_BYTES] = {0};
+static EWRAM_DATA struct AtlasMapCueTracker sGuideTracker = {0};
+static EWRAM_DATA bool8 sGuideRequested = FALSE;
+static EWRAM_DATA u8 sGuidePopup = ATLAS_MAP_CUE_NONE;
+static const u8 *const sGuideDirections[] = {COMPOUND_STRING("N"), COMPOUND_STRING("NE"),
+    COMPOUND_STRING("E"), COMPOUND_STRING("SE"), COMPOUND_STRING("S"),
+    COMPOUND_STRING("SW"), COMPOUND_STRING("W"), COMPOUND_STRING("NW")};
+
+bool8 AtlasLocation_RequestGuide(void)
+{
+    if (!AtlasWorld_IsActive() || !gSaveBlock1Ptr || !gSaveBlock3Ptr || AtlasMount_Active()
+        || gSaveBlock1Ptr->registeredItem != ITEM_NONE
+        || AtlasMapNav_Selected(&gSaveBlock3Ptr->atlas) == ATLAS_PIN_NONE)
+        return FALSE;
+    sGuideRequested = TRUE;
+    return TRUE;
+}
+
+// The map owns its own windows here; ordinary field entry already hid
+// the old popup. A deliberate selection (including reselecting the same
+// pin) or clear discards transient field state, not the saved marker.
+void AtlasLocation_PinChanged(void)
+{
+    sGuideTracker.valid = FALSE;
+    sGuideRequested = FALSE;
+    sGuidePopup = ATLAS_MAP_CUE_NONE;
+}
+
+static void ClearGuidePopup(void)
+{
+    if (sGuidePopup != ATLAS_MAP_CUE_NONE && IsMapNamePopupActive())
+        HideMapNamePopUpWindow();
+    sGuidePopup = ATLAS_MAP_CUE_NONE;
+}
+
+void AtlasLocation_ObservePin(const struct AtlasDiscoverySite *site)
+{
+    if (ArePlayerFieldControlsLocked() || !gSaveBlock3Ptr) return;
+    // No extra direction/distance computation for a stationary player or
+    // unselected marker. The discovery caller has already validated the
+    // actual occupied tile and layer; cue code never changes discovery.
+    struct AtlasMapPin point;
+    if (site) point = (struct AtlasMapPin){site->x,site->y,site->caveX,site->caveY,site->layer};
+    struct AtlasMapGuide guide;
+    u8 event = AtlasMapNav_UpdateCue(&gSaveBlock3Ptr->atlas, site ? &point : NULL,
+                                  sGuideRequested, &sGuideTracker, &guide);
+    if (event == ATLAS_MAP_CUE_NONE) return;
+    if (event == ATLAS_MAP_CUE_CLEAR)
+    {
+        ClearGuidePopup();
+        sGuideRequested = FALSE;
+        return;
+    }
+    if (event == ATLAS_MAP_CUE_MOVED)
+    {
+        // Distances are snapshots, never stale running totals. The arrival
+        // notification names an event that already happened, so it may finish.
+        if (sGuidePopup == ATLAS_MAP_CUE_SNAPSHOT) ClearGuidePopup();
+        return;
+    }
+    sGuideRequested = FALSE;
+    if (IsMapNamePopupActive()) HideMapNamePopUpWindow();
+    if (event == ATLAS_MAP_CUE_ARRIVAL)
+        StringCopy(sAtlasLocationPopup, COMPOUND_STRING("Pin reached!"));
+    else if (guide.status == ATLAS_MAP_GUIDE_OTHER_LAYER)
+        StringCopy(sAtlasLocationPopup, COMPOUND_STRING("Pin: change layer"));
+    else if (guide.status == ATLAS_MAP_GUIDE_OTHER_CAVE)
+        StringCopy(sAtlasLocationPopup, COMPOUND_STRING("Pin: leave cave"));
+    else if (guide.status == ATLAS_MAP_GUIDE_ENTRANCE && guide.bearing == ATLAS_MAP_BEARING_HERE)
+        StringCopy(sAtlasLocationPopup, COMPOUND_STRING("At cave entrance"));
+    else
+    {
+        u8 *end = StringCopy(sAtlasLocationPopup, guide.status == ATLAS_MAP_GUIDE_ENTRANCE
+                           ? COMPOUND_STRING("Cave ") : COMPOUND_STRING("Pin "));
+        end = StringCopy(end, sGuideDirections[guide.bearing]);
+        end = StringCopy(end, COMPOUND_STRING(" "));
+        end = ConvertIntToDecimalStringN(end, guide.distance, STR_CONV_MODE_LEFT_ALIGN, 8);
+        StringCopy(end, guide.distance < 100000 ? COMPOUND_STRING(" tiles") : COMPOUND_STRING("t"));
+    }
+    ShowMapNamePopupImmediately();
+    sGuidePopup = IsMapNamePopupActive() ? event : ATLAS_MAP_CUE_NONE;
+}
 
 void AtlasLocation_Reset(void)
 {
     memset(&sAtlasPlaceTracker, 0, sizeof(sAtlasPlaceTracker));
     sLastDoor = 0;
+    memset(&sGuideTracker,0,sizeof(sGuideTracker));
+    sGuideRequested = FALSE;
+    sGuidePopup = ATLAS_MAP_CUE_NONE;
     sPositionValid = FALSE; sCadence = sPending = 0; sAtlasLocationPopup[0] = EOS;
 }
 
@@ -52,6 +139,13 @@ void AtlasLocation_Tick(void)
     s32 x, y;
     unsigned level;
     if (!AtlasWorld_IsActive() || !gAtlasPlanReady || ArePlayerFieldControlsLocked()) return;
+    // Sky coordinates are projected ground, never an occupied arrival.
+    if (sGuideTracker.valid && AtlasMount_Sky()) AtlasLocation_ObservePin(NULL);
+    if (sGuidePopup != ATLAS_MAP_CUE_NONE)
+    {
+        if (IsMapNamePopupActive()) return;
+        sGuidePopup = ATLAS_MAP_CUE_NONE;
+    }
     if (++sCadence < 12) return;
     sCadence = 0;
     if (AtlasWorld_Generation() >= 30)

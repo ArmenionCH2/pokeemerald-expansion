@@ -7,6 +7,7 @@
 #include "atlas_world.h"
 #include "atlas_cave.h"
 #include "atlas_discovery.h"
+#include "atlas_place.h"
 #include "constants/weather.h"
 #include "constants/event_object_movement.h"
 #include "constants/map_types.h"
@@ -417,6 +418,13 @@ static void DiscoverField(void)
         }
     }
     if(DiscoveryTile(0,0,&site)!=ATLAS_DISCOVERY_TILE_OPEN) return;
+    // An unselected map has no cue work, not even a pin decode every frame.
+    // The version/byte is only a cheap presence gate; the cue's nav owner
+    // still validates the real slot and coordinates. Deliberate map actions
+    // invalidate transient cue tracking, without touching discovery.
+    if (gSaveBlock3Ptr->atlas.version == ATLAS_STATE_VERSION
+        && gSaveBlock3Ptr->atlas.journal[ATLAS_DESTINATION_OFFSET]
+        && !AtlasMount_Sky()) AtlasLocation_ObservePin(&site);
     ShiftDiscoverySeen(&site);
     struct DiscoveryFieldFrame frame;
     frame.site=site;frame.count=frame.marked=0;

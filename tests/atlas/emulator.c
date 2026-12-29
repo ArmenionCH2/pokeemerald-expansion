@@ -4078,6 +4078,8 @@ int main(int argc,char **argv)
                 assert(end!=rtc&&!*end&&value>0);core->rtc.value=value;
             }
         }
+        if(mapRevamp && getenv("ATLAS_PIN_CUE"))
+            core->rtc.value = !strcmp(getenv("ATLAS_PIN_CUE"),"layers") ? 1744718435000LL : 1798905600000LL;
         if(smokeRtc)
         {
             char *end;long long value=strtoll(argv[3]+12,&end,10);
