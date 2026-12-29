@@ -21,7 +21,8 @@ enum AtlasPokemonMicrohabitat
     ATLAS_MICROHABITAT_NONE,
     ATLAS_MICROHABITAT_VOLCANIC_SLOPE,
     ATLAS_MICROHABITAT_VOLCANIC_CRATER,
-    ATLAS_MICROHABITAT_RECEIVING_WATER
+    ATLAS_MICROHABITAT_RECEIVING_WATER,
+    ATLAS_MICROHABITAT_FRESHWATER_BANK
 };
 
 struct AtlasPokemonSpawn
@@ -42,6 +43,12 @@ bool8 AtlasPokemon_SelectBasinLayer(s32 x, s32 y, u32 seed, const struct AtlasCe
 /* Pure explicit context selector. Ordinary synthetic and historical callers
  * retain the exact unrefined basin policy through SelectBasinLayer. */
 bool8 AtlasPokemon_SelectHabitatLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, unsigned layer, enum AtlasPokemonMicrohabitat microhabitat, struct AtlasPokemonSpawn *out);
+/* Return the deterministic common affinity only in the matching prepared
+ * current world. No terrain query. The caller must independently verify
+ * the adjacent freshwater evidence before selecting this context. */
+u16 AtlasPokemon_FreshwaterAffinity(s32 x,s32 y,u32 seed,
+                                    const struct AtlasCell *cell,unsigned layer);
+
 
 static inline bool8 AtlasPokemon_MicrohabitatCell(const struct AtlasCell *cell, unsigned layer)
 {

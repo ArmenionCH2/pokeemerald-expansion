@@ -322,6 +322,64 @@ static u16 EcologicalWaterSpecies(const struct AtlasCell *cell, u8 basinHeight,
 }
 #endif
 
+#ifndef ATLAS_HABITAT_LEGACY
+/* Existing reviewed wetland common residents are already appropriate on
+ * a bank. Reuse the authoritative primary, supplemental and calibration
+ * spans instead of inventing a fragile list of protected species. */
+static bool8 WetlandCommonMember(u16 species)
+{
+    const u16 *starts=sLandPoolStarts[POOL_WETLAND];
+    unsigned count=starts[1]-starts[0],extraCount,calibrationCount;
+    const u16 *extra=AtlasHabitatSupplement_LandSpan(POOL_WETLAND,ATLAS_POKEMON_COMMON,&extraCount);
+    const u16 *calibration=AtlasHabitatCalibration_LandSpan(POOL_WETLAND,ATLAS_POKEMON_COMMON,&calibrationCount);
+    for (unsigned i=0;i<count+extraCount+calibrationCount;i++)
+        if (LandMember(sLandPools+starts[0],count,extra,extraCount,calibration,i)==species)
+            return TRUE;
+    return FALSE;
+}
+
+static u16 FreshwaterAffinity(s32 x,s32 y,u32 seed,const struct AtlasCell *cell,unsigned layer)
+{
+    if (!AtlasPokemon_MicrohabitatCell(cell,layer) || cell->elevation>195
+     || cell->landform==ATLAS_COAST || cell->landform==ATLAS_ROCK_COAST
+     || HistoricalHabitat() || y < -ATLAS_WORLD_HALF_HEIGHT || y >= ATLAS_WORLD_HALF_HEIGHT)
+        return SPECIES_NONE;
+
+    u32 hash=LayerHash(x,y,seed,layer);
+    if (Mix(hash ^ 0xA341316Cu)%1000 >= ATLAS_POKEMON_SPAWN_PER_MILLE
+     || Mix(hash ^ 0xC8013EA4u)%1000 >= 700
+     || (Mix(hash ^ 0xC20E7B15u)&3)!=3)
+        return SPECIES_NONE;
+
+    // Slowpoke already occurs in the common coastal pool. Add only its
+    // independently evidenced warm noncoastal dry-bank niche. Preserve
+    // family geography, three quarters of suitable ordinary terrestrial
+    // draws and every existing reviewed wetland resident.
+    struct AtlasRangeContext range;
+    if (!AtlasRange_Init(&range,x,y,seed)) return SPECIES_NONE;
+    return AtlasRange_Allows(&range,SPECIES_SLOWPOKE)?SPECIES_SLOWPOKE:SPECIES_NONE;
+}
+#endif
+
+u16 AtlasPokemon_FreshwaterAffinity(s32 x,s32 y,u32 seed,
+                                    const struct AtlasCell *cell,unsigned layer)
+{
+#ifndef ATLAS_HABITAT_LEGACY
+    if (gAtlasPlanReady && seed==gAtlasWorldSeed && AtlasWorld_Generation()>=54)
+    {
+        u16 preferred=FreshwaterAffinity(x,y,seed,cell,layer);
+        struct AtlasRangeContext range;
+        if (preferred && AtlasRange_Init(&range,x,y,seed))
+        {
+            u16 ordinary=EcologicalLandSpecies(x,y,seed,cell,LayerHash(x,y,seed,layer),ATLAS_POKEMON_COMMON,&range);
+            if (ordinary!=SPECIES_NONE && !WetlandCommonMember(ordinary))
+                return preferred;
+        }
+    }
+#endif
+    return SPECIES_NONE;
+}
+
 bool8 AtlasPokemon_SelectHabitatLayer(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, u8 basinHeight, unsigned layer, enum AtlasPokemonMicrohabitat microhabitat, struct AtlasPokemonSpawn *out)
 {
     u32 hash, roll;
@@ -367,9 +425,24 @@ bool8 AtlasPokemon_SelectHabitatLayer(s32 x, s32 y, u32 seed, const struct Atlas
         if (!AtlasRange_Init(&range, x, y, seed)) return FALSE;
         if (cell->waterform == ATLAS_DRY)
         {
-            species = VolcanicSpecies(microhabitat, cell, layer, hash, rarity, &range);
-            if (species == SPECIES_NONE)
+            if (microhabitat==ATLAS_MICROHABITAT_FRESHWATER_BANK)
+            {
+                // A specialist is a secondary affinity, never a way to
+                // fill an originally empty regional/rarity draw. This
+                // preserves realized encounter density across all seeds.
                 species = EcologicalLandSpecies(x, y, seed, cell, hash, rarity, &range);
+                if (species != SPECIES_NONE && !WetlandCommonMember(species))
+                {
+                    u16 preferred=FreshwaterAffinity(x,y,seed,cell,layer);
+                    if (preferred!=SPECIES_NONE) species=preferred;
+                }
+            }
+            else
+            {
+                species = VolcanicSpecies(microhabitat, cell, layer, hash, rarity, &range);
+                if (species == SPECIES_NONE)
+                    species = EcologicalLandSpecies(x, y, seed, cell, hash, rarity, &range);
+            }
         }
         else
             species = EcologicalWaterSpecies(cell, basinHeight, hash, rarity, layer, &range);

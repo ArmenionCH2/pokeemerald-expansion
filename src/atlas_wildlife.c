@@ -6,6 +6,7 @@
 #include "atlas_plan.h"
 #include "atlas_geo.h"
 #include "atlas_pokemon.h"
+#include "atlas_pokemon_bank.h"
 #include "atlas_actor_runtime.h"
 #include "atlas_behavior.h"
 #include "atlas_roam.h"
@@ -131,6 +132,32 @@ static bool8 PermitStep(const struct AtlasTrack *t, s32 x, s32 y, bool8 trail, v
     return !AtlasStream_Grade(gBackupMapLayout.map,ox,oy,nx,ny);
 }
 
+/* A candidate can acquire the special bank context only through current
+ * native map/ready stream agreement. Keep both survey and visible
+ * admission on the same selector. An unknown bank is deferred, not
+ * materialized as a different resident, when the affinity could apply. */
+static bool8 SelectReadyBirth(s32 wx,s32 wy,int lx,int ly,const struct AtlasCell *cell,
+                                unsigned layer,struct AtlasPokemonSpawn *spawn)
+{
+    if (AtlasPokemon_FreshwaterAffinity(wx,wy,gAtlasWorldSeed,cell,layer))
+    {
+        static const s8 dx[]={-1,1,0,0},dy[]={0,0,-1,1};
+        u16 entry,sem;
+        if (!AtlasStream_ReadLocalSemantics(gBackupMapLayout.map,lx,ly,&entry,&sem)
+         || (entry&0xc00) || (sem&3)!=ATLAS_DRY) return FALSE;
+        u16 entries[4]={0},semantics[4]={0};unsigned ready=0;
+        for (unsigned i=0;i<4;i++)
+            if (AtlasStream_ReadLocalSemantics(gBackupMapLayout.map,lx+dx[i],ly+dy[i],
+                                               &entries[i],&semantics[i])) ready|=1u<<i;
+        enum AtlasBankEvidence bank=AtlasPokemon_BankEvidence(entries,semantics,ready);
+        if (bank==ATLAS_BIRTH_BANK_UNKNOWN) return FALSE;
+        if (bank==ATLAS_BIRTH_BANK_FRESHWATER)
+            return AtlasPokemon_SelectHabitatLayer(wx,wy,gAtlasWorldSeed,cell,ATLAS_PLAN_SEA,
+                layer,ATLAS_MICROHABITAT_FRESHWATER_BANK,spawn);
+    }
+    return AtlasPokemon_SelectWorldLayer(wx,wy,gAtlasWorldSeed,cell,layer,spawn);
+}
+
 // Sample one already loaded tile outside the admission window when no
 // fresh admission needs a terrain sample. Never evict a known individual for a survey.
 static void Survey(const struct RoamView *view, u16 version)
@@ -149,7 +176,7 @@ static void Survey(const struct RoamView *view, u16 version)
     struct AtlasPokemonSpawn spawn;
     struct AtlasActorSpawnKey key;
     AtlasTerrain_Sample(wx,wy,&cell);
-    if (!AtlasPokemon_SelectWorldLayer(wx,wy,gAtlasWorldSeed,&cell,view->layer,&spawn)
+    if (!SelectReadyBirth(wx,wy,x,y,&cell,view->layer,&spawn)
      || !AtlasPokemon_BirthTileAllowed(spawn.species, MapGridGetMetatileIdAt(x,y))
      || !AtlasField_SurfaceLayer(spawn.species,x,y,view->layer)
      || !AtlasActor_MakeSpawnKeyLayer(&key,gAtlasWorldSeed,wx,wy,spawn.species,version,view->layer)
@@ -794,7 +821,7 @@ static void WildlifeTick(void)
             return;
         }
         AtlasTerrain_Sample(x,y,&cell);
-        if (!AtlasPokemon_SelectWorldLayer(x,y,gAtlasWorldSeed,&cell,layer,&spawn)) return;
+        if (!SelectReadyBirth(x,y,view.x+dx,view.y+dy,&cell,layer,&spawn)) return;
         if (!AtlasActor_MakeSpawnKeyLayer(&key,gAtlasWorldSeed,x,y,spawn.species,version,layer)) return;
         if (AtlasRoam_Find(&sRoam,&key)) return;
         if (AtlasRoam_OccupiedLayer(&sRoam,key.worldX,y,layer)) return;

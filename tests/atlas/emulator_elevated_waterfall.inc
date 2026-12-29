@@ -395,12 +395,15 @@ static int ewPoolEncounter(const char *mode)
     printf("PASS matched receiving-water route %s seed=%u, approaches=%u, ready frames=%u, resident seen=%u\n",mode,seed,near,examined,receipted);
     return 0;
 }
+#include "emulator_river_outing.inc"
+
 static int elevatedWaterfallTour(void)
 {
     unsigned generation=core->busRead16(core,symbol("sAtlasGenerationVersion"));
     assert(generation>=43 && generation<=ATLAS_GENERATION_VERSION);
     assert(!core->busRead8(core,symbol("sAtlasHabitatFixtureMode")));
     trInit();
+    if(getenv("ATLAS_BANK_PROOF")||getenv("ATLAS_RIVER_OUTING"))return outRiverTour();
     unsigned hour=core->busRead8(core,symbol("gLocalTime")+2);assert(hour<24);
     core->rtc.value+=(int64_t)((12+24-hour)%24)*3600000;
     for(unsigned visit=0;visit<6;visit++){

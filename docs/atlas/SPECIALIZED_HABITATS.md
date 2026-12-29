@@ -56,6 +56,78 @@ climbing and cold Continue. If more wetlands feel empty, measure ordinary
 travel and habitat eligibility before increasing spawn density or importing
 species into every region.
 
+## Slowpoke on inland freshwater banks
+
+Generation 54+ uses a small optional freshwater-bank affinity for existing
+**Slowpoke**; the coastal pool and all existing wetland members retain their
+normal eligibility. This follows the [Generation I habitat description](../../src/data/pokemon/species_info/gen_1_families.h#L10533-L10537) of
+Slowpoke lingering at river edges, without implementing eating Pokémon,
+swimming, or player-centric behavior. Quaxly remains a proposal: the
+independent held-out samples did not demonstrate an additional inland
+bank birth for it under the conservative rules.
+
+Exactly one verified ready native cardinal neighbor of ordinary swimmable
+river or lake water is necessary. A warm, noncoastal, dry walkable candidate
+below the upland threshold can use the same common rarity and existing
+family range. An independent quarter-rate draw may replace an already
+successful ordinary terrestrial birth, **never fill an empty birth**. The
+existing generated common wetland primary, supplemental and calibration
+spans are protected, not a species-name exception list. Unknown negative
+neighbor evidence defers admission until the map is ready. Both offscreen
+survey and visible admission use the same guard. Legacy fixtures and
+terrain generations below 54 are unchanged. No save structure or terrain
+generation is modified; a reconstructed nonpersistent wild individual can
+have a new species at a qualified birthplace in an existing Gen54 save.
+
+Eight equal 513×513 windows around actual deterministic New Game starts
+(four prior route seeds and four predeclared held-outs) contained 57 common
+true freshwater-bank births, already including five coastal Quaxly. The
+initial broad two-species affinity displaced appropriate existing wetland
+species in small local samples and was rejected. The conservative rule
+retains all five Quaxly and the other reviewed wetland residents, and adds
+one Slowpoke by replacing a nonwetland Exeggcute in seed 1704718496.
+Total sampled surface births remain **20,910**, before and after; that
+region's bank richness increases from 4 to 5 species and window richness
+from 59 to 60. Exeggcute retains 516 other births in that window, including
+three other bank candidates. In three additional predeclared worlds,
+actual tributary/lake/headwater GEO landing windows provided 14 further
+host Slowpoke candidates. These are independent geographic samples, not
+the probability of finding them during an uncontrolled expedition.
+
+The exact combined silent QA build on parent `f0735ac` uses 261,292 bytes
+EWRAM and 28,840 bytes IWRAM (both unchanged); ROM is 15,905,844 bytes
+(+1,008). These are soundless local QA figures, not the full release footprint.
+The native eligibility path adds no terrain query or persistent allocation.
+The host comparison includes 21,175 explicit bank/density decisions, of which
+six were rejected ordinary draws; all six stay rejected.
+
+A matched native journey from New Game in seed **1704718496** crosses the
+river using ordinary footsteps and surface swimming, reaching a natural
+bank after 130 accepted moves. At frame 6581, immutable birth
+(17099824, −2127919) is a visibly rendered Exeggcute on the parent and
+Slowpoke on the candidate, with the same binding generation and screen
+offset. The target was predeclared from host observations; no geographic
+locator, actor insertion, guest field write or forced species was used.
+This is a directed natural route, not a naive random exploration rate.
+An earlier 400-step dry-only attempt was stopped at the opposite bank.
+
+Replay in a prepared QA ROM using:
+
+```sh
+python3 dev_scripts/test_atlas.py --case freshwater_bank
+ATLAS_BANK_PROOF=after ATLAS_OUTING_STEPS=260 ATLAS_ELEVATED_WATERFALL_RTC=1744718479000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
+ATLAS_BANK_PROOF=retained ATLAS_OUTING_STEPS=220 ATLAS_ELEVATED_WATERFALL_RTC=1744718405000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
+ATLAS_BANK_PROOF=retained ATLAS_OUTING_STEPS=220 ATLAS_ELEVATED_WATERFALL_RTC=1798594501000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
+```
+
+The special observer branches before GEO; the two `retained` routes
+reconfirm appropriate Sobble and Azurill bank residents. The matching
+`before` mode takes the parent ROM/ELF on the first route. The separate
+`ATLAS_RIVER_OUTING=1` mode is a bounded local frontier/bank-directed
+New Game walk (no predeclared actor) and reports visible individuals and
+river views. Actual physical GBA timing and long-distance random-route
+discovery remain unverified. No density increase is implied.
+
 ## Volcanic affinity: five existing species
 
 The 500-species roster already contains five land species suitable for a
@@ -127,7 +199,6 @@ demonstrate that the narrower rule is viable.
 |---|---|---|
 | Krabby | Coast / common | Prefer actual sandy shore and passable sand-edge art; the [Dex](../../src/data/pokemon/species_info/gen_1_families.h#L13039-L13043) describes beach burrows. Territoriality is a separate behavior, not a habitat gate. |
 | Wingull | Coast / common | Prefer passable coastal-crag margins, not inland cliffs; [Dex](../../src/data/pokemon/species_info/gen_3_families.h#L2544-L2548) describes coastal cliff nesting. No flight capability added. |
-| Slowpoke | Coast / common | Consider eligible dry riverbank and water-edge overlap; [Dex](../../src/data/pokemon/species_info/gen_1_families.h#L10533-L10537) describes lingering by rivers. No change to the project's environmental-food-only rule. |
 | Quaxly | Coast / common | Consider dry freshwater bank overlap based on [river association](../../src/data/pokemon/species_info/gen_9_families.h#L420-L424); this would not itself add swimming to the existing land actor. |
 | Fraxure | Upland / rare | Prefer wet rocky river margins as a supplementary niche; [Dex](../../src/data/pokemon/species_info/gen_5_families.h#L10414-L10418) describes sharpening tusks on river rocks, not permanent river residence. |
 | Abomasnow | Taiga / very rare | Prefer passable snowy highlands, supported by [Dex](../../src/data/pokemon/species_info/gen_4_families.h#L5726-L5730); preserve taiga fallback pending coverage. |
