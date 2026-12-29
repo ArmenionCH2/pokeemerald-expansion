@@ -1119,6 +1119,47 @@ silhouette and interrupted counter **at 1×**, then compare the magnified
 replay. Next candidate: a contrasting heavy plant/throw body or a swimmer,
 not the same stretch applied blindly to the rest of the roster.
 
+### Hovering between steps: Yanma
+
+A wild Yanma can stop moving without stopping its wings. Its ordinary 32×32
+packed sheet already contains two wing positions for each direction. The
+renderer chooses between those two existing cels in place; it does not start
+a walking command, shift the body, reserve a tile or advance a step timer.
+The initial facing animation uses its existing clock; between steps, the
+wings change about every eight VBlanks. The actor's own facing and native
+east/west mirror are preserved. A frozen, held, fainted or actively engaged
+actor is not given a new idle wing pose. This is an opt-in for a reviewed
+hovering body, not a rule that makes every Flying-type flap or every
+grounded creature walk in place.
+
+**Replay:** after building the ROM, run
+`ATLAS_HOVER_PROOF=verify python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1798508101000`.
+The normal New Game patrol finds one Yanma and two Crabrawler without
+inserting actors. The opt-in observer reads enabled hardware sprites and
+their displayed tile bytes; it excludes steps, turns, held actions and
+offscreen/mismatched samples. The same directional cels must visibly
+alternate on a settled Yanma while the grounded controls retain their pose.
+Use `ATLAS_HOVER_PROOF=observe` to collect the same counts on an older ROM
+without requiring the new behavior. Two raw game frames are saved under
+`build/atlas-emulator/hover-01.ppm` and `hover-02.ppm`.
+
+One Gen54 seed (1548080719), matched soundless mGBA builds: 0 → 56 actual
+wing changes in 470 consecutive settled comparisons, across all four
+facings (4 from the initial native facing clock, 52 after pausing a step).
+Crabrawler showed 0 changes in 468 equivalent comparisons on both builds.
+That is one naturally encountered individual, not proof about other
+species or physical hardware. The original and candidate links used
+261,232 B EWRAM / 28,840 B IWRAM; this presentation added 304 B ROM and no
+new tiles, palette, save field or static RAM.
+
+A separate 3,200-frame matched patrol agreed on all three native actor
+generations, occupied slots, tile positions, facing/travel directions,
+actions and held/step flags, as well as resident coordinate/identity
+signatures. It was not bit-identical: the separate roaming track live mask
+differed on 14 isolated single-frame samples. Both ran 51 independent
+offscreen steps; the old tour's raw native-return counter (43 vs 33) should
+not be read as a ground-truth count of distinct returning individuals.
+
 ### Readable reactive dodge: load, push, plant
 
 An emergency evasion used to look like ordinary circling: a healthy agile

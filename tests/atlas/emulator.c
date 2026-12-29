@@ -3110,6 +3110,7 @@ static unsigned wildlifeExposureKeys(unsigned t,struct ActorView v,unsigned miss
 #include "emulator_danger.inc"
 #include "emulator_food_story.inc"
 #include "emulator_study.inc"
+#include "emulator_hover.inc"
 static void wildlifeTour(int large)
 {
     if(!large && getenv("ATLAS_STUDY_PROOF")) { studyTour(); return; }
@@ -3117,6 +3118,7 @@ static void wildlifeTour(int large)
     if (!large && getenv("ATLAS_TERRITORY_FIXTURE")) { territoryFixture(); return; }
     if (!large && getenv("ATLAS_TERRITORY_SURVEY")) { territorySurvey(); return; }
     if (!large && getenv("ATLAS_PERCEPTION_TOUR")) { perceptionTour(); return; }
+    const bool hoverProof = !large && getenv("ATLAS_HOVER_PROOF") != NULL;
     uint32_t wild=symbol("sWild");
     unsigned heard=0,seen=0,afraid=0,thought=0,expired=0,moved=0;
     unsigned turns[3]={0},sight[3]={0};
@@ -3172,6 +3174,7 @@ static void wildlifeTour(int large)
             else detached&=~bit;
         }
         struct ActorView v=actors();
+        if(hoverProof)hoverObserve(t,v);
         if (large)
         {
             unsigned sheets=0, live=0, score=0;
@@ -3257,6 +3260,7 @@ static void wildlifeTour(int large)
         puts("PASS large sheet pressure, shared sheets, palette ownership and native slot reuse");
         return;
     }
+    if(hoverProof)hoverFinish();
     assert(returned && retraced && wandered && peak>3);
     assert(heard==7 && seen==7 && afraid==7 && thought==7 && expired && moved);
     puts("PASS native wildlife perception and movement with three actors");
