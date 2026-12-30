@@ -104,6 +104,16 @@ native brain binding, an agitated/busy brain, and visible injury/encounter
 conditions. Normal still/moving/away, care and encounter cues retain their
 priority. The game does not show internal mood or trust values.
 
+The player no longer has to reach that unusually narrow moment just to
+learn the gesture. A quiet, settled, healthy, visible dry-surface resident
+one to three head-on tiles away can instead show **Wait. Up close, try A
+to greet.** when the immediate offer is not available (e.g. distance or
+the resident faces elsewhere). This teaches a later attempt, not
+instant interaction at that distance, an instruction to chase, or consent.
+Moving, leaving, wary/busy, injured, engaged, swimming, submerged and
+mounted contexts never receive this general dry-land instruction; their
+existing applicable advice is retained.
+
 Study itself never performs that A action. When the player returns to the
 field, the existing interaction code independently rechecks the living
 individual, current medium, pursuit/retreat/feeding state, consent and
@@ -119,8 +129,30 @@ separate greetings and eventual transportation remain governed by
 
 Host regression: 960 greeting-view combinations independently enumerate
 1–4 tiles or zero distance, the three motion classes, and all six boolean
-view gates. Exactly one all-valid combination offers the introductory
-instruction. The previous 539 movement observations still pass.
+view gates. Exactly one all-valid combination still supplies the immediate
+offer, five additional combinations supply only general education, and
+954 retain the original contextual cues. The previous 539 movement
+observations still pass.
+
+A matched ordinary before/after native witness used a different fresh
+world, 1122498960 (RTC 1798990200000), including 14 Study observations,
+three empty views and a genuine away step. The exact same Simipour
+birth (42e7f990/025cf8fb/002d7550/00360204), settled three tiles
+north on native ready dry terrain, previously displayed only "It's still.
+Wait quietly." Now it displays the complete general instruction without
+a false immediate offer or earned trust. All preceding still and outward
+observations remained the same. No actor, terrain, trust or save inputs
+were injected, and no caught flags changed. This proves the teachable
+opportunity, not that the player actually greeted this Simipour or that
+the resident would have accepted.
+
+    ATLAS_STUDY_EDUCATION=1 ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --rom ./pokeemerald.gba --elf ./pokeemerald.elf --tour wildlife --wildlife-rtc 1798990200000
+
+The same observer on the preceding 72ba8a1 ROM uses
+ATLAS_STUDY_EDUCATION_BASELINE=1 instead, to independently require the old
+still-only message on an actual ready, quiet, dry nonadjacent resident.
+Both variants also require an ordinary still-only control and a real
+away-step control.
 
 Native regression using only ordinary inputs in generation 54:
 
@@ -137,10 +169,11 @@ a successful learnable interaction path; it does not imply that all
 apparently calm residents accept every offer. Natural injured-care
 discoverability remains unverified.
 
-The existing ordinary Yanma motion witness remains unchanged (stationary
-at three/two tiles, then moving away). The existing natural Goldeen
+The earlier ordinary Yanma motion witness observed stationary motion
+at three/two tiles, then moving away. The baseline case predates
+the general greeting instruction; the motion policy itself is unchanged. The existing natural Goldeen
 underwater expedition exercised Study twice while wet: the native observer
-rejects any appearance of this dry-land greeting instruction in either
+rejects any appearance of either dry-land greeting instruction in either
 view. It still recorded a sighting, recognized the repeat, resurfaced after
 19 underwater steps and preserved the sighting through wet Save/Continue.
 This is a scoped Study compatibility check rather than expanded aquatic

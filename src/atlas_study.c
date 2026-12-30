@@ -25,6 +25,7 @@ static const u8 sKnown[] = _("You recognize {STR_VAR_1}.\n{STR_VAR_3}");
 static const u8 sWatch[] = _("It's still. Wait quietly.");
 static const u8 sAway[] = _("Moving away. Give it room.");
 static const u8 sGreeting[] = _("If it stays, press A to greet.");
+static const u8 sGreetingLater[] = _("Wait. Up close, try A to greet.");
 static const u8 sMoving[] = _("Let it finish moving.");
 static const u8 sHelp[] = _("Get close. Press A to offer care.");
 static const u8 sInjury[] = _("It looks hurt. Give it room.");
@@ -147,6 +148,8 @@ const u8 *AtlasStudy_RecordFacing(void)
             };
             if (AtlasStudy_OfferGreeting(greeting))
                 cue = sGreeting;
+            else if (AtlasStudy_TeachGreeting(greeting))
+                cue = sGreetingLater;
         }
     }
     StringCopy(gStringVar3, cue);

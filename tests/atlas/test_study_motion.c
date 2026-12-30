@@ -28,7 +28,7 @@ int main(void)
         assert(AtlasStudy_VisibleMotion(1,px+1,py+1,px,py)==ATLAS_STUDY_MOVING);
         assert(AtlasStudy_VisibleMotion(1,px+3,py,px,py)==ATLAS_STUDY_MOVING);
     }
-    unsigned greetingCases=0, offered=0;
+    unsigned greetingCases=0, offered=0, teaching=0;
     for(unsigned distance=0;distance<=4;distance++)
     for(unsigned motion=ATLAS_STUDY_STILL;motion<=ATLAS_STUDY_AWAY;motion++)
     for(unsigned mask=0;mask<64;mask++)
@@ -41,9 +41,11 @@ int main(void)
         };
         int result=AtlasStudy_OfferGreeting(view);
         assert(result==(distance==1 && motion==ATLAS_STUDY_STILL && mask==63));
-        greetingCases++;offered+=result;
+        int teach=AtlasStudy_TeachGreeting(view);
+        assert(teach==(distance>=1 && distance<=3 && motion==ATLAS_STUDY_STILL && (mask==47 || mask==63)));
+        greetingCases++;offered+=result;teaching+=teach && !result;
     }
-    assert(offered==1);
-    printf("PASS %u contextual greeting presentation combinations, exactly one offer\n",greetingCases);
+    assert(offered==1 && teaching==5);
+    printf("PASS %u contextual greeting combinations, exactly one immediate offer and five general learning views\n",greetingCases);
     printf("PASS %u stationary placements, %u outward/other native steps, 98 anomalous jumps (%u away, %u moving)\n",still,away+moving,away,moving);
 }

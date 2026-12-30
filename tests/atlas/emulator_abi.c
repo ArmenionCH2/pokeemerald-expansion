@@ -8,6 +8,7 @@
 #include "constants/flags.h"
 #include "field_weather.h"
 #include "atlas_geo.h"
+#include "atlas_world.h"
 #include "atlas_field_internal.h"
 
 #define OFFSET(type, field, expected) \
@@ -43,6 +44,9 @@ OFFSET(ObjectEvent, currentCoords, 0x10);
 OFFSET(ObjectEvent, previousCoords, 0x14);
 OFFSET(ObjectEvent, spriteId, 0x23);
 OFFSET(ObjectEvent, movementActionId, 0x1c);
+OFFSET(PlayerAvatar, tileTransitionState, 3);
+OFFSET(BackupMapLayout, map, 8);
+_Static_assert(T_TILE_TRANSITION == 1 && ATLAS_DRY == 0, "Study presentation observer semantics");
 SIZE(Sprite, 0x44);
 SIZE(SpriteFrameImage, 8);
 OFFSET(Sprite, images, 0x0c);

@@ -109,6 +109,7 @@ static void studyOpen(void)
         if(lead==0xbb+'F'-'A'||lead==0xbb+'Y'-'A'){
             char cue[80];studyDecode(symbol("gStringVar3"),cue,sizeof cue);
             assert(strcmp(cue,"If it stays, press A to greet."));
+            assert(strcmp(cue,"Wait. Up close, try A to greet."));
         }
     }
 }
@@ -510,19 +511,59 @@ static void studyGreetingTour(void)
     assert(!"No complete natural greeting witness in bounded ordinary route");
 }
 
+// Read the actual published Gen54 ring and verify its corresponding native
+// map entry: a water resident or stale/unready tile is not a dry witness.
+static bool8 studyDryTile(int x,int y)
+{
+    if(x<0||x>=35||y<0||y>=34)return FALSE;
+    int dx=(int32_t)core->busRead32(core,symbol("sMapX"))+x
+           -(int32_t)core->busRead32(core,symbol("sCenterX"))+24;
+    int dy=(int32_t)core->busRead32(core,symbol("sMapY"))+y
+           -(int32_t)core->busRead32(core,symbol("sCenterY"))+24;
+    if(dx<0||dx>=49||dy<0||dy>=49)return FALSE;
+    unsigned idx=((dy+core->busRead8(core,symbol("sPY")))%49)*49+
+        (dx+core->busRead8(core,symbol("sPX")))%49;
+    unsigned entry=core->busRead16(core,symbol("sEntries")+idx*2);
+    uint32_t map=core->busRead32(core,symbol("gBackupMapLayout")+8);
+    return (entry&0x8000) && (entry&0x3fff)==core->busRead16(core,map+2*(y*35+x))
+        && !(core->busRead16(core,symbol("sSemantics")+idx*2)&3);
+}
+
+// Independent read-only witness for the broader stationary cue. We select
+// a genuinely nonadjacent encounter, never move or set the resident's state.
+static bool8 studyQuietDryView(unsigned slot,uint32_t player,uint32_t actor)
+{
+    uint32_t brain=symbol("sWild")+28*slot;
+    return !(core->busRead8(core,player)&2)
+        && core->busRead32(core,player+16)==core->busRead32(core,player+20)
+        && core->busRead8(core,symbol("gPlayerAvatar")+3)!=1
+        && !(core->busRead8(core,actor)&0x42)
+        && core->busRead32(core,actor+16)==core->busRead32(core,actor+20)
+        && !core->busRead8(core,symbol("sSwimming")) && !core->busRead16(core,symbol("sBreath"))
+        && !core->busRead8(core,symbol("sMount")+17)
+        && core->busRead32(core,brain)==core->busRead32(core,rosterAddr+28*slot+16)
+        && !core->busRead8(core,brain+20) && !core->busRead8(core,brain+22)
+        && ((core->busRead8(core,brain+27)>>1)&15)<=4
+        && studyDryTile(core->busRead16(core,player+16),core->busRead16(core,player+18))
+        && studyDryTile(core->busRead16(core,actor+16),core->busRead16(core,actor+18));
+}
+
 // Scripted ordinary input to find visible examples of two different
 // movements in a natural population. Read native object coordinates and
 // printed strings; never seed, modify stats or arrange actor positions.
 static void studyContextTour(void)
 {
     unsigned witnessed=0,attempts=0,empty=0;
+    bool8 baseline=getenv("ATLAS_STUDY_EDUCATION_BASELINE")!=NULL;
+    bool8 education=baseline || getenv("ATLAS_STUDY_EDUCATION")!=NULL;
+    unsigned target=education?7:3; // away, ordinary still, nonadjacent tutorial
     uint32_t avatar=symbol("gPlayerAvatar");
     struct StudyDex initial,after;
     studyReadDex(&initial);
     studyOpen();assert(studyShownText()==0xBB+'S'-'A');studyCheckEmptyHint();
     shot("build/atlas-emulator/study-head-on.ppm");
     studyClose(2);
-    for(unsigned t=0;t<24000 && witnessed!=3 && attempts<180;t++)
+    for(unsigned t=0;t<24000 && witnessed!=target && attempts<180;t++)
     {
         struct ActorView view=actors();
         uint32_t player=objectsAddr+36*core->busRead8(core,avatar+5);
@@ -544,9 +585,9 @@ static void studyContextTour(void)
                 uint32_t actor=objectsAddr+36*core->busRead8(core,rosterAddr+28*nearest+20);
                 int oldX=core->busRead16(core,actor+20),oldY=core->busRead16(core,actor+22);
                 bool8 step=!!(core->busRead8(core,actor)&2);
-                unsigned wanted=(step&&(abs(dx)+abs(dy)>abs(oldX-x)+abs(oldY-y)))?1:step?0:2;
+                unsigned wanted=(step&&(abs(dx)+abs(dy)>abs(oldX-x)+abs(oldY-y)))?1:step?0:(education?6:2);
                 // Don't repeat an already obtained kind every frame.
-                if(wanted && !(witnessed&wanted) && t%5==0){
+                if((wanted&~witnessed) && t%5==0){
                     studyOpen();attempts++;
                     unsigned lead=studyShownText();
                     if(lead==0xBB+'S'-'A'){studyCheckEmptyHint();empty++;studyClose(2);continue;}
@@ -590,19 +631,36 @@ static void studyContextTour(void)
                                          active?"Let it finish moving.":"It's still. Wait quietly.";
                     printf("NATIVE Study motion: species %u step=%u relative (%d,%d)->(%d,%d) says %s\n",species,step,oldX,oldY,dx,dy,cue);
                     unsigned kind=outward?1:active?0:2;
+                    bool8 broad=!active && dist>1 && dist<=3 && studyQuietDryView(chosen,player,actor);
                     if(!strcmp(cue,"If it stays, press A to greet.")){
                         assert(!active && dist==1);
                         studyAssertOfferView(chosen,player);
-                        kind=0; // don't replace real still-only witness
-                    }else assert(!strcmp(cue,expected));
+                        kind=0;
+                    }else if(!strcmp(cue,"Wait. Up close, try A to greet.")){
+                        assert(!baseline && !active && studyQuietDryView(chosen,player,actor));
+                        static const int opposite[]={0,2,1,4,3};
+                        assert(dist>1 || (core->busRead8(core,actor+0x18)&15)!=opposite[face]);
+                        kind=education?(broad?4:0):2;
+                    }else{
+                        assert(!strcmp(cue,expected));
+                        if(education && broad){assert(baseline);kind=4;}
+                    }
                     if(kind&&!(witnessed&kind)){
                         witnessed|=kind;
-                        shot(outward?"build/atlas-emulator/study-away.ppm":"build/atlas-emulator/study-still.ppm");
+                        if(kind==4){
+                            uint32_t birth[4];studyReadBirth(chosen,birth);
+                            struct StudyTrustReceipt receipt=studyTrust(birth);
+                            assert(!receipt.found);
+                            printf("PASS %s ordinary nonadjacent dry Study (distance %d, species %u, birth %08x %08x %08x %08x), no greeting or trust granted: %s\n",
+                                baseline?"baseline":"candidate",dist,species,birth[0],birth[1],birth[2],birth[3],cue);
+                        }
+                        shot(kind==4?"build/atlas-emulator/study-education.ppm":
+                            outward?"build/atlas-emulator/study-away.ppm":"build/atlas-emulator/study-still.ppm");
                     }
                     studyReadDex(&after);
                     assert(!memcmp(initial.caught,after.caught,sizeof initial.caught));
                     studyClose(2);
-                    if(witnessed!=3)frames(0,18);
+                    if(witnessed!=target)frames(0,18);
                     continue;
                 }
                 // Remain quiet briefly to observe new movement before
@@ -612,10 +670,10 @@ static void studyContextTour(void)
         }
         frames(key,1);
     }
-    printf("Native study context: witnessed=%u (away=1, still=2), attempts=%u, empty=%u\n",witnessed,attempts,empty);
+    printf("Native study context: witnessed=%u (away=1, still=2, nonadjacent tutorial=4), attempts=%u, empty=%u\n",witnessed,attempts,empty);
     // The full proof requires both visible examples. Inconclusive natural
     // seeds cannot be promoted to passing context coverage.
-    assert(witnessed==3);
+    assert(witnessed==target);
     printf("PASS motion cues from real ordinary residents and complete head-on hint; no caught flags changed\n");
 }
 
@@ -624,7 +682,7 @@ static void studyTour(void)
     if (getenv("ATLAS_STUDY_RESPONSE_REPLAY")) { studyReplayResponse(); return; }
     if (getenv("ATLAS_STUDY_REFUSAL")) { studyRefusalTour(); return; }
     if (getenv("ATLAS_STUDY_GREETING")) { studyGreetingTour(); return; }
-    if (getenv("ATLAS_STUDY_CONTEXT")) { studyContextTour(); return; }
+    if (getenv("ATLAS_STUDY_CONTEXT") || getenv("ATLAS_STUDY_EDUCATION_BASELINE") || getenv("ATLAS_STUDY_EDUCATION")) { studyContextTour(); return; }
     struct StudyDex before,first,repeat,restore;
     const unsigned firstText=0xbb+'F'-'A', repeatText=0xbb+'Y'-'A', countText=0xbb+'S'-'A';
     studyReadDex(&before);

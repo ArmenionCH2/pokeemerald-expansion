@@ -39,10 +39,18 @@ struct AtlasStudyGreetingView
         facingEachOther, untroubled;
 };
 
+// Teach the general gesture before adjacency/mutual facing, but only
+// in the same currently quiet, valid dry-land context. This is advice for
+// later, not a broadened native action range or immediate invitation.
+static inline int AtlasStudy_TeachGreeting(struct AtlasStudyGreetingView view)
+{
+    return view.distance >= 1 && view.distance <= 3 && view.motion == ATLAS_STUDY_STILL
+        && view.nativeCurrent && view.drySurface && view.unmounted
+        && view.settled && view.untroubled;
+}
+
 static inline int AtlasStudy_OfferGreeting(struct AtlasStudyGreetingView view)
 {
-    return view.distance == 1 && view.motion == ATLAS_STUDY_STILL
-        && view.nativeCurrent && view.drySurface && view.unmounted
-        && view.settled && view.facingEachOther && view.untroubled;
+    return view.distance == 1 && view.facingEachOther && AtlasStudy_TeachGreeting(view);
 }
 #endif
