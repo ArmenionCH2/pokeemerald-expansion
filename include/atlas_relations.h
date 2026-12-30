@@ -16,7 +16,11 @@
 enum { FAMILIAR = 10, MEMORY_TURNS = 75, REUNION_TURNS = 10 };
 struct Relation
 {
-    u8 calm, away, wary, greet;
+    u8 calm;
+    // Sight loss still ages memory. The high bit distinguishes an actual
+    // range departure or elapsed detached interval from looking away.
+    u8 away:7, separated:1;
+    u8 wary, greet;
 };
 
 struct AtlasRelations

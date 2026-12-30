@@ -62,9 +62,17 @@ void AtlasSocial_Observe(const struct AtlasSocialFrame *frame, unsigned i,
             continue;
         }
         int dx = b->x - a->x, dy = b->y - a->y;
-        if (Range(dx,dy) > 4 || !AtlasSight_Visible(dx,dy,a->facingX,a->facingY,blocked,context))
+        bool separated = Range(dx,dy) > 4;
+        if (separated || !AtlasSight_Visible(dx,dy,a->facingX,a->facingY,blocked,context))
         {
-            if (rel && ++rel->away >= MEMORY_TURNS) AtlasRelations_Clear(memory,i,j);
+            if (rel)
+            {
+                // Physical separation only controls eligibility on a later
+                // seen reunion. It does not provide a bearing, target, or
+                // action toward the unseen peer.
+                if (separated) rel->separated = TRUE;
+                if (++rel->away >= MEMORY_TURNS) AtlasRelations_Clear(memory,i,j);
+            }
             continue;
         }
         if (a->busy || b->busy || a->distracted) continue;
@@ -73,8 +81,9 @@ void AtlasSocial_Observe(const struct AtlasSocialFrame *frame, unsigned i,
         {
             if (++rel->calm == FAMILIAR) rel->greet = TRUE;
         }
-        else if (rel->away >= REUNION_TURNS)
+        else if (rel->separated && rel->away >= REUNION_TURNS)
             rel->greet = TRUE;
         rel->away = 0;
+        rel->separated = FALSE;
     }
 }

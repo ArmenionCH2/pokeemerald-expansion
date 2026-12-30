@@ -48,10 +48,18 @@ int main(void)
     Tick(1);
     assert(AtlasField_Calm(1,2)==FAMILIAR && !sRelations.dense[1][2].greet);
     assert(sRelations.dense[1][2].away==REUNION_TURNS);
+    assert(sRelations.dense[1][2].separated);
     assert(sRelations.dense[2][1].wary==30-REUNION_TURNS);
     gObjectEvents[2].frozen=gObjectEvents[3].frozen=0;
     ObservePeers(1,&gObjectEvents[2]);
-    assert(sRelations.dense[1][2].greet);
+    assert(sRelations.dense[1][2].greet && !sRelations.dense[1][2].separated);
+    // A genuine calm sighting while detached starts a new missed-sight
+    // episode, not a stale greeting when a native slot becomes available.
+    struct AtlasBonds remote = {0};
+    remote.entries[0]=(struct AtlasBond){42,50,{.calm=FAMILIAR,.away=REUNION_TURNS,.separated=TRUE}};
+    AtlasBonds_Observe(&remote,42,50);
+    assert(remote.entries[0].memory.calm==FAMILIAR && !remote.entries[0].memory.away
+       && !remote.entries[0].memory.separated && !remote.entries[0].memory.greet);
     assert(PeerAction(&sWild.brains[1],&gObjectEvents[2],FALSE));
     assert(emote[1]==FOLLOWER_EMOTION_MUSIC+1);
     assert(!sRelations.dense[1][2].greet);

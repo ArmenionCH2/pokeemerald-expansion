@@ -83,16 +83,45 @@ static void Social(void)
     assert(emote[0] == FOLLOWER_EMOTION_MUSIC+1 && b->intent.direction == DIR_WEST && b->intent.walk);
     assert(!memory->greet);
     peer->currentCoords.x = 10;
+    // The same friend remains beside us. Turning away or an obstruction
+    // interrupts sight, not the physical meeting; neither is a reunion.
+    a->facingDirection = DIR_EAST;
+    for (int t=0; t<12; t++) ObservePeers(0,a);
+    a->facingDirection = DIR_WEST;
+    ObservePeers(0,a);
+    assert(memory->calm==FAMILIAR && !memory->greet);
     wall = 1;
     for (int t=0; t<10; t++) ObservePeers(0,a);
     assert(!PeerAction(b,a,FALSE));
     wall = 0;
+    ObservePeers(0,a);
+    assert(memory->calm==FAMILIAR && !memory->greet);
+    // An actual separation needs the normal minimum absence; a short
+    // departure cannot cause the same greeting every few turns.
+    peer->currentCoords.x = 6;
+    for (int t=0; t<9; t++) ObservePeers(0,a);
+    peer->currentCoords.x = 10;
+    ObservePeers(0,a);
+    assert(memory->calm==FAMILIAR && !memory->greet);
+    peer->currentCoords.x = 6;
+    for (int t=0; t<10; t++) ObservePeers(0,a);
+    peer->currentCoords.x = 10;
     ObservePeers(0,a);
     assert(memory->greet);
     sForage.actor[0].quiet = 0;
     b->intent.walk = FALSE;
     assert(PeerAction(b,a,FALSE) && !b->intent.walk && !memory->greet);
     assert(!PeerAction(b,a,FALSE)); // no permanent lock on a neighbor
+    // Looking away for the full memory expiry still forgets the individual;
+    // the new proximity rule is not permanent friendship.
+    a->facingDirection = DIR_EAST;
+    for (int t=0; t<MEMORY_TURNS; t++) ObservePeers(0,a);
+    assert(!memory->calm && !memory->away && !memory->separated && !memory->greet);
+    a->facingDirection = DIR_WEST;
+    for (int t=0; t<FAMILIAR; t++) ObservePeers(0,a);
+    assert(memory->calm==FAMILIAR && memory->greet);
+    sForage.actor[0].quiet=0;
+    assert(PeerAction(b,a,FALSE) && !memory->greet);
 
     // A familiar rival gets a peaceful meal, with stock still consumed once.
     a->facingDirection = DIR_WEST;

@@ -3220,8 +3220,10 @@ static unsigned wildlifeExposureKeys(unsigned t,struct ActorView v,unsigned miss
 #include "emulator_study.inc"
 #include "emulator_expedition.inc"
 #include "emulator_heavy_stride.inc"
+#include "emulator_peer_reunion.inc"
 static void wildlifeTour(int large)
 {
+    if(!large && getenv("ATLAS_PEER_REUNION_PROOF")) { peerReunionTour(); return; }
     if(!large && getenv("ATLAS_HEAVY_STRIDE_PROOF")){heavyStrideTour();return;}
     if(!large && getenv("ATLAS_STUDY_PROOF")) { studyTour(); return; }
     if(!large && getenv("ATLAS_FOOD_STORY")) {foodStoryWatch(!strcmp(getenv("ATLAS_FOOD_STORY"),"wetland"));return;}

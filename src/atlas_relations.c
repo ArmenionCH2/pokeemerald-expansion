@@ -3,6 +3,7 @@
 
 _Static_assert(ATLAS_RELATIONS_CAPACITY > 0 && ATLAS_RELATIONS_CAPACITY <= 255, "Peer index fits in a byte");
 _Static_assert(sizeof(struct Relation) == 4, "Four-byte wildlife memory");
+_Static_assert(MEMORY_TURNS <= 127, "Sight-memory time fits beside separation bit");
 
 static bool8 ValidPair(unsigned observer, unsigned peer)
 {
@@ -151,7 +152,13 @@ void AtlasBonds_Sync(struct AtlasBonds *history, struct AtlasRelations *table,
             {
                 if (!--b->memory.wary) *b=(struct AtlasBond){0};
             }
-            else if (++b->memory.away>=MEMORY_TURNS) *b=(struct AtlasBond){0};
+            else
+            {
+                // An aged, detached relationship is a real absence. Merely
+                // swapping occupied slots does not mark one.
+                b->memory.separated=TRUE;
+                if (++b->memory.away>=MEMORY_TURNS) *b=(struct AtlasBond){0};
+            }
         }
     }
     const unsigned count=ATLAS_ACTOR_ROSTER_CAPACITY;
@@ -194,6 +201,7 @@ void AtlasBonds_Observe(struct AtlasBonds *history, u8 observer, u8 peer)
         if (b->memory.wary) return;
         if (b->memory.calm<FAMILIAR) b->memory.calm++;
         b->memory.away=0;
+        b->memory.separated=FALSE;
         return;
     }
     if (freeEntry) *freeEntry=(struct AtlasBond){observer,peer,{.calm=1}};
