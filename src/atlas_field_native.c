@@ -10,6 +10,7 @@
 #include "atlas_climb.h"
 #include "atlas_sight.h"
 #include "atlas_swim.h"
+#include "atlas_transport_profile.h"
 #include "event_object_movement.h"
 #include "fieldmap.h"
 #include "field_weather.h"
@@ -121,6 +122,26 @@ bool8 AtlasField_Legal(struct ObjectEvent *a, u8 dir)
         && GetCollisionInDirection(a, dir) == COLLISION_NONE;
 }
 
+// Called only after the ordinary intent has passed current owner, direction,
+// legal destination, flat grade and collision checks. A frightened animal's
+// accepted escape can use its reviewed ground mobility; no new step, decision
+// clock, evasive immunity, passenger consent or terrain permission is created.
+static bool8 BriskWithdrawal(struct ObjectEvent *a, const struct AtlasActorSpawnKey *key,
+                              const struct Brain *b, u8 dir)
+{
+    if (!b->fear || !b->sight || a->isPlayer || a->frozen || a->heldMovementActive
+     || a->inanimate || a->directionOverwrite || key->layer != ATLAS_LAYER_SURFACE
+     || AtlasAquatic_Species(key->species) || AtlasField_Encounter(a->localId-100)
+     || GetSpeciesBaseSpeed(key->species)<55 || AtlasDuel_Health(key).hp<10)
+        return FALSE;
+    struct AtlasTransportProfile body;
+    if (!AtlasTransport_Profile(key->species,&body) || !(body.abilities&ATLAS_TRANSPORT_GROUND)
+     || body.groundPace<ATLAS_TRANSPORT_PACE_BRISK)
+        return FALSE;
+    return AtlasField_Dry(a->currentCoords.x,a->currentCoords.y)
+        && AtlasField_Dry(a->currentCoords.x+sX[dir],a->currentCoords.y+sY[dir]);
+}
+
 // Consume in the native movement callback, so the collision check and the
 // first step happen together even when the player moves after our decision.
 bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face, u8 *evadeDir)
@@ -138,7 +159,8 @@ bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face
     if (actor->singleMovementActive)
         return TRUE;
     u8 dir = b->intent.direction;
-    bool8 walk=b->intent.walk, evade=b->intent.priority==INTENT_EVADE;
+    unsigned priority=b->intent.priority;
+    bool8 walk=b->intent.walk, evade=priority==INTENT_EVADE;
     unsigned source=b->intent.source;
     AtlasIntent_Cancel(&b->intent);
     if (!dir || ArePlayerFieldControlsLocked() || !AtlasWorld_IsActive() || AtlasWorld_InCave())
@@ -174,8 +196,10 @@ bool8 AtlasBehavior_ActionFacing(struct ObjectEvent *actor, u8 *action, u8 *face
         if (AtlasField_Sees(actor,dx,dy)) *face=Toward(dx,dy);
     }
     else if (!walk || !AtlasField_Legal(actor,dir)) { *action=GetFaceDirectionMovementAction(dir); return TRUE; }
-    if ((evade || source==INTENT_SOURCE_EXCHANGE) && GetSpeciesBaseSpeed(r->slots[i].key.species)>=55
+    if (((evade || source==INTENT_SOURCE_EXCHANGE) && GetSpeciesBaseSpeed(r->slots[i].key.species)>=55
           && AtlasDuel_Health(&r->slots[i].key).hp>=10)
+        || (source==INTENT_SOURCE_ORDINARY && priority==INTENT_FLEE
+            && BriskWithdrawal(actor,&r->slots[i].key,b,dir)))
         *action=GetWalkFastMovementAction(dir); // Native reservation, collision and 16px landing.
     else *action=GetWalkNormalMovementAction(dir);
     return TRUE;

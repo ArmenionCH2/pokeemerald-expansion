@@ -17,7 +17,7 @@ enum { MOVEMENT_TYPE_NONE, COLLISION_NONE = 0, PLAYER_AVATAR_FLAG_DASH = 128,
        OBJECT_EVENTS_COUNT = 16, MAX_SPRITES = 64 };
 static struct ObjectEvent {
     int active, localId, mapNum, mapGroup, spriteId, movementType, facingDirection, isPlayer;
-    int frozen, heldMovementActive, singleMovementActive;
+    int frozen, heldMovementActive, singleMovementActive, inanimate, directionOverwrite;
     struct { int x, y; } currentCoords, previousCoords;
 } gObjectEvents[OBJECT_EVENTS_COUNT];
 static struct Sprite { int inUse, data[8], x2, y2; } gSprites[MAX_SPRITES];
@@ -48,6 +48,13 @@ static u32 GetSpeciesBaseSpeed(enum Species species)
     case SPECIES_ZIGZAGOON:return 60;
     case SPECIES_GEODUDE:return 20;
     case SPECIES_WINGULL:return 85;
+#ifdef ATLAS_FLEE_NATIVE_TEST
+    case SPECIES_SOBBLE:return 70;
+    case SPECIES_TAUROS:return 110;
+    case SPECIES_TORKOAL:return 20;
+    case SPECIES_MAGIKARP:return 80;
+    case SPECIES_RHYHORN:return 25;
+#endif
     default:return 50;
     }
 }

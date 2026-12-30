@@ -24,7 +24,10 @@ static bool8 ZeroProfile(const struct AtlasTransportProfile *p)
 
 static void ExactProfiles(void)
 {
-    struct AtlasTransportProfile p = Get(SPECIES_CYCLIZAR);
+    struct AtlasTransportProfile p = Get(SPECIES_SOBBLE);
+    assert(p.heightDm==3 && p.massHg==40 && p.abilities==ATLAS_TRANSPORT_GROUND);
+    assert(p.groundPace==ATLAS_TRANSPORT_PACE_BRISK && !p.carryModes && !p.carryHg);
+    p = Get(SPECIES_CYCLIZAR);
     assert(p.heightDm == 16 && p.massHg == 630);
     assert(p.abilities == ATLAS_TRANSPORT_GROUND && p.carryModes == ATLAS_TRANSPORT_GROUND);
     assert(p.carryHg == 1100 && p.groundPace == ATLAS_TRANSPORT_PACE_FAST);
@@ -269,7 +272,7 @@ int main(void)
         dive += !!p.maxDiveDepthM;
         assert(p.maxDiveDepthM == (id == SPECIES_FLOATZEL ? 12 : id == SPECIES_LAPRAS ? 80 : id == SPECIES_MANTINE ? 60 : 0));
     }
-    assert(count == 47 && ground == 11 && water == 3 && sky == 3 && spatial == 1 && spatialSelf == 3 && noncarrier == 29 && dive == 3);
+    assert(count == 48 && ground == 11 && water == 3 && sky == 3 && spatial == 1 && spatialSelf == 3 && noncarrier == 30 && dive == 3);
     printf("PASS transport profile: %u reviewed active species, %u ground/%u water/%u sky/%u spatial passenger estimates, %u noncarriers; 65536 lookup IDs checked\n",count,ground,water,sky,spatial,noncarrier);
     return 0;
 }

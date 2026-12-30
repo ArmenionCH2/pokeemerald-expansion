@@ -11,9 +11,10 @@ import atlas_transport_profiles as profiles
 with profiles.SOURCE.open() as f:
     authored = {r["species"]: r for r in csv.DictReader(f)}
 generated = profiles.rows()
-assert len(authored) == len(generated) == 47
+assert len(authored) == len(generated) == 48
 ids = [r[0] for r in generated]
 assert ids == sorted(set(ids))
+assert {r[1]: (r[6], r[7], r[8], r[10]) for r in generated if r[1]=="SOBBLE"} == {"SOBBLE": (0, 1, 0, 2)}
 assert {r[1]: r[-1] for r in generated if r[-1]} == {"FLOATZEL":12, "LAPRAS":80, "MANTINE":60}
 assert {r[1]: (r[6],r[12]) for r in generated if r[8] & profiles.MODES["SKY"]} == {
     "BRAVIARY": (1100,3), "YANMEGA": (1000,3), "CORVIKNIGHT": (1100,3),
@@ -101,4 +102,4 @@ reject([dict(magikarp, carry_hg="10")])
 reject([dict(floatzel, abilities="WATER", ground_pace="0")]) # traction without ground
 reject([])
 
-print("PASS 47 reviewed profile rows, exact source dimensions and generated ordering; malformed input rejected")
+print("PASS 48 reviewed profile rows, exact source dimensions and generated ordering; malformed input rejected")

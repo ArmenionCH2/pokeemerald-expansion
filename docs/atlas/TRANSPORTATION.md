@@ -158,14 +158,16 @@ and limitations after integration.
 
 ### Implemented foundation
 
-- `data/atlas/transport_profiles.csv` is the reviewed source for 44 of the
-  500 active species, with 11 ground, three surface-water and three sky
-  passenger candidates. Source height and mass are extracted from native
-  species records; other physical estimates are authored and auditable.
+- `data/atlas/transport_profiles.csv` is the reviewed source for 48 of the
+  500 active species, with 11 ground, three surface-water, three sky and
+  one spatial passenger candidate; 30 are noncarrying profiles. Source
+  height and mass are extracted from native species records; other
+  physical estimates are authored and auditable.
   `python3 dev_scripts/atlas_transport_profiles.py --check` verifies the
-  generated 880-byte ROM table. The remaining 456 active species are not
-  yet reviewed for transportation and fail closed. The active encounter
-  roster is unchanged.
+  generated 960-byte ROM table. The remaining 452 active species are not
+  yet reviewed for transportation and fail closed. Sobble's added brisk
+  ground self-mobility supports the separate native escape cadence; it
+  carries no passenger and changes neither roster nor consent.
 - `AtlasTransport_Evaluate` / `AtlasTransport_EvaluateSelf` share physical
   checks while explicitly separating self mobility and passenger carriage.
   They return a feasibility state, reason mask, reaction class and local

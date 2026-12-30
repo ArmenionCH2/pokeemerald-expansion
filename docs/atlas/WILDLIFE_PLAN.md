@@ -1039,8 +1039,10 @@ fixed species personalities or a second combat clock to achieve that look.
    X/Y body offsets belong to the sprite, not the object event.
 3. A healthy, sufficiently quick animal uses the native fast one-tile gait
    only after accepting a legal *evasion* (base Speed at least 55, HP at least
-   10/12). Ordinary approach, escape or positioning, slower/injured actors,
-   and native collision retain their existing dispatch. A dodge does not
+   10/12). Ordinary approach, slower/injured actors and native
+   collision retain their dispatch; a separate reviewed off-combat
+   dry-ground escape policy below can use the same stock fast walk, not
+   the combat dodge score. A dodge does not
    confer immunity. Tactics can choose to stand, move, counter or yield.
 4. Convert the traveling 16×8 OBJ to two brief, ground-anchored stages at
    its resolved location. **Empty locked tile**: stone grit or water splash;
@@ -1347,6 +1349,102 @@ Final native samples: visible=1685 pairs=491 native zero/one/two=0/491/0 display
 The initial 431af matched links used 261,240 B EWRAM / 28,840 B IWRAM on
 both builds; ROM 15,901,964 → 15,902,740 B (+776). Final integration
 261292 B EWRAM, 28840 B IWRAM, 15904412 B ROM (parent c1a29eb: same EWRAM/IWRAM, 15,903,636 B ROM; +776 B). No additional static RAM, OBJ tiles or palettes.
+
+### Actual frightened withdrawal pace (not simulated fast feet)
+
+A natural field audit on master 87e8f6b found the same 16 native updates
+and identical real hardware OBJ pose/command sequences for calm and
+frightened northbound Sobble and Wingull of matching generations and
+directions. Across 48 complete calm and ten qualifying away-fear strides,
+1,004 adjacent update comparisons were all 1 px. Fear exclamations already
+worked. This was the intentional original ordinary-walk policy, not a
+broken sprite or lack of emotes.
+
+The native field adapter now chooses the existing eight-update FAST_1
+walk only after consuming an exact-life, ordinary FLEE walk with current
+fear and recognized-threat memory, without changing decision cadence,
+rest, fear or sight clocks. Existing ownership, excursion range, terrain
+grade, habitat and native collision checks run first. Source and destination
+must both be ready dry ground, not submerged or an aquatic resident. An
+active encounter, script-held/frozen/inanimate actor, overwritten direction,
+low HP (<10/12), insufficient base Speed (<55) or missing/brisk-unqualified
+self-mobility profile retains the existing action. No new collision rule,
+dodge immunity, arbitrary animation, AI decision clock or detached speed
+change is created. Group/rivalry movement, ordinary approach, combat
+action dispatch and all save fields remain separate.
+
+Use the existing ROM-only transport self-body profile, not passenger
+ability or a new type-based classification. The reviewed Sobble row (native
+height 3 dm, mass 40 hg, base Speed 70; authored brisk dry pose pace) has
+zero carrying modes and payload. Other reviewed brisk ground bodies may
+qualify, but native visual qualification here is Sobble only. Wingull's
+unreviewed ground profile is a negative control. This is not an assertion
+that every quick creature, bird or water species should run on the ground
+or that every large body is slow.
+
+Native matched ordinary New Game RTC 1744718405000 on exact parent
+42c5d90: the same natural Sobble birth (10838299,-5958348), slot 2,
+generation 2, starts a genuine away stride at frame 1515 in both builds.
+HP12, fear36, sight120, the initial tile, remembered threat, destination
+and keypad input all match. Release the D-pad after this accepted retreat
+and watch the next 36 display frames (no spawning, fear/HP writes or GEO
+visit). Measure the last physically completed tile relative to the same
+remembered threat, not a destination reserved ahead of the sprite.
+
+| Display window | 12 | 24 | 36 |
+|---|---:|---:|---:|
+| Parent completed safe steps / away gain | 0 | 1 | 1 |
+| Brisk candidate completed safe steps / away gain | 1 | 2 | 3 |
+
+On the candidate two of the three completed strides in that window had
+hardware OAM body observations. Exact native step endpoints still travel
+16 px; regular walks finish after 16 native updates and the brisk ones
+after eight (2 px per update). The first recorded visible frightened step
+arrives at frame 1542 (parent) versus 1530 (candidate). Visible body
+animation follows the actual dispatched native step, with no new art or
+frame clock. The same exact resident resumes a complete normal walk when
+fear ends. Display timing need not equal native updates and subsequent
+positions/decisions differ naturally; this is a bounded witness, not an
+average speed or a claim of physical cartridge timing.
+
+The ordinary held-out Wingull RTC 1744718435000 retained the complete
+normal/fear/resume trace and all three window counts. Host native-adapter
+tests independently cover allowed reviewed grounded bodies, ordinary
+approach and stationary/blocked facing, health, slow/unreviewed/aquatic
+profiles, layer, wet source/destination, grade, late collision, excursion,
+script/frozen/overridden actors, stale generation, active step and encounter
+ownership. The transport-catalog check preserves all passenger counts.
+Existing 12-tick roster decision schedule is unchanged. Silent QA ARM:
+EWRAM 261,292 / 262,144 bytes and IWRAM 28,840 / 32,768 unchanged; ROM
+15,906,916 bytes (+216). No release soundtrack, new art or save changes.
+
+Reproduce on a current silent QA build:
+set ATLAS_ESCAPE_PACE=verify and run
+python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1744718405000.
+For the exact parent pass ATLAS_ESCAPE_PACE=baseline and the matching ROM
+and ELF paths. Use ATLAS_ESCAPE_WINGULL=1 and RTC 1744718435000 in either
+mode for the ordinary negative. The independent controlled held native
+test uses ATLAS_ESCAPE_HELD=1 on the candidate positive route: it waits
+for natural fear and a settled actor, then issues only a native legal
+normal held movement command. It is a script-ownership control, not an
+unmodified encounter. Use test_atlas.py --case flee_native and
+--case transport_profile, intent, schedule, vitals and native behavior
+regressions. Ordinary fear without recognized threat memory,
+peer-only escape and additional bodies have not earned a new cadence
+policy through this experiment.
+
+Final exact integration: 70 native-adapter host cases and 13 focused
+sanitizer-backed suites passed. In controlled native script ownership,
+the naturally frightened Sobble (remaining fear 28) retained every one
+of 16 held normal ages (mask ffff) and exact landing; no fast override.
+The existing Torkoal weighted route kept the same 3,600-frame logical
+hash 5097327a and 491 native update comparisons. Actual surface aquatic
+fin strokes/swimming and native close-footwork combat (nine steps, two
+running Tackles, two hits, untouched bystander) passed. Ordinary Yanma
+Study, seen/caught preservation, Save and cold Continue (21.732 s) restored
+seed, position, terrain and flash discovery. These exercise the exact
+candidate's existing native interfaces, not all physical bodies or
+physical hardware.
 
 ### Readable reactive dodge: load, push, plant
 

@@ -57,6 +57,8 @@ OFFSET(Sprite, x, 0x20);
 OFFSET(Sprite, y, 0x22);
 OFFSET(Sprite, y2, 0x26);
 SIZE(Brain, 28);
+OFFSET(Brain, seenX, 12);
+OFFSET(Brain, seenY, 16);
 OFFSET(Brain, noise, 20);
 OFFSET(Brain, sight, 21);
 OFFSET(Brain, fear, 22);
