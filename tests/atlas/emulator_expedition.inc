@@ -50,6 +50,8 @@ static int expeditionTour(void)
     assert(core->busRead8(core,symbol("sSwimming")));
     frames(1,4);frames(0,24);
     assert(expAir()>540);
+    assert(!studyFieldCaptionShown("Tended wild plant!")); // ordinary wet A is still dive, not crop care
+
     if (strcmp(mode,"study"))
     {
         bool8 strong=!strcmp(mode,"loop-strong");
@@ -130,10 +132,12 @@ static int expeditionTour(void)
     for(unsigned i=0;i<4 && expAir();i++)frames(3,1);
     assert(!expAir());
     frames(0,28);checkBed(0);
+    assert(!studyFieldCaptionShown("Tended wild plant!"));
     expView("surface after red gauge");
     printf("PASS deliberate free dive: %u total underwater steps; ascent at %u air after red gauge\n",steps,reserve);
     featureColdContinue(50);studyReadDex(&restored);assert(!memcmp(&after,&restored,sizeof after));
     assert(!expAir() && core->busRead8(core,symbol("sSwimming")));
+    assert(!studyFieldCaptionShown("Tended wild plant!"));
     printf("PASS wet Save/cold Continue preserved the underwater sighting; not caught\n");
     return 0;
 }

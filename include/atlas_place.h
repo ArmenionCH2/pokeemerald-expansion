@@ -59,5 +59,7 @@ struct AtlasDiscoverySite;
 void AtlasLocation_ObservePin(const struct AtlasDiscoverySite *site);
 bool8 AtlasLocation_RequestGuide(void);
 void AtlasLocation_PinChanged(void);
+// Actual successful ordinary A crop-care receipt; no change to care rules.
+void AtlasLocation_PlantTended(void);
 u8 *AtlasLocation_PopupName(u8 *dest);
 #endif

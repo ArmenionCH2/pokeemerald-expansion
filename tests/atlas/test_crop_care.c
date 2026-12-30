@@ -51,6 +51,15 @@ int main(void)
     Untouched(11,10);
     for(unsigned i=0;i<120;i++)AtlasOrchard_Tick(&sOrchard);
     assert(AtlasBehavior_TendFlower(11,10)); // exactly once per next growth cycle
+    // Actual bridge plus native visual-stage selector, under host mocks.
+    // The same OBJ bud stage can represent an untouched and newly tended bed.
+    Reset(300);
+    s16 dx,dy;
+    assert(AtlasBehavior_Crop(0,longitude,10,&dx,&dy)==2 && dx==1 && dy==0);
+    assert(AtlasBehavior_TendFlower(11,10) && sOrchard.beds[0].remaining==150 && sOrchard.beds[0].tended);
+    assert(AtlasBehavior_Crop(0,longitude,10,&dx,&dy)==2 && dx==1 && dy==0);
+    Untouched(11,10);
+    puts("PASS actual host crop bridge: accepted bud 300->150 with identical visual stage2 before/after");
     Reset(481);Untouched(11,10);Reset(150);Untouched(11,10);Reset(0);Untouched(11,10);
     Reset(480);careWorldGeneration=53;Untouched(11,10);
     Reset(480);careWorldActive=FALSE;Untouched(11,10);

@@ -35,6 +35,10 @@ static bool cropSame(uint32_t bed,int x,int y)
 {
     return (int32_t)core->busRead32(core,bed)==x&&(int32_t)core->busRead32(core,bed+4)==y;
 }
+static bool cropCaptionShown(void)
+{
+    return studyFieldCaptionShown("Tended wild plant!");
+}
 static int cropLastX[16],cropLastY[16];static unsigned cropTried[16],cropEligibleSeen;
 static int cropTry(const char *mode)
 {
@@ -65,6 +69,22 @@ static int cropTry(const char *mode)
         if((core->busRead8(core,trPlayer()+0x18)&15)!=facing[goal]){frames(ttKeys[goal],1);frames(0,1);trWait();}
         trPosition(&px,&py,&lx,&ly);
         if(px!=gx||py!=gy||(core->busRead8(core,trPlayer()+0x18)&15)!=facing[goal])continue;
+        // A genuinely early, still-identical sprout can be refused. Use a
+        // separate natural route, never arrange its timer or its residents.
+        if(getenv("ATLAS_CROP_FEEDBACK_EARLY")){
+            for(unsigned f=0;f<100 && cropSame(bed,x,y) && !core->busRead8(core,bed+10)
+                && core->busRead16(core,bed+8)>480 && !cropFree(x,y);f++)frames(0,1);
+            trWait();rem=core->busRead16(core,bed+8);
+            if(rem<=482 || rem>600 || !cropSame(bed,x,y) || cropImage(b)!=28
+               || core->busRead8(core,bed+10) || !cropFree(x,y) || !cropFlower(x,y))continue;
+            unsigned start=elapsedFrames;
+            frames(1,1);frames(0,1);trWait();
+            unsigned after=core->busRead16(core,bed+8);
+            assert(cropSame(bed,x,y)&&!core->busRead8(core,bed+10)&&after<=rem&&rem-after<=elapsedFrames-start+2);
+            assert(!cropCaptionShown());
+            printf("PASS actual early visible sprout refused ordinary A, %u->%u; no success caption\n",rem,after);
+            return 1;
+        }
         // Wait only if naturally harvested but slightly early; no injected
         // timer or artificially toggling the plant's state.
         for(unsigned f=0;f<260 && cropSame(bed,x,y)&&core->busRead16(core,bed+8)>300&&!core->busRead8(core,bed+10);f++){
@@ -73,6 +93,17 @@ static int cropTry(const char *mode)
         trWait();rem=core->busRead16(core,bed+8);
         if(rem<=300||rem>480||core->busRead8(core,bed+10)||cropImage(b)!=28||!cropSame(bed,x,y)||!cropFree(x,y)||!cropFlower(x,y)){printf("CROP approached but not eligible rem=%u tended=%u image=%u free=%d\n",rem,core->busRead8(core,bed+10),cropImage(b),cropFree(x,y));continue;}
         if(core->busRead8(core,symbol("sLockFieldControls"))||core->busRead8(core,symbol("sSwimming")))continue;
+        // A separate ordinary wait tests a real untended bud. It need not
+        // change OBJ frame on success, so a receipt is especially useful.
+        bool budMode=getenv("ATLAS_CROP_FEEDBACK_BUD")!=NULL;
+        if(budMode){
+            for(unsigned f=0;f<240 && cropSame(bed,x,y) && !core->busRead8(core,bed+10)
+                && core->busRead16(core,bed+8)>300;f++)frames(0,1);
+            trWait();rem=core->busRead16(core,bed+8);
+            if(rem<=200||rem>300||!cropSame(bed,x,y)||cropImage(b)!=29
+               ||core->busRead8(core,bed+10)||!cropFree(x,y)||!cropFlower(x,y))continue;
+            assert(getenv("ATLAS_CROP_FEEDBACK"));
+        }
         if(getenv("ATLAS_CROP_NEGATIVE")){
             int other=-1;
             for(unsigned d=0;d<4;d++)if((int)d!=goal){
@@ -85,13 +116,32 @@ static int cropTry(const char *mode)
             unsigned r=core->busRead16(core,bed+8),f=elapsedFrames;
             frames(1,1);frames(0,1);trWait();unsigned changed=core->busRead16(core,bed+8);
             assert(cropSame(bed,x,y)&&!core->busRead8(core,bed+10)&&changed<=r&&r-changed<=elapsedFrames-f+2);
+            assert(!cropCaptionShown());
             printf("PASS ordinary A facing ready non-flower did not tend the neighboring crop %u->%u\n",r,changed);
             // This is a separate negative route. Do not force the player
             // back into the old facing/animation state for a positive result.
             return 1;
         }
-        unsigned began=elapsedFrames;
-        printf("CROP actual ready flower source=%d,%d player=%d,%d bed=%u remaining=%u sprout=%u no nearby resident face=%u frame=%u\n",x,y,px,py,b,rem,cropImage(b),facing[goal],began);
+        bool feedback=getenv("ATLAS_CROP_FEEDBACK")!=NULL;
+        bool pinBusy=getenv("ATLAS_CROP_FEEDBACK_PIN")!=NULL;
+        struct MapGuideReceipt activeGuide;
+        uint32_t priorPopup=0;
+        if(pinBusy){
+            // Ordinary map selection, no fabricated request/guide or crop
+            // state. Preserve the real progress while the actual guide
+            // caption is visible, then revalidate the same growing plant.
+            mapOpen(ATLAS_DISCOVERY_SURFACE);mapRecenter();
+            press(16);mapWait();press(16);mapWait();
+            mapPinMenu(ATLAS_MAP_PIN_GUIDE);mapClose();cueWait(3);
+            pinCueText("Pin E 2 tiles","build/atlas-emulator/crop-busy-guide-before.ppm");
+            trPosition(&px,&py,&lx,&ly);rem=core->busRead16(core,bed+8);
+            assert(px==gx&&py==gy&&(core->busRead8(core,trPlayer()+0x18)&15)==facing[goal]);
+            assert(rem>150&&rem<=480&&cropSame(bed,x,y)&&!core->busRead8(core,bed+10)&&cropFree(x,y)&&cropFlower(x,y));
+            mapReadGuide(&activeGuide);assert(activeGuide.tracker.valid && activeGuide.popup==3);
+            priorPopup=studyPopupTask();assert(priorPopup);
+        }else if(feedback)assert(!studyPopupBusy());
+        unsigned began=elapsedFrames,priorImage=cropImage(b);
+        printf("CROP actual ready flower source=%d,%d player=%d,%d bed=%u remaining=%u growthOBJ=%u no nearby resident face=%u frame=%u\n",x,y,px,py,b,rem,priorImage,facing[goal],began);
         shot("build/atlas-emulator/crop-before-a.ppm");
         frames(1,1);frames(0,1);trWait();
         unsigned elapsed=elapsedFrames-began,after=core->busRead16(core,bed+8),tended=core->busRead8(core,bed+10);
@@ -103,11 +153,39 @@ static int cropTry(const char *mode)
         }
         assert(!strcmp(mode,"after"));assert(tended&&rem-after>=150&&rem-after<=150+elapsed+2);
         frames(0,2);assert(cropImage(b)==29);shot("build/atlas-emulator/crop-after-a.ppm");
+        if(budMode){
+            assert(priorImage==29 && cropCaptionShown());
+            puts("PASS actual naturally untended bud retained the same visible OBJ29 despite accelerated growth; success caption provides the missing receipt");
+        }
+        uint32_t tendedPopup=0;
+        unsigned popupTimer=0;
+        if(pinBusy){
+            assert(studyPopupTask()==priorPopup&&!cropCaptionShown());
+            mapGuideUnchanged(&activeGuide);
+            pinCueText("Pin E 2 tiles","build/atlas-emulator/crop-busy-guide-after.ppm");
+            puts("PASS actual successful care with existing guide displayed retained the exact guide and did not show a plant caption");
+        }else if(feedback){
+            assert(cropCaptionShown());tendedPopup=studyPopupTask();
+            popupTimer=core->busRead16(core,tendedPopup+10);
+        }
         unsigned repeat=core->busRead16(core,bed+8),rf=elapsedFrames;
         frames(1,1);frames(0,1);frames(1,1);frames(0,1);trWait();
         assert(cropSame(bed,x,y)&&core->busRead8(core,bed+10));unsigned now=core->busRead16(core,bed+8);
         assert(now<=repeat&&repeat-now<=elapsedFrames-rf+2);
         printf("PASS repeated A refused additional acceleration %u->%u; bud OBJ=%u\n",repeat,now,cropImage(b));
+        if(pinBusy){
+            assert(studyPopupTask()==priorPopup && !cropCaptionShown());
+            mapGuideUnchanged(&activeGuide);
+        }else if(feedback){
+            assert(studyPopupTask()==tendedPopup && !core->busRead16(core,tendedPopup+14));
+            // An incoming/queued popup would restart the stock task. A
+            // repeated A must neither restart nor add another cue.
+            assert(core->busRead16(core,tendedPopup+10)>=popupTimer);
+            studyCheckResponseBanner("Tended wild plant!","build/atlas-emulator/crop-tended-caption.ppm");
+            studyFollowResponse();
+            assert(cropSame(bed,x,y)&&core->busRead8(core,bed+10));
+            now=core->busRead16(core,bed+8);
+        }
         unsigned start=elapsedFrames;
         while(elapsedFrames-start<=now+12 && cropSame(bed,x,y)&&core->busRead16(core,bed+8))frames(0,1);
         assert(cropSame(bed,x,y)&&!core->busRead16(core,bed+8));

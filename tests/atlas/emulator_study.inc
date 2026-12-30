@@ -190,6 +190,13 @@ static uint32_t studyPopupTask(void)
     return 0;
 }
 
+static bool8 studyFieldCaptionShown(const char *expected)
+{
+    if(!studyPopupTask())return FALSE;
+    char actual[40];studyDecode(symbol("sAtlasLocationPopup"),actual,sizeof actual);
+    return !strcmp(actual,expected);
+}
+
 static void studyCheckResponseBanner(const char *expected,const char *path)
 {
     uint32_t task=studyPopupTask();
@@ -209,7 +216,7 @@ static void studyCheckResponseBanner(const char *expected,const char *path)
     assert(core->busRead32(core,symbol("gWindows")+12*id+8));
     studyDecode(symbol("sAtlasLocationPopup"),actual,sizeof actual);
     assert(!strcmp(actual,expected));
-    printf("PASS actual visible, nonblocking greeting caption: %s\n",actual);
+    printf("PASS actual visible, nonblocking field caption: %s\n",actual);
     shot(path);
 }
 
@@ -226,7 +233,7 @@ static void studyFollowResponse(void)
         frames(keys[i],16);frames(0,12);
         p=objectsAddr+36*core->busRead8(core,avatar+5);
         if(x!=core->busRead16(core,p+16)||y!=core->busRead16(core,p+18)){
-            printf("PASS ordinary movement following the greeting advice, no input lock\n");
+            printf("PASS ordinary movement following field feedback, no input lock\n");
             return;
         }
     }

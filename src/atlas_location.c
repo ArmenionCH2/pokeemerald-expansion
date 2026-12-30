@@ -111,24 +111,45 @@ void AtlasLocation_ObservePin(const struct AtlasDiscoverySite *site)
 static const u8 sGreetingAccepted[] = _("Greeted! Visit later");
 static const u8 sGreetingSpace[] = _("Give it some room");
 static const u8 sGreetingLater[] = _("Visit another time");
+static const u8 sPlantTended[] = _("Tended wild plant!");
 _Static_assert(sizeof(sGreetingAccepted) <= ATLAS_PLACE_NAME_BYTES, "Greeting caption must fit");
 _Static_assert(sizeof(sGreetingSpace) <= ATLAS_PLACE_NAME_BYTES, "Greeting caption must fit");
 _Static_assert(sizeof(sGreetingLater) <= ATLAS_PLACE_NAME_BYTES, "Greeting caption must fit");
+_Static_assert(sizeof(sPlantTended) <= ATLAS_PLACE_NAME_BYTES, "Plant caption must fit");
+
+static bool8 FieldFeedbackReady(void)
+{
+    return AtlasWorld_IsActive() && gAtlasPlanReady && !AtlasWorld_InCave()
+        && !AtlasMount_Active() && !ArePlayerFieldControlsLocked()
+        && !FlagGet(FLAG_HIDE_MAP_NAME_POPUP);
+}
+
+static bool8 FieldGuideBusy(void)
+{
+    return sGuideRequested || sGuidePopup != ATLAS_MAP_CUE_NONE;
+}
 
 void AtlasLocation_GreetingFeedback(enum AtlasRideTrustResult result, bool8 dryContact)
 {
     // Do not interrupt an environmental label, cave hint, selected-pin
     // snapshot or arrival. The original emotion remains the fallback.
     enum AtlasGreetingCue cue = AtlasGreetingFeedback_Select(result, dryContact,
-        AtlasWorld_IsActive() && gAtlasPlanReady && !AtlasWorld_InCave()
-            && !AtlasMount_Active() && !ArePlayerFieldControlsLocked()
-            && !FlagGet(FLAG_HIDE_MAP_NAME_POPUP),
-        IsMapNamePopupActive(), sGuideRequested || sGuidePopup != ATLAS_MAP_CUE_NONE);
+        FieldFeedbackReady(), IsMapNamePopupActive(), FieldGuideBusy());
     if (cue == ATLAS_GREETING_CUE_NONE)
         return;
 
     StringCopy(sAtlasLocationPopup, cue == ATLAS_GREETING_CUE_ACCEPTED ? sGreetingAccepted
         : cue == ATLAS_GREETING_CUE_SPACE ? sGreetingSpace : sGreetingLater);
+    ShowMapNamePopupImmediately();
+}
+
+// Called only after the ordinary player A interaction actually tended
+// the existing growing flower. No new action, state, retry or popup queue.
+void AtlasLocation_PlantTended(void)
+{
+    if (!AtlasFieldFeedback_CanShow(FieldFeedbackReady(),IsMapNamePopupActive(),FieldGuideBusy()))
+        return;
+    StringCopy(sAtlasLocationPopup,sPlantTended);
     ShowMapNamePopupImmediately();
 }
 

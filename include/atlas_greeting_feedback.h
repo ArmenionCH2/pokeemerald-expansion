@@ -14,11 +14,19 @@ enum AtlasGreetingCue
     ATLAS_GREETING_CUE_LATER
 };
 
+// Shared admission for a one-off successful field interaction caption.
+// The native action already decided its result. Presentation must not
+// displace a location, cave/arrival notice, or requested navigation cue.
+static inline bool8 AtlasFieldFeedback_CanShow(bool8 fieldReady, bool8 popupBusy, bool8 guideBusy)
+{
+    return fieldReady && !popupBusy && !guideBusy;
+}
+
 static inline enum AtlasGreetingCue AtlasGreetingFeedback_Select(
     enum AtlasRideTrustResult result, bool8 dryContact, bool8 fieldReady,
     bool8 popupBusy, bool8 guideBusy)
 {
-    if (!dryContact || !fieldReady || popupBusy || guideBusy)
+    if (!dryContact || !AtlasFieldFeedback_CanShow(fieldReady, popupBusy, guideBusy))
         return ATLAS_GREETING_CUE_NONE;
 
     switch (result)

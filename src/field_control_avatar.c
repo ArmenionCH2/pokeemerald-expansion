@@ -329,7 +329,10 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     // voluntary ride, cave, or duel and never grants an inventory item.
     if (input->pressedAButton && !input->heldRideModifier
         && AtlasBehavior_TendFlower(position.x,position.y))
+    {
+        AtlasLocation_PlantTended();
         return FALSE;
+    }
 
     if (input->heldDirection2 && input->dpadDirection == playerDirection)
     {

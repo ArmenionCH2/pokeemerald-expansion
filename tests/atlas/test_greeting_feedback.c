@@ -26,5 +26,17 @@ int main(void)
         shown+=cue!=ATLAS_GREETING_CUE_NONE;
     }
     assert(shown==3);
+    // The successful crop receipt uses the identical availability policy.
+    // Neither an occupied location/greeting banner nor an active/requested
+    // guide can be replaced, regardless of the underlying correct care.
+    unsigned accepted=0;
+    for(unsigned mask=0;mask<8;mask++)
+    {
+        bool8 available=AtlasFieldFeedback_CanShow(!!(mask&1),!!(mask&2),!!(mask&4));
+        assert(available==(mask==1));
+        accepted+=available;
+    }
+    assert(accepted==1);
+    puts("PASS 8 common field-caption availability cases: exactly one idle safe field.");
     printf("PASS %u actual-result presentation cases; exactly %u safe captions, cooldown/ride/unknown/busy silent\n",count,shown);
 }

@@ -606,12 +606,14 @@ A feeding attempt takes 48 active ticks. A visible competitor within two tiles c
 A harvest starts a 600-tick growth cycle. A calm Pokémon on or beside the plant can tend it once from tick 120 through 449. This saves 150 ticks and yields two meals at tick 450. The first meal leaves one ordinary berry. The second restarts the cycle. The native caretaker can show a heart. Sprouts, buds and ripe red berries appear over the original flower, with up to three crop sprites when sprite space permits. Untended plants return to the ordinary flower at tick 600.
 
 On generation 54+ surface ground, a traveler can help an existing growing
-flower, too. Face its visible harvested sprout and press ordinary **A** while
-settled on foot. The same once-per-regrowth care window and 150-tick reduction
-apply; the plant changes to its bud stage and can yield the existing bonus
-wild berry for residents. This never harvests an item into the bag, creates a
+flower, too. Face a visible growing sprout or bud and try ordinary **A** while
+settled on foot. The visible growth stage alone does not establish whether
+the plant is ready or has already received care from a resident. The same
+once-per-regrowth care window and 150-tick reduction apply; growth advances
+(and a sprout may become a bud) and can yield the existing bonus wild berry
+for residents. This never harvests an item into the bag, creates a
 plant/stock entry, or extends the crop's life across cold Continue. A ripe or
-untouched flower, too-early/late sprout, repeated care, stale or occupied tile,
+untouched flower, too-early/late growth, repeated care, stale or occupied tile,
 wet/cave/forced movement, or held-R ride request cannot take the transaction.
 NPC greeting, duel/care, native object scripts and transport safety keep
 priority. Historical terrain generation and orchard storage are unchanged.
@@ -655,6 +657,78 @@ cold Continue (21.950s), native berry meals (two), ordinary alternate food
 silent QA hashes: GBA `2aed953390e29fb4fa760b73a28a06839be0e4eb0609c1a495216a477bc101e2`,
 ELF `463363f3c29f38a087bd70e85106423d92d83c9a844216a684b509d15f048d6c`.
 This is emulator/host evidence, not a physical cartridge or audio build test.
+
+
+#### Readable care receipt
+
+A successful ordinary player care transaction now displays **Tended wild
+plant!** in the existing nonblocking field banner whenever its presentation
+is available. This receipt follows the actual native TendFlower TRUE result;
+it does not infer success from a sprout texture, nearby food, the keypress,
+or a creature's separate care. A currently occupied banner, a requested
+or visible pin guide, locked controls and cave/mount presentation keep their
+existing priority. No queued/repeated caption, extra resource, input block,
+inventory or persistent state is added. In particular, suppression of the
+caption while navigation owns the display does not undo successful care.
+
+The same gesture may legitimately do nothing on an eligible-looking sprout
+or bud. Independent ordinary exploration of corrected d36b98cd world
+3090268664 recorded two actual growing plants previously cared for by
+wildlife; normal A added no care (304→302 and 226→224 ordinary ticks).
+This is not a care bug. The success receipt deliberately does not advertise
+a reason for these refusals yet. A future reason would need an authoritative
+relevant-bed result from the existing orchard/interaction boundary, not
+a separate UI countdown test or failure messages on unrelated A input.
+
+
+Native qualification on the corrected, current combined source used the same
+naturally harvested flower at (5844119,1489526), again at frame 6,729
+after GEO-assisted forest entry and ordinary D-pad exploration. Actual
+care 480→330 was one 150-tick transaction; the first two display frames
+now also draw a popup, so unlike the old 480→328 receipt the normal growth
+clock had not advanced those two field ticks yet. The bud appeared next.
+Repeated A 328→324 advanced only ordinary ticks, without another reward or
+caption restart. The fully visible banner did not lock movement; the
+trainer walked away normally while the plant later reached its actual ripe
+bonus. Native Save/cold Continue (22.636s) preserved the ordinary world and
+did not make care persistent.
+
+A distinct real guide-priority route selected a map destination two tiles
+east while adjacent to that flower. Care still succeeded 362→210 under
+the existing guide; its visible E2 caption, task and complete guide tracker
+were unchanged, no plant caption appeared, and the plant still ripened.
+Ordinary A on a ready non-flower remained 478→476 with no success cue.
+Actual cave A, wet A/dive/ascent, native Study/greeting and the associated
+cold Continues retained their original behavior with no false plant receipt.
+
+    ATLAS_CROP_CARE=after ATLAS_CROP_FEEDBACK=1 ATLAS_CROP_SAVE=1 ATLAS_ELEVATED_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
+
+    ATLAS_CROP_CARE=after ATLAS_CROP_FEEDBACK_PIN=1 ATLAS_ELEVATED_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
+
+    ATLAS_CROP_CARE=after ATLAS_CROP_NEGATIVE=1 ATLAS_ELEVATED_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual
+
+The separate ordinary untended-bud and too-early-free-sprout searches did
+not produce a valid actionable observation (four and one visible candidate
+sprouts over 200 and 100 ordinary steps respectively). No creature, growth
+timer, crop, or input result was arranged, and those routes are explicitly
+inconclusive rather than successful native bud/early tests. The controlled
+host crop_care case invokes the actual bridge and visual-stage selector to
+check a 300→150 accepted bud with unchanged stage2 and a refused same-cycle
+repeat, complementing the native success and ordinary negatives. The
+eight common presentation availability combinations and 96 original
+greeting-result combinations also pass.
+
+Exact current silent ARM development qualification: 261,292 EWRAM,
+28,840 IWRAM and 15,908,164 ROM bytes (+120 ROM, no static RAM). All 1,165
+nonaudio C/header/data paths matched the staged blob hashes; 71 Atlas and
+integration objects had been freshly forced to compile and the final
+changed dependencies recompiled again. The exact parent's linked text
+name/size multiset differs only in the two new/private caption functions
+and the two existing changed input/presentation functions; corrected
+LandFoodHabitat remains 236 bytes and the two existing care functions
+are unchanged in size. No native eligibility, terrain, save ABI or audio
+asset was changed. Physical GBA and an untouched native bud success remain
+unverified.
 
 
 [The orchard](../../src/atlas_orchard.c) tracks 16 sites by world coordinate. Two slots are reserved for native harvests. At capacity a ripe bonus can be displaced, but growing sites keep their timers. Resident hunger follows the resident across sprite changes and resets on eviction. World changes clear the orchard. Nothing is saved to flash.
