@@ -28,7 +28,7 @@ static const u8 sAway[] = _("Moving away. Give it room.");
 static const u8 sGreeting[] = _("If it stays, press A to greet.");
 static const u8 sGreetingLater[] = _("Wait. Up close, try A to greet.");
 static const u8 sMoving[] = _("Let it finish moving.");
-static const u8 sHelp[] = _("Get close. Press A to offer care.");
+static const u8 sHelp[] = _("If it stays, try A up close.");
 static const u8 sInjury[] = _("It looks hurt. Give it room.");
 static const u8 sDuel[] = _("Give the encounter some space.");
 
@@ -102,7 +102,8 @@ const u8 *AtlasStudy_RecordFacing(void)
     if (AtlasField_Encounter(nearest))
         cue = sDuel;
     else if (v.hp < ATLAS_FIELD_MAX_HP)
-        cue = (!v.aided && !AtlasSwim_Submerged()) ? sHelp : sInjury;
+        cue = !AtlasSwim_Submerged() && !AtlasMount_Active()
+            && AtlasBehavior_CareReady(nearest,roster->slots[nearest].generation) ? sHelp : sInjury;
     else
     {
         // Describe the native observable step rather than reading private

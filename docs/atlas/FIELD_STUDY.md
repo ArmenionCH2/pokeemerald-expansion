@@ -246,3 +246,21 @@ not substitutes for the observation. Pokémon sighting and behavioral
 context remain the priority. A/B closes the lesson with no new Pokédex bit, care transaction,
 pin or guide change. Ordinary field time still advances where controls are unlocked. The actual A action takes place separately in the
 field; see [crop care](WILDLIFE_PLAN.md#understanding-a-growing-plant).
+
+
+## Let an injured resident accept help at its own pace
+
+The field-health prototype already permitted ordinary A first aid. On the
+actual natural Psyduck withdrawal route, the original prompt encouraged
+approach even during its between-stride pause, when A could previously
+heal it and grant session trust despite an active withdrawal. Field Study
+now shares the native availability check: an individual still withdrawing,
+currently stepping, or already aided says **It looks hurt. Give it room.**
+An available still resident teaches **If it stays, try A up close.** This
+teaches only the possibility of a separate ordinary A offer after closing
+Study, not a guarantee or a readout of any private timer. Fainted emergency
+care remains available when its native body is still. Successful actual
+first aid may display **Gave first aid!**, without replacing the pin guide,
+while the existing heart/bar and independent behavior remain. See the
+matched natural evidence and latest-runtime boundary in [field health and
+recovery](WILDLIFE_PLAN.md#give-an-injured-resident-time-to-recover).

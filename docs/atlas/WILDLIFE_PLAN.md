@@ -1109,7 +1109,7 @@ The target and tile stay locked. A departing helper, changed generation, interve
 
 Both actor generations and expected positions relative to the flower are checked during the exchange. Unexpected movement, fear or a missing actor cancels it. The target needs an escape route before damage. At 6 HP or less the loser releases its claim. Conscious losers attempt a slow withdrawal. Fainted actors remain stationary and solid.
 
-Face a participant and press A to break up the contest. Foraging pauses for 180 ticks. Facing a stationary wounded Pokémon outside a duel, A gives free first aid once until full recovery (+3 HP or up to 15 seconds off faint recovery). A heart confirms success. This prototype has no inventory cost, trust reward, player damage, capture, XP or party changes.
+Face a participant and press A to break up the contest. Foraging pauses for 180 ticks. Facing a stationary wounded Pokémon outside a duel, A offers free first aid once until full recovery (+3 HP or up to 15 seconds off faint recovery). A conscious resident still withdrawing or requesting a flight step is not available merely because its feet pause between steps; it can be helped later. Fainted emergency care remains. A heart and, on a vacant dry field banner, **Gave first aid!** confirm the actual transaction. Existing successful care earns two session-only individual trust points (capped by the existing trust system), not instant ride permission or a reward for a failed offer. No inventory cost, player damage, capture, XP or party changes.
 
 [Session wounds](../../src/atlas_duel.c) use six records keyed by the immutable spawn identity. Crossing the camera boundary does not reset HP. Each unpaused world second advances recovery, with seconds spent moving, afraid or fighting excluded from conscious rest. Unloaded actors are assumed to rest. At capacity a new injury is rejected. Full recovery frees the entry. The records do not survive a restart. The [sprite bars](../../src/atlas_duel_bar.c) use the same generation checks as emotes and disappear at full health outside battle. If sprite or palette space is scarce, behavior proceeds without bars.
 
@@ -1199,10 +1199,106 @@ A normal berry dispute should end when one side yields or is injured. Never keep
 - Recover one gray point every ten unpaused simulation seconds, even near danger. A full gray segment takes 40 seconds. After gray fills, spend five more seconds regrowing the first yellow HP. At that instant the Pokémon wakes injured and can withdraw. Exclude menus and script locks. The remaining time encodes reserve and partial recovery in one byte.
 - From 1 HP, a hit of 1 leaves all gray intact and takes 5 seconds to recover. A hit of 9 takes eight gray points and requires 85 seconds. At most 245 seconds are needed. Show the remaining time as a projection of gray damage and regeneration.
 - While conscious, accumulate one HP per five safe resting seconds. Moving or facing danger pauses partial progress. A damaging hit resets partial progress. From waking, 30 safe seconds restore active status at 7 HP, and 25 more reach full health.
-- Once per episode, care advances faint recovery by up to 15 seconds or restores up to 3 HP while conscious. Full health resets eligibility. For future item-based care, give a clear prompt for the expected effect. Preview the change on a copy, then revalidate actor generation, adjacency, consent where applicable and item availability. Commit the change and any item cost together. Failed care costs nothing. Trust rewards require a separate review.
+- Once per episode, care advances faint recovery by up to 15 seconds or restores up to 3 HP while conscious. Full health resets eligibility. A conscious active withdrawal or pending FLEE decision is unavailable, even on a stationary interval; fainted emergency care keeps the original rule. The actual successful native care still earns the existing capped session-only individual trust reward. For future item-based care, give a clear prompt for the expected effect. Preview the change on a copy, then revalidate actor generation, adjacency, consent where applicable and item availability. Commit the change and any item cost together. Failed care costs nothing. Any additional reward or persistent trust requires a separate review.
 - The bounded session records cover camera unloads. Save and reload continuity still needs an identity and storage review. Rebinding must never transfer wounds to another individual or heal the same one through camera culling. Keep party HP authoritative when party integration is added.
 
 Run `python3 dev_scripts/test_atlas.py --case vitals` for the isolated rule checks. Future mGBA coverage must include double faint, blocked withdrawal, pause, camera rebase, failed care, sprite exhaustion, return after culling and save/Continue. The preview permits repeated test hits to inspect all states.
+
+### Give an injured resident time to recover
+
+The native target opportunity used by both first aid and Field Study now
+checks the exact resident binding, unchanged motion/episode eligibility,
+and the actual conscious withdrawal or pending FLEE decision. Closing a
+menu does not establish acceptance; the ordinary A action rechecks the
+same target's current availability. An unavailable hurt individual gives
+**It looks hurt. Give it room.** A still available one teaches **If it stays,
+try A up close.** The submerged interaction still does not offer first aid.
+The actual successful care alone may present **Gave first aid!** through the
+existing vacant dry-field banner; the heart and health bar remain the
+original fallback. No health arithmetic, gray wake time, trust quantity,
+ride/duel routing, location guide, sprite assets or save schema changed.
+
+**Matched natural witness**, exact `0649875` parent and care-only candidate
+(Gen54 seed1704718496, RTC1744718479000; ordinary GEO wetland entry followed
+by real controller input). The known source produced two Psyduck contesting
+food at field frame 9,318 and a severe injury to native birth
+`659bf0a0/02637ece/0016ba54/00360036` generation 7 at field frame 9,510
+(elapsed 12,745). Its HP was 6 and real withdrawal timer 120. The trainer
+stood still while the resident passed directly south, then turned in place.
+At elapsed 12,836 both runs saw the same stationary native actor between
+withdrawal steps, HP6 and withdrawal29. Parent ordinary A2 healed 6→9,
+set aided and awarded two trust points with withdrawal27 still active.
+The care-only candidate's same deliberate A gave neither HP nor trust.
+That is a specific gameplay autonomy defect, not a claim that every
+injured Pokémon must decline or that the trainer should chase one.
+
+The candidate's Field Study during that actual withdrawal supplied the
+wait/give-room text. The trainer then waited without pursuing, took one
+ordinary west step, faced south, and waited for the settled same resident.
+Study taught the safe conditional first-aid gesture and ordinary A applied
+HP6→9, aided1 and the original two trust points once. The actual readable
+**Gave first aid!** banner did not lock input; repeat did not accelerate
+care, add trust or restart the caption. The same native individual then
+made its own movement while the trainer stayed still. The trainer could
+also walk normally. Cold Continue (21.431s) restored exact world, terrain,
+position, discovery and Pokédex flags without persisting/transferring the
+session wound or trust. A separate genuine normal map/guide route on the
+same care-only candidate displayed **Pin E 2 tiles** instead of the care
+banner; the complete tracker, flags, task and 41 pin/destination bytes
+were preserved while actual first aid still gave HP6→9/trust0→2 once.
+Cold Continue 21.481s passed.
+
+The later independently validated meal-rest LOD correction in `93c9d3ed`
+changed the timing of ordinary wetland activity; the same full 10,500-frame
+route yielded eight meals and **zero** contests, so the original severe
+injury was not naturally reproduced on that exact combined baseline. Do not
+restore the old timing to force that fight or confuse a separately staged
+native combat test with unassisted incidence. The matching old-scene proof
+above isolates the policy change on the actual earlier native world.
+
+    # Historical matched natural scene: only qualifies when that same birth/wound exists.
+    ATLAS_FIRST_AID=withdrawal python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1744718479000
+    ATLAS_FIRST_AID=study-withdrawal python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1744718479000
+    ATLAS_FIRST_AID=guide python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1744718479000
+
+The `first_aid` host case exercises 104 combinations of every HP, conscious
+retreat, pending flight and native movement, including real 3-HP/gray first
+aid, unchanged refused state, once-per-episode trust, safe later contact,
+other face intent, stale generation and other layer rejection, and existing
+surface wet care without a dry-field caption. Earlier `vitals`, `behavior`,
+`ride_trust`, `study_motion`, `encounters`, `territorial_encounter` and
+`greeting_feedback` host cases pass. Matched care-only silent ROM was 15,909,548
+(+384 bytes versus `0649875`), EWRAM261292/IWRAM28840 unchanged. Physical GBA,
+new natural incidence and full-audio timing remain unverified.
+
+**Exact integrated regression, parent `117df6ac`.** The controlled native
+Geodude duel fixture admits actual residents and combat at a flower; it
+does not write health or fabricate the attack result. Two native hits
+produced HP12→8→4, severe wound at frame399, generation20, retreat120. A
+direct call to the old, existing care adapter then gave HP4→7 and trust2
+during retreat120 (adapter-level control, not an ordinary player action).
+On the exact combined candidate the same native wound and adapter call
+left HP4/aided0/trust0 unchanged. The same individual naturally stopped
+withdrawing; later care was accepted exactly once. A separate controlled
+combat setup followed by an ordinary real-controller approach, facing and
+A also gave HP4→7/aided1/trust0→2, readable **Gave first aid!**, no second
+reward, and independent resident movement and ordinary trainer movement.
+These prove the integrated eligibility and presentation on real native
+injury, not spontaneous conflict incidence on the newer ecology.
+
+    ATLAS_FIRST_AID_CONTROLLED=candidate ATLAS_DANGER_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --tour duel-controlled
+    ATLAS_FIRST_AID_CONTROLLED=ordinary ATLAS_DANGER_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --tour duel-controlled
+
+Nine focused host suites (including 3,606 crop controls) and the additional
+native asset, harness locking and spatial selector checks passed. Exact
+integrated normal Study seen-only/save (cold Continue21.950s), ordinary dry
+A greeting/repeat/save (21.715s), 19-tile underwater expedition/Study/save
+(21.632s), and cave pin/step transitions/save (18.534s) passed. All tests
+used the same silent ARM link, with 1,167 exact indexed runtime-source blob
+checks and forced recompilation of changed/dependent Atlas units. Linked
+ROM15,910,676 bytes (+376 versus `117df6ac`), EWRAM261292 and IWRAM28840
+unchanged. Real-cartridge timing and a new spontaneous current-ecology
+injury remain unverified.
 
 ## Integration order and acceptance gates
 

@@ -111,6 +111,8 @@ void AtlasLocation_ObservePin(const struct AtlasDiscoverySite *site)
 static const u8 sGreetingAccepted[] = _("Greeted! Visit later");
 static const u8 sGreetingSpace[] = _("Give it some room");
 static const u8 sGreetingLater[] = _("Visit another time");
+static const u8 sFirstAid[] = _("Gave first aid!");
+_Static_assert(sizeof(sFirstAid) <= ATLAS_PLACE_NAME_BYTES, "First aid caption must fit");
 static const u8 sPlantTended[] = _("Tended wild plant!");
 static const u8 sPlantAlready[] = _("Already tended");
 static const u8 sPlantRooting[] = _("Let it take root");
@@ -145,6 +147,16 @@ void AtlasLocation_GreetingFeedback(enum AtlasRideTrustResult result, bool8 dryC
 
     StringCopy(sAtlasLocationPopup, cue == ATLAS_GREETING_CUE_ACCEPTED ? sGreetingAccepted
         : cue == ATLAS_GREETING_CUE_SPACE ? sGreetingSpace : sGreetingLater);
+    ShowMapNamePopupImmediately();
+}
+
+// Receipt of the actual successful native first-aid transaction. No
+// new action, consent inference, guide reset, or queued presentation.
+void AtlasLocation_FirstAidFeedback(bool8 dryContact)
+{
+    if (!dryContact || !AtlasFieldFeedback_CanShow(FieldFeedbackReady(),IsMapNamePopupActive(),FieldGuideBusy()))
+        return;
+    StringCopy(sAtlasLocationPopup,sFirstAid);
     ShowMapNamePopupImmediately();
 }
 

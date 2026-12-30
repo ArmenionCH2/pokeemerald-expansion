@@ -12,6 +12,9 @@ bool8 AtlasBehavior_IsOtherLayer(struct ObjectEvent *actor);
 void AtlasBehavior_HideEmotes(void);
 /* Explicit ordinary greeting or hold-R+press-A voluntary ride request. */
 bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request);
+/* Exact current target opportunity for Study and actual first aid. The
+ * caller still owns its field input, contact geometry and layer routing. */
+bool8 AtlasBehavior_CareReady(unsigned slot,u32 generation);
 /* Ordinary adjacent care. Only TENDED consumes A; other nonzero results are
  * observations of a locally visible growing plant, not gameplay actions. */
 enum AtlasCropCareResult AtlasBehavior_TendFlower(s16 x,s16 y);

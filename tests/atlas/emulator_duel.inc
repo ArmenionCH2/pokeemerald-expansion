@@ -295,6 +295,7 @@ static void exitProfileFrame(unsigned frame)
     }
     elapsedFrames++;
 }
+static int firstAidControlledAfterInjury(const uint8_t key[16],unsigned generation);
 static int duelControlledTour(void)
 {
     uint32_t duel=symbol("sDuel"),brains=symbol("sWild"),wounds=symbol("sWounds");
@@ -867,6 +868,8 @@ static int duelControlledTour(void)
                     printf("CONTROLLED DUEL %s slot=%u gen=%u hp=%u rival=%u timer=%u avoid=%u tile=%d,%d\n",
                            withdrawalKind==2?"injury withdrawal":"voluntary surrender",slot,first.generation[slot],hp,otherHP,
                            retreatTicks,avoid,retreatX,retreatY);
+                    if(withdrawalKind==2 && getenv("ATLAS_FIRST_AID_CONTROLLED"))
+                        return firstAidControlledAfterInjury(identity[k],first.generation[slot]);
                 }
             }
             if(withdrawn==k && !retreated && (v.mask&(1u<<slot)) && v.generation[slot]==first.generation[slot]

@@ -1118,6 +1118,24 @@ bool8 AtlasDuel_Shot(unsigned slot, u32 generation, int *x, int *y, unsigned *fr
     return TRUE;
 }
 
+// A conscious resident's pause between withdrawal steps isn't permission
+// to interfere. Use the actual pending retreat/flight decision; don't infer
+// motive or change the existing HP, gray, episode or trust transaction.
+// Fainted emergency care remains available when the native body is still.
+bool8 AtlasBehavior_CareReady(unsigned slot,u32 generation)
+{
+    struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+    if (!r || slot>=ATLAS_ACTOR_ROSTER_CAPACITY || r->slots[slot].generation!=generation
+        || sWild.brains[slot].generation!=generation) return FALSE;
+    struct ObjectEvent *a=AtlasField_Bound(&r->slots[slot]);
+    if (!a || a->singleMovementActive || AtlasField_Encounter(slot)) return FALSE;
+    struct AtlasVitals v=AtlasDuel_Health(&r->slots[slot].key);
+    if (v.hp==ATLAS_FIELD_MAX_HP || v.aided) return FALSE;
+    const struct AtlasIntent *intent=&sWild.brains[slot].intent;
+    return !v.hp || (!sRetreat[slot].remaining
+        && !(intent->direction && intent->priority==INTENT_FLEE));
+}
+
 bool8 AtlasDuel_Intervene(s16 x, s16 y)
 {
     struct AtlasActorAdmissionRoster *r = AtlasActorRuntime_PeekRoster();
@@ -1141,10 +1159,21 @@ bool8 AtlasDuel_Intervene(s16 x, s16 y)
             AtlasField_Signal(i,FOLLOWER_EMOTION_CURIOUS);
             return TRUE;
         }
-        if (a->singleMovementActive || !AtlasDuel_Care(&r->slots[i].key)) return FALSE;
+        if (!AtlasBehavior_CareReady(i,r->slots[i].generation)
+            || !AtlasDuel_Care(&r->slots[i].key)) return FALSE;
         AtlasRideTrust_SetWorld(&sRideTrust,gAtlasWorldSeed,AtlasWorld_Generation());
         AtlasRideTrust_Care(&sRideTrust,&r->slots[i].key);
         AtlasField_Signal(i,FOLLOWER_EMOTION_LOVE);
+        // The original heart/bar remain. An idle dry field banner may name
+        // the successful action, never promise complete recovery or consent.
+        bool8 dry=FALSE;
+        if (gPlayerAvatar.objectEventId<OBJECT_EVENTS_COUNT && !AtlasSwim_Submerged())
+        {
+            const struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
+            dry=p->active && p->isPlayer && Distance(x-p->currentCoords.x,y-p->currentCoords.y)==1
+                && AtlasField_Dry(p->currentCoords.x,p->currentCoords.y) && AtlasField_Dry(x,y);
+        }
+        AtlasLocation_FirstAidFeedback(dry);
         return TRUE;
     }
     return FALSE;

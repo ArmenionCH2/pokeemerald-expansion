@@ -634,7 +634,7 @@ static void studyContextTour(void)
                     // Higher priority injury/encounter prompts are not
                     // targets of this motion-only ordinary observation.
                     if(!strcmp(cue,"Give the encounter some space.")||
-                       !strcmp(cue,"Get close. Press A to offer care.")||
+                       !strcmp(cue,"If it stays, try A up close.")||
                        !strcmp(cue,"It looks hurt. Give it room.")){
                         studyClose(2);continue;
                     }

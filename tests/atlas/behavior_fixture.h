@@ -88,6 +88,9 @@ void AtlasDuel_ShowLanding(unsigned slot,u32 gen,const struct AtlasAction *a,uns
 }
 void AtlasDuel_ShowShot(unsigned slot, u32 generation) {}
 void AtlasDuel_ShowBar(unsigned slot, u32 generation) {}
+static unsigned careFeedbackCalls,dryCareFeedbackCalls;
+void AtlasLocation_FirstAidFeedback(bool8 dryContact)
+{ careFeedbackCalls++;dryCareFeedbackCalls+=dryContact; }
 
 static struct AtlasActorAdmissionRoster roster;
 struct AtlasActorAdmissionRoster *AtlasActorRuntime_PeekRoster(void) { return &roster; }

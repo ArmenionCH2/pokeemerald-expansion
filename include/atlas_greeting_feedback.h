@@ -41,4 +41,6 @@ static inline enum AtlasGreetingCue AtlasGreetingFeedback_Select(
 // Offer only an immediate, nonblocking caption on a vacant field banner.
 // No queue, persistence, extra window or change to an actor's response.
 void AtlasLocation_GreetingFeedback(enum AtlasRideTrustResult result, bool8 dryContact);
+// Called only after the actual first-aid transaction succeeds.
+void AtlasLocation_FirstAidFeedback(bool8 dryContact);
 #endif
