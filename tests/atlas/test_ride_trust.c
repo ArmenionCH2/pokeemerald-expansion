@@ -5,7 +5,7 @@
 
 static struct AtlasActorSpawnKey Key(unsigned species,s32 x,unsigned layer)
 {
-    struct AtlasActorSpawnKey k;
+    struct AtlasActorSpawnKey k={0};
     assert(AtlasActor_MakeSpawnKeyLayer(&k,42,x,20,species,34,layer));
     return k;
 }
@@ -16,6 +16,8 @@ static void Wait(struct AtlasRideTrust *m,const struct AtlasActorSpawnKey *near)
     for(unsigned i=0;i<ATLAS_RIDE_TRUST_COOLDOWN;i++)
         AtlasRideTrust_Tick(m,near?keys:NULL,near?1:0);
 }
+
+#include "trust_retention_matrix.inc"
 
 int main(void)
 {
@@ -87,5 +89,6 @@ int main(void)
     AtlasRideTrust_SetWorld(&m,43,34);
     assert(!AtlasRideTrust_Points(&m,&a));
     for(unsigned i=0;i<ATLAS_RIDE_TRUST_SLOTS;i++)assert(!m.entries[i].key.species);
+    RetentionMatrix();
     puts("PASS exact resident trust, separate visits, cooldown, care, refusal, layer/world identity and bounded eviction");
 }

@@ -6,7 +6,9 @@
 /* Temporary, bounded individual consent history, not party friendship or
  * capture. A greeting needs a separate calm visit as well as elapsed time;
  * passive proximity, failed transport requests and slot reuse earn nothing.
- * Keys are immutable birth identities rather than sprite/object handles. */
+ * Keys are immutable birth identities rather than sprite/object handles.
+ * Cache pressure protects earned bonds from rejected strangers, not from
+ * other genuine accepted encounters. Session-only capacity remains four. */
 enum
 {
     ATLAS_RIDE_TRUST_SLOTS = 4,
@@ -21,7 +23,17 @@ enum AtlasRideTrustResult
     ATLAS_RIDE_TRUST_SAME_VISIT,
     ATLAS_RIDE_TRUST_GREETING,
     ATLAS_RIDE_TRUST_READY,
+    /* Unknown refused offer with all four cache entries earned. No new
+     * receipt, artificial cooldown, age change or presentation. */
+    ATLAS_RIDE_TRUST_UNTRACKED_REFUSED,
 };
+
+/* Both are quiet input receipts. The first has a tracked cooldown, the
+ * second deliberately has none. Neither can authorize a new action. */
+static inline bool8 AtlasRideTrust_SilentResult(enum AtlasRideTrustResult result)
+{
+    return result==ATLAS_RIDE_TRUST_WAIT || result==ATLAS_RIDE_TRUST_UNTRACKED_REFUSED;
+}
 
 struct AtlasRideTrustEntry
 {
@@ -54,7 +66,9 @@ enum AtlasRideTrustResult AtlasRideTrust_Greet(struct AtlasRideTrust *memory,
 void AtlasRideTrust_Care(struct AtlasRideTrust *memory,const struct AtlasActorSpawnKey *key);
 /* Caller proves native identity and peace; physical fit is a separate gate. A request
  * consumes cooldown even if the subsequent physical/ownership mount refuses.
- * It never changes trust points or asserts companionship. */
+ * It never changes trust points or asserts companionship. An untracked
+ * refused request with four earned entries makes no receipt/cooldown;
+ * it cannot evict an earned bond merely to record rejection. */
 enum AtlasRideTrustResult AtlasRideTrust_Request(struct AtlasRideTrust *memory,
                                                   const struct AtlasActorSpawnKey *key,bool8 willing);
 #endif

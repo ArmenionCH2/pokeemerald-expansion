@@ -1306,7 +1306,7 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
         if(request)
         {
             consent=AtlasRideTrust_Request(&sRideTrust,&key,calm && v.hp==ATLAS_FIELD_MAX_HP);
-            if(consent==ATLAS_RIDE_TRUST_WAIT)return TRUE;
+            if(AtlasRideTrust_SilentResult(consent))return TRUE;
             // Spatial consent is separate from mounted movement: zero
             // spatial pace is intentional, the selector supplies the
             // exact known safe destination before any relocation.
@@ -1334,6 +1334,9 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
         else
         {
             consent=AtlasRideTrust_Greet(&sRideTrust,&key,approachable);
+            // Untracked refused offer: no receipt, emote, intent, quiet
+            // reset or caption. An exact tracked cooldown is equally quiet.
+            if(AtlasRideTrust_SilentResult(consent))return TRUE;
             if(consent==ATLAS_RIDE_TRUST_GREETING)
             {
                 // No freeze: permit ordinary distress/feeding/escape to
@@ -1347,13 +1350,13 @@ bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request)
                 AtlasField_Signal(i,AtlasRideTrust_Points(&sRideTrust,&key)>=ATLAS_RIDE_TRUST_REQUIRED
                     ? FOLLOWER_EMOTION_HAPPY : FOLLOWER_EMOTION_CURIOUS);
             }
-            else if(consent!=ATLAS_RIDE_TRUST_WAIT)
+            else
                 AtlasField_Signal(i,FOLLOWER_EMOTION_PENSIVE);
 
             // The native decision above remains the sole authority. Teach
             // the next choice only for this deliberate dry adjacent offer;
             // never infer consent from motion, a prior menu, or an emote.
-            if(consent!=ATLAS_RIDE_TRUST_WAIT && !diving && !water && distance==1
+            if(!diving && !water && distance==1
                 && AtlasField_Dry(p->currentCoords.x,p->currentCoords.y)
                 && AtlasField_Dry(tx,ty))
                 AtlasLocation_GreetingFeedback(consent,TRUE);

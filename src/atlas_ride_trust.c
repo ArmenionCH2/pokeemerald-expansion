@@ -16,18 +16,36 @@ static struct AtlasRideTrustEntry *Find(struct AtlasRideTrust *m,const struct At
     return NULL;
 }
 
-static struct AtlasRideTrustEntry *Touch(struct AtlasRideTrust *m,const struct AtlasActorSpawnKey *key)
+/* First empty slot; otherwise the least recently touched zero-point
+ * record. Only an actual new earning action may displace an earned bond
+ * when all slots already contain earned points. Equal ages keep prior
+ * deterministic lower-slot tie breaking; no ages change during selection. */
+static unsigned Victim(const struct AtlasRideTrust *m,bool8 mayReplaceEarned)
+{
+    unsigned oldestZero=ATLAS_RIDE_TRUST_SLOTS, oldestEarned=ATLAS_RIDE_TRUST_SLOTS;
+    for(unsigned i=0;i<ATLAS_RIDE_TRUST_SLOTS;i++)
+    {
+        const struct AtlasRideTrustEntry *e=&m->entries[i];
+        if(!e->key.species)return i;
+        unsigned *oldest=e->points?&oldestEarned:&oldestZero;
+        if(*oldest==ATLAS_RIDE_TRUST_SLOTS || e->age>m->entries[*oldest].age)
+            *oldest=i;
+    }
+    return oldestZero<ATLAS_RIDE_TRUST_SLOTS?oldestZero
+        : mayReplaceEarned?oldestEarned:ATLAS_RIDE_TRUST_SLOTS;
+}
+
+static struct AtlasRideTrustEntry *Touch(struct AtlasRideTrust *m,const struct AtlasActorSpawnKey *key,
+                                        bool8 mayReplaceEarned)
 {
     if(!Valid(m,key))return NULL;
     struct AtlasRideTrustEntry *e=Find(m,key);
     if(!e)
     {
-        unsigned victim=0;
-        for(unsigned i=0;i<ATLAS_RIDE_TRUST_SLOTS;i++)
-        {
-            if(!m->entries[i].key.species){victim=i;break;}
-            if(m->entries[i].age>m->entries[victim].age)victim=i;
-        }
+        unsigned victim=Victim(m,mayReplaceEarned);
+        // An unknown refusal must never touch even the ages of earned
+        // identities. No alias or fictional cooldown for the stranger.
+        if(victim==ATLAS_RIDE_TRUST_SLOTS)return NULL;
         e=&m->entries[victim];
         *e=(struct AtlasRideTrustEntry){.key=*key,.apart=TRUE};
     }
@@ -70,8 +88,10 @@ unsigned AtlasRideTrust_Points(const struct AtlasRideTrust *m,const struct Atlas
 enum AtlasRideTrustResult AtlasRideTrust_Greet(struct AtlasRideTrust *m,
                                                 const struct AtlasActorSpawnKey *key,bool8 calm)
 {
-    struct AtlasRideTrustEntry *e=Touch(m,key);
-    if(!e)return ATLAS_RIDE_TRUST_REFUSED;
+    // A genuinely new calm greeting necessarily earns its first point;
+    // a new rejected offer may only use free or zero-point storage.
+    struct AtlasRideTrustEntry *e=Touch(m,key,calm);
+    if(!e)return Valid(m,key)?ATLAS_RIDE_TRUST_UNTRACKED_REFUSED:ATLAS_RIDE_TRUST_REFUSED;
     if(e->cooldown)return ATLAS_RIDE_TRUST_WAIT;
     e->cooldown=ATLAS_RIDE_TRUST_COOLDOWN;
     if(!calm)return ATLAS_RIDE_TRUST_REFUSED;
@@ -83,7 +103,8 @@ enum AtlasRideTrustResult AtlasRideTrust_Greet(struct AtlasRideTrust *m,
 
 void AtlasRideTrust_Care(struct AtlasRideTrust *m,const struct AtlasActorSpawnKey *key)
 {
-    struct AtlasRideTrustEntry *e=Touch(m,key);
+    // Caller already authorized an actual successful first-aid episode.
+    struct AtlasRideTrustEntry *e=Touch(m,key,TRUE);
     if(!e)return;
     unsigned points=e->points+2;
     e->points=points>ATLAS_RIDE_TRUST_REQUIRED?ATLAS_RIDE_TRUST_REQUIRED:points;
@@ -94,8 +115,9 @@ void AtlasRideTrust_Care(struct AtlasRideTrust *m,const struct AtlasActorSpawnKe
 enum AtlasRideTrustResult AtlasRideTrust_Request(struct AtlasRideTrust *m,
                                                   const struct AtlasActorSpawnKey *key,bool8 willing)
 {
-    struct AtlasRideTrustEntry *e=Touch(m,key);
-    if(!e)return ATLAS_RIDE_TRUST_REFUSED;
+    // A never-before-seen lifekey cannot already qualify for transport.
+    struct AtlasRideTrustEntry *e=Touch(m,key,FALSE);
+    if(!e)return Valid(m,key)?ATLAS_RIDE_TRUST_UNTRACKED_REFUSED:ATLAS_RIDE_TRUST_REFUSED;
     if(e->cooldown)return ATLAS_RIDE_TRUST_WAIT;
     e->cooldown=ATLAS_RIDE_TRUST_COOLDOWN;
     return willing && e->points>=ATLAS_RIDE_TRUST_REQUIRED

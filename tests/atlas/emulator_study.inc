@@ -337,6 +337,8 @@ static void studyReplayResponse(void)
     fclose(file);assert(!"Recorded refusal was not exercised");
 }
 
+#include "emulator_trust_cache.inc"
+
 static void studyRefusalTour(void)
 {
     const char *record=getenv("ATLAS_STUDY_RESPONSE_RECORD");
@@ -473,6 +475,11 @@ static void studyGreetingTour(void)
                     uint32_t closeBirth[4]={0};
                     if(afterClose>=0)studyReadBirth(afterClose,closeBirth);
                     if(memcmp(closeBirth,actualBirth,sizeof closeBirth))continue;
+                    if(trustCacheMode())
+                    {
+                        trustCacheAction(afterClose,actualBirth,trustModeHas("request"));
+                        return;
+                    }
                     frames(1,2);frames(0,4);
                     struct StudyTrustReceipt earned=studyTrust(actualBirth);
                     if(!earned.found||!earned.cooldown)continue;
@@ -819,6 +826,7 @@ static void sightingsControlledPageTour(void)
 }
 static void studyTour(void)
 {
+    if(trustModeHas("refuse")){trustReplayRefusal();return;}
     if(getenv("ATLAS_SIGHTINGS_CONTROLLED")){sightingsControlledPageTour();return;}
     if (getenv("ATLAS_STUDY_RESPONSE_REPLAY")) { studyReplayResponse(); return; }
     if (getenv("ATLAS_STUDY_REFUSAL")) { studyRefusalTour(); return; }

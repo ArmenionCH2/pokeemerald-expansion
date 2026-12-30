@@ -11,7 +11,8 @@ int main(void)
         [ATLAS_RIDE_TRUST_SAME_VISIT]=ATLAS_GREETING_CUE_LATER,
         [ATLAS_RIDE_TRUST_GREETING]=ATLAS_GREETING_CUE_ACCEPTED,
         [ATLAS_RIDE_TRUST_READY]=ATLAS_GREETING_CUE_NONE,
-        [5]=ATLAS_GREETING_CUE_NONE, // unknown future value
+        [ATLAS_RIDE_TRUST_UNTRACKED_REFUSED]=ATLAS_GREETING_CUE_NONE,
+        [ATLAS_RIDE_TRUST_UNTRACKED_REFUSED+1]=ATLAS_GREETING_CUE_NONE, // unknown future value
     };
     unsigned count=0, shown=0;
     for(unsigned result=0;result<sizeof(expected)/sizeof(expected[0]);result++)

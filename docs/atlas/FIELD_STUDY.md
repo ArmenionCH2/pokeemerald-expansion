@@ -439,3 +439,89 @@ The optional `ATLAS_CAVE_SURVEY_BASELINE=1` observer is for the old parent
 ROM only (it explicitly expects the old generic text and no mark). Use
 only disposable launcher saves. The point is voluntary, careful local
 mapping, not a collection checklist or fog-removal cheat.
+
+## Keep earned relationships through harmless rejected offers
+
+The four temporary exact-birth-key consent records are a finite session
+cache, not a persistent friendship ledger. Previously a rejected
+unfamiliar greeting or travel request allocated and aged a cache slot
+before testing consent: four such rejected contacts could erase all four
+earned relationships. The same exact tracked individual's cooldown,
+separate visits, recency and consent decisions are unchanged. A new key
+uses the first empty slot, then the oldest zero-point receipt. Only a
+genuinely accepted new calm greeting or actual successful first aid may
+replace the least recently touched earned record when all four have
+earned points. An unfamiliar refused offer at full earned capacity
+returns a separate quiet, untracked refusal, consumes the input without
+altering any of the 88 memory bytes, and creates no artificial cooldown,
+points, new intent, quiet reset, response emote, caption, mount or spatial
+action. Ordinary wildlife reactions continue independently. A previously
+untracked declined individual can genuinely accept a later greeting
+immediately (no fictional prior cooldown is stored). Genuine new
+relationships can still replace old ones; cold Continue remains
+session-only, never a persistent bond or guaranteed transport system.
+
+**Evidence on exact d0becbe parent and this candidate.** The original
+host source reproduces losing all four earned keys from four refused
+unknown greetings. Candidate whole 88-byte identity preserved all four.
+Independent priority/recency oracle: 20,736 combinations of occupied,
+zero-point and earned slots and ages 0/1/254/255, 103,680 new-key and
+276,480 exact-key actions, all bytes match. A 128-refusal chain remains
+byte-identical; true new greet/care can replace oldest when necessary;
+exact cooldown, separate visit and world/layer/birth identity controls
+pass. Current actual care adapter full-cache host test confirmed successful
+aid earns +2 once, only oldest replaced; repeating aid no action/points.
+112 current feedback combinations, exactly three safe captions; new
+untracked refusal and existing cooldown waits produce none.
+
+Actual mGBA Gen54 seed1548080719, RTC1798508101000, ordinary input first
+established a real moving Binacle688 declined greeting, after eight
+actual accepted interactions. Replayed the same 7,509 recorded input/
+receipt prefix events to frame10394 and genuine adjacent unknown key.
+**Controlled cache-only fixture**: four logically valid distinct distant
+birth keys, points1/2/3/1, elapsed cooldown0, apart1, ages3/2/1/0; only
+existing 88 trust bytes set, no actor/HP/geometry/world/Dex changes.
+Parent ordinary A actually replaced oldest with zero-point Binacle
+receipt, cooldown86 and response popup. Candidate identical target and
+A preserved all 88 bytes, no stranger receipt, no response popup or
+transport commitment. Matching separate no-input run at frame10400
+produced byte-identical observed target brain/forager state, position,
+native emote mask, popup and whole-world fingerprint; one naturally
+updated world byte and all pin bytes unchanged. Actual native R+A on
+calm adjacent Crabrawler739 at frame3523 similarly replaced oldest
+in parent (points0 cooldown84, response emote); candidate at3529
+preserved all88 while matching no-input target and full-world
+fingerprints exactly, no mount/spatial commitment. Two naturally
+updated world bytes and all pin bytes unchanged. Dex unchanged in both
+cases. These are genuine player contacts in actual native gameplay,
+not naturally earning the four preloaded fixture relationships.
+
+Separate actual accepted Crabrawler A with the same full cache fixture
+legitimately replaced oldest only, point1 cooldown86, other three
+earned keys retained. Real immediate A repeat no additional point;
+normal Save/cold Continue21.715s restored visible terrain, position,
+seed, local discovery and Dex, cleared transient consent. Ordinary
+no-fixture native Study→A repeated the existing curious response and
+Greeted! Visit later banner, no repeated reward, ordinary movement,
+Save/cold Continue21.715s. No persistent trust claim. Three focused
+current host suites plus native asset, locking and selector contracts
+passed. Exact indexed nonaudio source audit1527 paths; verified forced
+trust/behavior/location translation units only; EWRAM261292,
+IWRAM28848 unchanged, logical ROM15915164 (+88). Only four trust
+function sizes changed; the actual same-size RideInteract ARM
+instructions now recognize both quiet results before action/presentation.
+
+Reproduction on private disposable saves: --case ride_trust,
+--case greeting_feedback, --case first_aid. On exact original d0becbe
+ROM run ATLAS_STUDY_PROOF=1 ATLAS_STUDY_REFUSAL=1
+ATLAS_STUDY_RESPONSE_RECORD=<private trace> with --tour wildlife
+--wildlife-rtc 1798508101000 to obtain the actual ordinary receipt
+prefix. Parent and candidate then use the current explicit test
+observer with ATLAS_TRUST_TRACE=<trace> and ATLAS_TRUST_CACHE=parent-refuse,
+control-refuse or candidate-refuse respectively. Similarly
+ATLAS_TRUST_CACHE=parent-request, control-request or candidate-request
+with ATLAS_STUDY_GREETING=1; candidate-accept exercises legitimate
+new earning and Save/Continue. All use ATLAS_STUDY_PROOF=1. Compare
+TRUST_SCENE_BEFORE/AFTER and TRUST_WORLD fingerprints from matched
+control/candidate. Parent baseline expects real pre-fix eviction;
+candidate expects protection. No physical hardware claim.

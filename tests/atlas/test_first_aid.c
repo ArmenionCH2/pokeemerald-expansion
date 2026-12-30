@@ -57,6 +57,23 @@ int main(void)
     Ready(6,0,0,0);waterColumn=11;
     // Existing surface care action is unchanged; dry-only caption is silent.
     assert(AtlasDuel_Intervene(11,10)&&careFeedbackCalls==1&&!dryCareFeedbackCalls);
+    Ready(6,0,0,0);
+    struct AtlasActorSpawnKey bonds[ATLAS_RIDE_TRUST_SLOTS]={0};
+    key=&roster.slots[0].key;
+    for(unsigned i=0;i<ATLAS_RIDE_TRUST_SLOTS;i++)
+    {
+        assert(AtlasActor_MakeSpawnKey(&bonds[i],gAtlasWorldSeed,100+i,10,SPECIES_ZIGZAGOON,34));
+        assert(AtlasRideTrust_Greet(&sRideTrust,&bonds[i],TRUE)==ATLAS_RIDE_TRUST_GREETING);
+    }
+    assert(!AtlasRideTrust_Points(&sRideTrust,key));
+    assert(AtlasBehavior_CareReady(0,1)&&AtlasDuel_Intervene(11,10));
+    assert(AtlasRideTrust_Points(&sRideTrust,key)==2);
+    assert(!AtlasRideTrust_Points(&sRideTrust,&bonds[0]));
+    for(unsigned i=1;i<ATLAS_RIDE_TRUST_SLOTS;i++)assert(AtlasRideTrust_Points(&sRideTrust,&bonds[i])==1);
+    struct AtlasRideTrust saved;memcpy(&saved,&sRideTrust,sizeof saved);
+    assert(!AtlasDuel_Intervene(11,10));
+    assert(!memcmp(&saved,&sRideTrust,sizeof saved)&&careFeedbackCalls==1);
+    puts("PASS actual first-aid full earned-cache: only genuine new care displaced oldest; +2 once, repeated no-op");
     printf("PASS %u native adapter HP/withdrawal/pending-flight/motion cases; exact care, gray, trust and one episode\n",cases);
     puts("PASS calm first aid after actual retreat/intent clear, other face intent allowed, stale/layer refusal and unchanged surface contact with dry-only caption");
 }

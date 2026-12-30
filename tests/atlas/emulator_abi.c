@@ -12,6 +12,7 @@
 #include "atlas_map_nav.h"
 #include "atlas_field_internal.h"
 #include "atlas_orchard.h"
+#include "atlas_ride_trust.h"
 
 #define OFFSET(type, field, expected) \
     _Static_assert(__builtin_offsetof(struct type, field) == expected, #type "." #field " ABI drift")
@@ -163,3 +164,15 @@ OFFSET(AtlasWaterFoodSite, remaining, 8);
 OFFSET(AtlasWaterFoodSite, layer, 10);
 SIZE(AtlasWaterFood, 104);
 _Static_assert(ATLAS_CUE_AQUATIC==3 && ATLAS_CUE_SURFACE_AQUATIC==5, "native meal cue ABI");
+
+/* Controlled trust-cache fixture uses only these actual linked layouts. */
+SIZE(AtlasRideTrustEntry,20);
+OFFSET(AtlasRideTrustEntry,key,0);
+OFFSET(AtlasRideTrustEntry,points,16);
+OFFSET(AtlasRideTrustEntry,cooldown,17);
+OFFSET(AtlasRideTrustEntry,apart,18);
+OFFSET(AtlasRideTrustEntry,age,19);
+SIZE(AtlasRideTrust,88);
+OFFSET(AtlasRideTrust,entries,0);
+OFFSET(AtlasRideTrust,seed,80);
+OFFSET(AtlasRideTrust,version,84);
