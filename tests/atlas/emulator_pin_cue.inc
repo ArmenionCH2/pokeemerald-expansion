@@ -31,6 +31,81 @@ static void cueWait(unsigned kind)
     frames(0,28); // native popup is now completely visible
     assert(pinCueKind()==kind);
 }
+// Ordinary held D-pad input until the engine first names the destination;
+// release and settle the committed step, never inject the world position.
+static void rememberWalkX(s32 goal,s32 y)
+{
+    s32 x,actualY;
+    for(unsigned i=0;i<300;i++){
+        nativeWorldPosition(&x,&actualY,FALSE);
+        assert(actualY==y && abs(goal-x)<=10);
+        if(x==goal)break;
+        frames(goal>x?16:32,1);
+    }
+    frames(0,50);settle();
+    nativeWorldPosition(&x,&actualY,FALSE);
+    assert(x==goal && actualY==y);
+}
+static void rememberPinSurfaceTour(s32 startX,s32 y)
+{
+    struct AtlasSaveState remembered,after;
+    struct MapGuideReceipt guide;
+    const s32 observationX=startX+2,originalX=startX+5;
+    // Stop at a genuinely occupied second vantage before the original
+    // arrival, as a player observing wildlife would do.
+    rememberWalkX(observationX,y);
+    mapOpen(ATLAS_DISCOVERY_SURFACE);mapZoom(0);mapRecenter();
+    mapReadGuide(&guide);
+    assert(guide.tracker.valid && guide.tracker.slot==0 && guide.tracker.target.x==originalX);
+    mapRememberExpected(1,observationX,y,1,"build/atlas-emulator/remember-menu.ppm","build/atlas-emulator/remember-surface.ppm");
+    mapPinNoMutation(ATLAS_MAP_PIN_REMEMBER,"Already pinned");
+    mapPinNoMutation(ATLAS_MAP_PIN_CANCEL,NULL);
+    mapPinBackCancel();
+    puts("PASS exact duplicate and both cancel paths keep the active field cue identity");
+    // At this non-exact wide cursor the two nearby surface pins occupy
+    // the same projected cell; neither can be chosen by guesswork.
+    press(32);mapWait();mapZoom(2);
+    mapPinNoMutation(ATLAS_MAP_PIN_REMEMBER,"Zoom in to choose pin");
+    mapPinNoMutation(ATLAS_MAP_PIN_GUIDE,"Zoom in to choose pin");
+    puts("PASS projected ambiguity refuses Remember and Guide without state or cue change");
+    mapZoom(0);mapRecenter();
+    press(4);mapWait();
+    assert(core->busRead8(core,symbol("sDiscoveryLayer"))==ATLAS_DISCOVERY_UNDERWATER);
+    // Same coordinate in a different map layer is a separate location.
+    mapRememberExpected(2,observationX,y,2,NULL,NULL);
+    press(16);mapWait();
+    mapRememberExpected(3,observationX+1,y,2,NULL,NULL);
+    press(16);mapWait();
+    mapPinNoMutation(ATLAS_MAP_PIN_REMEMBER,"Pin slots full (4)");
+    mapPinNoMutation(ATLAS_MAP_PIN_GUIDE,"Pin slots full (4)");
+    press(32);mapWait();
+    mapPinNoMutation(ATLAS_MAP_PIN_REMEMBER,"Already pinned");
+    puts("PASS full four-pin table refuses a new slot, but accepts a duplicate without eviction");
+    mapRecenter();mapSnapshot(&remembered);
+    assert(remembered.journal[ATLAS_DESTINATION_OFFSET]==1);
+    mapClose();
+    assert(pinCueKind()==0); // no synthetic arrival or renewed snapshot
+    frames(4,2);frames(0,28);cueWait(3);
+    pinCueText("Pin E 3 tiles","build/atlas-emulator/remember-resumed-guide.ppm");
+    rememberWalkX(originalX,y);cueWait(4);
+    pinCueText("Pin reached!","build/atlas-emulator/remember-original-arrival.ppm");
+    featureColdContinue(0);mapSnapshot(&after);
+    assert(!memcmp(remembered.journal+ATLAS_PIN_OFFSET,after.journal+ATLAS_PIN_OFFSET,
+        ATLAS_JOURNAL_BYTES-ATLAS_PIN_OFFSET));
+    // Later, deliberately route to the remembered location, without any
+    // claim that its previous wildlife is still present.
+    mapOpen(ATLAS_DISCOVERY_SURFACE);mapRecenter();
+    for(unsigned i=0;i<3;i++){press(32);mapWait();}
+    mapPinMenu(ATLAS_MAP_PIN_GUIDE);mapSnapshot(&after);
+    assert(after.journal[ATLAS_DESTINATION_OFFSET]==2);
+    assert(!memcmp(remembered.journal+ATLAS_PIN_OFFSET,after.journal+ATLAS_PIN_OFFSET,
+        ATLAS_MAP_PIN_COUNT*ATLAS_PIN_BYTES));
+    mapClose();cueWait(3);
+    pinCueText("Pin W 3 tiles","build/atlas-emulator/remember-revisit-guide.ppm");
+    rememberWalkX(observationX,y);cueWait(4);
+    pinCueText("Pin reached!","build/atlas-emulator/remember-revisit-arrival.ppm");
+    puts("PASS kept original arrival, four actual pins and active destination through cold Continue; explicitly guided back to the exact remembered vantage");
+}
 static void fieldPinCueTour(void)
 {
     const char *mode=getenv("ATLAS_PIN_CUE");
@@ -45,7 +120,7 @@ static void fieldPinCueTour(void)
     unsigned distance=layers?0:5;
     assert(core->busRead32(core,symbol("sAtlasMapCursorX"))==(u32)(x+distance)%ATLAS_WORLD_WIDTH);
     if(!layers)assert(!mapExactSurfaceAt(&before,(x+distance)%ATLAS_WORLD_WIDTH,y));
-    mapPinMenu(0);mapSnapshot(&selected);
+    mapPinMenu(ATLAS_MAP_PIN_GUIDE);mapSnapshot(&selected);
     assert(selected.journal[ATLAS_DESTINATION_OFFSET]==1);
     assert(!memcmp(before.journal,selected.journal,ATLAS_PIN_OFFSET));
     shot("build/atlas-emulator/pin-cue-map.ppm");
@@ -54,6 +129,14 @@ static void fieldPinCueTour(void)
     {
         cueWait(4);pinCueText("Pin reached!","build/atlas-emulator/pin-cue-surface-arrival.ppm");
         frames(1,4);frames(0,35);assert(core->busRead16(core,symbol("sBreath"))>500);
+        if(getenv("ATLAS_PIN_REMEMBER"))
+        {
+            s32 ux,uy;nativeWorldPosition(&ux,&uy,FALSE);
+            mapOpen(ATLAS_DISCOVERY_UNDERWATER);mapRecenter();
+            mapRememberExpected(1,ux,uy,2,NULL,"build/atlas-emulator/remember-real-underwater.ppm");
+            mapSnapshot(&selected);assert(selected.journal[ATLAS_DESTINATION_OFFSET]==1);
+            mapClose();
+        }
         frames(4,2);frames(0,32);
         cueWait(3);pinCueText("Pin: change layer","build/atlas-emulator/pin-cue-other-layer.ppm");
         frames(3,4);frames(0,30);assert(!core->busRead16(core,symbol("sBreath")));
@@ -68,6 +151,7 @@ static void fieldPinCueTour(void)
         return;
     }
     cueWait(3);pinCueText("Pin E 5 tiles","build/atlas-emulator/pin-cue-east.ppm");
+    if(getenv("ATLAS_PIN_REMEMBER")){rememberPinSurfaceTour(x,y);return;}
     // Hold the original ordinary west/east inputs, not a scripted teleport.
     // Record the visible cue kind on every frame to prove passage across
     // the pin emits arrival before the player overshoots it.
@@ -99,7 +183,7 @@ static void fieldPinCueTour(void)
     press(2);settle();frames(0,30);
     mapOpen(ATLAS_DISCOVERY_SURFACE);mapSnapshot(&after);
     assert(!memcmp(selected.journal+ATLAS_PIN_OFFSET,after.journal+ATLAS_PIN_OFFSET,ATLAS_JOURNAL_BYTES-ATLAS_PIN_OFFSET));
-    mapPinMenu(2);mapSnapshot(&after);
+    mapPinMenu(ATLAS_MAP_PIN_CLEAR);mapSnapshot(&after);
     assert(!after.journal[ATLAS_DESTINATION_OFFSET] && readJournal16(after.journal+ATLAS_PIN_OFFSET+8)==1);
     mapClose();frames(0,200);assert(pinCueKind()==0);
     // Clearing selection restores the ordinary no-registered-item SELECT

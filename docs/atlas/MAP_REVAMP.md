@@ -33,6 +33,16 @@ No teleportation or route generation through unseen terrain.
   Moving dismisses a distance snapshot so an outdated number never follows
   the trainer. Arrival is an event, not a constantly refreshed HUD.
   Clearing the destination disables guidance but keeps its saved marker.
+- Choosing **Remember pin only** records the cursor location without
+  replacing the selected guide. Use it at a noteworthy viewpoint, cave
+  tile, underwater location or place to revisit, not to track a roaming
+  individual. **START** centers on the trainer's current place/layer. The
+  existing **Set / guide pin** can later deliberately select that marker.
+  There are still four shared slots, no species labels or automatic
+  markers; repeated locations reuse their existing pin, and a full
+  table cannot evict a marker. At a broad zoom, multiple projected
+  matches require zooming in. Both forms of Cancel preserve the
+  selected destination and its transient field cue.
 
 ## Engineering constraints
 
@@ -303,3 +313,62 @@ physical hardware performance, human route-finding ability, or proof
 that every geographic destination is reachable. Cave/longitude/layer
 selection and registered-item/mount admission have additional host
 coverage; this batch did not equip a real registered item or sky carrier.
+
+
+### Remember a place without replacing the current guide
+
+An ordinary observation route on 42c5d90 (fresh world 2019744997)
+established the usability gap: a Pikipek sighting at (26720581,-18)
+could be marked only by replacing the existing guide to (26720589,-18).
+The original pin was retained but manually recovering its selection
+required panning back eight tiles. This is location memory, not a
+prediction that the same Pokémon will be there again.
+
+The new **Remember pin only** action reuses the existing 10-byte v3
+pin slots and cursor projection/normalization logic. It does not call
+the selection or transient field-cue reset operation. Existing guide
+selection, removal and clearing remain explicit. The old A-confirmed
+Cancel branch could reset transient cue identity even though it did not
+change the saved pin table; both A-confirmed Cancel and B now do neither.
+There is no new save version, persistent field or discovery write.
+
+Actual native replay on fresh Gen54 world 2811747619 with the existing
+ordinary east path: select five east, walk two east, Remember the
+current occupied tile. The exact new slot's ten bytes changed, not the
+other 1,446 save bytes or the 44-byte transient cue tracker and its
+request/popup flags. The same-coordinate underwater marker is distinct.
+A projected ambiguity refuses either action, duplicates (including at
+capacity) preserve all bytes, four full slots refuse a new point,
+and both forms of Cancel preserve the cue. The original active guide
+still reads E3, guides to actual arrival, and all four pin records plus
+selection survive normal Save/cold Continue. Deliberately selecting
+the remembered surface pin later gives W3 and actual return to the
+same occupied vantage, without claiming its former residents are
+present. The footer and field captions were visually inspected.
+
+    ATLAS_PIN_CUE=surface ATLAS_PIN_REMEMBER=1 python3 dev_scripts/test_atlas_emulator.py --tour map-revamp
+
+The independent real dive route on world 1571784640 remembers the
+occupied underwater point while keeping the original surface
+destination. It continues to say change layer, then actual surface
+arrival, and preserves both pins and selection through wet Save and
+cold Continue:
+
+    ATLAS_PIN_CUE=layers ATLAS_PIN_REMEMBER=1 python3 dev_scripts/test_atlas_emulator.py --tour map-revamp
+
+The cave compatibility route verifies the actual cave entrance
+anchor/local tile with no selected destination, including deliberate
+later Guide/Remove, cave map and deep-tile discovery. The dedicated
+cave persistence mode retains the detached entrance marker across
+ordinary traversal, Save and cold Continue (the route first reaches
+the cave with the existing developer GEO-assisted test setup):
+
+    ATLAS_PIN_REMEMBER_CAVE=1 python3 dev_scripts/test_atlas_emulator.py --tour caves
+
+The host map_nav suite independently verifies detached same-coordinate
+surface/underwater and cave records with an existing active guide,
+fixed capacity and identical cue identity after each added/duplicate/
+refused marker. The existing state, place, discovery, old field
+pin route and ordinary map presentation regressions remain separate
+gates. These tests prove native emulator behavior, not physical GBA
+hardware testing or automated species tracking.

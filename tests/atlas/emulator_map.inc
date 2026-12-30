@@ -1,3 +1,5 @@
+#include "../../include/atlas_map_pin_menu.h"
+#include "../../include/atlas_map_nav.h"
 /* Key-driven map tests on the linked production ROM. No state injection.
  * Discovery data is snapshotted through the native SaveBlock3 pointer; UI
  * checks use palette colors sampled from the actual rendered framebuffer. */
@@ -471,6 +473,92 @@ static void mapZoom(unsigned target)
     assert(core->busRead8(core,zoom)==target);
 }
 static void mapPinMenu(unsigned action);
+static void mapPinChoose(unsigned action);
+
+struct MapGuideReceipt
+{
+    struct AtlasMapCueTracker tracker;
+    u8 requested,popup;
+};
+static void mapReadGuide(struct MapGuideReceipt *receipt)
+{
+    memset(receipt,0,sizeof(*receipt));
+    bytes(symbol("sGuideTracker"),&receipt->tracker,sizeof(receipt->tracker));
+    receipt->requested=core->busRead8(core,symbol("sGuideRequested"));
+    receipt->popup=core->busRead8(core,symbol("sGuidePopup"));
+}
+static void mapGuideUnchanged(const struct MapGuideReceipt *before)
+{
+    struct MapGuideReceipt after;
+    mapReadGuide(&after);
+    assert(!memcmp(before,&after,sizeof after));
+}
+static void mapDecode(uint32_t address,char *text,unsigned capacity)
+{
+    studyDecode(address,text,capacity);
+    for(unsigned i=0;text[i];i++){
+        unsigned c=core->busRead8(core,address+i);
+        if(c==0x5c)text[i]='(';
+        if(c==0x5d)text[i]=')';
+        if(c==0xba)text[i]='/';
+    }
+}
+static void mapActionMessage(const char *expected)
+{
+    uint32_t message=core->busRead32(core,symbol("sActionMsg"));
+    if(!expected){assert(!message);return;}
+    char actual[80];
+    assert(message);mapDecode(message,actual,sizeof actual);
+    assert(!strcmp(actual,expected));
+}
+static unsigned mapFirstFree(const struct AtlasSaveState *state)
+{
+    for(unsigned i=0;i<ATLAS_MAP_PIN_COUNT;i++)
+        if(!readJournal16(state->journal+ATLAS_PIN_OFFSET+i*ATLAS_PIN_BYTES+8))return i;
+    return ATLAS_MAP_PIN_COUNT;
+}
+// Only the ten bytes of the explicitly remembered free slot may differ.
+// The selected destination and exact transient guide receipt are untouched.
+static void mapRememberExpected(unsigned slot,s32 x,s32 y,unsigned meta,const char *menuShot,const char *receiptShot)
+{
+    struct AtlasSaveState before,after,expected;
+    struct MapGuideReceipt guide;
+    mapSnapshot(&before);mapReadGuide(&guide);
+    assert(slot<ATLAS_MAP_PIN_COUNT && mapFirstFree(&before)==slot);
+    mapPinChoose(ATLAS_MAP_PIN_REMEMBER);
+    if(menuShot)shot(menuShot);
+    press(1);mapWait();
+    assert(!core->busRead8(core,symbol("sPinPanel")));
+    mapActionMessage("Pin remembered - guide unchanged");
+    mapSnapshot(&after);
+    const u8 *pin=after.journal+ATLAS_PIN_OFFSET+slot*ATLAS_PIN_BYTES;
+    assert((s32)readJournal32(pin)==x && (s32)readJournal32(pin+4)==y && readJournal16(pin+8)==meta);
+    expected=before;
+    memcpy(expected.journal+ATLAS_PIN_OFFSET+slot*ATLAS_PIN_BYTES,pin,ATLAS_PIN_BYTES);
+    assert(!memcmp(&expected,&after,sizeof after));
+    mapGuideUnchanged(&guide);
+    if(receiptShot)shot(receiptShot);
+    printf("PASS native Remember slot %u at (%d,%d) meta=%04x, destination byte %u, exact guide and all other save bytes unchanged\n",
+        slot,x,y,meta,after.journal[ATLAS_DESTINATION_OFFSET]);
+}
+static void mapPinNoMutation(unsigned action,const char *message)
+{
+    struct AtlasSaveState before,after;struct MapGuideReceipt guide;
+    mapSnapshot(&before);mapReadGuide(&guide);
+    mapPinMenu(action);mapSnapshot(&after);
+    assert(!memcmp(&before,&after,sizeof before));mapGuideUnchanged(&guide);
+    mapActionMessage(message);
+}
+static void mapPinBackCancel(void)
+{
+    struct AtlasSaveState before,after;struct MapGuideReceipt guide;
+    mapSnapshot(&before);mapReadGuide(&guide);
+    mapPinChoose(ATLAS_MAP_PIN_REMEMBER);press(2);mapWait();
+    assert(!core->busRead8(core,symbol("sPinPanel")));mapActionMessage(NULL);
+    mapSnapshot(&after);assert(!memcmp(&before,&after,sizeof before));mapGuideUnchanged(&guide);
+}
+static u8 caveRememberPin[ATLAS_PIN_BYTES]; // host observation only
+static bool8 caveRememberObserved;
 static void caveMapCheck(const char *path)
 {
     struct AtlasSaveState before,after;
@@ -488,13 +576,35 @@ static void caveMapCheck(const char *path)
     unsigned lx=core->busRead16(core,save),ly=core->busRead16(core,save+2);
     assert(lx<20 && ly<20);
     assert(core->busRead32(core,symbol("sAtlasMapCursorX"))==lx && core->busRead32(core,symbol("sAtlasMapCursorY"))==ly);
-    mapPinMenu(0);mapSnapshot(&after);
+    // Remember the actual cave cursor independently before routing to it.
+    // This proves the stored anchor and local tile and that no active guide
+    // is silently created simply by recording the landmark.
+    bool8 keep=getenv("ATLAS_PIN_REMEMBER_CAVE")!=NULL;
+    if(keep && caveRememberObserved)
+    {
+        assert(!after.journal[ATLAS_DESTINATION_OFFSET]);
+        assert(!memcmp(caveRememberPin,after.journal+ATLAS_PIN_OFFSET,ATLAS_PIN_BYTES));
+        if(strstr(path,"continue"))
+            puts("PASS previously remembered cave entrance pin, exact anchor/local tile and no selected destination survived cold Continue");
+    }
+    unsigned freeSlot=mapFirstFree(&after);
+    mapRememberExpected(freeSlot,cx,cy,3|((lx+ly*20)<<2),NULL,NULL);
+    if(keep && !caveRememberObserved)
+    {
+        assert(freeSlot==0 && !after.journal[ATLAS_DESTINATION_OFFSET] && strstr(path,"entry"));
+        mapSnapshot(&after);
+        memcpy(caveRememberPin,after.journal+ATLAS_PIN_OFFSET,ATLAS_PIN_BYTES);
+        caveRememberObserved=TRUE;
+        mapClose();
+        return; // retain this detached cave marker across walk and saving
+    }
+    mapPinMenu(ATLAS_MAP_PIN_GUIDE);mapSnapshot(&after);
     unsigned selected=after.journal[ATLAS_DESTINATION_OFFSET];
     assert(selected>=1 && selected<=ATLAS_MAP_PIN_COUNT);
     const u8 *p=after.journal+ATLAS_PIN_OFFSET+(selected-1)*ATLAS_PIN_BYTES;
     assert(readJournal32(p)==cx && readJournal32(p+4)==cy && readJournal16(p+8)==(3|((lx+ly*20)<<2)));
     assert(!memcmp(before.journal,after.journal,ATLAS_PIN_OFFSET));
-    mapPinMenu(1);mapSnapshot(&after);mapCheckDiscovery(&before,&after);
+    mapPinMenu(ATLAS_MAP_PIN_REMOVE);mapSnapshot(&after);mapCheckDiscovery(&before,&after);
     mapClose();
     puts("PASS cave player map opens on cave layer, shows visited terrain and unseen fog without changing journal");
 }
@@ -518,13 +628,26 @@ static void mapCaveArchiveCheck(void)
     mapClose();
     puts("PASS surface player opens known cave from separate archive without revealing any terrain");
 }
-static void mapPinMenu(unsigned action)
+static void mapPinChoose(unsigned action)
 {
     press(1);
     assert(core->busRead8(core,symbol("sPinPanel")));
-    for(unsigned i=0;core->busRead8(core,symbol("sPinAction"))!=action && i<4;i++)press(128);
+    for(unsigned i=0;core->busRead8(core,symbol("sPinAction"))!=action && i<ATLAS_MAP_PIN_ACTION_COUNT;i++)press(128);
     assert(core->busRead8(core,symbol("sPinAction"))==action);
-    press(1);mapWait();
+    uint32_t text=core->busRead32(core,symbol("sPinActions")+action*4);
+    static const char *const expected[]={
+        [ATLAS_MAP_PIN_GUIDE]="Set / guide pin",
+        [ATLAS_MAP_PIN_REMEMBER]="Remember pin only",
+        [ATLAS_MAP_PIN_REMOVE]="Remove pin",
+        [ATLAS_MAP_PIN_CLEAR]="Clear destination",
+        [ATLAS_MAP_PIN_CANCEL]="Cancel"
+    };
+    char actual[40];mapDecode(text,actual,sizeof actual);
+    assert(!strcmp(actual,expected[action]));
+}
+static void mapPinMenu(unsigned action)
+{
+    mapPinChoose(action);press(1);mapWait();
     assert(!core->busRead8(core,symbol("sPinPanel")));
 }
 static unsigned mapExactSurfaceAt(const struct AtlasSaveState *state,s32 x,s32 y);
@@ -588,14 +711,14 @@ static void mapRevampTour(uint32_t savePointer)
     assert(mapExactColors()==0 && mapColorCount(0)>0);
     shot("build/atlas-emulator/map-unknown-region.ppm");
     mapSnapshot(&view);assert(!memcmp(&initial,&view,sizeof(initial)));
-    mapPinMenu(0);mapSnapshot(&view);
+    mapPinMenu(ATLAS_MAP_PIN_GUIDE);mapSnapshot(&view);
     assert(view.journal[ATLAS_DESTINATION_OFFSET]==1);
     const u8 *remotePin=view.journal+ATLAS_PIN_OFFSET;
     assert(readJournal32(remotePin)==(u32)(playerX+96)%ATLAS_WORLD_WIDTH && (s32)readJournal32(remotePin+4)==playerY);
     assert(!memcmp(initial.journal,view.journal,ATLAS_PIN_OFFSET));
     assert(!mapExactColors()); // pinning an unknown region does not reveal it
     shot("build/atlas-emulator/map-pin-in-fog.ppm");
-    mapPinMenu(1);
+    mapPinMenu(ATLAS_MAP_PIN_REMOVE);
     mapSnapshot(&view);assert(!memcmp(&initial,&view,sizeof(initial)));
     mapRecenter();
     for(unsigned z=1;z<=7;z++)
@@ -611,21 +734,21 @@ static void mapRevampTour(uint32_t savePointer)
     // Set, clear selection, reselect and remove a pin using only UI actions.
     press(16);mapWait();
     uint32_t pinX=(playerX+1)%ATLAS_WORLD_WIDTH,pinY=(u32)playerY;
-    mapPinMenu(0);
+    mapPinMenu(ATLAS_MAP_PIN_GUIDE);
     mapSnapshot(&view);
     assert(view.journal[ATLAS_DESTINATION_OFFSET]==1);
     const u8 *p=view.journal+ATLAS_PIN_OFFSET;
     assert(readJournal32(p)==pinX && readJournal32(p+4)==pinY && readJournal16(p+8)==1);
     assert(!memcmp(initial.journal,view.journal,ATLAS_PIN_OFFSET));
-    mapPinMenu(2);
+    mapPinMenu(ATLAS_MAP_PIN_CLEAR);
     mapSnapshot(&view);
     assert(!view.journal[ATLAS_DESTINATION_OFFSET]);
     assert(readJournal16(view.journal+ATLAS_PIN_OFFSET+8)==1);
-    mapPinMenu(0);mapPinMenu(1);
+    mapPinMenu(ATLAS_MAP_PIN_GUIDE);mapPinMenu(ATLAS_MAP_PIN_REMOVE);
     mapSnapshot(&view);
     assert(!view.journal[ATLAS_DESTINATION_OFFSET]);
     assert(!readJournal16(view.journal+ATLAS_PIN_OFFSET+8));
-    mapPinMenu(0);mapRecenter();
+    mapPinMenu(ATLAS_MAP_PIN_GUIDE);mapRecenter();
     mapSnapshot(&view);assert(view.journal[ATLAS_DESTINATION_OFFSET]==1);
     unsigned char selected[ATLAS_MAP_PIN_COUNT*ATLAS_PIN_BYTES+1];
     memcpy(selected,view.journal+ATLAS_PIN_OFFSET,sizeof(selected));

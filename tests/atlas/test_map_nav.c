@@ -78,6 +78,50 @@ static void Pins(void)
     assert(AtlasState_Valid(&loaded, 47));
 }
 
+static void Remember(void)
+{
+    struct AtlasSaveState state,before,expected;
+    struct AtlasMapCueTracker trace={0},prior;
+    struct AtlasMapGuide guide;
+    struct AtlasMapPin current=World(ATLAS_DISCOVERY_SURFACE,10,10);
+    struct AtlasMapPin destination=World(ATLAS_DISCOVERY_SURFACE,15,10);
+    struct AtlasMapPin others[]={
+        { .x=10,.y=10,.layer=ATLAS_DISCOVERY_SURFACE },
+        { .x=10,.y=10,.layer=ATLAS_DISCOVERY_UNDERWATER },
+        { .x=1,.y=2,.caveX=10,.caveY=10,.layer=ATLAS_DISCOVERY_CAVE }
+    };
+    AtlasState_Init(&state,112);
+    assert(AtlasMapNav_Add(&state,&destination)==0);
+    assert(AtlasMapNav_Selected(&state)==ATLAS_PIN_NONE);
+    assert(AtlasMapNav_UpdateCue(&state,&current,FALSE,&trace,&guide)==ATLAS_MAP_CUE_NONE);
+    assert(AtlasMapNav_Select(&state,0));
+    assert(AtlasMapNav_UpdateCue(&state,&current,FALSE,&trace,&guide)==ATLAS_MAP_CUE_SNAPSHOT);
+    assert(guide.distance==5 && guide.bearing==ATLAS_MAP_BEARING_E);
+    prior=trace;
+    for(u8 i=0;i<3;i++)
+    {
+        before=state;
+        assert(AtlasMapNav_Add(&state,&others[i])==i+1);
+        expected=before;
+        assert(AtlasState_SetPin(&expected,i+1,&others[i]));
+        assert(!memcmp(&expected,&state,sizeof state));
+        assert(AtlasMapNav_Selected(&state)==0);
+        assert(AtlasMapNav_UpdateCue(&state,&current,FALSE,&trace,&guide)==ATLAS_MAP_CUE_NONE);
+        assert(!memcmp(&prior,&trace,sizeof trace));
+        before=state;
+        assert(AtlasMapNav_Add(&state,&others[i])==i+1);
+        assert(!memcmp(&before,&state,sizeof state));
+    }
+    before=state;
+    struct AtlasMapPin fifth=World(ATLAS_DISCOVERY_SURFACE,20,10);
+    assert(AtlasMapNav_Add(&state,&fifth)==-1);
+    assert(AtlasMapNav_Add(&state,&others[0])==1);
+    assert(!memcmp(&before,&state,sizeof state));
+    assert(AtlasMapNav_UpdateCue(&state,&current,FALSE,&trace,&guide)==ATLAS_MAP_CUE_NONE);
+    assert(!memcmp(&prior,&trace,sizeof trace));
+    puts("Remember: each layer is separate, exact free-slot writes, existing guide/cue and duplicate/full state preserved");
+}
+
 static void Invalid(void)
 {
     struct AtlasSaveState state, before;
@@ -260,6 +304,7 @@ static void FieldCue(void)
 int main(void)
 {
     Pins();
+    Remember();
     Invalid();
     Guides();
     Geometry();

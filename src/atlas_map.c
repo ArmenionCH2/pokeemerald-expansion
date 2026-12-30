@@ -5,6 +5,7 @@
 #include "atlas_plan.h"
 #include "atlas_state.h"
 #include "atlas_map_nav.h"
+#include "atlas_map_pin_menu.h"
 #include "atlas_cave.h"
 #include "atlas_swim.h"
 #include "atlas_tile_rules.h"
@@ -48,7 +49,16 @@ static const u8 sPinAmbiguous[] = _("Zoom in to choose pin");
 static const u8 sPinRemoved[] = _("Pin removed");
 static const u8 sGuideCleared[] = _("Destination cleared");
 static const u8 sNoPin[] = _("No pin under cursor");
-static const u8 *const sPinActions[] = {COMPOUND_STRING("Set / guide pin"),COMPOUND_STRING("Remove pin"),COMPOUND_STRING("Clear destination"),COMPOUND_STRING("Cancel")};
+static const u8 sPinRemembered[] = _("Pin remembered - guide unchanged");
+static const u8 sPinAlready[] = _("Already pinned");
+static const u8 *const sPinActions[] = {
+    [ATLAS_MAP_PIN_GUIDE] = COMPOUND_STRING("Set / guide pin"),
+    [ATLAS_MAP_PIN_REMEMBER] = COMPOUND_STRING("Remember pin only"),
+    [ATLAS_MAP_PIN_REMOVE] = COMPOUND_STRING("Remove pin"),
+    [ATLAS_MAP_PIN_CLEAR] = COMPOUND_STRING("Clear destination"),
+    [ATLAS_MAP_PIN_CANCEL] = COMPOUND_STRING("Cancel")
+};
+_Static_assert(ARRAY_COUNT(sPinActions) == ATLAS_MAP_PIN_ACTION_COUNT, "Pin menu action count");
 static const u8 *const sBearingNames[] = {COMPOUND_STRING("N"),COMPOUND_STRING("NE"),COMPOUND_STRING("E"),COMPOUND_STRING("SE"),COMPOUND_STRING("S"),COMPOUND_STRING("SW"),COMPOUND_STRING("W"),COMPOUND_STRING("NW"),COMPOUND_STRING("Here"),COMPOUND_STRING("-")};
 static const u8 *const sAtlasMapLayers[] = {COMPOUND_STRING("ATLAS - TERRAIN"),COMPOUND_STRING("ATLAS - ELEVATION"),COMPOUND_STRING("ATLAS - TEMPERATURE"),COMPOUND_STRING("ATLAS - HUMIDITY"),COMPOUND_STRING("ATLAS - SOIL MOISTURE"),COMPOUND_STRING("ATLAS - DRAINAGE BASINS"),COMPOUND_STRING("ATLAS - WEATHER FRONTS"),COMPOUND_STRING("ATLAS - REGIONAL RELIEF"),COMPOUND_STRING("ATLAS - LOCAL RELIEF")};
 static const u8 sHelp[] = _("L/R zoom A pin SEL layer START home");
@@ -825,25 +835,40 @@ static bool8 HandlePinPanel(void)
     else if (JOY_NEW(A_BUTTON))
     {
         struct AtlasSaveState *state=&gSaveBlock3Ptr->atlas;
-        s8 slot=CursorPin();
-        if (slot==-2 && sPinAction<2)sActionMsg=sPinAmbiguous;
-        else if (sPinAction==0)
+        bool8 guideChanged=FALSE;
+        s8 slot=sPinAction<=ATLAS_MAP_PIN_REMOVE?CursorPin():-1;
+        if (slot==-2)sActionMsg=sPinAmbiguous;
+        else if (sPinAction==ATLAS_MAP_PIN_GUIDE || sPinAction==ATLAS_MAP_PIN_REMEMBER)
         {
-            if (slot<0)
+            bool8 existing=slot>=0;
+            if (!existing)
             {
                 struct AtlasMapPin point;
                 CursorPoint(&point);slot=AtlasMapNav_Add(state,&point);
             }
-            sActionMsg=slot>=0 && AtlasMapNav_Select(state,slot)?NULL:sPinFull;
+            if (slot<0)sActionMsg=sPinFull;
+            else if (sPinAction==ATLAS_MAP_PIN_REMEMBER)
+                sActionMsg=existing?sPinAlready:sPinRemembered;
+            else
+            {
+                guideChanged=AtlasMapNav_Select(state,slot);
+                sActionMsg=guideChanged?NULL:sPinFull;
+            }
         }
-        else if (sPinAction==1)
-            sActionMsg=slot>=0 && AtlasMapNav_Delete(state,slot)?sPinRemoved:sNoPin;
-        else if (sPinAction==2)
-            sActionMsg=AtlasMapNav_Select(state,ATLAS_PIN_NONE)?sGuideCleared:sNoPin;
-        // Successful pin actions renew or clear the field guide identity.
-        // Cancel/ambiguous/refused actions do not affect transient guidance.
-        if (!sActionMsg || sActionMsg==sPinRemoved || sActionMsg==sGuideCleared)
-            AtlasLocation_PinChanged();
+        else if (sPinAction==ATLAS_MAP_PIN_REMOVE)
+        {
+            guideChanged=slot>=0 && AtlasMapNav_Delete(state,slot);
+            sActionMsg=guideChanged?sPinRemoved:sNoPin;
+        }
+        else if (sPinAction==ATLAS_MAP_PIN_CLEAR)
+        {
+            guideChanged=AtlasMapNav_Select(state,ATLAS_PIN_NONE);
+            sActionMsg=guideChanged?sGuideCleared:sNoPin;
+        }
+        // Only deliberate successful guidance changes renew/clear the
+        // field cue identity. Remembering any marker, refusing an action,
+        // or either form of cancellation leaves the prior guide untouched.
+        if (guideChanged)AtlasLocation_PinChanged();
         sPinPanel=FALSE;
         Draw(); // erases removed marker; redraws geometry from saved discovery.
         return TRUE;
@@ -922,7 +947,7 @@ static void Run(void)
             }
             else
             {
-                sPinPanel=TRUE;sPinAction=0;sActionMsg=NULL;
+                sPinPanel=TRUE;sPinAction=ATLAS_MAP_PIN_GUIDE;sActionMsg=NULL;
                 DrawFooter();CopyWindowToVram(0,COPYWIN_GFX);
             }
         }
@@ -939,7 +964,7 @@ void CB2_AtlasMap(void)
     DeactivateAllTextPrinters();PutWindowTilemap(0);
     sAtlasMapZoom=0;sAtlasMapLayer=LAYER_TERRAIN;sAdminView=FALSE;
     sDiscoveryLayer=ATLAS_DISCOVERY_SURFACE;sCaveRecord=255;sCaveOverview=FALSE;
-    sPinPanel=FALSE;sPinAction=0;sActionMsg=NULL;
+    sPinPanel=FALSE;sPinAction=ATLAS_MAP_PIN_GUIDE;sActionMsg=NULL;
     struct AtlasMapPin player;
     CurrentPoint(&player);
     sWorldX=player.layer==ATLAS_DISCOVERY_CAVE?player.caveX:player.x;
