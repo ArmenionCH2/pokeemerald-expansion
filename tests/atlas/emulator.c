@@ -3226,8 +3226,10 @@ static unsigned wildlifeExposureKeys(unsigned t,struct ActorView v,unsigned miss
 #include "emulator_escape_pace.inc"
 #include "emulator_detached_facing.inc"
 #include "emulator_meal_rest.inc"
+static void activityTour(void);
 static void wildlifeTour(int large)
 {
+    if(!large && getenv("ATLAS_ACTIVITY_WITNESS")) { activityTour(); return; }
     if(!large && getenv("ATLAS_MEAL_REST_PROOF")) { mealRestTour(); return; }
     if(!large && getenv("ATLAS_DETACHED_FACING_PROOF")) { detachedFacingTour(); return; }
     if(!large&&getenv("ATLAS_ESCAPE_PACE")){escapePaceTour();return;}
@@ -3970,6 +3972,7 @@ presentationReport:;
 #include "emulator_transport_sky.inc"
 #include "emulator_transport_spatial.inc"
 #include "emulator_terrain_richness.inc"
+#include "emulator_activity.inc"
 #include "emulator_mountain_caves.inc"
 #include "emulator_transitions.inc"
 #include "emulator_hydraulic.inc"

@@ -438,3 +438,94 @@ bits, terrain, seed, and position. The exact merged silent ARM link is 261,292 B
 (+0 / +0 / +728 versus 0649875), with all 26 affected recovered
 object builds and 1,539 nonaudio source blobs verified. Physical GBA
 and frequency of naturally qualifying returns remain unverified.
+
+## Reviewed day/night activity preferences
+
+The existing renderer's cached native time-of-day phase is now also an
+optional routine preference for two reviewed surface species, in Gen54+
+worlds. The bundled Combee species description (gen_4_families.h) describes
+nighttime settling in a hive; the Oddish description (gen_1_families.h)
+describes daytime concealment and moonlight. These justify a quieter
+routine, **not** simulated sleep, hiding, a hive, new senses or changing
+where the species is born. Fomantis and other species remain neutral.
+Morning and evening are neutral for both reviewed profiles.
+
+The behavior adapter may skip an otherwise legal optional idle stride
+only after urgent reactions, real encounters, food, tending, group/social
+actions and investigation have declined to act, and only when appetite
+is below 600. Immutable birth identity and the existing local decision
+turn select a quiet beat, with the same normal 72-tick idle pause already
+used for optional walking. There is no independent RTC request in each
+actor's Think, no extra resident timer, hard sleep, hunger suppression,
+new food, spawning changes or saved state. Actorless residents use the
+same phase and identity preference at the ordinary roaming fallback:
+their established wait/elapsed fraction and turn advance normally,
+recorded reverse trails and actual goals are not blocked. The 52-byte
+transient FarmView uses its existing alignment byte at offset 11.
+
+Two real naturally selected forest individuals were observed without
+changing the habitat selector, actor, terrain, appetite, stock, movement
+or save RAM. The existing GEO Forest destination staged the area, then
+ordinary foot inputs walked to the lookout; the cartridge RTC was changed
+externally only after selecting the same world seed. The first native
+Combee life 5, birth (23794479,1063873), seed 1704718496, was reached after
+35 settled foot steps. Each arm watched 1,800 zero-input display frames.
+The exact 30a74af parent and candidate daytime arm had the same full
+sample digest (06cbd3f5).
+
+| Actual Combee arm | Committed sated idle strides | Committed hungry idle strides | Sated quiet beats (visible) | Appetite resets |
+| --- | ---: | ---: | ---: | ---: |
+| Parent night | 5 | 5 | 0 | 2 |
+| Candidate day | 5 | 5 | 0 | 2 |
+| Candidate night | 1 | 6 | 6 (5) | 2 |
+
+Native sprite and parent ownership were matched by exact birth and
+generation, and queued ordinary idle walk intents had the expected
+completed directional displacement. No ambiguous or pending moves
+remained in any arm. The candidate's first two quiet beats began at
+display samples 832 and 904, both at (23794481,1063870), with appetite
+164 and 236. A genuinely sated committed westward step still occurred
+at sample 976. The phase change is not immobility or universal avoidance;
+the nighttime animal remained hardware-visible for 1,219 samples,
+versus 688 in the parent/active-day arm. The separate live external RTC
+offset changed the actual cached native phase after 58 display frames,
+with the same world identity.
+
+The complementary actual Oddish, seed 2928217779, birth
+(18785086,1063929), native life 6, was reached in 33 ordinary foot steps
+from the first Forest landing. It remained hungry through the observed
+daytime route. Parent 291787 and candidate both completed the same 25
+hungry idle strides, zero sated offers, and identical logical digest
+7ae7605b over 1,800 samples (1,048 hardware-visible). The actual RTC
+phase refreshed after 16 display frames. This is a strong naturally
+hungry negative, not a claim of naturally observed Oddish concealment.
+
+The host contract checks 20,480 exact profile/phase/threshold cases
+and the same number of underwater controls, 384 individual normal
+six-turn schedules, and the actual field adapter: 192 quiet / 64 normal
+Combee and Oddish decisions in the tested quiet-phase host cycle,
+ordinary preferred/neutral phases, hunger boundary, legacy generations,
+blocked facing, fear, auditory and food priorities. Actorless host
+controls verify actual wait/turn progression, hungry/actual-food and
+injury controls, preserved reverse trails and meal-rest phase/stock.
+Seven exact merged sanitized suites passed (activity, danger_response,
+context_reactions, orchard, water_ecology, land_ecology, roam).
+
+Reproduce with the native emulator on a fresh Gen54 world:
+
+    ATLAS_ACTIVITY_WITNESS=night ATLAS_ACTIVITY_EXPECT=new python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1744718479000
+    ATLAS_ACTIVITY_WITNESS=day python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1744718479000
+    ATLAS_ACTIVITY_WITNESS=day python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1744718405000
+
+The exact silent ARM link is 261,292 B EWRAM, 28,848 B IWRAM and
+15,915,076 B ROM (+0/+0/+840 versus exact 30a74af); 1,556 nonaudio
+tracked source/test blobs matched and all 24 affected linked units
+rebuilt. Actorless activity behavior has deterministic host-adapter
+coverage; natural detached sleep and frequency across the world's
+other populations are not established. No physical GBA or human-fun
+claim is made.
+
+The ordinary native Field Study, Save and cold Continue also passed:
+Sobble was recorded seen-only, repeat recognition did not add ownership,
+and cold Continue restored the same world, terrain, position and exact
+seen/caught bits in 21.950 emulated seconds.

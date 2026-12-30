@@ -61,6 +61,8 @@ static u32 GetSpeciesBaseSpeed(enum Species species)
 }
 #define GUARD_DATA_H
 struct FollowerMessagePool { int unused; };
+#include "constants/rtc.h"
+u8 gTimeOfDay=TIME_MORNING; // neutral for historical host fixtures
 #include "../../src/atlas_behavior.c"
 #include "../../src/atlas_field_native.c"
 #include "../../src/atlas_combat.c"

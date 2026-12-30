@@ -19,6 +19,7 @@
 #include "atlas_field_internal.h"
 #include "atlas_schedule.h"
 #include "atlas_orchard.h"
+#include "atlas_activity.h"
 #include "atlas_diet.h"
 #include "atlas_aquatic.h"
 #include "atlas_water_food.h"
@@ -32,6 +33,9 @@
 #include "atlas_mount.h"
 #include "atlas_spatial.h"
 #include "atlas_spatial_wildlife.h"
+// The renderer already refreshes this field in its native weather path.
+// Read the cached value, never request RTC work for each resident.
+extern u8 gTimeOfDay;
 // Compile the very same isolated rule exercised by the host contract.
 #include "../tools/atlas-rules/response/rule.c"
 #include "../tools/atlas-rules/claim/rule.c"
@@ -366,7 +370,7 @@ void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
 {
     u8 layer=AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE;
     struct AtlasFarmView view={
-        .x=x,.y=y,.layer=layer,.reserved=sForage.active,.patchX=sForage.x,.patchY=sForage.y,
+        .x=x,.y=y,.layer=layer,.activityPhase=gTimeOfDay,.reserved=sForage.active,.patchX=sForage.x,.patchY=sForage.y,
         .clear=layer==ATLAS_LAYER_UNDERWATER ? DiveGround : FarmGround,.flower=Flower,
         .water=&sWaterFood,.depth=WaterDepth,.land=&sLandFood,.landHabitat=LandHabitat,.permit=permit,.context=context,
     };
@@ -2144,7 +2148,17 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
             }
         }
         u8 dir=1+((b->turn^(b->turn>>2))&3);
-        AtlasIntent_Offer(&b->intent,INTENT_IDLE,dir,AtlasField_Legal(a,dir));
+        bool walk=AtlasField_Legal(a,dir);
+        if (walk && dry && !b->fear && sForage.actor[slot].appetite<BERRY_HUNGRY)
+        {
+            struct AtlasActorAdmissionRoster *r=AtlasActorRuntime_PeekRoster();
+            if (r && r->slots[slot].generation==b->generation
+             && AtlasField_Bound(&r->slots[slot])==a
+             && AtlasActivity_PauseOptional(&r->slots[slot].key,gTimeOfDay,
+                                            sForage.actor[slot].appetite,b->turn))
+                return;
+        }
+        AtlasIntent_Offer(&b->intent,INTENT_IDLE,dir,walk);
         return;
     }
     u8 dir=Toward(dx,dy);

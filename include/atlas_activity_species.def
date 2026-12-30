@@ -1,0 +1,5 @@
+// The bundled species descriptions explicitly describe these activity periods.
+// Combee settles with its hive at night. Oddish avoids detection by day.
+// This is a soft activity adaptation, not a hive, burying or sleep mechanic.
+ATLAS_QUIET(COMBEE, NIGHT)
+ATLAS_QUIET(ODDISH, DAY)

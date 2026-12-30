@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_orchard.h"
+#include "atlas_activity.h"
 #include "atlas_duel.h"
 #include "atlas_relations.h"
 #include "atlas_diet.h"
@@ -167,6 +168,14 @@ static bool8 LandMeal(const struct AtlasFarmView *view,struct AtlasTrack *t,
     return TRUE;
 }
 
+// A quiet routine consumes an ordinary movement opportunity, not simulation
+// time. Reuse Step's normal elapsed fraction/turn accounting. Never deny a
+// recorded return trail, a resource approach, or an urgent move here.
+static bool8 PauseRoutine(const struct AtlasTrack *t,s32 x,s32 y,bool8 trail,void *context)
+{
+    return FALSE;
+}
+
 void AtlasEcology_Poll(struct AtlasOrchard *farm, struct AtlasRoam *pool, struct AtlasTrack *t,
                        struct AtlasBonds *history, const struct AtlasFarmView *view)
 {
@@ -193,5 +202,7 @@ void AtlasEcology_Poll(struct AtlasOrchard *farm, struct AtlasRoam *pool, struct
         // validation is a separate policy, not a relaxation of land rules.
         if (t->wait<=ATLAS_TRACKS && hunger>=BERRY_HUNGRY && WaterMeal(view,t,farm,id)) return;
     }
-    AtlasRoam_Step(pool,t,TRUE,ATLAS_TRACKS,view->permit,view->context);
+    bool8 pause=view->permit && !t->steps && t->wait<=ATLAS_TRACKS && hp>ATLAS_FIELD_INJURY
+        && AtlasActivity_PauseOptional(&key,view->activityPhase,hunger,(u8)(t->turn+1));
+    AtlasRoam_Step(pool,t,TRUE,ATLAS_TRACKS,pause?PauseRoutine:view->permit,view->context);
 }

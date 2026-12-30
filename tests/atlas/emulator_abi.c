@@ -96,6 +96,7 @@ OFFSET(AtlasRoam, phase, 1202);
 // The new per-call facing uses an existing alignment byte.
 SIZE(AtlasFarmView, 52);
 OFFSET(AtlasFarmView, facing, 10);
+OFFSET(AtlasFarmView, activityPhase, 11);
 OFFSET(AtlasFarmView, patchX, 12);
 
 SIZE(AtlasActorHandle, 8);
