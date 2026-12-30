@@ -1,6 +1,7 @@
 #ifndef GUARD_ATLAS_PLACE_H
 #define GUARD_ATLAS_PLACE_H
 #include "atlas_world.h"
+#include "atlas_orchard.h"
 
 /* Named landforms take precedence over moist low ground. Callers also
  * exclude volcano sites and nearby named shores using their local data. */
@@ -59,7 +60,7 @@ struct AtlasDiscoverySite;
 void AtlasLocation_ObservePin(const struct AtlasDiscoverySite *site);
 bool8 AtlasLocation_RequestGuide(void);
 void AtlasLocation_PinChanged(void);
-// Actual successful ordinary A crop-care receipt; no change to care rules.
-void AtlasLocation_PlantTended(void);
+// Actual care outcome, or a denied contact with a visible growing plant.
+void AtlasLocation_PlantCare(enum AtlasCropCareResult result);
 u8 *AtlasLocation_PopupName(u8 *dest);
 #endif

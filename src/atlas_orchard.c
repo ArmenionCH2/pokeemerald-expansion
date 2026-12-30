@@ -58,17 +58,25 @@ bool8 AtlasOrchard_Pick(struct AtlasOrchard *farm, s32 x, s32 y, bool8 remote)
     return TRUE;
 }
 
-bool8 AtlasOrchard_Tend(struct AtlasOrchard *farm, s32 x, s32 y)
+enum AtlasCropCareResult AtlasOrchard_TendResult(struct AtlasOrchard *farm, s32 x, s32 y, unsigned *bedIndex)
 {
     unsigned i=FindBed(farm,x,y);
-    if (i==ATLAS_BEDS) return FALSE;
+    if (bedIndex) *bedIndex=i;
+    if (i==ATLAS_BEDS || !farm->beds[i].remaining) return ATLAS_CROP_CARE_NONE;
     struct AtlasBerryBed *bed=&farm->beds[i];
     // Let the seed take root for 120 ticks. One visit during the growing
     // window saves 150 ticks and produces an extra berry at maturity.
-    if (bed->tended || bed->remaining>480 || bed->remaining<=150) return FALSE;
+    if (bed->tended) return ATLAS_CROP_CARE_ALREADY;
+    if (bed->remaining>480) return ATLAS_CROP_CARE_ROOTING;
+    if (bed->remaining<=150) return ATLAS_CROP_CARE_RIPENING;
     bed->tended=TRUE;
     bed->remaining-=150;
-    return TRUE;
+    return ATLAS_CROP_CARE_TENDED;
+}
+
+bool8 AtlasOrchard_Tend(struct AtlasOrchard *farm, s32 x, s32 y)
+{
+    return AtlasOrchard_TendResult(farm,x,y,NULL)==ATLAS_CROP_CARE_TENDED;
 }
 
 u16 AtlasOrchard_Appetite(struct AtlasOrchard *farm, u8 id, const struct AtlasActorSpawnKey *key, unsigned elapsed)

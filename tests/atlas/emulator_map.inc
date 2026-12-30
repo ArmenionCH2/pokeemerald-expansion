@@ -564,7 +564,7 @@ static void caveMapCheck(const char *path)
     if(getenv("ATLAS_CROP_FEEDBACK_NEGATIVE") && strstr(path,"entry")){
         // Actual ordinary A in the live cave, not an injected negative state.
         frames(1,1);frames(0,8);
-        assert(!studyFieldCaptionShown("Tended wild plant!"));
+        assert(!cropAnyCaptionShown());
         assert(!core->busRead8(core,symbol("sLockFieldControls")));
         puts("PASS ordinary cave A produces no crop success receipt");
     }

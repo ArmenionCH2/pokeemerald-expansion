@@ -175,6 +175,7 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     struct MapPosition position;
     enum Direction playerDirection;
     u16 metatileBehavior;
+    enum AtlasCropCareResult cropCare=ATLAS_CROP_CARE_NONE;
 
     gSpecialVar_LastTalked = LOCALID_NONE;
     gSelectedObjectEvent = 0;
@@ -327,11 +328,14 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
 
     // Optional care never takes priority from a native script, greeting,
     // voluntary ride, cave, or duel and never grants an inventory item.
-    if (input->pressedAButton && !input->heldRideModifier
-        && AtlasBehavior_TendFlower(position.x,position.y))
+    if (input->pressedAButton && !input->heldRideModifier)
     {
-        AtlasLocation_PlantTended();
-        return FALSE;
+        cropCare=AtlasBehavior_TendFlower(position.x,position.y);
+        if (cropCare==ATLAS_CROP_CARE_TENDED)
+        {
+            AtlasLocation_PlantCare(cropCare);
+            return FALSE;
+        }
     }
 
     if (input->heldDirection2 && input->dpadDirection == playerDirection)
@@ -378,6 +382,10 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
         TrySpecialOverworldEvo(); // Special vars set in CanTriggerSpinEvolution.
     }
 
+    // A denied crop never consumes ordinary A or supersedes later native
+    // actions, including the explicit pin request and menu controls.
+    else if (cropCare!=ATLAS_CROP_CARE_NONE)
+        AtlasLocation_PlantCare(cropCare);
     return FALSE;
 }
 

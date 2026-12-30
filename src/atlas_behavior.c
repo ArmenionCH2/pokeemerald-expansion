@@ -284,14 +284,14 @@ static u16 WaterDepth(int x,int y)
 // stock or take fruit. Keep all existing native, ride and greeting actions
 // ahead of this optional field interaction. Historical worlds keep their
 // prior controls; Gen54 keeps the existing orchard timer and bonus exactly.
-bool8 AtlasBehavior_TendFlower(s16 x,s16 y)
+enum AtlasCropCareResult AtlasBehavior_TendFlower(s16 x,s16 y)
 {
     if (!AtlasWorld_IsActive() || AtlasWorld_Generation()<54 || AtlasWorld_InCave()
         || AtlasSwim_Submerged() || AtlasMount_Active() || ArePlayerFieldControlsLocked()
         || sForage.seed!=gAtlasWorldSeed || !(gPlayerAvatar.flags&PLAYER_AVATAR_FLAG_ON_FOOT)
         || (gPlayerAvatar.flags&PLAYER_AVATAR_FLAG_FORCED_MOVE)
         || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT)
-        return FALSE;
+        return ATLAS_CROP_CARE_NONE;
     struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
     int dx=x-p->currentCoords.x,dy=y-p->currentCoords.y;
     // A completed native facing animation remains marked held while idle,
@@ -302,14 +302,44 @@ bool8 AtlasBehavior_TendFlower(s16 x,s16 y)
         || Distance(dx,dy)!=1 || p->facingDirection<DIR_SOUTH || p->facingDirection>DIR_EAST
         || dx!=sX[p->facingDirection] || dy!=sY[p->facingDirection]
         || !FarmGround(p->currentCoords.x,p->currentCoords.y) || !FarmGround(x,y) || !Flower(x,y))
-        return FALSE;
+        return ATLAS_CROP_CARE_NONE;
     // Even a currently unresponsive object at the plant owns the action.
     for (unsigned i=0;i<OBJECT_EVENTS_COUNT;i++)
         if (gObjectEvents[i].active && gObjectEvents[i].currentCoords.x==x
-            && gObjectEvents[i].currentCoords.y==y) return FALSE;
+            && gObjectEvents[i].currentCoords.y==y) return ATLAS_CROP_CARE_NONE;
     s32 wx,wy;
     AtlasWorld_GetPosition(&wx,&wy);
-    return AtlasOrchard_Tend(&sOrchard,AtlasRoam_X(wx+dx),wy+dy);
+    unsigned bed;
+    enum AtlasCropCareResult result=AtlasOrchard_TendResult(&sOrchard,AtlasRoam_X(wx+dx),wy+dy,&bed);
+    // The real transaction does not depend on an optional graphic. A
+    // refusal is only worth reporting for a currently visible growing OBJ.
+    if (result!=ATLAS_CROP_CARE_NONE && result!=ATLAS_CROP_CARE_TENDED
+        && !AtlasCrop_VisibleGrowing(bed,x,y)) return ATLAS_CROP_CARE_NONE;
+    return result;
+}
+
+
+// An explicit Study can teach the general flower interaction without
+// querying orchard stock, hidden beds or the player's menu-frozen motion.
+// The caller has already validated player and facing, and found no resident.
+bool8 AtlasBehavior_StudyFlower(s16 x,s16 y)
+{
+    if (!AtlasWorld_IsActive() || AtlasWorld_Generation()<54 || AtlasWorld_InCave()
+        || AtlasSwim_Submerged() || AtlasMount_Active()
+        || !(gPlayerAvatar.flags&PLAYER_AVATAR_FLAG_ON_FOOT)
+        || (gPlayerAvatar.flags&PLAYER_AVATAR_FLAG_FORCED_MOVE)
+        || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT)
+        return FALSE;
+    struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
+    unsigned dir=p->facingDirection;
+    if (!p->active || !p->isPlayer || dir<DIR_SOUTH || dir>DIR_EAST
+        || x!=p->currentCoords.x+sX[dir] || y!=p->currentCoords.y+sY[dir]
+        || !FarmGround(p->currentCoords.x,p->currentCoords.y) || !FarmGround(x,y) || !Flower(x,y))
+        return FALSE;
+    for (unsigned i=0;i<OBJECT_EVENTS_COUNT;i++)
+        if (gObjectEvents[i].active && gObjectEvents[i].currentCoords.x==x
+            && gObjectEvents[i].currentCoords.y==y) return FALSE;
+    return TRUE;
 }
 
 static u8 LandHabitat(int x,int y)

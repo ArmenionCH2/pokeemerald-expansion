@@ -1,5 +1,6 @@
 #ifndef GUARD_ATLAS_BEHAVIOR_H
 #define GUARD_ATLAS_BEHAVIOR_H
+#include "atlas_orchard.h"
 
 struct AtlasActorAdmissionRoster;
 struct AtlasActorAdmissionSlot;
@@ -11,8 +12,10 @@ bool8 AtlasBehavior_IsOtherLayer(struct ObjectEvent *actor);
 void AtlasBehavior_HideEmotes(void);
 /* Explicit ordinary greeting or hold-R+press-A voluntary ride request. */
 bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request);
-/* Ordinary adjacent care for an actual existing growing flower. */
-bool8 AtlasBehavior_TendFlower(s16 x,s16 y);
+/* Ordinary adjacent care. Only TENDED consumes A; other nonzero results are
+ * observations of a locally visible growing plant, not gameplay actions. */
+enum AtlasCropCareResult AtlasBehavior_TendFlower(s16 x,s16 y);
+bool8 AtlasBehavior_StudyFlower(s16 x,s16 y);
 void AtlasBehavior_ResetRideTrust(void);
 void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood);
 #include "atlas_roam.h"
@@ -23,6 +26,8 @@ unsigned AtlasBehavior_Crop(unsigned bed, s32 px, s32 py, s16 *dx, s16 *dy);
 enum AtlasFoodCue { ATLAS_CUE_BERRY, ATLAS_CUE_LEAF, ATLAS_CUE_LITTER, ATLAS_CUE_AQUATIC, ATLAS_CUE_YIELD, ATLAS_CUE_SURFACE_AQUATIC, ATLAS_CUE_COUNT };
 void AtlasFood_Show(unsigned slot,u32 generation,s32 worldX,s32 worldY,enum AtlasFoodCue cue);
 void AtlasCrop_Update(s32 px, s32 py);
+// Optional denial feedback only; no effect on real stock or care eligibility.
+bool8 AtlasCrop_VisibleGrowing(unsigned bed,s16 x,s16 y);
 void AtlasBehavior_ResetFarm(void);
 void AtlasBehavior_RecordFacing(unsigned id,u8 dir);
 void AtlasBehavior_NewResident(u8 id);

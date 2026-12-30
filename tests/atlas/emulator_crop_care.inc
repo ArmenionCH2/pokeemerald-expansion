@@ -116,7 +116,7 @@ static int cropTry(const char *mode)
             unsigned r=core->busRead16(core,bed+8),f=elapsedFrames;
             frames(1,1);frames(0,1);trWait();unsigned changed=core->busRead16(core,bed+8);
             assert(cropSame(bed,x,y)&&!core->busRead8(core,bed+10)&&changed<=r&&r-changed<=elapsedFrames-f+2);
-            assert(!cropCaptionShown());
+            assert(!cropAnyCaptionShown());
             printf("PASS ordinary A facing ready non-flower did not tend the neighboring crop %u->%u\n",r,changed);
             // This is a separate negative route. Do not force the player
             // back into the old facing/animation state for a positive result.

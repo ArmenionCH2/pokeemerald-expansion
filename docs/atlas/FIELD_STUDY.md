@@ -1,7 +1,7 @@
 # Field Study: identifying a free-roaming Pokémon
 
 Face a resident within **three tiles directly ahead**, then open **START → FIELD STUDY**.
-A clear, visible subject is named. A first sighting records its National Dex **seen** flag. Returning to the same species produces recognition, not another reward. Choose Study without a qualifying subject to see the number of species already seen. A or B dismisses the observation and returns to the field.
+A clear, visible subject is named. A first sighting records its National Dex **seen** flag. Returning to the same species produces recognition, not another reward. Choose Study without a qualifying resident to see the number of species already seen, unless the immediate dry flower observation below supplies a relevant lesson. A or B dismisses the observation and returns to the field.
 
 Study is optional. It has no passive scan, does not reveal a biome's roster, and does not capture, heal, recruit or change how an individual feels about the trainer. A short cue can point toward movement, an encounter, visible injury or ordinary care. Actually caring for a resident is still a **separate** field action. Save normally to retain sightings.
 
@@ -230,3 +230,19 @@ is native emulator evidence, not a physical GBA test. Natural opportunity
 to learn the A gesture earlier in an encounter and broader care
 discoverability remain distinct future work. This caption does not widen
 the introductory Study greeting offer or promise eventual consent.
+
+
+## Optional flower observation
+
+A Gen54+ trainer on dry surface ground can face an adjacent wild flower
+and choose Field Study. If there is no visible native resident directly
+ahead, the lesson **Wild flowers feed Pokémon. / A can tend a growing
+flower.** explains the existing optional care gesture. It teaches an
+attempt, not current readiness or a claim on the plant. It is based only on
+the actual adjacent flower terrain and valid dry field contact, never a
+hidden crop record, timer, appetite or future resident. An occupied tile,
+unknown or wet terrain, a cave, mounted player and historical terrain are
+not substitutes for the observation. Pokémon sighting and behavioral
+context remain the priority. A/B closes the lesson with no new Pokédex bit, care transaction,
+pin or guide change. Ordinary field time still advances where controls are unlocked. The actual A action takes place separately in the
+field; see [crop care](WILDLIFE_PLAN.md#understanding-a-growing-plant).

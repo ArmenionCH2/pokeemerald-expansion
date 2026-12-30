@@ -112,10 +112,15 @@ static const u8 sGreetingAccepted[] = _("Greeted! Visit later");
 static const u8 sGreetingSpace[] = _("Give it some room");
 static const u8 sGreetingLater[] = _("Visit another time");
 static const u8 sPlantTended[] = _("Tended wild plant!");
+static const u8 sPlantAlready[] = _("Already tended");
+static const u8 sPlantRooting[] = _("Let it take root");
+static const u8 sPlantRipening[] = _("Leave it to ripen");
 _Static_assert(sizeof(sGreetingAccepted) <= ATLAS_PLACE_NAME_BYTES, "Greeting caption must fit");
 _Static_assert(sizeof(sGreetingSpace) <= ATLAS_PLACE_NAME_BYTES, "Greeting caption must fit");
 _Static_assert(sizeof(sGreetingLater) <= ATLAS_PLACE_NAME_BYTES, "Greeting caption must fit");
 _Static_assert(sizeof(sPlantTended) <= ATLAS_PLACE_NAME_BYTES, "Plant caption must fit");
+_Static_assert(sizeof(sPlantAlready) <= ATLAS_PLACE_NAME_BYTES && sizeof(sPlantRooting) <= ATLAS_PLACE_NAME_BYTES
+    && sizeof(sPlantRipening) <= ATLAS_PLACE_NAME_BYTES, "Plant contact captions must fit");
 
 static bool8 FieldFeedbackReady(void)
 {
@@ -143,13 +148,22 @@ void AtlasLocation_GreetingFeedback(enum AtlasRideTrustResult result, bool8 dryC
     ShowMapNamePopupImmediately();
 }
 
-// Called only after the ordinary player A interaction actually tended
-// the existing growing flower. No new action, state, retry or popup queue.
-void AtlasLocation_PlantTended(void)
+// An actual success or a denied contact with a live growing plant. No
+// new action, state, retry or popup queue; no internal timer is displayed.
+void AtlasLocation_PlantCare(enum AtlasCropCareResult result)
 {
     if (!AtlasFieldFeedback_CanShow(FieldFeedbackReady(),IsMapNamePopupActive(),FieldGuideBusy()))
         return;
-    StringCopy(sAtlasLocationPopup,sPlantTended);
+    const u8 *caption;
+    switch (result)
+    {
+    case ATLAS_CROP_CARE_TENDED: caption=sPlantTended; break;
+    case ATLAS_CROP_CARE_ALREADY: caption=sPlantAlready; break;
+    case ATLAS_CROP_CARE_ROOTING: caption=sPlantRooting; break;
+    case ATLAS_CROP_CARE_RIPENING: caption=sPlantRipening; break;
+    default: return;
+    }
+    StringCopy(sAtlasLocationPopup,caption);
     ShowMapNamePopupImmediately();
 }
 

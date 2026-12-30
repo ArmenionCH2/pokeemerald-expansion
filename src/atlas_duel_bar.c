@@ -259,6 +259,31 @@ static void SpriteCB_AtlasCrop(struct Sprite *sprite)
     }
 }
 
+// This check is made only after a denied, real adjacent crop transaction.
+// Optional sprites may be hidden, delayed, recycled or absent under pressure.
+// Validate current ecology stage, exact mapped tile and the live callback's
+// last image. The renderer never grants or consumes a growing cycle.
+bool8 AtlasCrop_VisibleGrowing(unsigned bed,s16 x,s16 y)
+{
+    if (bed>=ATLAS_BEDS || !gSaveBlock1Ptr || !AtlasWorld_IsActive() || AtlasWorld_InCave()
+        || AtlasSwim_Submerged()) return FALSE;
+    s32 px,py;
+    s16 dx,dy;
+    AtlasWorld_GetPosition(&px,&py);
+    unsigned stage=AtlasBehavior_Crop(bed,px,py,&dx,&dy);
+    if ((stage!=1 && stage!=2) || x!=gSaveBlock1Ptr->pos.x+MAP_OFFSET+dx
+        || y!=gSaveBlock1Ptr->pos.y+MAP_OFFSET+dy) return FALSE;
+    SetSpritePosToOffsetMapCoords(&x,&y,8,7);
+    for (unsigned i=0;i<MAX_SPRITES;i++)
+    {
+        const struct Sprite *s=&gSprites[i];
+        if (s->inUse && !s->invisible && s->coordOffsetEnabled && s->callback==SpriteCB_AtlasCrop
+            && s->data[0]==bed && !s->data[1] && !s->data[2] && s->data[3]==27+stage
+            && s->x==x && s->y==y && !s->x2 && !s->y2) return TRUE;
+    }
+    return FALSE;
+}
+
 static void SpriteCB_AtlasLanding(struct Sprite *sprite)
 {
     unsigned packed=(u16)sprite->data[0],slot=packed&255,age=packed>>11;

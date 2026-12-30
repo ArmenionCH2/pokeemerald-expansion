@@ -3984,6 +3984,7 @@ presentationReport:;
 #include "emulator_gorge.inc"
 #include "emulator_elevated_waterfall.inc"
 #include "emulator_cave_landform.inc"
+#include "emulator_crop_denial.inc"
 
 int main(int argc,char **argv)
 {
@@ -4156,6 +4157,7 @@ int main(int argc,char **argv)
     }
     printf("PASS native world entry at frame %u, position %d,%d, visited chunks %u\n",frame,(int16_t)core->busRead16(core,savePtr),(int16_t)core->busRead16(core,savePtr+2),core->busRead8(core,statePtr+15));
     printf("PASS native world readiness: %.3f emulated GBA seconds\n",newGameFrames/59.72750057);
+    if(wildlife && getenv("ATLAS_CROP_DENIAL")){cropDenialTour();core->deinit(core);return 0;}
     if(mapRevamp){mapRevampTour(sav1);core->deinit(core);return 0;}
     if(habitatSand || habitatPenguin || habitatWoodland){int result=habitatObservation(habitatWoodland?2:habitatPenguin?1:0);core->deinit(core);return result;}
     if(riverMarill){int result=riverMarillTour();core->deinit(core);return result;}

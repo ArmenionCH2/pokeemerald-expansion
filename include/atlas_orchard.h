@@ -20,6 +20,17 @@ struct AtlasOrchard
 void AtlasOrchard_Tick(struct AtlasOrchard *farm);
 unsigned AtlasOrchard_Stock(const struct AtlasOrchard *farm, s32 x, s32 y);
 bool8 AtlasOrchard_Pick(struct AtlasOrchard *farm, s32 x, s32 y, bool8 remote);
+// The stock transaction is the sole authority on the result. The optional
+// bed index belongs to this synchronous lookup, not a persistent identity.
+enum AtlasCropCareResult
+{
+    ATLAS_CROP_CARE_NONE,
+    ATLAS_CROP_CARE_TENDED,
+    ATLAS_CROP_CARE_ALREADY,
+    ATLAS_CROP_CARE_ROOTING,
+    ATLAS_CROP_CARE_RIPENING,
+};
+enum AtlasCropCareResult AtlasOrchard_TendResult(struct AtlasOrchard *farm, s32 x, s32 y, unsigned *bedIndex);
 bool8 AtlasOrchard_Tend(struct AtlasOrchard *farm, s32 x, s32 y);
 u16 AtlasOrchard_Appetite(struct AtlasOrchard *farm, u8 id, const struct AtlasActorSpawnKey *key, unsigned elapsed);
 

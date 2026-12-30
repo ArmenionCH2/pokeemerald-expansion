@@ -197,6 +197,12 @@ static bool8 studyFieldCaptionShown(const char *expected)
     return !strcmp(actual,expected);
 }
 
+static bool8 cropAnyCaptionShown(void)
+{
+    return studyFieldCaptionShown("Tended wild plant!")||studyFieldCaptionShown("Already tended")
+        ||studyFieldCaptionShown("Let it take root")||studyFieldCaptionShown("Leave it to ripen");
+}
+
 static void studyCheckResponseBanner(const char *expected,const char *path)
 {
     uint32_t task=studyPopupTask();

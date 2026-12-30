@@ -19,6 +19,7 @@
 #include "constants/species.h"
 
 static const u8 sLook[] = _("Species seen: {STR_VAR_2}\nFace it head-on, 1-3 tiles away.");
+static const u8 sFlower[] = _("Wild flowers feed Pokémon.\nA can tend a growing flower.");
 static const u8 sCave[] = _("Species seen: {STR_VAR_2}\nNo wildlife in sight here.");
 static const u8 sFirst[] = _("First sighting: {STR_VAR_1}!\n{STR_VAR_3}");
 static const u8 sKnown[] = _("You recognize {STR_VAR_1}.\n{STR_VAR_3}");
@@ -76,7 +77,8 @@ const u8 *AtlasStudy_RecordFacing(void)
         distance = ahead;
     }
     if (!resident)
-        return StudyHint(sLook);
+        return AtlasBehavior_StudyFlower(player->currentCoords.x+sX[dir],player->currentCoords.y+sY[dir])
+            ? sFlower : StudyHint(sLook);
 
     const struct AtlasActorSpawnKey *key = &roster->slots[nearest].key;
     // Look from the resident back along the same lane: this trace understands

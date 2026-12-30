@@ -1,7 +1,13 @@
 #define ATLAS_CROP_CARE_TEST
 #include "behavior_fixture.h"
 
-static bool8 mounted,unknownFlower,unknownPlayer;
+static bool8 mounted,unknownFlower,unknownPlayer,cueVisible;
+static unsigned cueCalls;
+bool8 AtlasCrop_VisibleGrowing(unsigned bed,s16 x,s16 y)
+{
+    assert(bed==0 && x==11 && y==10); cueCalls++;
+    return cueVisible;
+}
 static u16 map[35*34];
 bool8 AtlasMount_Active(void) { return mounted; }
 /* Mock the ready, matching native map contract rather than treating a tile
@@ -18,7 +24,7 @@ static struct ObjectEvent *Reset(unsigned remaining)
 {
     memset(&sOrchard,0,sizeof(sOrchard));memset(gObjectEvents,0,sizeof(gObjectEvents));
     careWorldGeneration=54;careWorldActive=TRUE;careCave=FALSE;locked=0;flower=1;
-    wall=0;waterColumn=0;submerged=mounted=unknownFlower=unknownPlayer=FALSE;
+    wall=0;waterColumn=0;submerged=mounted=unknownFlower=unknownPlayer=cueVisible=FALSE;cueCalls=0;
     gPlayerAvatar.objectEventId=0;gPlayerAvatar.tileTransitionState=T_TILE_CENTER;
     gPlayerAvatar.flags=PLAYER_AVATAR_FLAG_ON_FOOT;
     gBackupMapLayout.map=map;gAtlasWorldSeed=sForage.seed=123;longitude=ATLAS_WORLD_WIDTH-1;
@@ -32,12 +38,71 @@ static unsigned refusals;
 static void Untouched(int x,int y)
 {
     struct AtlasOrchard old=sOrchard;
-    assert(!AtlasBehavior_TendFlower(x,y));assert(!memcmp(&old,&sOrchard,sizeof(old)));refusals++;
+    assert(AtlasBehavior_TendFlower(x,y)==ATLAS_CROP_CARE_NONE);assert(!memcmp(&old,&sOrchard,sizeof(old)));refusals++;
 }
+static void ResultMatrix(void)
+{
+    unsigned cases=0;
+    // Compare the typed result and legacy ecology bool on every legal timer
+    // and both previously tended values; non-success must leave every byte.
+    for(unsigned rem=0;rem<=BERRY_GROWTH;rem++)
+    for(unsigned tended=0;tended<=1;tended++)
+    {
+        struct AtlasOrchard farm={0},legacy,old;
+        farm.beds[3]=(struct AtlasBerryBed){.x=0,.y=10,.remaining=rem,.tended=tended};
+        farm.beds[6]=(struct AtlasBerryBed){.x=42,.y=11,.remaining=333,.tended=TRUE};
+        old=legacy=farm;
+        enum AtlasCropCareResult want=!rem?ATLAS_CROP_CARE_NONE:tended?ATLAS_CROP_CARE_ALREADY:
+            rem>480?ATLAS_CROP_CARE_ROOTING:rem<=150?ATLAS_CROP_CARE_RIPENING:ATLAS_CROP_CARE_TENDED;
+        unsigned bed=99;
+        enum AtlasCropCareResult result=AtlasOrchard_TendResult(&farm,ATLAS_WORLD_WIDTH,10,&bed);
+        assert(result==want && bed==(!rem&&!tended?ATLAS_BEDS:3));
+        assert(AtlasOrchard_Tend(&legacy,0,10)==(want==ATLAS_CROP_CARE_TENDED));
+        if(want==ATLAS_CROP_CARE_TENDED)
+        { old.beds[3].remaining-=150;old.beds[3].tended=TRUE; }
+        assert(!memcmp(&old,&farm,sizeof(farm)) && !memcmp(&legacy,&farm,sizeof(farm)));
+        cases++;
+    }
+    for(unsigned rem=0;rem<=BERRY_GROWTH;rem++)
+    for(unsigned tended=0;tended<=1;tended++)
+    for(unsigned visible=0;visible<=1;visible++)
+    {
+        Reset(rem);sOrchard.beds[0].tended=tended;cueVisible=visible;
+        struct AtlasOrchard old=sOrchard;
+        enum AtlasCropCareResult want=!rem?ATLAS_CROP_CARE_NONE:tended?ATLAS_CROP_CARE_ALREADY:
+            rem>480?ATLAS_CROP_CARE_ROOTING:rem<=150?ATLAS_CROP_CARE_RIPENING:ATLAS_CROP_CARE_TENDED;
+        enum AtlasCropCareResult result=AtlasBehavior_TendFlower(11,10);
+        assert(cueCalls==(want!=ATLAS_CROP_CARE_NONE && want!=ATLAS_CROP_CARE_TENDED));
+        if(want==ATLAS_CROP_CARE_TENDED)
+        { old.beds[0].remaining-=150;old.beds[0].tended=TRUE; }
+        else if(!visible) want=ATLAS_CROP_CARE_NONE;
+        assert(result==want && !memcmp(&old,&sOrchard,sizeof(old)));
+        cases++;
+    }
+    puts("PASS legacy ecology/typed crop result across every growth tick and both tended values");
+    printf("PASS %u exhaustive orchard/bridge/visibility gate cases (visibility itself host stand-in)\n",cases);
+    // A terrain lesson is read-only and independent of invisible stock. It
+    // does not rely on the locked/frozen state particular to the Study menu.
+    Reset(0);struct AtlasOrchard old=sOrchard;
+    locked=1;gObjectEvents[0].frozen=TRUE;
+    assert(AtlasBehavior_StudyFlower(11,10));assert(!memcmp(&old,&sOrchard,sizeof(old)));
+    assert(!AtlasBehavior_StudyFlower(12,10) && !AtlasBehavior_StudyFlower(10,10));
+    Reset(600);careWorldGeneration=53;assert(!AtlasBehavior_StudyFlower(11,10));
+    Reset(600);submerged=TRUE;assert(!AtlasBehavior_StudyFlower(11,10));
+    Reset(600);careCave=TRUE;assert(!AtlasBehavior_StudyFlower(11,10));
+    Reset(600);mounted=TRUE;assert(!AtlasBehavior_StudyFlower(11,10));
+    Reset(600);flower=0;assert(!AtlasBehavior_StudyFlower(11,10));
+    Reset(600);unknownFlower=TRUE;assert(!AtlasBehavior_StudyFlower(11,10));
+    Reset(600);gObjectEvents[1].active=TRUE;gObjectEvents[1].currentCoords.x=11;gObjectEvents[1].currentCoords.y=10;
+    assert(!AtlasBehavior_StudyFlower(11,10));
+    puts("PASS read-only flower lesson on visible dry terrain; wet/cave/mount/occupied/unknown rejected");
+}
+
 int main(void)
 {
+    ResultMatrix();
     struct ObjectEvent *p=Reset(480);
-    assert(AtlasBehavior_TendFlower(11,10));
+    assert(AtlasBehavior_TendFlower(11,10)==ATLAS_CROP_CARE_TENDED);
     assert(sOrchard.beds[0].remaining==330 && sOrchard.beds[0].tended);
     // The planting transaction operates on existing stock at the wrapped
     // geographic coordinate, not an unrelated plant index or inventory.
@@ -50,13 +115,13 @@ int main(void)
     assert(AtlasOrchard_Pick(&sOrchard,0,10,FALSE));assert(sOrchard.beds[0].remaining==600);
     Untouched(11,10);
     for(unsigned i=0;i<120;i++)AtlasOrchard_Tick(&sOrchard);
-    assert(AtlasBehavior_TendFlower(11,10)); // exactly once per next growth cycle
+    assert(AtlasBehavior_TendFlower(11,10)==ATLAS_CROP_CARE_TENDED); // exactly once per next growth cycle
     // Actual bridge plus native visual-stage selector, under host mocks.
     // The same OBJ bud stage can represent an untouched and newly tended bed.
     Reset(300);
     s16 dx,dy;
     assert(AtlasBehavior_Crop(0,longitude,10,&dx,&dy)==2 && dx==1 && dy==0);
-    assert(AtlasBehavior_TendFlower(11,10) && sOrchard.beds[0].remaining==150 && sOrchard.beds[0].tended);
+    assert(AtlasBehavior_TendFlower(11,10)==ATLAS_CROP_CARE_TENDED && sOrchard.beds[0].remaining==150 && sOrchard.beds[0].tended);
     assert(AtlasBehavior_Crop(0,longitude,10,&dx,&dy)==2 && dx==1 && dy==0);
     Untouched(11,10);
     puts("PASS actual host crop bridge: accepted bud 300->150 with identical visual stage2 before/after");
@@ -82,7 +147,7 @@ int main(void)
     p=Reset(480);p->frozen=TRUE;Untouched(11,10);
     p=Reset(480);p->heldMovementActive=TRUE;Untouched(11,10);
     p=Reset(480);p->heldMovementActive=p->heldMovementFinished=TRUE;
-    assert(AtlasBehavior_TendFlower(11,10)&&sOrchard.beds[0].remaining==330);
+    assert(AtlasBehavior_TendFlower(11,10)==ATLAS_CROP_CARE_TENDED&&sOrchard.beds[0].remaining==330);
     Reset(480);gPlayerAvatar.flags=0;Untouched(11,10);
     Reset(480);gPlayerAvatar.flags|=PLAYER_AVATAR_FLAG_FORCED_MOVE;Untouched(11,10);
     p=Reset(480);p->singleMovementActive=TRUE;Untouched(11,10);

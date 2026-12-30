@@ -663,7 +663,7 @@ This is emulator/host evidence, not a physical cartridge or audio build test.
 
 A successful ordinary player care transaction now displays **Tended wild
 plant!** in the existing nonblocking field banner whenever its presentation
-is available. This receipt follows the actual native TendFlower TRUE result;
+is available. This receipt follows the actual native TendFlower TENDED result;
 it does not infer success from a sprout texture, nearby food, the keypress,
 or a creature's separate care. A currently occupied banner, a requested
 or visible pin guide, locked controls and cave/mount presentation keep their
@@ -675,10 +675,10 @@ The same gesture may legitimately do nothing on an eligible-looking sprout
 or bud. Independent ordinary exploration of corrected d36b98cd world
 3090268664 recorded two actual growing plants previously cared for by
 wildlife; normal A added no care (304→302 and 226→224 ordinary ticks).
-This is not a care bug. The success receipt deliberately does not advertise
-a reason for these refusals yet. A future reason would need an authoritative
-relevant-bed result from the existing orchard/interaction boundary, not
-a separate UI countdown test or failure messages on unrelated A input.
+This is not a care bug. The initial success-only version deliberately did
+not advertise a reason for these refusals. The later visible-contact
+feedback below uses the authoritative orchard result rather than a separate
+UI countdown test or failure messages on unrelated A input.
 
 
 Native qualification on the corrected, current combined source used the same
@@ -730,6 +730,104 @@ are unchanged in size. No native eligibility, terrain, save ABI or audio
 asset was changed. Physical GBA and an untouched native bud success remain
 unverified.
 
+
+#### Understanding a growing plant
+
+When the ordinary adjacent A contact is valid but an existing visible crop
+cannot be tended, an idle field banner may explain **Already tended**,
+**Let it take root**, or **Leave it to ripen**. These are results of the same
+orchard transaction that grants the one care visit, never a duplicate UI
+timer or an assertion about which Pokémon helped it. No exact timer or
+hidden stock is shown. The ecology's existing boolean transaction remains
+true only on TENDED. No bed is allocated, and no denied result alters a
+plant. Denial does not consume A: any later existing native action still
+wins. A successful transaction remains authoritative even if sprite space
+is exhausted.
+
+A denial is presentable only with the actual current growing bed, matching
+tile and stage, and a live, nonhidden crop sprite whose callback and last
+image match that bed and the actual projected position. Absent, newly
+allocated, stale-frame and displaced sprites are silent. Native object,
+care/greeting, duel, warp, cave, transport and requested/visible navigation
+retain priority. The receipt never queues; an occupied banner is left
+untouched. Facing a dry adjacent wild flower on Gen54+ and choosing
+**FIELD STUDY**, with no native resident directly in sight, now gives an
+optional general lesson about growing flowers. It neither scans orchard
+stock nor promises a particular flower is ready. See [Field Study](FIELD_STUDY.md).
+
+**Matched ordinary native evidence.** On the exact `ae9408af` parent and
+candidate, fixed RTC 1799204400000 (Gen54 seed3090268664), a fresh game
+reached the field at the same time, followed the ordinary keypad route
+without a GEO jump, and reached visible bud OBJ29 at (19606799,-5958349)
+from the east at frame 3,490. A Pokémon had already tended this source
+naturally; the old A was silent (304→294 over ten display frames). The
+candidate's exact same A was nonblocking and displayed **Already tended**
+(304→296 ordinary ticks; drawing the caption delays two field ticks).
+Repeat input did not accelerate care, queue another banner or reset the
+existing cue. All 41 pin/destination bytes and the complete transient guide
+tracker and flags remained identical. The visible general flower Study
+lesson and B dismissal added no sighting/catch, pin, guide or care action;
+only ordinary field time advanced (283→251). Exact separation from player
+input is important: autonomous residents remain free to tend their plants.
+
+The ordinary active-guide control used the real map to select a destination
+two tiles east, then attempted A by the same already-tended bed. The
+**Pin E 2 tiles** banner and task survived unchanged (186→176 ordinary
+crop ticks). Four explicitly controlled **display-only** prefixes changed
+one existing crop sprite's invisible flag, stale image, pending-image
+sentinel or projected X position immediately before A at this same natural
+bed; no crop or actor field was changed. All four stayed silent, with no
+extra care or pin/guide mutation. Separate controlled growth-eligibility
+fixtures changed only the actual existing bed's timer and tended flag, let
+the native sprite update, and exercised ordinary A on the visible source:
+rooting OBJ28 547→539 displayed **Let it take root**; near-ripe OBJ29
+137→129 displayed **Leave it to ripen**. These are scoped native boundary
+controls, not claims of naturally encountered early/near-ripe plants.
+
+A stronger, completely unassisted success witness was found in the same
+natural encounter 13 display frames earlier. At frame 3,477 the trainer
+had settled on foot facing the actual untouched sprout OBJ28. The matched
+no-A control advanced 467→465 without tending or a receipt; a resident
+later tended normally with no player banner. The actual ordinary A on
+that same source advanced 467→317 (exactly 150), set its tending flag,
+showed **Tended wild plant!**, and the bud appeared. Further A while the
+caption was active added no accelerated care or queued caption. The trainer
+walked away normally and the actual bed matured. Save/cold Continue
+(22.586s) preserved the world, position, terrain and flash journal; care
+remained session-only. A separate ordinary A toward verified dry nonflower
+terrain left all 192 crop-bed bytes identical and emitted no crop status.
+The prior GEO-assisted forest search on the newly optimized parent found
+one already-tended sprout after 200 ordinary steps and no actionable care
+opportunity; that route is inconclusive on this runtime, not a failing care
+transaction. The unassisted matched route above provides the positive
+and independent no-A control instead.
+
+The exact integrated runtime also passed ordinary Sobble Study and repeat
+recognition (one seen bit, no caught bits, Save/Continue 21.950s), the
+actual Crabrawler greeting and no second trust reward (21.715s Continue),
+underwater Goldeen Study, ordinary wet A, 19-tile dive/ascent and 21.632s
+Continue, and cave A/Remember/exit and 18.534s cold Continue. The wet and
+cave A negatives now reject all four possible crop captions, not just
+success. These are native emulator observations and not physical-device
+performance or human-enjoyment claims.
+
+The host matrix checks every growth timer 0–600 and both tended values
+against the legacy ecology boolean, plus both native bridge visibility
+outcomes: 3,606 cases, with exact unchanged non-success snapshots. The
+renderer gate itself is exercised in the actual native display controls,
+not claimed from the host's mocked visibility. The 37 previous geometry,
+layer, occupancy and stock refusal snapshots still pass. Seven focused
+host suites passed. The exact silent candidate links at 261,292 EWRAM,
+28,840 IWRAM and 15,909,164 ROM bytes (+1,000 aligned ROM, zero static
+RAM versus `ae9408af`). All 1,165 indexed nonaudio C/header/data paths
+matched, and the modified/dependent native objects were explicitly rebuilt;
+only the intended crop/Study/input functions differ in text symbol sizes.
+The earlier tree-stencil optimization and corrected 236-byte land habitat
+classifier are preserved. Physical GBA and full-audio build remain unverified.
+
+    ATLAS_CROP_DENIAL=visible python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1799204400000
+    for mode in early-wait early-player nonflower; do ATLAS_CROP_DENIAL=$mode python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1799204400000; done
+    for mode in hidden stale pending misplaced rooting ripening guide; do ATLAS_CROP_DENIAL=$mode python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1799204400000; done
 
 [The orchard](../../src/atlas_orchard.c) tracks 16 sites by world coordinate. Two slots are reserved for native harvests. At capacity a ripe bonus can be displaced, but growing sites keep their timers. Resident hunger follows the resident across sprite changes and resets on eviction. World changes clear the orchard. Nothing is saved to flash.
 
