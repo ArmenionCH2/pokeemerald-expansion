@@ -631,6 +631,31 @@ bridge with host mocks and the existing orchard transaction. Native receipt:
 The witness is a single naturally harvested plant in an assisted-entry forest,
 not a claim that every route yields a care opportunity or persistent farming.
 
+Exact-source requalification of `d36b98cd`: an older private QA object had
+retained the discarded tree-foot food trial after the source was restored.
+The restored `AtlasStream_LandFoodHabitat` C file was byte-exact, but its
+linked text was 684 bytes instead of the verified 236 bytes. All 1,182 nonaudio
+source/header/data/rule paths matched the published Git tree, and 70 Atlas and
+integration compilation units were explicitly recompiled. The text symbol
+name/size multiset changed only for this classifier. The stale link is not
+an exact-source build and its initial +872-byte ROM measurement is superseded:
+correct silent development ROM **15,907,404 bytes (+416 versus `9e0fc00b`)**,
+EWRAM 261,292 bytes and IWRAM 28,840 bytes unchanged (456 ROM bytes removed
+including alignment). No runtime source fix or generation change was needed.
+
+The corrected exact `d36b98cd` image reproduced the same native care source,
+frame 6,729, 480→328 and one-use/ripe receipts. All three raw crop framebuffer
+captures matched byte-for-byte. The separate ordinary A facing a ready
+non-flower left the neighboring bed untouched (478→476 ordinary ticks).
+Cold forest Continue (22.636s) restored seed, terrain, position and flash
+journal, without persisting session-only crop care. Study recognition and
+cold Continue (21.950s), native berry meals (two), ordinary alternate food
+(one visible, four detached), and `crop_care`, `land_habitat`, `land_food`,
+`land_ecology` host contracts passed on the corrected source/build. Corrected
+silent QA hashes: GBA `2aed953390e29fb4fa760b73a28a06839be0e4eb0609c1a495216a477bc101e2`,
+ELF `463363f3c29f38a087bd70e85106423d92d83c9a844216a684b509d15f048d6c`.
+This is emulator/host evidence, not a physical cartridge or audio build test.
+
 
 [The orchard](../../src/atlas_orchard.c) tracks 16 sites by world coordinate. Two slots are reserved for native harvests. At capacity a ripe bonus can be displaced, but growing sites keep their timers. Resident hunger follows the resident across sprite changes and resets on eviction. World changes clear the orchard. Nothing is saved to flash.
 

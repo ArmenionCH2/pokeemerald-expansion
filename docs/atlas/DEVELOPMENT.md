@@ -1722,6 +1722,18 @@ Host tests need a C compiler with AddressSanitizer and UBSan. The native asset
 regeneration contract also needs Pillow (`python3-pil`, or a local virtual environment). Emulator checks
 use `libmgba-dev`. No private repository credential is required for normal development.
 
+For a private incremental QA tree, a correct source hash is necessary but not
+sufficient to establish the linked artifact. Copying/restoring with `copy2`
+preserves an old source mtime, so a newer experimental object can appear
+up-to-date even after exact source restoration. Give every changed/restored
+compile source/header a new mtime or force the affected object/dependency
+rebuild. Verify the source Git blob IDs, rebuilt object timestamps and final
+ROM/ELF hashes; if memory deltas disagree, compare text-symbol sizes against
+the expected change before trusting the link. Label obsolete stale-linked
+receipts, re-run relevant native tests on corrected source, and never report a
+stale artifact as the exact published implementation. No need to delete an
+unrelated checkout, original input, or save to force this verification.
+
 Run the commands in README. For a built development ROM, run
 `python3 dev_scripts/test_atlas_emulator.py` for key-driven mGBA checks of world
 entry, map isolation and save/reset/Continue; screenshots stay in `build/atlas-emulator/`.
