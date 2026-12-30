@@ -605,6 +605,33 @@ A feeding attempt takes 48 active ticks. A visible competitor within two tiles c
 
 A harvest starts a 600-tick growth cycle. A calm Pokémon on or beside the plant can tend it once from tick 120 through 449. This saves 150 ticks and yields two meals at tick 450. The first meal leaves one ordinary berry. The second restarts the cycle. The native caretaker can show a heart. Sprouts, buds and ripe red berries appear over the original flower, with up to three crop sprites when sprite space permits. Untended plants return to the ordinary flower at tick 600.
 
+On generation 54+ surface ground, a traveler can help an existing growing
+flower, too. Face its visible harvested sprout and press ordinary **A** while
+settled on foot. The same once-per-regrowth care window and 150-tick reduction
+apply; the plant changes to its bud stage and can yield the existing bonus
+wild berry for residents. This never harvests an item into the bag, creates a
+plant/stock entry, or extends the crop's life across cold Continue. A ripe or
+untouched flower, too-early/late sprout, repeated care, stale or occupied tile,
+wet/cave/forced movement, or held-R ride request cannot take the transaction.
+NPC greeting, duel/care, native object scripts and transport safety keep
+priority. Historical terrain generation and orchard storage are unchanged.
+
+Native comparison used the existing geographic inspection for the initial
+forest only, followed by ordinary D-pad walks in Gen54 seed1571784640 (RTC
+1744718435000). The same newly harvested ready flower at (5844119,1489526),
+with the player on its east and no nearby resident, was witnessed at the first
+eligible 480-tick boundary. Old A: 480→478 in two frames, sprout unchanged.
+New A: 480→328 and bud OBJ, one tended bonus; repeated A 326→322 across four
+normal frames, no second acceleration; real ripe OBJ after 323 more field
+frames. The native first attempt uncovered completed player facing still marked
+held; the bridge admits that established settled animation like cave/spatial
+checks, never unfinished movement. `--case crop_care` exercises the actual
+bridge with host mocks and the existing orchard transaction. Native receipt:
+`ATLAS_CROP_CARE=after ATLAS_ELEVATED_WATERFALL_RTC=1744718435000 python3 dev_scripts/test_atlas_emulator.py --tour elevated-waterfall-visual`.
+The witness is a single naturally harvested plant in an assisted-entry forest,
+not a claim that every route yields a care opportunity or persistent farming.
+
+
 [The orchard](../../src/atlas_orchard.c) tracks 16 sites by world coordinate. Two slots are reserved for native harvests. At capacity a ripe bonus can be displaced, but growing sites keep their timers. Resident hunger follows the resident across sprite changes and resets on eviction. World changes clear the orchard. Nothing is saved to flash.
 
 [Detached residents](../../src/atlas_ecology.c) check for food along four clear lanes up to three tiles long on buffered terrain. They can approach on their normal movement turn, eat within one tile and pause for 150 ticks to tend the plant. A native contest reserves its site. Healthy neighbors can gain directed familiarity on each poll without displacing established memories. Injured residents skip farming and introductions. Battles remain native.

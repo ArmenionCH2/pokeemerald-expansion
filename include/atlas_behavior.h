@@ -11,6 +11,8 @@ bool8 AtlasBehavior_IsOtherLayer(struct ObjectEvent *actor);
 void AtlasBehavior_HideEmotes(void);
 /* Explicit ordinary greeting or hold-R+press-A voluntary ride request. */
 bool8 AtlasBehavior_RideInteract(s16 x,s16 y,bool8 request);
+/* Ordinary adjacent care for an actual existing growing flower. */
+bool8 AtlasBehavior_TendFlower(s16 x,s16 y);
 void AtlasBehavior_ResetRideTrust(void);
 void AtlasBehavior_Emote(unsigned slot, u32 generation, unsigned mood);
 #include "atlas_roam.h"

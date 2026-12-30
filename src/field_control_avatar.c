@@ -325,6 +325,12 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     if (input->pressedAButton && TryStartInteractionScript(&position, metatileBehavior, playerDirection) == TRUE)
         return TRUE;
 
+    // Optional care never takes priority from a native script, greeting,
+    // voluntary ride, cave, or duel and never grants an inventory item.
+    if (input->pressedAButton && !input->heldRideModifier
+        && AtlasBehavior_TendFlower(position.x,position.y))
+        return FALSE;
+
     if (input->heldDirection2 && input->dpadDirection == playerDirection)
     {
         if (TryDoorWarp(&position, metatileBehavior, playerDirection) == TRUE)

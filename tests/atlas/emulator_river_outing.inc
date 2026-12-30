@@ -13,7 +13,7 @@ static struct OutTile *outTile(int x,int y)
 static struct LayerKey outWild[256];static unsigned outWildCount,outRiverCount;
 static bool outFishShot;
 static int bankX,bankY;static unsigned bankSpecies,bankOld,bankEvidence;
-static const char *bankMode;
+static const char *bankMode,*cropMode;
 static int outDistance(int x,int y,int gx,int gy){return abs(x-gx)+abs(y-gy);}
 static bool NativeBank(int x,int y)
 {
@@ -105,7 +105,7 @@ static int outDirection(unsigned step)
             if(!outTile(tiles[n]->x+dx,tiles[n]->y+dy)->seen)novelty++;
         }
         for(int i=0;i<RN;i++)if(river[i]&&abs(x-i%RW)<=2&&abs(y-i/RW)<=2)shore++;
-        int value=5*(int)novelty-30*(int)tiles[n]->visits-dist[n]*2+(tiles[n]->visits?0:shore?60:0);
+        int value=5*(int)novelty-30*(int)tiles[n]->visits-dist[n]*2+(tiles[n]->visits||cropMode?0:shore?60:0);
         if(bankMode) {
             int delta=outDistance(px,py,bankX,bankY)-outDistance(tiles[n]->x,tiles[n]->y,bankX,bankY);
             if(delta>0)value+=80*delta;
@@ -117,10 +117,17 @@ static int outDirection(unsigned step)
     }
     return best<0?-1:first[best];
 }
+
+#include "emulator_crop_care.inc"
 static int outRiverTour(void)
 {
     layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");
     layerFault=symbol("sLayerFault");layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
+    cropMode=getenv("ATLAS_CROP_CARE");
+    if(cropMode){
+        assert(!strcmp(cropMode,"before")||!strcmp(cropMode,"after"));
+        if(!getenv("ATLAS_CROP_UNASSISTED")){foodGeo(12);assert(core->busRead8(core,symbol("gAtlasGeoStatus"))==1);trWait();puts("CROP GEO-assisted forest entry; subsequent ordinary input only");}
+    }
     ltWaitPopup();int startX,startY,lx,ly;trPosition(&startX,&startY,&lx,&ly);
     const unsigned seed=core->busRead32(core,symbol("gAtlasWorldSeed"));
     bankMode=getenv("ATLAS_BANK_PROOF");
@@ -138,6 +145,7 @@ static int outRiverTour(void)
     for(unsigned i=0;i<max;i++){
         trWait();int x,y;trPosition(&x,&y,&lx,&ly);assert((bankMode||!core->busRead8(core,symbol("sSwimming")))&&!core->busRead8(core,symbol("sAtlasHabitatFixtureMode")));
         outObserve(x,y,lx,ly);
+        if(cropMode){int care=cropTry(cropMode);if(care)return care==1?0:3;trWait();trPosition(&x,&y,&lx,&ly);}
         if(bankMode && abs(x-bankX)<=5 && abs(y-bankY)<=3 && NativeBank(bankX,bankY)){
             for(unsigned f=0;f<650&&!bankEvidence;f+=13){frames(0,13);outObserve(x,y,lx,ly);}
         }
@@ -171,6 +179,7 @@ static int outRiverTour(void)
              k.species,k.x,(int)k.y,outAppSamples[i],outAppMin[i],outAppMax[i],outAppDrops[i]);
     }
     assert(moves+blocked==max);
+    if(cropMode){printf("CROP natural route exhausted without valid care opportunity (%u visible candidate sprouts)\n",cropEligibleSeen);return 3;}
     if(bankMode && !bankEvidence){fprintf(stderr,"Directed bank route exhausted without native specimen\n");return 3;}
     return 0;
 }

@@ -280,6 +280,38 @@ static u16 WaterDepth(int x,int y)
     return AtlasStream_Depth(gBackupMapLayout.map,x,y);
 }
 
+// A traveler may help an actual harvested plant grow, but cannot create
+// stock or take fruit. Keep all existing native, ride and greeting actions
+// ahead of this optional field interaction. Historical worlds keep their
+// prior controls; Gen54 keeps the existing orchard timer and bonus exactly.
+bool8 AtlasBehavior_TendFlower(s16 x,s16 y)
+{
+    if (!AtlasWorld_IsActive() || AtlasWorld_Generation()<54 || AtlasWorld_InCave()
+        || AtlasSwim_Submerged() || AtlasMount_Active() || ArePlayerFieldControlsLocked()
+        || sForage.seed!=gAtlasWorldSeed || !(gPlayerAvatar.flags&PLAYER_AVATAR_FLAG_ON_FOOT)
+        || (gPlayerAvatar.flags&PLAYER_AVATAR_FLAG_FORCED_MOVE)
+        || gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT)
+        return FALSE;
+    struct ObjectEvent *p=&gObjectEvents[gPlayerAvatar.objectEventId];
+    int dx=x-p->currentCoords.x,dy=y-p->currentCoords.y;
+    // A completed native facing animation remains marked held while idle,
+    // as in the cave and spatial origin checks; unfinished movement is not idle.
+    if (!p->active || !p->isPlayer || p->frozen || (p->heldMovementActive && !p->heldMovementFinished)
+        || p->singleMovementActive || gPlayerAvatar.tileTransitionState==T_TILE_TRANSITION
+        || p->currentCoords.x!=p->previousCoords.x || p->currentCoords.y!=p->previousCoords.y
+        || Distance(dx,dy)!=1 || p->facingDirection<DIR_SOUTH || p->facingDirection>DIR_EAST
+        || dx!=sX[p->facingDirection] || dy!=sY[p->facingDirection]
+        || !FarmGround(p->currentCoords.x,p->currentCoords.y) || !FarmGround(x,y) || !Flower(x,y))
+        return FALSE;
+    // Even a currently unresponsive object at the plant owns the action.
+    for (unsigned i=0;i<OBJECT_EVENTS_COUNT;i++)
+        if (gObjectEvents[i].active && gObjectEvents[i].currentCoords.x==x
+            && gObjectEvents[i].currentCoords.y==y) return FALSE;
+    s32 wx,wy;
+    AtlasWorld_GetPosition(&wx,&wy);
+    return AtlasOrchard_Tend(&sOrchard,AtlasRoam_X(wx+dx),wy+dy);
+}
+
 static u8 LandHabitat(int x,int y)
 {
     return !AtlasSwim_Submerged() && FarmGround(x,y)

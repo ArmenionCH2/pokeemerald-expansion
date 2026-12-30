@@ -13,11 +13,12 @@ static u8 GetCurrentWeather(void) { return localWeather; }
 #define GUARD_CONSTANTS_EVENT_OBJECT_MOVEMENT_H
 enum { DIR_NONE, DIR_SOUTH, DIR_NORTH, DIR_WEST, DIR_EAST };
 enum { T_NOT_MOVING, T_TILE_TRANSITION, T_TILE_CENTER };
-enum { MOVEMENT_TYPE_NONE, COLLISION_NONE = 0, PLAYER_AVATAR_FLAG_DASH = 128,
+enum { MOVEMENT_TYPE_NONE, COLLISION_NONE = 0, PLAYER_AVATAR_FLAG_ON_FOOT = 1,
+       PLAYER_AVATAR_FLAG_FORCED_MOVE = 64, PLAYER_AVATAR_FLAG_DASH = 128,
        OBJECT_EVENTS_COUNT = 16, MAX_SPRITES = 64 };
 static struct ObjectEvent {
     int active, localId, mapNum, mapGroup, spriteId, movementType, facingDirection, isPlayer;
-    int frozen, heldMovementActive, singleMovementActive, inanimate, directionOverwrite;
+    int frozen, heldMovementActive, heldMovementFinished, singleMovementActive, inanimate, directionOverwrite;
     struct { int x, y; } currentCoords, previousCoords;
 } gObjectEvents[OBJECT_EVENTS_COUNT];
 static struct Sprite { int inUse, data[8], x2, y2; } gSprites[MAX_SPRITES];
@@ -90,15 +91,26 @@ void AtlasDuel_ShowBar(unsigned slot, u32 generation) {}
 
 static struct AtlasActorAdmissionRoster roster;
 struct AtlasActorAdmissionRoster *AtlasActorRuntime_PeekRoster(void) { return &roster; }
+#ifdef ATLAS_CROP_CARE_TEST
+static bool8 careWorldActive=TRUE,careCave;
+bool8 AtlasWorld_IsActive(void) { return careWorldActive; }
+bool8 AtlasWorld_InCave(void) { return careCave; }
+#else
 bool8 AtlasWorld_IsActive(void) { return TRUE; }
 bool8 AtlasWorld_InCave(void) { return FALSE; }
+#endif
 // Native wildlife ownership is tested separately. Exercise the adapter's
 // existing habitat/collision policy in ordinary and retained-range cases.
 static bool8 excursionRangeBlocked;
 bool8 AtlasWildlife_ExcursionStepAllowed(unsigned slot,s16 x,s16 y)
 { return !excursionRangeBlocked; }
 
+#ifdef ATLAS_CROP_CARE_TEST
+static u16 careWorldGeneration=54;
+u16 AtlasWorld_Generation(void) { return careWorldGeneration; }
+#else
 u16 AtlasWorld_Generation(void) { return 34; }
+#endif
 void AtlasWorld_GetPosition(s32 *x, s32 *y) { *x = longitude; *y = 10; }
 static s8 edgeGrade;
 static int gradeX,gradeY;
