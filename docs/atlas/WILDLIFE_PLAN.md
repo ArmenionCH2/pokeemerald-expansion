@@ -1113,6 +1113,60 @@ Face a participant and press A to break up the contest. Foraging pauses for 180 
 
 [Session wounds](../../src/atlas_duel.c) use six records keyed by the immutable spawn identity. Crossing the camera boundary does not reset HP. Each unpaused world second advances recovery, with seconds spent moving, afraid or fighting excluded from conscious rest. Unloaded actors are assumed to rest. At capacity a new injury is rejected. Full recovery frees the entry. The records do not survive a restart. The [sprite bars](../../src/atlas_duel_bar.c) use the same generation checks as emotes and disappear at full health outside battle. If sprite or palette space is scarce, behavior proceeds without bars.
 
+**Health image receipts under renderer pressure.** A visible health bar must
+reflect the actual current wound, not a frame request dropped because the
+native sprite-copy queue is full. Only record a new health image after
+`TryRequestSpriteFrameImageCopy` accepts the job. While all 64 native
+slots are occupied, retain the previous receipt and retry the desired
+frame on subsequent callbacks, even if HP is unchanged. No health,
+recovery, AI, shape, palette, image data, lease size, save schema or
+allocation changes; existing full-health hiding and lifetime checks remain.
+
+A matched controlled mGBA fixture used genuine Geodude combat (RTC
+1744718405000, seed 2928217779, generation 54; disposable legacy habitat
+pool only). Both the earlier verified `2917872` parent and integrated
+candidate on `aa4ff349` naturally applied HP 12→8→4 by frame 399 and
+conscious withdrawal120, same slot0/generation20 and native health tile
+186. After restoring the *previous actual HP8 image only*, the fixture
+fills 64 valid native image-copy requests; no wounds or hit results are
+written.
+
+| Native renderer receipt | `2917872` parent | Candidate |
+| --- | ---: | ---: |
+| Cached image after full queue | 4 | 8 |
+| Actual retry after draining queue | 0 | 1 |
+| Published OBJ image after three normal frames | 8 (stale) | 4 (correct) |
+| Real HP and lifetime | 4 / 20 | 4 / 20 |
+
+All 144 wound bytes matched before/after the controlled pressure. Separate
+candidate-only native actor retirement (after legal pending copies drained)
+rejected the stale overlay lifetime, freed exactly its two OBJ tiles, left
+wounds unchanged and queued no obsolete image. Earlier `34c2feb` review
+witnessed the stale green/yellow bar on-screen in mGBA; immediate-injury
+OAM was off-screen in this matched replay. The current result verifies
+actual native OBJ VRAM and copy admission, not a new visible-screen
+comparison, ordinary queue-full incidence, pending-job retirement safety,
+or physical-device performance. Gray countdown and unavailable owner
+controls below are host tests, not a fabricated native faint.
+
+Run `python3 dev_scripts/test_atlas.py --case vitals` (includes the new
+actual-C-body host regression, 259 transition cases/21,913 assertions,
+including HP1–12, all valid gray seconds, full/last-slot admission,
+latest desired state, stale owner/generation, healthy hiding, rebind,
+visibility and charging placement). For matched native reproduction run
+`ATLAS_HEALTH_BAR_QUEUE=candidate ATLAS_DANGER_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --tour duel-controlled`.
+Use `ATLAS_HEALTH_BAR_QUEUE=parent` with the verified older matching
+ROM/ELF to replay the previous failure. The optional renderer fixture
+does not run during ordinary gameplay tests.
+
+Five focused host suites (vitals, first aid, general behavior, tactical
+choices, Study motion) and ordinary fresh native Sightings/Study/Save/cold
+Continue (seed 1736181888, native species407, 21.866 s cold Continue)
+passed on integrated candidate. Exact soundless ARM link rebuilt only
+`atlas_duel_bar.c`; full linked text-size delta was solely
+`UpdateOverlay` (+4 code bytes). Measured EWRAM 261,292 B and IWRAM
+28,848 B unchanged; ROM 15,914,228→15,914,236 B (+8 B).
+
 Run `python3 dev_scripts/test_atlas_emulator.py --tour duel` on a fresh test save. Seed 157809221 exercises a contested patch, two HP bars, two clean dodges, two quick counters, concurrent shots, an interruption, a retry during rival recovery, withdrawal and recovery. The host `behavior` case covers missed strikes, rollback on invalid targets, exhausted wound slots and gray recovery. Ordinary 3 HP exchanges end before fainting. Host tests exercise charge timing, voluntary withdrawal, simultaneous injury, committed counters, blocked lanes, successful and failed predictions, ally positioning, neutral peers, synchronized damage, guard consumption, third-actor shots and slot replacement, heavy throws, intervention and care. Save continuity, partner commands and passable fainted actors remain future work.
 
 ## Design targets

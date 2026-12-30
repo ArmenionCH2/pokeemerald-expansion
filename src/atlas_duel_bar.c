@@ -191,11 +191,11 @@ static void UpdateOverlay(struct Sprite *sprite, bool8 shot)
     sprite->invisible = owner->invisible;
     unsigned gray = v.hp ? 0 : AtlasVitals_Gray(v);
     int frame = v.hp || gray == ATLAS_GRAY_CAPACITY ? v.hp : 13 + gray/2;
-    if (sprite->data[3] != frame)
-    {
-        RequestSpriteFrameImageCopy(frame,sprite->oam.tileNum,sFrames);
+    // A full native copy queue did not publish this frame. Keep the
+    // old receipt so the next callback retries, even if HP stays unchanged.
+    if (sprite->data[3] != frame
+        && TryRequestSpriteFrameImageCopy(frame,sprite->oam.tileNum,sFrames))
         sprite->data[3] = frame;
-    }
 }
 
 static void SpriteCB_AtlasHealth(struct Sprite *sprite)

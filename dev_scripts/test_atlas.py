@@ -93,6 +93,8 @@ for modules, cases in groups.items():
         subprocess.run(cmd, cwd=R, check=True)
         subprocess.run([str(exe)], cwd=R, check=True)
         print('PASS:', case, flush=True)
+if not selected or 'vitals' in selected:
+    subprocess.run(['python3', 'tests/atlas/test_health_overlay_queue.py'], cwd=R, check=True)
 if not selected or 'map_nav' in selected:
     subprocess.run(['python3', 'tests/atlas/test_pin_shortcut.py'], cwd=R, check=True)
     subprocess.run(['python3', 'tests/atlas/test_cave_ladder_marker.py'], cwd=R, check=True)
