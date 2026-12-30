@@ -7,6 +7,10 @@
 #include "atlas_world.h"
 #include "atlas_cave.h"
 #include "atlas_discovery.h"
+#include "atlas_cave_survey.h"
+#include "atlas_tile_rules.h"
+#include "field_player_avatar.h"
+#include "sprite.h"
 #include "atlas_place.h"
 #include "constants/weather.h"
 #include "constants/event_object_movement.h"
@@ -274,6 +278,76 @@ static enum AtlasDiscoveryTile DiscoveryTile(s32 dx,s32 dy,void *context)
     if((tile&0xC00) && !water)
         return ATLAS_DISCOVERY_TILE_SOLID;
     return ATLAS_DISCOVERY_TILE_OPEN;
+}
+
+// Cave generation fills the native apron atomically. Reject stale or
+// unassigned roles instead of surveying a possibly wrong layer, while
+// using the ordinary actual collision and supercover authority.
+static enum AtlasDiscoveryTile SurveyCaveTile(s32 dx,s32 dy,void *context)
+{
+    const struct AtlasDiscoverySite *site=context;
+    enum AtlasDiscoveryTile tile=DiscoveryTile(dx,dy,context);
+    if(tile!=ATLAS_DISCOVERY_TILE_OPEN&&tile!=ATLAS_DISCOVERY_TILE_SOLID)return tile;
+    s32 cx=site->x+dx+MAP_OFFSET,cy=site->y+dy+MAP_OFFSET;
+    unsigned role=AtlasRules_CaveRole(gBackupMapLayout.map[cy*gBackupMapLayout.width+cx]);
+    if((tile==ATLAS_DISCOVERY_TILE_OPEN&&role==ATLAS_INTERIOR_FLOOR)
+     ||(tile==ATLAS_DISCOVERY_TILE_SOLID&&(role==ATLAS_INTERIOR_WALL||role==ATLAS_INTERIOR_FILL||role==ATLAS_INTERIOR_LADDER)))
+        return tile;
+    return ATLAS_DISCOVERY_TILE_PENDING;
+}
+
+enum AtlasCaveSurveyResult AtlasWorld_SurveyCave(void)
+{
+    // An explicit Study uses the ordinary locked, paused field. Only an
+    // occupied, settled native tile with the exact current cave anchor may
+    // survey; no remote, surface, underwater or mounted query.
+    if(!gSaveBlock1Ptr||!gSaveBlock3Ptr||!gBackupMapLayout.map||gBackupMapLayout.width!=35
+     ||gBackupMapLayout.height!=34||!gAtlasPlanReady||!ArePlayerFieldControlsLocked()
+     ||AtlasMount_Active()||AtlasSwim_Submerged()||gPlayerAvatar.objectEventId>=OBJECT_EVENTS_COUNT)
+        return ATLAS_CAVE_SURVEY_UNAVAILABLE;
+    struct AtlasDiscoverySite site={.seed=gAtlasWorldSeed,.layer=ATLAS_DISCOVERY_CAVE,.radius=3};
+    if(!AtlasWorld_GetCavePosition(&site.caveX,&site.caveY,&site.x,&site.y))
+        return ATLAS_CAVE_SURVEY_UNAVAILABLE;
+    struct AtlasSaveState *state=&gSaveBlock3Ptr->atlas;
+    if(state->seed!=site.seed||state->version!=ATLAS_STATE_VERSION
+     ||AtlasState_Query(state,site.layer,site.x,site.y,site.caveX,site.caveY)!=ATLAS_DISCOVERY_EXACT)
+        return ATLAS_CAVE_SURVEY_UNAVAILABLE;
+    const struct ObjectEvent *player=&gObjectEvents[gPlayerAvatar.objectEventId];
+    if(!player->active||!player->isPlayer||player->invisible||player->offScreen
+     ||player->spriteId>=MAX_SPRITES||player->singleMovementActive
+     ||player->currentCoords.x!=site.x+MAP_OFFSET||player->currentCoords.y!=site.y+MAP_OFFSET
+     ||player->previousCoords.x!=player->currentCoords.x||player->previousCoords.y!=player->currentCoords.y
+     ||gPlayerAvatar.tileTransitionState==T_TILE_TRANSITION||gFieldCamera.x||gFieldCamera.y
+     ||SurveyCaveTile(0,0,&site)!=ATLAS_DISCOVERY_TILE_OPEN)
+        return ATLAS_CAVE_SURVEY_UNAVAILABLE;
+    const struct Sprite *sprite=&gSprites[player->spriteId];
+    if(!sprite->inUse||sprite->invisible)return ATLAS_CAVE_SURVEY_UNAVAILABLE;
+    s32 sx=(s32)sprite->x+sprite->x2,sy=(s32)sprite->y+sprite->y2;
+    if(sprite->coordOffsetEnabled){sx+=gSpriteCoordOffsetX;sy+=gSpriteCoordOffsetY;}
+    unsigned face=GetPlayerFacingDirection();
+    if(face<1||face>4||sx<16||sx>224||sy<24||sy>136)return ATLAS_CAVE_SURVEY_UNAVAILABLE;
+    struct AtlasCaveSurveyView view=AtlasCaveSurvey_Select(face,sx,sy,SurveyCaveTile,&site);
+    if(view.pending)return ATLAS_CAVE_SURVEY_UNAVAILABLE;
+    if(!view.count)return ATLAS_CAVE_SURVEY_BLOCKED;
+    struct AtlasDiscoveryChunk mark={.x=site.caveX,.y=site.caveY,.layer=site.layer};
+    unsigned fresh=0;
+    for(unsigned i=0;i<view.count;i++)
+    {
+        s32 x=site.x+view.points[i].dx,y=site.y+view.points[i].dy;
+        if((u32)x>=20||(u32)y>=20)return ATLAS_CAVE_SURVEY_UNAVAILABLE;
+        if(AtlasState_Query(state,site.layer,x,y,site.caveX,site.caveY)==ATLAS_DISCOVERY_EXACT)
+            continue;
+        unsigned bit=y*20+x;
+        mark.tiles[bit/8]|=1u<<(bit%8);fresh++;
+    }
+    if(!fresh)return ATLAS_CAVE_SURVEY_KNOWN;
+    // Use the same atomic publication marker as ordinary discovery. The
+    // existing exact journal merge commits all these proven cells at once,
+    // or preserves the complete old state if capacity is insufficient.
+    sAtlasDiscoveryUpdating=TRUE;
+    bool8 committed=AtlasState_MarkCaveSurvey(state,&mark);
+    sAtlasDiscoveryUpdating=FALSE;
+    return committed?ATLAS_CAVE_SURVEY_RECORDED:ATLAS_CAVE_SURVEY_REFUSED;
 }
 
 struct DiscoveryFieldFrame

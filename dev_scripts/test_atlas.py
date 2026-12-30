@@ -32,6 +32,7 @@ groups = {
     'region': ['region'],
     'place': ['place'],
     'state weather': ['state','state_codec','weather'],
+    'state weather discovery': ['cave_survey'],
     'state map_nav weather': ['map_nav'],
     'discovery': ['discovery'],
     'pokemon': ['atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint', 'volcanic_habitat_legacy'],

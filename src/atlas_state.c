@@ -1,6 +1,7 @@
 #include "global.h"
 #include "atlas_world.h"
 #include "atlas_state.h"
+#include "atlas_cave_survey.h"
 
 /* Surface/underwater: old 6-coordinate-byte + 1-format-byte encoding;
  * the upper two X bits now carry the layer. Cave: a seventh coordinate byte
@@ -557,6 +558,33 @@ bool8 AtlasState_MarkChunk(struct AtlasSaveState *state,const struct AtlasDiscov
     AddHistory(state,marked);
     return TRUE;
 }
+// Optional deliberate surveys must not evict any already recorded detail.
+// Preview ONLY this existing cave record using the same decoder and encoder
+// as MarkChunk. The ordinary streaming transaction stays untouched; no
+// journal copy, alternate write path, or partial multi-layer expansion.
+bool8 AtlasState_MarkCaveSurvey(struct AtlasSaveState *state,const struct AtlasDiscoveryChunk *marked)
+{
+    struct AtlasDiscoveryChunk header,merged;
+    u8 encoded[58],h;
+    u16 at=0,old=0,size;
+    if(!Current(state)||!marked||marked->layer!=ATLAS_DISCOVERY_CAVE||!WorldValid(marked->x,marked->y))
+        return FALSE;
+    for(unsigned i=0;i<state->count;i++)
+    {
+        size=Header(state->journal,at,ATLAS_DISCOVERY_BYTES,FALSE,&header,&h);
+        if(!size)return FALSE;
+        if(Same(marked,&header))
+        {
+            if(old||!Decode(state->journal,at,ATLAS_DISCOVERY_BYTES,FALSE,&merged))return FALSE;
+            old=size;
+            for(unsigned j=0;j<ATLAS_VISIT_BYTES;j++)merged.tiles[j]|=marked->tiles[j];
+        }
+        at+=size;
+    }
+    if(!old || at-old+Encode(&merged,encoded)>ATLAS_DISCOVERY_BYTES)return FALSE;
+    return AtlasState_MarkChunk(state,marked);
+}
+
 bool8 AtlasState_Mark(struct AtlasSaveState *state,u8 layer,s32 x,s32 y,s32 caveX,s32 caveY)
 {
     struct AtlasDiscoveryChunk key;

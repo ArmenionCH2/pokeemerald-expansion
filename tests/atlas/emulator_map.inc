@@ -559,8 +559,11 @@ static void mapPinBackCancel(void)
 }
 static u8 caveRememberPin[ATLAS_PIN_BYTES]; // host observation only
 static bool8 caveRememberObserved;
+#include "emulator_cave_survey.inc"
 static void caveMapCheck(const char *path)
 {
+    if(strstr(path,"entry")&&(getenv("ATLAS_CAVE_SURVEY_BASELINE")||getenv("ATLAS_CAVE_SURVEY_PROOF")))
+        caveSurveyEntryProof(getenv("ATLAS_CAVE_SURVEY_BASELINE")!=NULL);
     if(getenv("ATLAS_SIGHTINGS_LAYER_PROOF")&&strstr(path,"entry"))
     {
         struct StudyDex seen;studyReadDex(&seen);

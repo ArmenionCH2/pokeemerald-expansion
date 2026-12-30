@@ -1,6 +1,7 @@
 #include "global.h"
 #include <stdbool.h>
 #include "atlas_study.h"
+#include "atlas_cave_survey.h"
 #include "atlas_study_motion.h"
 #include "atlas_actor_runtime.h"
 #include "atlas_field_internal.h"
@@ -32,6 +33,24 @@ static const u8 sHelp[] = _("If it stays, try A up close.");
 static const u8 sInjury[] = _("It looks hurt. Give it room.");
 static const u8 sDuel[] = _("Give the encounter some space.");
 
+static const u8 sSurveyMapped[] = _("Mapped the view ahead.\nCheck WORLD MAP.");
+static const u8 sSurveyKnown[] = _("This view is already mapped.\nTry another direction.");
+static const u8 sSurveyBlocked[] = _("Can't see farther this way.\nTry another direction.");
+static const u8 sSurveyRefused[] = _("Couldn't add to the map.\nExisting notes kept.");
+static const u8 sSurveyUnavailable[] = _("Can't survey from here.\nTry a settled spot.");
+
+static const u8 *StudyCave(void)
+{
+    switch(AtlasWorld_SurveyCave())
+    {
+    case ATLAS_CAVE_SURVEY_RECORDED:return sSurveyMapped;
+    case ATLAS_CAVE_SURVEY_KNOWN:return sSurveyKnown;
+    case ATLAS_CAVE_SURVEY_BLOCKED:return sSurveyBlocked;
+    case ATLAS_CAVE_SURVEY_REFUSED:return sSurveyRefused;
+    default:return sSurveyUnavailable;
+    }
+}
+
 static const u8 *StudyHint(const u8 *hint)
 {
     u16 count = gSaveBlock1Ptr ? GetNationalPokedexCount(FLAG_GET_SEEN) : 0;
@@ -44,8 +63,10 @@ static const u8 *StudyHint(const u8 *hint)
 // for a possible target. Retain no actor pointers across calls.
 const u8 *AtlasStudy_RecordFacing(void)
 {
-    if (!gSaveBlock1Ptr || !AtlasWorld_IsActive() || AtlasWorld_InCave())
+    if (!gSaveBlock1Ptr || !AtlasWorld_IsActive())
         return StudyHint(sCave);
+    if (AtlasWorld_InCave())
+        return StudyCave();
 
     struct AtlasActorAdmissionRoster *roster = AtlasActorRuntime_PeekRoster();
     if (!roster || !gBackupMapLayout.map || gPlayerAvatar.objectEventId >= OBJECT_EVENTS_COUNT)

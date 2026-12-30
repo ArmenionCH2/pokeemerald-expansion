@@ -290,7 +290,9 @@ access and geographic teleport tools. Neither target produces an official game.
 
 In Atlas, face a nearby visible Pokémon and choose **START → FIELD STUDY**.
 A first sighting records the species as *seen*, not caught. Returning to an
-already seen species gives recognition instead. Studying empty ground shows
+already seen species gives recognition instead. In caves, face a direction
+and choose FIELD STUDY to chart only a little more of the genuinely visible
+terrain; existing map notes are kept if the optional survey cannot fit. Studying empty ground shows
 your species count. The count and sightings use the existing Pokédex flags
 and persist when you **SAVE**. **START → SIGHTINGS** lets you revisit the
 recorded species names, without unknown species, locations, or a collection

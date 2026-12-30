@@ -7,7 +7,7 @@ Study is optional. It has no passive scan, does not reveal a biome's roster, and
 
 ## Implementation and limits
 
-- `src/atlas_study.c` inspects at most the three bound native slots on explicit input, never the tracked or distant populations. It considers the nearest visible resident directly ahead, verifies the sprite, world/generation, current layer, collision/grade and clear lane, then checks its species and National Dex entry. A blocked subject is not replaced with a guessed subject behind it. Caves currently have no studyable residents.
+- `src/atlas_study.c` inspects at most the three bound native slots on explicit input, never the tracked or distant populations. It considers the nearest visible resident directly ahead, verifies the sprite, world/generation, current layer, collision/grade and clear lane, then checks its species and National Dex entry. A blocked subject is not replaced with a guessed subject behind it. Caves currently have no studyable residents; the explicit cave Study instead surveys the genuinely visible terrain, as described below.
 - `src/start_menu.c` adds an entry to the normal Atlas field menu without changing the world map and save positions, ordinary field controls, original non-Atlas menus or developer teleport function.
 - Progress reuses the original Pokédex flags and includes any species already seen by other means. There is no new save allocation or generation change. The separate SIGHTINGS view can recall those recorded species names; this is **not** a diary of individuals, dates, locations or behaviors.
 - The interaction is deliberately close-range. It does **not** change the distance at which Pokémon can see or react to one another.
@@ -348,3 +348,94 @@ Use only the launcher’s private disposable save for controlled fixtures.
 The current feature is a species recall list, not the future location-linked
 observation diary. There are no artificial exploration targets or claims of
 where an individual is now.
+
+## Deliberate cave survey: a reason to stop and look
+
+While standing still underground, face a direction and choose **START →
+FIELD STUDY**. Instead of the former generic no-wildlife message, this
+can chart a little more of the cave you can actually see. Ordinary passive
+cave discovery remains a Manhattan radius of two. The deliberate survey
+checks only three possible cells on the next ring: three tiles straight
+ahead, and two ahead with one lateral tile on either side. Each must be
+inside the actual native viewport, loaded current cave and clear physical
+line of sight (the existing supercover ray; no peeking through rock or
+around blocked corners). A first visible rock face can be recorded, not
+anything beyond it. No invented ceiling height, ore, clues, rewards or
+inhabitants. The player chooses whether and in which direction to survey,
+then may use ordinary WORLD MAP, Remember and Guide as before.
+
+- **Mapped the view ahead. / Check WORLD MAP.** At least one genuinely
+  uncharted visible tile was added to this same cave's existing exact
+  record, in one transaction.
+- **This view is already mapped. / Try another direction.** No new write.
+- **Can't see farther this way. / Try another direction.** Actual visible
+  ring is unavailable due to occlusion or viewport; nothing is revealed.
+- Unsettled/invalid/pending views fail closed. If the optional new cells
+  cannot fit, **Couldn't add to the map. / Existing notes kept.** Existing
+  detail is not evicted to pay for this action.
+
+The capacity preview examines only the existing cave record and bounded
+headers, with the same decoder/encoder as ordinary AtlasState merging;
+no full journal stack copy and no second write path. It refuses a missing
+anchor or insufficient available bytes before calling the authoritative
+single `AtlasState_MarkChunk` transaction. No new saved fields, pin creation,
+location/seed/geometry change, Dex admission, automatic scanning or
+surface/water behavior. The existing passive compaction policy is untouched.
+The cave-only state API lives in `atlas_cave_survey.h`, not the widely
+included `atlas_state.h`, which is byte-identical to the parent.
+
+**Actual baseline and candidate native proof.** On exact `291787` parent,
+Gen54 world2928217779 RTC1744718405000 after real GEO-assisted cave-mouth
+entry (surface anchor2087175,3191961), ordinary one-frame south-facing
+turn at local(10,2) kept the player settled, sprite centre(120,72). Actual
+live floor metatiles113/111/183 at (10,5),(9,4),(11,4) were clear and
+on-screen yet all three exact unknown after ordinary radius2 settled.
+Old actual FIELD STUDY displayed `No wildlife in sight here.` and did not
+chart them. The matched candidate real menu input added exactly those
+three exact bits in the same cave record, no other exact record, history,
+41 pin/destination bytes, Dex or player position change. Repeating the
+same direction gave already-mapped with identical journal, and ordinary
+west-facing inspection of the blocked wall gave no view/no writes.
+
+Actual native map captures before/after show these three 4×4 cells change
+from black fog to cave floor palette6 (exactly 48 map pixels change, no
+other map-region pixels), with the current return-ladder rail
+and player marker pixels identical. Normal Save and cold Continue18.534s
+**before walking over the surveyed cells** restored those exact three
+raster cells and complete journal. Two ordinary south steps to local(10,4)
+then yielded three real visible, unknown ring cells, including one solid
+near face; the actual survey recorded only that independent exact mask.
+The full existing 22-step cave route (129 reachable floor tiles), ordinary
+A no spurious receipt, Remember/step exit/separate archive and second
+Save/cold Continue18.534s passed. Ordinary surface Roserade Study/Sightings
+and Save21.866s and natural submerged Goldeen Study/Sightings, 18-step dive/
+ascent and surface Save21.632s passed unchanged. These are real native
+controller tests, not evidence of every cave or physical cartridge timing.
+
+Host actual selector enumerates 65,536 occupancy/occlusion/visibility
+matrices across all four directions, viewport/invalid/pending controls,
+using the same production supercover ray. Existing adaptive journal host
+capacity case fills 957/967 bytes: the 12-byte expansion is refused
+byte-identically; with one less spare record, exactly the three marks fit,
+all other exact records/history/pins preserved, repeat unchanged, wrong
+anchor/layer/corrupt input rejected. The no-room outcome was tested in this
+host production-state fixture, not by injecting an artificially full
+native player save. Nine focused host suites plus native ladder-marker
+source/raster/projection, spatial/asset/lock and cave tile tests passed.
+Exact source audit and forced-object receipts are retained locally; the
+silent QA link versus `291787` stayed EWRAM261292 and IWRAM28848, ROM15914228
+(+1752 bytes). Interrupted compile of the same unchanged original Dodrio
+TU was recovered by rebuilding that exact source; the three native
+symbols were verified, no unrelated original source, sound or stubs changed.
+The two same-source symbol size changes in touched TUs were existing pin
+validation inlined through `DecodePin` and NewGame alignment/call sequence;
+actual state/Guide, creation and cold restore tests passed.
+
+    python3 dev_scripts/test_atlas.py --case cave_survey --case state_codec --case discovery
+    ATLAS_CAVE_SURVEY_PROOF=1 ATLAS_CROP_FEEDBACK_NEGATIVE=1 python3 dev_scripts/test_atlas_emulator.py --tour caves
+    python3 tests/atlas/test_cave_survey_raster.py
+
+The optional `ATLAS_CAVE_SURVEY_BASELINE=1` observer is for the old parent
+ROM only (it explicitly expects the old generic text and no mark). Use
+only disposable launcher saves. The point is voluntary, careful local
+mapping, not a collection checklist or fog-removal cheat.
