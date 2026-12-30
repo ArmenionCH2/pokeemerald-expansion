@@ -14,6 +14,7 @@
 #include "atlas_world.h"
 #include "atlas_geo.h" // existing native reload entry, never GEO menu/search
 #include "atlas_plan.h"
+#include "atlas_map_nav.h"
 #include "event_object_movement.h"
 #include "fieldmap.h"
 #include "field_message_box.h"
@@ -97,6 +98,7 @@ static const u8 sChanged[]=_("Place unavailable. Choose again.");
 static const u8 sFaint[]=_("Fading");
 static const u8 sClear[]=_("Clear");
 static const u8 sStrong[]=_("Strong");
+static const u8 sToGuide[]=_("To guide");
 static const u8 sColors[]={ATLAS_MEMORY_MAP_BLACK,ATLAS_MEMORY_MAP_TEXT,ATLAS_MEMORY_MAP_BLACK};
 static void Task_Spatial(u8 taskId);
 
@@ -468,6 +470,34 @@ static void DrawLegend(void)
     }
 }
 
+/* The permanent player's guide is only a text annotation on this already
+ * qualified landing pair, never another personal memory or a new gold pin.
+ * In particular, the companion tile and another layer at the same x/y do
+ * not count as the player's exact surface destination. */
+static bool8 GuidePadMatches(const struct SpatialChoice *row)
+{
+    struct AtlasMapPin pin;
+    return row && gSaveBlock3Ptr
+        && AtlasMapNav_Get(&gSaveBlock3Ptr->atlas,AtlasMapNav_Selected(&gSaveBlock3Ptr->atlas),&pin)
+        && pin.layer==ATLAS_DISCOVERY_SURFACE
+        && pin.x==row->playerX && pin.y==row->playerY;
+}
+
+static void FormatPinLine(u8 *line,const struct SpatialChoice *row)
+{
+    u8 *end=StringCopy(line,COMPOUND_STRING("Pin "));
+    end=ConvertUIntToDecimalStringN(end,sSpatial.cursor+1,STR_CONV_MODE_LEFT_ALIGN,1);
+    end=StringCopy(end,COMPOUND_STRING("/"));
+    end=ConvertUIntToDecimalStringN(end,sSpatial.count,STR_CONV_MODE_LEFT_ALIGN,1);
+    end=StringCopy(end,COMPOUND_STRING("  "));
+    // Same straight-line metric as the permanent world Guide, from the
+    // actual player origin to the player's verified landing pad.
+    u32 tiles=AtlasMapNav_LinearDistance(AtlasRoam_Delta(row->playerX,sSpatial.originX),row->playerY-sSpatial.originY);
+    end=ConvertUIntToDecimalStringN(end,tiles,STR_CONV_MODE_LEFT_ALIGN,2);
+    end=StringCopy(end,COMPOUND_STRING(" tiles  "));
+    StringCopy(end,row->strength>=10?sStrong:row->strength>=4?sClear:sFaint);
+}
+
 static void Draw(void)
 {
     // BG index 0 would expose the live field; every unknown pixel must
@@ -505,15 +535,12 @@ static void Draw(void)
     {
         const struct SpatialChoice *row=&sSpatial.rows[sSpatial.cursor];
         u8 line[40];
-        u8 *end=StringCopy(line,COMPOUND_STRING("Pin "));
-        end=ConvertUIntToDecimalStringN(end,sSpatial.cursor+1,STR_CONV_MODE_LEFT_ALIGN,1);
-        end=StringCopy(end,COMPOUND_STRING("/"));
-        end=ConvertUIntToDecimalStringN(end,sSpatial.count,STR_CONV_MODE_LEFT_ALIGN,1);
-        end=StringCopy(end,COMPOUND_STRING("   "));
-        end=ConvertUIntToDecimalStringN(end,DistanceFromOrigin(row->companionX,row->companionY),STR_CONV_MODE_LEFT_ALIGN,2);
-        end=StringCopy(end,COMPOUND_STRING(" steps  "));
-        StringCopy(end,row->strength>=10?sStrong:row->strength>=4?sClear:sFaint);
+        FormatPinLine(line,row);
         Print(3,96,line);
+        // A dedicated footer portion keeps the guide annotation clear of
+        // the personal strength and distance. Never overlap the line.
+        if (GuidePadMatches(row) && GetStringWidth(FONT_SMALL,line,0)<138)
+            Print(146,96,sToGuide);
     }
     Print(3,106,sSpatial.count?sControls:sNoPinControls);
     PutWindowTilemap(sSpatial.windowId);

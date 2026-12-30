@@ -39,6 +39,10 @@ bool8 AtlasMapNav_Delete(struct AtlasSaveState *state, u8 slot);
 u8 AtlasMapNav_Selected(const struct AtlasSaveState *state);
 bool8 AtlasMapNav_Select(struct AtlasSaveState *state, u8 slot);
 
+// Floored Euclidean distance for canonical bounded logical-map deltas.
+// Callers wrap longitude before passing a world delta. Not a route length.
+u32 AtlasMapNav_LinearDistance(s32 dx, s32 dy);
+
 // The guide is purely geometric: no terrain reads, discovery writes,
 // pathfinding, teleportation or promise of traversability.
 bool8 AtlasMapNav_Guide(const struct AtlasSaveState *state, const struct AtlasMapPin *current,

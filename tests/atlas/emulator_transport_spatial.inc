@@ -16,6 +16,13 @@ static unsigned char spVisitedTerrain[256];
 static bool spObserveArrival,spArrived,spResetPhase,spResetSeen;
 static unsigned spArrivalResident,spArrivalGeneration;
 static int spLastX,spLastY;static bool spLastSeen;
+/* Additional ordinary guided travel observation. Native state is never
+ * modified by these host-only receipts. */
+static bool spGuideMode,spTrackWalk,spHaveGuide,spGuideArrival;
+static unsigned spWalkSteps;
+static int spWalkLastX,spWalkLastY,spGuideX,spGuideY;
+static struct SpPlace spPlayerVisited[512];static unsigned spPlayerVisitedCount;
+
 
 static bool spSame(struct SpPlace a,struct SpPlace b){return a.x==b.x&&a.y==b.y;}
 static bool spContains(const struct SpPlace *places,unsigned count,struct SpPlace p)
@@ -190,6 +197,20 @@ static void spatialObserveFrame(void)
         return;
     }
     if(core->busRead32(core,spMain+4)!=spOverworld||mountTestBusy())return;
+    if(spGuideMode&&mountTestSettled()&&!core->busRead8(core,symbol("sLockFieldControls"))){
+        int px,py;mountTestWorld(&px,&py);struct SpPlace p={.x=px,.y=py};
+        if(!spContains(spPlayerVisited,spPlayerVisitedCount,p)&&spPlayerVisitedCount<512)spPlayerVisited[spPlayerVisitedCount++]=p;
+        if(spTrackWalk&&(px!=spWalkLastX||py!=spWalkLastY)){
+            assert(mountTestDistance(px,py,spWalkLastX,spWalkLastY)==1);
+            spWalkSteps++;spWalkLastX=px;spWalkLastY=py;
+        }
+        if(spHaveGuide&&pinCueKind()==ATLAS_MAP_CUE_ARRIVAL){
+            struct MapGuideReceipt receipt;mapReadGuide(&receipt);
+            // Arrival banner may finish after walking away. Its original
+            // event is verified when the tracker first marks the target.
+            if(receipt.tracker.atPoint){assert(px==spGuideX&&py==spGuideY);spGuideArrival=true;}
+        }
+    }
     int x,y;unsigned id,gen;
     if(spNativeKey(spBirth,&id,&gen,&x,&y,true)>=0){
         struct SpPlace p={.x=x,.y=y};
@@ -524,8 +545,245 @@ static bool spOpenMenu(bool needSafePin)
     }
     return false;
 }
+/* Independently read the linked native FONT_SMALL Latin glyph data and
+ * current color lookup. Compare the actual window and hardware framebuffer
+ * top ten footer rows, before the separate controls line begins at y106.
+ * This is a raster receipt, not inspection of a production text string. */
+static unsigned spFooterGlyph(char c)
+{
+    if(c>='A'&&c<='Z')return 0xbb+c-'A';
+    if(c>='a'&&c<='z')return 0xd5+c-'a';
+    if(c>='0'&&c<='9')return 0xa1+c-'0';
+    if(c=='/')return 0xba;
+    assert(c==' ');return 0;
+}
+static unsigned spFooterRaster(unsigned char image[10][208],const char *str,unsigned x,int startY)
+{
+    uint32_t font=symbol("gFontSmallLatinGlyphs"),widths=symbol("gFontSmallLatinGlyphWidths"),lookup=symbol("sFontHalfRowLookupTable");
+    for(;*str;str++){
+        unsigned g=spFooterGlyph(*str),w=core->busRead8(core,widths+g);assert(w&&w<=8&&x+w<=208);
+        for(unsigned y=0;y<13;y++){
+            int yy=startY+(int)y;if(yy<0||yy>=10)continue;
+            unsigned raw=core->busRead16(core,font+64*g+2*(y<8?y:0x10+y-8));
+            uint32_t pixels=(uint32_t)core->busRead16(core,lookup+2*(raw&255))<<16|core->busRead16(core,lookup+2*(raw>>8));
+            for(unsigned dx=0;dx<w;dx++){unsigned c=(pixels>>(4*dx))&15;if(c)image[yy][x+dx]=c;}
+        }
+        x+=w;
+    }
+    return x;
+}
+static bool spFooterExact(void)
+{
+    unsigned cursor=core->busRead8(core,spMenu+113),n=core->busRead8(core,spMenu+112);
+    struct SpChoice row=spChoice(cursor);struct AtlasSaveState state;mapSnapshot(&state);
+    unsigned dest=state.journal[ATLAS_DESTINATION_OFFSET];bool exact=false;
+    if(dest&&dest<=ATLAS_MAP_PIN_COUNT){const u8 *pin=state.journal+ATLAS_PIN_OFFSET+(dest-1)*ATLAS_PIN_BYTES;
+        exact=readJournal16(pin+8)==1&&(int32_t)readJournal32(pin)==row.playerX&&(int32_t)readJournal32(pin+4)==row.playerY;}
+    bool baseline=getenv("ATLAS_SPATIAL_FOOTER_BASELINE")!=NULL;
+    int px,py;mountTestWorld(&px,&py);char text[48];
+    unsigned tiles=0;
+    if(baseline)tiles=mountTestDistance(px,py,row.companion.x,row.companion.y);
+    else {
+        // Small local safe pads: a separate exact integer reference,
+        // rather than sharing the implementation being tested.
+        int dx=huntDelta(row.playerX,px),dy=row.playerY-py;
+        assert(abs(dx)+abs(dy)<100);
+        unsigned squared=dx*dx+dy*dy;
+        while((tiles+1)*(tiles+1)<=squared)tiles++;
+    }
+    const char *strength=row.companion.strength>=10?"Strong":row.companion.strength>=4?"Clear":"Fading";
+    snprintf(text,sizeof text,baseline?"Pin %u/%u   %u steps  %s":"Pin %u/%u  %u tiles  %s",cursor+1,n,tiles,strength);
+    unsigned char expected[10][208];memset(expected,1,sizeof expected);
+    // Native small text has 13-pixel glyphs. The existing legend at y86
+    // contributes descenders at footer y96/y97; render those first, exactly
+    // as the native draw does, instead of treating the region as blank.
+    static const char *const legend[]={"Fresh","Fade","Gray","Lost"};
+    for(unsigned i=0;i<4;i++)spFooterRaster(expected,legend[i],13+51*i,-10);
+    unsigned end=spFooterRaster(expected,text,3,0);assert(end<141);
+    bool badge=exact&&!baseline;if(badge)assert(spFooterRaster(expected,"To guide",146,0)<208);
+    unsigned windowId=core->busRead8(core,spMenu+115);assert(windowId<32);
+    uint32_t data=core->busRead32(core,symbol("gWindows")+12*windowId+8);
+    unsigned mismatch=0;
+    for(unsigned y=0;y<10;y++)for(unsigned x=0;x<208;x++)if(spWindowPixel(data,x,96+y)!=expected[y][x]){
+        if(mismatch<32)fprintf(stderr,"Footer mismatch pixel x=%u y=%u expected=%u actual=%u\n",x,y,expected[y][x],spWindowPixel(data,x,96+y));
+        mismatch++;
+    }
+    if(mismatch)fprintf(stderr,"Native spatial footer mismatch: expected '%s' badge=%u differing pixels=%u\n",text,badge,mismatch);
+    assert(!mismatch);
+    bool shown=false;
+    for(unsigned f=0;f<8&&!shown;f++){
+        shown=true;
+        for(unsigned y=0;y<10&&shown;y++)for(unsigned x=0;x<208;x++)if(spFrameColor(16+x,16+96+y)!=core->busRead16(core,0x05000000+32*SP_MAP_BANK+2*expected[y][x])){shown=false;break;}
+        if(!shown)frames(0,1);
+    }
+    assert(shown);
+    printf("PASS actual 2080 footer window/hardware pixels: '%s'; exact surface guide=%u badge=%u selected slot=%u\n",text,exact,badge,dest);
+    return exact;
+}
+static unsigned spFooterAll(const char *mode)
+{
+    unsigned n=spCheckMenu(),start=core->busRead8(core,spMenu+113),matches=0;assert(n>=2);
+    for(unsigned i=0;i<n;i++){
+        spCheckMap();bool match=spFooterExact();matches+=match;
+        char path[96];snprintf(path,sizeof path,"build/atlas-emulator/spatial-footer-%s-%u.ppm",mode,core->busRead8(core,spMenu+113)+1);shot(path);
+        frames(16,2);frames(0,5);
+    }
+    assert(core->busRead8(core,spMenu+113)==start);
+    return matches;
+}
+static void spGuideCursor(int x,int y)
+{
+    mapZoom(0);
+    for(unsigned n=0;n<80;n++){
+        int cx=(int32_t)core->busRead32(core,symbol("sAtlasMapCursorX")),cy=(int32_t)core->busRead32(core,symbol("sAtlasMapCursorY"));
+        if(cx==x&&cy==y)return;
+        int dx=huntDelta(x,cx),dy=y-cy;
+        assert(abs(dx)+abs(dy)<80);
+        press(dx?dx>0?16:32:dy>0?128:64);mapWait();
+    }
+    assert(!"Native player map cursor did not reach requested exact coordinate");
+}
+static void spGuideSnapshot(char *text,unsigned cap)
+{
+    for(unsigned f=0;f<160&&pinCueKind()!=ATLAS_MAP_CUE_SNAPSHOT;f++)frames(0,1);
+    assert(pinCueKind()==ATLAS_MAP_CUE_SNAPSHOT);
+    frames(0,28);assert(pinCueKind()==ATLAS_MAP_CUE_SNAPSHOT);
+    mapDecode(symbol("sAtlasLocationPopup"),text,cap);
+    assert(!strncmp(text,"Pin ",4));
+}
+static void spGuidePins(const struct AtlasSaveState *before)
+{
+    struct AtlasSaveState after;mapSnapshot(&after);
+    assert(!memcmp(before->journal+ATLAS_PIN_OFFSET,after.journal+ATLAS_PIN_OFFSET,ATLAS_JOURNAL_BYTES-ATLAS_PIN_OFFSET));
+    assert(after.journal[ATLAS_DESTINATION_OFFSET]==1);
+    const u8 *pin=after.journal+ATLAS_PIN_OFFSET;
+    assert((int32_t)readJournal32(pin)==spGuideX&&(int32_t)readJournal32(pin+4)==spGuideY&&readJournal16(pin+8)==1);
+    assert(mapExactSurfaceAt(&after,spPlayerOnly.x,spPlayerOnly.y));
+    assert(!mapHistoryCount(&after,ATLAS_DISCOVERY_UNDERWATER));
+}
+static int spGuidedExpedition(void)
+{
+    unsigned n=spCheckMenu();spFootWitnesses();spAreaWitnesses();spCheckMap();
+    assert(spFooterAll("no-guide")==0);
+    struct AtlasSaveState mapOriginal;mapSnapshot(&mapOriginal);
+    int px,py;mountTestWorld(&px,&py);int choice=-1,score=-1;
+    for(unsigned i=0;i<n;i++){
+        struct SpChoice c=spChoice(i);struct SpPlace pad={.x=c.playerX,.y=c.playerY};
+        if(!spContains(spVisited,spVisitedCount,c.companion)||!mapExactSurfaceAt(&mapOriginal,c.playerX,c.playerY))continue;
+        int s=mountTestDistance(px,py,c.playerX,c.playerY)+(spContains(spPlayerVisited,spPlayerVisitedCount,pad)?32:0);
+        if(s>score){choice=i;score=s;}
+    }
+    if(choice<0){puts("No safe Xatu row with independently discovered player pad on this natural encounter");return 3;}
+    struct SpChoice planned=spChoice(choice);spGuideX=planned.playerX;spGuideY=planned.playerY;
+    struct SpPlace pad={.x=planned.playerX,.y=planned.playerY};
+    printf("Natural practical return plan: source=%d,%d actual witnessed Xatu tile=%d,%d player guide pad=%d,%d previously occupied=%u discovered=%u\n",px,py,planned.companion.x,planned.companion.y,spGuideX,spGuideY,spContains(spPlayerVisited,spPlayerVisitedCount,pad),!!mapExactSurfaceAt(&mapOriginal,spGuideX,spGuideY));
+    spMapZoom(2);shot("build/atlas-emulator/spatial-guide-personal-before.ppm");
+    frames(2,2);frames(0,15);settle();assert(!spMenuActive()&&mtPoints()==3);
+    int bx,by;mountTestWorld(&bx,&by);assert(px==bx&&py==by);
+    mapOpen(ATLAS_DISCOVERY_SURFACE);mapRecenter();spGuideCursor(spGuideX,spGuideY);
+    struct AtlasSaveState before,selected;mapSnapshot(&before);
+    assert(!before.journal[ATLAS_DESTINATION_OFFSET]&&mapFirstFree(&before)==0);
+    mapPinMenu(ATLAS_MAP_PIN_GUIDE);mapSnapshot(&selected);assert(selected.journal[ATLAS_DESTINATION_OFFSET]==1);
+    const u8 *pin=selected.journal+ATLAS_PIN_OFFSET;
+    assert((int32_t)readJournal32(pin)==spGuideX&&(int32_t)readJournal32(pin+4)==spGuideY&&readJournal16(pin+8)==1);
+    assert(!memcmp(before.journal,selected.journal,ATLAS_PIN_OFFSET));
+    shot("build/atlas-emulator/spatial-guide-world-target.ppm");
+    // Store an ordinary player-only observation separately, then an unknown
+    // underwater marker at the same geographic coordinate. Neither is a
+    // learned Xatu destination, nor allowed to change selected guidance.
+    spGuideCursor(spPlayerOnly.x,spPlayerOnly.y);
+    mapRememberExpected(1,spPlayerOnly.x,spPlayerOnly.y,1,NULL,"build/atlas-emulator/spatial-guide-remember.ppm");
+    press(4);mapWait();assert(core->busRead8(core,symbol("sDiscoveryLayer"))==ATLAS_DISCOVERY_UNDERWATER);
+    assert(!mapExactColors());
+    // Actual same-horizontal-coordinate wrong-layer control, selected via
+    // ordinary map input while that lower layer has no discovered terrain.
+    spGuideCursor(spGuideX,spGuideY);
+    mapRememberExpected(2,spGuideX,spGuideY,2,NULL,"build/atlas-emulator/spatial-guide-underwater-pin.ppm");
+    mapSnapshot(&selected);assert(!mapHistoryCount(&selected,ATLAS_DISCOVERY_UNDERWATER));
+    if(getenv("ATLAS_SPATIAL_LAYER_CONTROL")){
+        mapPinMenu(ATLAS_MAP_PIN_GUIDE);struct AtlasSaveState wrong;mapSnapshot(&wrong);
+        assert(wrong.journal[ATLAS_DESTINATION_OFFSET]==3&&!mapHistoryCount(&wrong,ATLAS_DISCOVERY_UNDERWATER));
+        mapClose();cueWait(ATLAS_MAP_CUE_SNAPSHOT);pinCueText("Pin: change layer","build/atlas-emulator/spatial-guide-wrong-layer.ppm");
+        if(!spOpenMenu(true)){puts("Natural wrong-layer control Xatu approach unobserved");return 3;}
+        unsigned wrongCount=spCheckMenu();bool sameHorizontal=false;
+        for(unsigned i=0;i<wrongCount;i++){struct SpChoice c=spChoice(i);sameHorizontal|=c.playerX==spGuideX&&c.playerY==spGuideY;}
+        if(!sameHorizontal){puts("Wrong-layer control lost the exact horizontal player pad naturally");return 3;}
+        assert(spFooterAll("other-layer")==0);
+        struct AtlasSaveState after;mapSnapshot(&after);
+        assert(after.journal[ATLAS_DESTINATION_OFFSET]==3&&!memcmp(wrong.journal+ATLAS_PIN_OFFSET,after.journal+ATLAS_PIN_OFFSET,ATLAS_JOURNAL_BYTES-ATLAS_PIN_OFFSET));
+        int x,y;mountTestWorld(&x,&y);frames(2,2);frames(0,15);settle();assert(!spMenuActive()&&mtPoints()==3);
+        mountTestWorld(&bx,&by);assert(bx==x&&by==y);
+        mapSnapshot(&after);assert(!memcmp(wrong.journal+ATLAS_PIN_OFFSET,after.journal+ATLAS_PIN_OFFSET,ATLAS_JOURNAL_BYTES-ATLAS_PIN_OFFSET));
+        puts("PASS actual same-coordinate underwater Guide cannot label a surface Xatu arrival; cancel preserves player position, trust and all pins");return 0;
+    }
+    // Independent surface-positive route: keep the original actual Guide
+    // active. Re-approaching once for a separate negative case would allow
+    // native actor occupancy to legitimately remove a selectable row.
+    assert(selected.journal[ATLAS_DESTINATION_OFFSET]==1&&!mapHistoryCount(&selected,ATLAS_DISCOVERY_UNDERWATER));
+    mapClose();spHaveGuide=true;
+    char cue[40];spGuideSnapshot(cue,sizeof(cue));
+    struct MapGuideReceipt rr;mapReadGuide(&rr);assert(rr.tracker.valid&&rr.tracker.slot==0&&!rr.tracker.atPoint&&rr.tracker.target.x==spGuideX&&rr.tracker.target.y==spGuideY);
+    printf("PASS ordinary active guide before Xatu trip: %s; both other pins independent, no underwater discovery\n",cue);
+    shot("build/atlas-emulator/spatial-guide-field-before.ppm");spGuidePins(&selected);
+    if(!spOpenMenu(true)){puts("Known natural Xatu declined the later ready trip; guide preserved");return 3;}
+    n=spCheckMenu();spCheckMap();spMapZoom(2);spCheckMap();
+    assert(spFooterAll("surface-guide")==1);
+    choice=-1;int best=10000;
+    for(unsigned i=0;i<n;i++){
+        struct SpChoice c=spChoice(i);
+        int dist=mountTestDistance(c.playerX,c.playerY,spGuideX,spGuideY);
+        if(!spContains(spVisited,spVisitedCount,c.companion))continue;
+        if(dist<best){best=dist;choice=i;}
+        assert(!spSame(c.companion,spPlayerOnly));
+    }
+    assert(choice>=0&&best==0);
+    unsigned cursor=core->busRead8(core,spMenu+113);
+    for(unsigned i=0;i<n&&cursor!=(unsigned)choice;i++){frames(128,2);frames(0,5);cursor=core->busRead8(core,spMenu+113);}
+    assert(cursor==(unsigned)choice&&spMenuActive());struct SpChoice chosen=spChoice(cursor);
+    struct SpFootCell personal[48];unsigned count=spReadFootprint(spBirth,personal);
+    assert(spFootFind(personal,count,spPlayerOnly.x,spPlayerOnly.y)<0);
+    spGuidePins(&selected);shot("build/atlas-emulator/spatial-guide-personal-after.ppm");
+    unsigned resident=0,gen=0;int ax,ay;assert(spNativeKey(spBirth,&resident,&gen,&ax,&ay,true)>=0);
+    int sourceX,sourceY;mountTestWorld(&sourceX,&sourceY);assert(mtPoints()==3);
+    unsigned departure=elapsedFrames;
+    spArrivalTarget=chosen.companion;spObserveArrival=true;spGuideArrival=false;
+    frames(1,2);frames(0,2);settle();
+    for(unsigned w=0;w<260&&!spArrived;w++)frames(0,1);
+    assert(!spMenuActive()&&spArrived&&spArrivalResident==resident&&spArrivalGeneration!=gen);
+    mountTestWorld(&bx,&by);assert(bx==chosen.playerX&&by==chosen.playerY&&skDry(bx,by,NULL));
+    unsigned transportFrames=elapsedFrames-departure;
+    assert(!core->busRead8(core,skMount+17)&&!core->busRead8(core,skPin)&&!core->busRead16(core,layerBreath));
+    spGuidePins(&selected);assert(!mapHistoryCount(&selected,ATLAS_DISCOVERY_UNDERWATER));
+    spWaitVisual(resident,bx,by);
+    if(bx==spGuideX&&by==spGuideY){
+        cueWait(ATLAS_MAP_CUE_ARRIVAL);pinCueText("Pin reached!","build/atlas-emulator/spatial-guide-arrival.ppm");assert(spGuideArrival);
+    }else{
+        assert(!spGuideArrival);frames(4,2);frames(0,2);spGuideSnapshot(cue,sizeof cue);
+        printf("PASS Xatu safely arrived adjacent/off-guide: residual field cue %s\n",cue);
+        shot("build/atlas-emulator/spatial-guide-arrival.ppm");
+    }
+    printf("PASS same original Xatu transported to witnessed plan, source=%d,%d player arrival=%d,%d guide=%d,%d remaining tiles=%u native transition=%u display frames\n",sourceX,sourceY,bx,by,spGuideX,spGuideY,mountTestDistance(bx,by,spGuideX,spGuideY),transportFrames);
+    // Compare one authentic local alternative after arriving: ordinary
+    // segmented steps back to departure, then to the exact same arrival
+    // cell. NPC traffic, rests and turns vary; not a matched speed claim.
+    spTrackWalk=true;spWalkLastX=bx;spWalkLastY=by;spWalkSteps=0;unsigned start=elapsedFrames;
+    assert(spWalkTo(sourceX,sourceY,75));unsigned back=elapsedFrames-start,backSteps=spWalkSteps;
+    mountTestWorld(&px,&py);assert(px==sourceX&&py==sourceY);
+    spWalkSteps=0;start=elapsedFrames;spGuideArrival=false;
+    assert(spWalkTo(bx,by,75));unsigned forward=elapsedFrames-start,forwardSteps=spWalkSteps;
+    spTrackWalk=false;mountTestWorld(&px,&py);assert(px==bx&&py==by);spGuidePins(&selected);
+    printf("PASS actual dry walking alternative, same endpoints: return=%u steps/%u display, forward=%u steps/%u display (segmented controller, not optimal speed); teleport=%u display\n",backSteps,back,forwardSteps,forward,transportFrames);
+    if(bx!=spGuideX||by!=spGuideY){assert(spWalkTo(spGuideX,spGuideY,40));mountTestWorld(&bx,&by);assert(bx==spGuideX&&by==spGuideY);}
+    if(pinCueKind()!=ATLAS_MAP_CUE_ARRIVAL){frames(4,2);frames(0,2);}
+    cueWait(ATLAS_MAP_CUE_ARRIVAL);pinCueText("Pin reached!","build/atlas-emulator/spatial-guide-walked-arrival.ppm");
+    spGuidePins(&selected);spResetPhase=true;featureColdContinue(0);spatialObserveFrames=false;
+    spGuidePins(&selected);mountTestWorld(&px,&py);assert(px==spGuideX&&py==spGuideY&&spResetSeen&&!mtPoints());
+    cueWait(ATLAS_MAP_CUE_ARRIVAL);pinCueText("Pin reached!","build/atlas-emulator/spatial-guide-continue.ppm");
+    puts("PASS personal Xatu memory resets cold while permanent Guide/Remember/layer pins and actual arrival survive");return 0;
+}
 static int transportSpatialTour(void)
 {
+    spGuideMode=getenv("ATLAS_SPATIAL_GUIDE")!=NULL;
     assert(core->busRead32(core,symbol("gAtlasWorldSeed"))==1704718496u);
     assert(!core->busRead8(core,symbol("sAtlasHabitatFixtureMode")));
     assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==54);
@@ -600,7 +858,8 @@ static int transportSpatialTour(void)
             puts("PASS adjacent one-point Xatu refuses spatial selector and does not earn consent");
         }
     }
-    assert(spOpenMenu(true));
+    if(!spOpenMenu(true)){fprintf(stderr,"Natural Xatu did not open safe menu\n");return 3;}
+    if(spGuideMode)return spGuidedExpedition();
     unsigned n=spCheckMenu(),cursor=core->busRead8(core,spMenu+113);
     spFootWitnesses();spAreaWitnesses();spCheckMap();
     shot("build/atlas-emulator/transport-spatial-map-overview.ppm");

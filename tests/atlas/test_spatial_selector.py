@@ -6,7 +6,7 @@ root = Path(__file__).resolve().parents[2]
 source = (root / "src/atlas_spatial.c").read_text()
 
 
-def extract(signature):
+def extract(signature, source=source):
     start = source.index(signature)
     brace = source.index("{", start)
     depth = 1
@@ -17,13 +17,15 @@ def extract(signature):
     return source[start:end]
 
 
-functions = "\n".join(extract(signature) for signature in (
+nav_source = (root / "src/atlas_map_nav.c").read_text()
+functions = "\n".join(extract(signature, nav_source) for signature in (
+    "static u32 Abs(", "u32 AtlasMapNav_LinearDistance(")) + "\n" + "\n".join(extract(signature) for signature in (
     "static bool8 LocalPoint(", "static bool8 Vacant(",
     "static bool8 DryPad(", "static unsigned DistanceFromOrigin(",
     "static bool8 SafePair(", "static bool8 RememberedPin(", "static bool8 FindPair(",
     "static void Populate(", "static void AreaBounds(", "static void BuildView(", "static s32 PixelOffset(",
     "static bool8 Project(", "static void MapRect(", "static void AreaEdge(", "static void PaintAreas(", "static void PaintCell(",
-    "static void PaintFootprint(", "static void Pin(", "static bool8 Confirm(",
+    "static void PaintFootprint(", "static void Pin(", "static bool8 GuidePadMatches(", "static void FormatPinLine(", "static bool8 Confirm(",
     "bool8 AtlasSpatial_CommitPending("))
 out = root / "build/atlas-tests"
 out.mkdir(parents=True, exist_ok=True)
@@ -39,6 +41,7 @@ typedef uint8_t u8;
 typedef uint8_t bool8;
 typedef uint16_t u16;
 typedef uint32_t u32;
+typedef uint64_t u64;
 typedef int8_t s8;
 typedef int16_t s16;
 typedef int32_t s32;
@@ -98,6 +101,22 @@ static struct AtlasSpatialMenu
     struct SpatialChoice rows[ATLAS_SPATIAL_PLACES];
     u8 count,cursor,active,windowId,waitRelease,status,zoom,paletteLoaded;
 } sSpatial;
+#define ATLAS_DISCOVERY_SURFACE 0
+#define ATLAS_PIN_NONE 255
+#define STR_CONV_MODE_LEFT_ALIGN 0
+#define COMPOUND_STRING(s) ((const u8*)(s))
+struct AtlasMapPin {s32 x,y,caveX,caveY;u8 layer;};
+struct AtlasSaveState {u8 destination;struct AtlasMapPin pins[3];bool8 valid[3];};
+static struct {struct AtlasSaveState atlas;} save3,*gSaveBlock3Ptr=&save3;
+static u8 AtlasMapNav_Selected(const struct AtlasSaveState *state)
+{return state->destination;}
+static bool8 AtlasMapNav_Get(const struct AtlasSaveState *state,u8 i,struct AtlasMapPin *out)
+{if(i>=3||!state->valid[i])return FALSE;*out=state->pins[i];return TRUE;}
+static const u8 sStrong[]="Strong",sClear[]="Clear",sFaint[]="Fading";
+static u8 *StringCopy(u8 *dst,const u8 *src)
+{while(*src)*dst++=*src++;*dst=0;return dst;}
+static u8 *ConvertUIntToDecimalStringN(u8 *dst,u32 value,u8 mode,u8 digits)
+{(void)mode;(void)digits;return dst+sprintf((char*)dst,"%u",value);}
 static struct SpatialMapView
 {
     s32 centerX,centerY;
@@ -358,6 +377,33 @@ static unsigned SelectorCases(void)
     Reset();memoryExists=FALSE;Populate();assert(!sSpatial.count&&!commitCalls);cases++;
     return cases;
 }
+static unsigned GuideFooterCases(void)
+{
+    unsigned cases=0;u8 line[40];
+    for(unsigned slot=0;slot<4;slot++)for(unsigned layer=0;layer<4;layer++)
+    for(unsigned offset=0;offset<4;offset++)for(unsigned valid=0;valid<2;valid++)
+    {
+        Reset();memset(&save3,0,sizeof save3);gSaveBlock3Ptr=&save3;
+        struct SpatialChoice row={105,200,105,201,4,1,0,0};
+        sSpatial.cursor=1;sSpatial.count=2;
+        save3.atlas.destination=slot==3?ATLAS_PIN_NONE:slot;
+        if(slot<3){
+            save3.atlas.valid[slot]=valid;
+            save3.atlas.pins[slot]=(struct AtlasMapPin){105+(offset==2),201+(offset==1)-(offset==3),0,0,layer};
+        }
+        struct AtlasSaveState before=save3.atlas;
+        assert(GuidePadMatches(&row)==(slot<3&&layer==ATLAS_DISCOVERY_SURFACE&&offset==0&&valid));
+        FormatPinLine(line,&row);assert(!strcmp((char*)line,"Pin 2/2  5 tiles  Clear"));
+        assert(!memcmp(&before,&save3.atlas,sizeof before));
+        assert(!commitCalls);cases++;
+    }
+    Reset();struct SpatialChoice row={0,200,0,201,10,1,0,0};
+    sSpatial.originX=ATLAS_WORLD_WIDTH-3;sSpatial.originY=200;sSpatial.cursor=0;sSpatial.count=1;
+    FormatPinLine(line,&row);assert(!strcmp((char*)line,"Pin 1/1  3 tiles  Strong"));
+    row.strength=2;FormatPinLine(line,&row);assert(!strcmp((char*)line,"Pin 1/1  3 tiles  Fading"));
+    assert(!GuidePadMatches(NULL));gSaveBlock3Ptr=NULL;assert(!GuidePadMatches(&row));gSaveBlock3Ptr=&save3;
+    return cases+4;
+}
 static unsigned CommitCases(void)
 {
     unsigned cases=0;
@@ -522,6 +568,7 @@ static unsigned MapRenderCases(void)
 }
 int main(void)
 {
+    printf("PASS exact selected surface Guide footer and geometric player pad distances: %u cases\n",GuideFooterCases());
     unsigned pads=NativePadCases(),pairs=PairCases(),rows=SelectorCases(),commits=CommitCases(),pending=PendingCases();
     unsigned fading=FadingPinCases(),map=MapRenderCases();
     printf("PASS spatial selector: %u pad/local, %u pair, %u list, %u confirmation, %u deferred commit, %u fading pin, %u map render checks (controlled native mocks)\n",

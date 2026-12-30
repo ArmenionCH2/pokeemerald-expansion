@@ -1481,3 +1481,83 @@ or a portal system.
 - **Next:** cold-save individual companion memories require a separately
   budgeted, versioned save design. Do not conflate Earth's permanent
   exploration journal, these temporary personal areas and safe landing pins.
+
+### A practical remembered-place expedition using a permanent Guide
+
+Gen54 exact parent `93c9d3ed`, RTC 1744718479000, seed
+1704718496: ordinary GEO staging supplied five Low Hills landings, not
+an earned player transportation ability. The real wild Xatu
+(resident 4, birth 25464309,3617522) walked to two retained personal
+destination tiles and accepted three normal A greetings. No spawned
+fixture, forced trust/memory, clock injection, supplied save or position
+write. At player origin (25464312,3617515), real R+A exposed two safe
+gold landing pairs: companion (25464311,3617520) / trainer
+(25464311,3617521), and companion (25464309,3617522) / trainer
+(25464309,3617523). The latter trainer pad was independently discovered,
+not previously occupied by the trainer. A separately explored tile
+(25464320,3617516) stayed absent from Xatu's exact individual memory.
+
+The permanent world map can guide to an already discoverable trainer
+pad, but previously the personal memory menu showed a Manhattan distance
+to Xatu's adjacent tile labeled **steps**, and no indication which
+already-qualified landing corresponds to that Guide. Here the world
+Guide read **S 8 tiles** while the personal menu read **10 steps**.
+The footer now uses the same floored Euclidean distance as the ordinary
+Guide, from the player's origin to the verified player pad: **8 tiles**.
+It is geometric, not a walking route. **To guide** labels exactly the
+already verified safe surface player pad which equals the active saved
+surface Guide. Merely adjacent pins, inactive remembered pins, the
+companion's own tile, or the same coordinates in another layer do not
+qualify. Selection, carrier consent, memory strength/decay, Manhattan
+safety/range constraints, landing validation and save layout are unchanged.
+No automatic selection, new memory, permanent discovery, pathfinding or
+additional safe pin is granted by the label.
+
+Matched native tests used ordinary world-map Guide, Remember another
+surface pin and Remember an undiscovered same-coordinate underwater
+pin, then returned to the same willing Xatu. Two no-guide and two active
+surface rows in each main replay independently reproduce 2,080 footer
+window pixels and actual hardware framebuffer pixels each. A separate
+fresh ordinary same-coordinate **underwater Guide** replay shows
+"Pin: change layer" and no footer badge on either of its two real safe
+surface choices; cancelling preserves player position, trust and pins.
+The two no-guide rows also reproduce in this negative replay (eight
+footer samples / 16,640 pixel positions per build). Exactly one surface
+row gained the non-overlapping annotation. The real acceptance returns
+the same original resident (new live binding, not a fabricated actor)
+to its witnessed tile and reaches the exact trainer Guide pad with
+"Pin reached!". There was no underwater discovery write.
+
+Actual teleport transition was 238 display frames. Ordinary segmented
+D-pad alternatives between the same endpoints took 11 committed tiles /
+322 displays back and 15 / 451 displays forward in both builds; route
+selection and controller pauses differ, so this is one observed excursion,
+not a matched speed benchmark or a claim that teleport universally wins.
+Cold Continue took 21.766 emulated seconds on each build; three
+post-arrival/Continue framebuffer captures and the complete final native
+flash save were byte-identical. Personal memories and consent reset
+cold, while the permanent atlas, saved Guide/Remember pins, exact
+location and terrain survive. Separate native surface and underwater
+Remember/Guide regressions, six related host suites (map navigation,
+spatial memory, footprint, ride consent, profile and transport) plus
+132 exact/missing/neighbor/wrong-layer/wrapped footer cases and existing
+selector qualification passed. The unchanged original geometric
+distance algorithm is now shared by two callers; no change to
+guide behavior or cue state. The exact silent QA ARM link retained
+EWRAM 261,292 bytes (852 remain) / IWRAM 28,840 bytes; ROM
+15,909,892 → 15,910,300 bytes (+408). Only the exposed distance
+function and personal Draw text/constants changed the linked sized
+symbol multiset. Candidate ROM SHA-256 `6bda8de7d64e2dd1f2c686b3b5339f87ee67c8721ea88cd91073d66ba84132b2`.
+Native hardware here means emulated GBA framebuffer and OAM, not physical
+device validation. Further work: test other naturally encountered
+willing spatial companions and larger remembered-area choices when
+host evidence supports them; no assumption that cold memory persistence
+or remote long-range transport exists.
+
+Replay using the existing silent QA ROM/ELF and native observer with
+`ATLAS_SPATIAL_GUIDE=1 python3 dev_scripts/test_atlas_emulator.py --tour transport-spatial`.
+For the independent wrong-layer control also set
+`ATLAS_SPATIAL_LAYER_CONTROL=1`; the original decay/aging observer is
+still the default when these variables are absent. The natural observer
+returns an explicit nonpass if live occupancy leaves too few qualifying
+rows; no forced destination is substituted.

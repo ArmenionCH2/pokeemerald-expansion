@@ -107,7 +107,7 @@ static u32 Abs(s32 n)
     return n < 0 ? (u32)-n : (u32)n;
 }
 
-static u32 Distance(s32 dx, s32 dy)
+u32 AtlasMapNav_LinearDistance(s32 dx, s32 dy)
 {
     // Maximum squared extent is ~8e14, beyond 32 bits. Integer restoring
     // square root is bounded, avoids floating point and cannot overflow.
@@ -178,7 +178,7 @@ bool8 AtlasMapNav_Guide(const struct AtlasSaveState *state, const struct AtlasMa
         out->dx = LongitudeDelta(from.x, to.x);
         out->dy = to.y - from.y;
     }
-    out->distance = Distance(out->dx, out->dy);
+    out->distance = AtlasMapNav_LinearDistance(out->dx, out->dy);
     out->bearing = Bearing(out->dx, out->dy);
     return TRUE;
 }
