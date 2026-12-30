@@ -195,6 +195,32 @@ static inline s8 AtlasMount_LandingOffset(s16 *phase,bool8 settled)
     return p>0?shape[age]:-shape[age];
 }
 
+/* Ground bank refusal uses the same copied presentation countdown,
+ * but a separate direction latch prevents continuous held input from
+ * repeatedly making the willing carrier rear. Release/repress creates
+ * another genuine attempt; it cannot restart an active gesture. */
+static inline void AtlasMount_BankRefusalStart(s16 *phase,s16 *latch,u8 direction)
+{
+    if (direction<1 || direction>4 || *latch==direction)return;
+    *latch=direction;
+    if (!*phase)*phase=-ATLAS_MOUNT_LANDING_TICKS;
+}
+
+static inline s8 AtlasMount_BankRefusalOffset(s16 *phase,s16 *latch,bool8 held,bool8 settled)
+{
+    if (!settled)
+    {
+        *phase=*latch=0;
+        return 0;
+    }
+    if (!held || *latch<1 || *latch>4)*latch=0;
+    if (*phase>0){*phase=0;return 0;}
+    s8 offset=AtlasMount_LandingOffset(phase,TRUE);
+    // Ground footing stays at its existing native world position. A
+    // subtle lift away from the bank never projects below the dry floor.
+    return offset< -3 ? -3:offset;
+}
+
 /* Read-only projection of UpdateWalkSlowStairs native sprite data. The
  * exact action guard is shared with its ClearClimbOffset cancellation;
  * no unrelated action may retain a stale offset despite reusing fields. */

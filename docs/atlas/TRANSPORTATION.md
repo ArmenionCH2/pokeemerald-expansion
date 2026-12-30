@@ -971,6 +971,63 @@ this optional observer with `ATLAS_TRIP_CHOICE`. Each run must have an
 independent disposable ROM/save sidecar. The normal uninstrumented
 input sequence remains unchanged when the observer is not selected.
 
+### An organic dry-bank refusal (Gen54 ground passenger)
+
+A willing ground carrier should react to an ordinary attempt to enter
+swimming water without overriding its physical limits or forcing the rider
+off. Previously an actual blocked shore stride had no visible carrier
+response. A verified ground-policy `DOMAIN` refusal, independently checked
+with `AtlasSwim_RequiresStroke` (not a ford), now yields one short physical
+hesitation: the copied carrier and rider rise up to three presentation pixels
+and settle (12 updates). The copied sprite's direction latch suppresses
+repeated reactions to the same continuously held direction; a separate
+release/repress can ask again, without restarting an active gesture. Normal
+movement cancels the gesture immediately. This is a tentative body lift, not
+a new species pose, collision exception, motion, swimming capability or
+forced dismount. Other blockers, water/dive/sky and native mount consent and
+safe release remain unchanged. No added static RAM, sprite allocation or
+save field; the callback-owned copied carrier already clears its data.
+
+Exact matched natural native comparison on `5307aa31` (fixed RTC
+1744718405000, seed 2928217779, Gen54) used 13 ordinary GEO Tributary
+inspection visits for geographic staging, then actual player controls,
+no habitat fixture, actor injection, writes to gameplay state or forced
+trust. A naturally generated Ursaluna (birth 22751114,3175777) refused
+unearned R+A, accepted three separate genuine A greetings, voluntarily
+carried the trainer to dry bank (22751114,3175777), and refused actual
+swimming water (next native entry 361f, semantics 7d02). Parent and
+candidate replays used separate fresh flash files:
+
+- Parent: held ground-water refusal: 48 committed/46 rendered samples, offset 0..0, starts=0 stable tile and identity.
+- Updated: held ground-water refusal: 48 committed/40 rendered samples, offset -3..0, starts=1 stable tile and identity.
+- Updated: first valid dry retreat before phase=-11, input frames=1; no residual gesture.
+- Updated: deliberate safe release following refusal, prior phase=-10.
+
+Both ordinary journeys release the same living individual, swim two tiles
+south as the trainer alone, return to the exact bank, Save and cold
+Continue. Native OAM receipts distinguish actual on-screen presentation
+from logical coordinates. Reproduce using the ARM silent QA build and
+`ATLAS_GROUND_SHORE=1 ATLAS_GROUND_BANK_PROOF=candidate
+ATLAS_EXPECT_GENERATION=54` with the native observer `--transport-ramp`
+mode (`baseline` for the former behavior). Ground ramp/solid cliff, surface
+water, submerged and sky native controls passed independently; five focused
+host suites and ARM ABI checks passed, including 552 new held/repress/
+cancellation cases. Exact linked RAM was 261,292/262,144 B EWRAM and
+28,840/32,768 B IWRAM; linked ROM 15,908,044 B (+448 B against
+exact parent). Only `AtlasMount_Step` (+172 B) and `AtlasMount_Update.part.0`
+(+276 B) changed text-symbol size. Silent QA ROM SHA-256
+`bb3d1f794dfcaeaceb17040671e8bd00c30e3be92c31a87ae40575cfecf929be`, ELF `0946d60a332c965afb7b6e05702f5418e055e1887fd18d3c5b208bd8633ae1ad`.
+
+This qualifies one natural ground-to-swim choice, not broad-carrier cave
+travel. Native cave width readout describes lateral passable cells, not
+verified ceilings; cave wildlife admission and cross-layer mount release
+are not currently implemented. Do not infer Aggron cave fit or a 3D body
+simulation from that width proxy. Further useful traversal work should
+investigate real narrow dry corridors with suitable willing animals,
+conditional terrain and resident ownership, not add unrestricted cave
+riding or repeatedly rebalance this witnessed bank route. Physical GBA and
+human enjoyment are still unverified.
+
 ## Local remembered spatial carrying (Gen54 transport increment)
 
 This is the first gameplay teleport adapter, not a GEO shortcut or a

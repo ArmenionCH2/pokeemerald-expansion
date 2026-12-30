@@ -368,6 +368,51 @@ static unsigned LandingPresentation(void)
     return count;
 }
 
+static unsigned BankPresentation(void)
+{
+    const s8 expected[]={0,-1,-2,-3,-3,-3,-3,-3,-2,-1,0,0};
+    unsigned cases=0;
+    for(unsigned d=1;d<=4;d++)
+    {
+        s16 phase=0,latch=0;
+        // A held direction can be polled every update indefinitely, yet
+        // there is exactly one signed countdown and no below-floor lift.
+        unsigned started=0;
+        for(unsigned tick=0;tick<64;tick++)
+        {
+            AtlasMount_BankRefusalStart(&phase,&latch,d);
+            if(phase==-12)started++;
+            assert(AtlasMount_BankRefusalOffset(&phase,&latch,TRUE,TRUE)==(tick<12?expected[tick]:0));
+            assert(latch==(s16)d);cases++;
+        }
+        assert(started==1&&!phase);
+        assert(!AtlasMount_BankRefusalOffset(&phase,&latch,FALSE,TRUE)&&!latch);
+        AtlasMount_BankRefusalStart(&phase,&latch,d);
+        assert(phase==-12&&latch==(s16)d);
+        // Release, then repress during the pulse: no restart.
+        AtlasMount_BankRefusalOffset(&phase,&latch,FALSE,TRUE);
+        assert(!latch&&phase==-11);
+        AtlasMount_BankRefusalStart(&phase,&latch,d);
+        assert(phase==-11&&latch==(s16)d);
+        for(unsigned age=0;age<11;age++)
+        {
+            s16 p=phase,l=latch;
+            assert(!AtlasMount_BankRefusalOffset(&p,&l,TRUE,FALSE)&&!p&&!l);
+            assert(AtlasMount_BankRefusalOffset(&phase,&latch,TRUE,TRUE)==expected[age+1]);
+            cases++;
+        }
+        assert(!phase&&latch==(s16)d);
+    }
+    for(unsigned d=0;d<=255;d++)
+        if(d<1||d>4)
+        {
+            s16 phase=0,latch=0;
+            AtlasMount_BankRefusalStart(&phase,&latch,d);
+            assert(!phase&&!latch);cases++;
+        }
+    return cases;
+}
+
 int main(void)
 {
     unsigned policy=Policy(), motion=Motion(), water=WaterPolicy(), dive=DivePolicy(), sky=SkyPolicy();
@@ -376,5 +421,6 @@ int main(void)
     printf("submerged mount motion: %u independently checked depth and lane envelope cases\n",dive);
     printf("sky mount motion: %u verified air/pad/capability/width cases\n",sky);
     printf("sky refused landing presentation: %u checked terrain classes, phase bounds and cancellation cases\n",LandingPresentation());
+    printf("ground bank refusal: %u held/repress/motion/cancellation checks\n",BankPresentation());
     return 0;
 }

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "main.h"
 #include <stdbool.h>
 #include "atlas_mount.h"
 #include "atlas_actor_runtime.h"
@@ -316,6 +317,21 @@ void AtlasMount_OnNativeClear(void)
     sMount.spriteId=MAX_SPRITES;
 }
 
+/* The direction latch belongs to the already-cleared copied carrier
+ * sprite. Raw held keys merely distinguish a new attempt from the same
+ * sustained blocked key; they do not grant or suppress any movement. */
+static bool8 BankRefusalHeld(s16 direction)
+{
+    switch(direction)
+    {
+    case DIR_SOUTH:return !!(gMain.heldKeys&DPAD_DOWN);
+    case DIR_NORTH:return !!(gMain.heldKeys&DPAD_UP);
+    case DIR_WEST:return !!(gMain.heldKeys&DPAD_LEFT);
+    case DIR_EAST:return !!(gMain.heldKeys&DPAD_RIGHT);
+    default:return FALSE;
+    }
+}
+
 void AtlasMount_Update(void)
 {
     if (!sMount.active)return;
@@ -355,6 +371,9 @@ void AtlasMount_Update(void)
         rider->subpriority=0;
         carrier->subpriority=1;
     }
+    else if (!AtlasMount_Water() && (carrier->data[0] || carrier->data[1]))
+        carrier->y2+=AtlasMount_BankRefusalOffset(&carrier->data[0],&carrier->data[1],
+                                                 BankRefusalHeld(carrier->data[1]),Settled(p));
     // This prototype uses the recognizable carrier and raised trainer art;
     // it does not claim a species-specific seated/saddle animation.
     rider->y2=carrier->y2-12;
@@ -519,6 +538,17 @@ u8 AtlasMount_Step(u8 direction,s8 *grade)
         : GroundResult(sMount.key.species,x,y,nx,ny,grade);
     if (r.state==ATLAS_TRANSPORT_BLOCKED || !r.pace)
     {
+        // Only the real already-rejected ground policy and independently
+        // ready swimming edge justify a physical bank hesitation. Unknown
+        // terrain, fords, solid cliffs, actors and the other riding modes
+        // retain their previous behavior. No collision exception or release.
+        if (!AtlasMount_Sky() && !AtlasMount_Water()
+            && (r.reasons&ATLAS_TRANSPORT_REASON_DOMAIN) && AtlasSwim_RequiresStroke(nx,ny))
+        {
+            struct Sprite *carrier=Carrier();
+            if (carrier && Settled(p))
+                AtlasMount_BankRefusalStart(&carrier->data[0],&carrier->data[1],direction);
+        }
         // Preserve carrier and position on refusal. Holding a direction
         // cannot accidentally dismount and enter prohibited terrain.
         return 0;

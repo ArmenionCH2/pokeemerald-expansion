@@ -521,8 +521,268 @@ static int transportRampFinish(uint32_t mount,uint32_t pin,unsigned resident,uns
 
 static void trInit(void);
 static bool gvGeo(unsigned type);
+/* Native ordinary dry-to-water expedition. Host forecast gives the
+ * actual natural broad-bodied carrier birth and a real reachable bank;
+ * no fixture, state write or artificial actor admission. */
+static bool skWalk(int gx,int gy);
+static void skWithdraw(void);
+static bool shoreGroundEdge(int x,int y,int d,bool boarding)
+{
+    int nx=x+mtDx[d],ny=y+mtDy[d],grade;
+    if(!mtRampEdge(x,y,d,&grade)||(boarding&&grade))return false;
+    unsigned a,b,c,e;
+    int dx=mtDy[d],dy=-mtDx[d];
+    if(!mtRampRing(nx-dx,ny-dy,&a,&b)||!mtRampRing(nx+dx,ny+dy,&c,&e))return false;
+    // Host-reviewed 14dm Ursaluna requires two tiles of lateral width
+    // (the real loaded-grid approximation is one metre per tile).
+    return (!(a&0xc00)&&!(b&3))||(!(c&0xc00)&&!(e&3));
+}
+static int shoreGroundRoute(int gx,int gy,bool mounted)
+{
+    int px,py;mountTestWorld(&px,&py);
+    int sx=(int16_t)core->busRead16(core,mountTestPlayer()+0x10);
+    int sy=(int16_t)core->busRead16(core,mountTestPlayer()+0x12);
+    int q[1190],seen[1190],first[1190],head=0,tail=0;
+    assert(sx>=0&&sx<35&&sy>=0&&sy<34);
+    for(int i=0;i<1190;i++)seen[i]=-1;
+    int start=sy*35+sx,best=start,score=mountTestDistance(px,py,gx,gy);
+    q[tail++]=start;seen[start]=0;first[start]=0;
+    struct ActorView av=actors();
+    while(head<tail){
+        int at=q[head++],x=at%35,y=at/35;
+        int wx=huntX(x),wy=huntY(y);
+        int cost=mountTestDistance(wx,wy,gx,gy);
+        if(cost<score){score=cost;best=at;}
+        if(!cost)break;
+        for(int d=1;d<=4;d++){
+            int nx=x+mtDx[d],ny=y+mtDy[d],n=ny*35+nx;
+            if(nx<2||nx>=33||ny<2||ny>=32||seen[n]>=0||abs(nx-sx)>13||abs(ny-sy)>13)continue;
+            if(mounted&&!shoreGroundEdge(wx,wy,d,false))continue;
+            if(!mounted&&!mountTestDry(nx,ny))continue;
+            if(at==start){
+                bool occupied=false;
+                for(unsigned i=0;i<3;i++)if((av.mask&(1u<<i))&&av.x[i]==nx&&av.y[i]==ny)occupied=true;
+                if(occupied)continue;
+            }
+            seen[n]=seen[at]+1;first[n]=at==start?d:first[at];q[tail++]=n;
+        }
+    }
+    return first[best];
+}
+static int shoreApproach(unsigned maxSteps,bool greeting)
+{
+    for(unsigned attempt=0;attempt<maxSteps;attempt++){
+        mountTestWaitSettled();
+        struct LayerView v;struct ActorView av;
+        if(!mountTestRead(&v,&av)){frames(0,1);continue;}
+        int slot=mountTestTarget(&v),px,py;mountTestWorld(&px,&py);
+        if(slot<0){
+            unsigned id=layerFind(&v,sMountTestKey);
+            int tx=sMountTestKey.x,ty=sMountTestKey.y;
+            if(id){
+                uint32_t rr=layerRoam+24*(id-1);
+                tx=(int32_t)core->busRead32(core,rr+8);ty=(int32_t)core->busRead32(core,rr+12);
+            }
+            if(attempt%20==0)printf("Ground shore awaits natural resident %u at %d,%d player=%d,%d count=%u mask=%u\n",id,tx,ty,px,py,v.count,v.mask);
+            if(mountTestDistance(px,py,tx,ty)>5)skWalk(tx,ty-2);
+            else {
+                static const int ax[]={-4,0,4,0},ay[]={-2,-5,-2,3};
+                unsigned phase=(attempt/12)%4;
+                if(attempt%12<9)skWalk(tx+ax[phase],ty+ay[phase]);else frames(0,16);
+            }
+            continue;
+        }
+        int ax=huntX(av.x[slot]),ay=huntY(av.y[slot]);
+        unsigned f=actorDirection(slot),fear=core->busRead8(core,mtBrain+28*slot+22);
+        unsigned noise=core->busRead8(core,mtBrain+28*slot+20);
+        int dir=mountTestFacing(ax,ay);
+        if(attempt%16==0)printf("Ground shore approach %u P=%d,%d C=%d,%d fear=%u noise=%u face=%u direction=%d\n",attempt,px,py,ax,ay,fear,noise,f,dir);
+        if(dir&&(!fear||greeting)&&(greeting||shoreGroundEdge(ax,ay,dir==1?2:dir==2?1:dir==3?4:3,true))){
+            if((core->busRead8(core,mountTestPlayer()+0x18)&15)!=(unsigned)dir){
+                frames(mtDirKey[dir],2);frames(0,4);continue;
+            }
+            uint32_t o=objectsAddr+36*core->busRead8(core,rosterAddr+28*slot+20);
+            if((greeting||!noise)&&!(core->busRead8(core,o)&0x42)&&!(core->busRead8(core,o+1)&1)
+               &&core->busRead16(core,o+0x10)==core->busRead16(core,o+0x14)
+               &&core->busRead16(core,o+0x12)==core->busRead16(core,o+0x16)
+               &&((core->busRead8(core,mtBrain+28*slot+27)>>1)&15)<=4)
+                return slot;
+            frames(0,1);continue;
+        }
+        if(fear&&mountTestDistance(px,py,ax,ay)<=4&&attempt%5!=4){frames(0,8);continue;}
+        if(noise&&mountTestDistance(px,py,ax,ay)<=3&&attempt%5!=4){frames(0,8);continue;}
+        unsigned best=~0u;int gx=0,gy=0;
+        for(int d=1;d<=4;d++){
+            int bx=ax-mtDx[d],by=ay-mtDy[d],xx=av.x[slot]-mtDx[d],yy=av.y[slot]-mtDy[d];
+            if(!mountTestDry(xx,yy))continue;
+            if(!greeting&&!shoreGroundEdge(ax,ay,d==1?2:d==2?1:d==3?4:3,true))continue;
+            unsigned score=2*mountTestDistance(px,py,bx,by)+(d==(int)f?0:4);
+            if(score<best){best=score;gx=bx;gy=by;}
+        }
+        if(best!=~0u)skWalk(gx,gy);else frames(0,12);
+    }
+    return -1;
+}
+static int transportGroundShoreTour(void)
+{
+    assert(core->busRead32(core,symbol("gAtlasWorldSeed"))==2928217779u);
+    assert(!core->busRead8(core,symbol("sAtlasHabitatFixtureMode")));
+    assert(core->busRead16(core,symbol("sAtlasGenerationVersion"))==54);
+    sMountTestKey=(struct LayerKey){22751114,3175777,SPECIES_URSALUNA,0};
+    layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");layerBreath=symbol("sBreath");layerFault=symbol("sLayerFault");
+    layerMap=symbol("gBackupMapLayout");layerUpdating=symbol("sWildlifeUpdating");layerCamera=symbol("sAtlasCameraUpdating");
+    rivalryMapX=symbol("sMapX");rivalryMapY=symbol("sMapY");
+    mtSave=symbol("gSaveBlock1Ptr");mtAvatar=symbol("gPlayerAvatar");mtBrain=symbol("sWild");
+    uint32_t mount=symbol("sMount"),pin=symbol("sMountedResident"),geo=symbol("gAtlasGeoResult");
+    trInit();for(unsigned i=0;i<13;i++)assert(gvGeo(11));
+    assert(core->busRead32(core,geo)==22751103u&&core->busRead32(core,geo+4)==3175775u);
+    int slot=shoreApproach(360,true);
+    if(slot<0){fprintf(stderr,"Natural Ursaluna approach unobserved\n");return 3;}
+    assert(!mtPoints()&&!core->busRead8(core,mount+17));frames(257,2);frames(0,15);
+    assert(!mtPoints()&&!core->busRead8(core,mount+17)&&!core->busRead8(core,pin));
+    shot("build/atlas-emulator/ground-shore-unearned.ppm");
+    puts("PASS ordinary unearned broad carrier request refused");
+    for(unsigned g=1;g<=3;g++){
+        bool earned=false;
+        for(unsigned attempt=0;attempt<8;attempt++){
+            skWithdraw();mtWaitCooldown();
+            slot=shoreApproach(360,true);if(slot<0)continue;
+            assert(mtPoints()==g-1);
+            frames(1,2);frames(0,12);
+            printf("Ground shore greeting %u attempt %u trust=%u\n",g,attempt,mtPoints());
+            if(mtPoints()==g){earned=true;break;}
+        }
+        if(!earned){fprintf(stderr,"Natural Ursaluna greeting %u unobserved\n",g);return 3;}
+    }
+    mtWaitCooldown();mtReady=true;
+    bool boarded=false;
+    for(unsigned n=0;n<6&&!boarded;n++){
+        slot=shoreApproach(360,false);
+        if(slot>=0){assert(mtPoints()==3);frames(257,2);frames(0,24);}
+        boarded=!!core->busRead8(core,mount+17);
+        if(!boarded){skWithdraw();mtWaitCooldown();}
+    }
+    if(!boarded){fprintf(stderr,"Native consenting broad carrier board unobserved\n");return 3;}
+    unsigned sid=core->busRead8(core,mount+16),resident=core->busRead8(core,pin);
+    int px,py;mountTestWaitSettled();mountTestWorld(&px,&py);mountTestRideReceipt(mount,pin,resident,sid,px,py);
+    printf("PASS actual voluntary broad ground carriage at %d,%d resident=%u sprite=%u\n",px,py,resident,sid);
+    shot("build/atlas-emulator/ground-shore-mounted.ppm");
+    const int gx=22751114,gy=3175777;
+    for(unsigned n=0;n<45;n++){
+        mountTestWorld(&px,&py);if(px==gx&&py==gy)break;
+        int d=shoreGroundRoute(gx,gy,true);
+        if(!d){frames(0,8);continue;}
+        if(mountTestRideStep(d,px,py))mountTestRideReceipt(mount,pin,resident,sid,px+mtDx[d],py+mtDy[d]);
+    }
+    mountTestWorld(&px,&py);assert(px==gx&&py==gy);
+    unsigned e,s;assert(mtRampRing(px,py+1,&e,&s)&&(s&3));
+    printf("Actual native dry shore boundary (%d,%d) entry=%04x semantics=%04x\n",px,py,e,s);
+    shot("build/atlas-emulator/ground-shore-before.ppm");
+    const char *proof=getenv("ATLAS_GROUND_BANK_PROOF");
+    bool candidate=proof&&!strcmp(proof,"candidate");
+    assert(!proof||candidate||!strcmp(proof,"baseline"));
+    int min=0,max=0,lastPhase=0;unsigned samples=0,starts=0,visible=0;
+    bool peak=false;
+    uint32_t carrier=spritesAddr+sid*0x44,rider=spritesAddr+core->busRead8(core,mountTestPlayer()+0x23)*0x44;
+    for(unsigned f=0;f<48;f++){
+        frames(128,1);
+        if(mountTestBusy()||!mountTestSettled())continue;
+        int x,y;mountTestWorld(&x,&y);assert(x==gx&&y==gy);
+        assert(core->busRead8(core,mount+17)&&core->busRead8(core,pin)==resident);
+        assert(!core->busRead8(core,symbol("sSwimming"))&&!core->busRead16(core,layerBreath));
+        int off=(int16_t)core->busRead16(core,carrier+0x26);
+        int phase=(int16_t)core->busRead16(core,carrier+0x2e),latch=(int16_t)core->busRead16(core,carrier+0x30);
+        assert((int16_t)core->busRead16(core,rider+0x26)==off-12);
+        assert(phase>=-12&&phase<=0&&off>=-3&&off<=0);
+        if(phase&&!lastPhase)starts++;
+        if(phase&&lastPhase)assert(phase>=lastPhase);
+        if(phase)assert(latch==1);
+        if(!candidate)assert(!phase&&!latch&&!off);
+        lastPhase=phase;
+        if(off<min)min=off;if(off>max)max=off;samples++;
+        bool drawn=presentationOam(carrier,symbol("sOamTables_32x32"),core->busRead16(core,carrier),core->busRead16(core,carrier+2),core->busRead16(core,carrier+4))
+            && oamMatch(core->busRead16(core,rider),core->busRead16(core,rider+2),core->busRead16(core,rider+4));
+        if(drawn){visible++;if(!peak&&(candidate?off==-3:f>=6)){
+            peak=true;shot("build/atlas-emulator/ground-shore-peak.ppm");}}
+        printf("Ground shore held %u phase=%d latch=%d offset=%d rendered=%u\n",f,phase,latch,off,drawn);
+    }
+    assert(samples>=20&&visible>=12&&peak);
+    assert(!core->busRead16(core,carrier+0x2e));
+    assert((int16_t)core->busRead16(core,carrier+0x30)==(candidate?1:0));
+    if(candidate)assert(starts==1&&min==-3&&max==0);else assert(!starts&&!min&&!max);
+    shot("build/atlas-emulator/ground-shore-after.ppm");
+    frames(0,24);mountTestWaitSettled();mountTestRideReceipt(mount,pin,resident,sid,gx,gy);
+    assert(!core->busRead16(core,carrier+0x30));
+    printf("PASS held ground-water refusal: %u committed/%u rendered samples, offset %d..%d, starts=%u stable tile and identity\n",samples,visible,min,max,starts);
+    // Release and retry deliberately, not a hidden timer or forced rescue.
+    // Beginning at the same verified dry border, the reverse direction is
+    // ordinary ground. Capture first committed movement to distinguish
+    // actual cancellation from eventual expiration of the gesture.
+    assert(shoreGroundEdge(gx,gy,2,true));
+    int phase=0;
+    for(unsigned f=0;f<16;f++){
+        frames(128,1);phase=(int16_t)core->busRead16(core,carrier+0x2e);
+        if(phase)break;
+    }
+    assert(candidate?phase!=0:phase==0);
+    if(candidate)assert(core->busRead16(core,carrier+0x30)==1);
+    bool retreated=false;
+    for(unsigned f=0;f<32;f++){
+        int before=(int16_t)core->busRead16(core,carrier+0x2e);
+        frames(64,1);
+        if(mountTestBusy()){
+            uint32_t frame=core->frameCounter(core);unsigned count=0;
+            while(mountTestBusy()&&count++<500000){
+                core->step(core);assert(core->frameCounter(core)-frame<=2);
+            }
+            assert(!mountTestBusy());elapsedFrames+=core->frameCounter(core)-frame;
+        }
+        int x,y;mountTestWorld(&x,&y);if(x==gx&&y==gy)continue;
+        assert(x==gx&&y==gy-1);
+        assert(!core->busRead16(core,carrier+0x2e)&&!core->busRead16(core,carrier+0x30));
+        assert((int16_t)core->busRead16(core,carrier+0x26)==0);
+        assert(candidate?before!=0:before==0);
+        printf("PASS first valid dry retreat before phase=%d, input frames=%u; no residual gesture\n",before,f+1);
+        frames(0,2);mountTestWaitSettled();frames(0,4);mountTestRideReceipt(mount,pin,resident,sid,gx,gy-1);
+        retreated=true;break;
+    }
+    assert(retreated&&mountTestRideStep(1,gx,gy-1));
+    frames(0,4);mountTestWaitSettled();mountTestRideReceipt(mount,pin,resident,sid,gx,gy);
+    // A genuine release during an active gesture must free only this
+    // carrier and restore rider display immediately, with no forced move.
+    phase=0;
+    for(unsigned f=0;f<16;f++){
+        frames(128,1);phase=(int16_t)core->busRead16(core,carrier+0x2e);if(phase)break;
+    }
+    assert(candidate?phase!=0:phase==0);
+    frames(0,1);
+    int releasePhase=(int16_t)core->busRead16(core,carrier+0x2e);
+    if(candidate)assert(releasePhase!=0);
+    frames(1,2);frames(0,24);mountTestWaitSettled();
+    assert(!core->busRead8(core,mount+17)&&!core->busRead8(core,pin));
+    assert((int16_t)core->busRead16(core,rider+0x26)==0);
+    printf("PASS deliberate safe release following refusal, prior phase=%d\n",releasePhase);
+    struct LayerView v;struct ActorView av;
+    assert(mountTestRead(&v,&av)&&mountTestTarget(&v)>=0&&layerFind(&v,sMountTestKey)==resident);
+    shot("build/atlas-emulator/ground-shore-released.ppm");
+    mountTestWorld(&px,&py);assert(px==gx&&py==gy);
+    assert(mountTestRideStep(1,px,py));mountTestWorld(&px,&py);assert(px==gx&&py==gy+1);
+    assert(core->busRead8(core,symbol("sSwimming"))&&!core->busRead8(core,mount+17));
+    assert(mountTestRideStep(1,px,py));mountTestWorld(&px,&py);assert(px==gx&&py==gy+2);
+    shot("build/atlas-emulator/ground-shore-swimming.ppm");
+    for(unsigned n=0;n<2;n++){
+        assert(mountTestRideStep(2,px,py));mountTestWorld(&px,&py);
+    }
+    assert(px==gx&&py==gy&&!core->busRead8(core,symbol("sSwimming")));
+    puts("PASS ordinary safe Ursaluna release, player alone enters actual river and returns to same dry bank");
+    featureColdContinue(0);
+    mountTestWorld(&px,&py);assert(px==gx&&py==gy&&!core->busRead8(core,mount+17)&&!core->busRead8(core,pin));
+    puts("PASS ordinary ground-to-water expedition and cold Continue exact dry bank");
+    return 0;
+}
 static int transportGroundTour(bool ramp)
 {
+    if(getenv("ATLAS_GROUND_SHORE"))return transportGroundShoreTour();
     assert(core->busRead32(core,symbol("gAtlasWorldSeed"))==2928217779u);
     assert(core->busRead8(core,symbol("sAtlasHabitatFixtureMode"))==0);
     layerRoam=symbol("sRoam");layerAttached=symbol("sAttached");
