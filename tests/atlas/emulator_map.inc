@@ -561,6 +561,12 @@ static u8 caveRememberPin[ATLAS_PIN_BYTES]; // host observation only
 static bool8 caveRememberObserved;
 static void caveMapCheck(const char *path)
 {
+    if(getenv("ATLAS_SIGHTINGS_LAYER_PROOF")&&strstr(path,"entry"))
+    {
+        struct StudyDex seen;studyReadDex(&seen);
+        sightingsNativeProbe(&seen,"build/atlas-emulator/sightings-cave.ppm");
+        puts("PASS native cave Sightings open/cancel preserves cave position and exploration journal");
+    }
     if(getenv("ATLAS_CROP_FEEDBACK_NEGATIVE") && strstr(path,"entry")){
         // Actual ordinary A in the live cave, not an injected negative state.
         frames(1,1);frames(0,8);

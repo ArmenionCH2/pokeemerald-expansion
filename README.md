@@ -292,8 +292,9 @@ In Atlas, face a nearby visible Pokémon and choose **START → FIELD STUDY**.
 A first sighting records the species as *seen*, not caught. Returning to an
 already seen species gives recognition instead. Studying empty ground shows
 your species count. The count and sightings use the existing Pokédex flags
-and persist when you **SAVE**; they do not reveal unexplored habitats. See
-[Field Study controls and verification](docs/atlas/FIELD_STUDY.md).
+and persist when you **SAVE**. **START → SIGHTINGS** lets you revisit the
+recorded species names, without unknown species, locations, or a collection
+target. See [Field Study controls and verification](docs/atlas/FIELD_STUDY.md).
 
 In Atlas: START opens the menu; WORLD MAP uses D-pad to pan, L/R to zoom,
 A for pin actions, SELECT to switch discovery layers, START to center on the player

@@ -66,7 +66,7 @@ static void studyCheckMenu(unsigned studyRow,unsigned count)
     uint32_t w=windows+id*12;
     unsigned x=core->busRead8(core,w+1),width=core->busRead8(core,w+3);
     unsigned height=core->busRead8(core,w+4),base=core->busRead16(core,w+6);
-    assert((count==5 || count==6) && width==10 && x+width==29 && height==count*2+2);
+    assert((count==6 || count==7) && width==10 && x+width==29 && height==count*2+2);
     assert(base>=8 && base+width*height<=0x107);
     for(unsigned j=0;j<32;j++) if(j!=id) {
         uint32_t other=windows+12*j;
@@ -78,6 +78,9 @@ static void studyCheckMenu(unsigned studyRow,unsigned count)
     uint32_t tiles=core->busRead32(core,w+8);
     unsigned mapInk=studyRightmostInk(tiles,width,0);
     unsigned studyInk=studyRightmostInk(tiles,width,studyRow);
+    assert(core->busRead8(core,symbol("sCurrentStartMenuActions")+count-2)==18);
+    unsigned sightingsInk=studyRightmostInk(tiles,width,count-2);
+    assert(sightingsInk>=45 && sightingsInk+4<width*8);
     assert(mapInk>=56 && studyInk>=67 && studyInk+4<width*8);
     static unsigned verified=0;
     if(!verified++) {
@@ -690,8 +693,133 @@ static void studyContextTour(void)
     printf("PASS motion cues from real ordinary residents and complete head-on hint; no caught flags changed\n");
 }
 
+
+// Normal game input only. No seen flag or creature state injection. The
+// modal view must not mutate either Dex bitmap, player position, world
+// identity or the complete Atlas save journal.
+static unsigned sightingsBodyInk(unsigned x,unsigned y)
+{
+    uint32_t data=core->busRead32(core,symbol("gWindows")+8);
+    unsigned ink=0;
+    for(unsigned yy=y;yy<y+16;yy++)for(unsigned xx=x;xx<x+104;xx++)
+    {
+        uint32_t addr=data+32*((yy/8)*28+xx/8)+(yy%8)*4+(xx%8)/2;
+        ink+=((core->busRead8(core,addr)>>((xx&1)*4))&15)==2;
+    }
+    return ink;
+}
+static void sightingsNativeProbe(const struct StudyDex *expected,const char *image)
+{
+    struct StudyDex before,after;
+    struct AtlasSaveState worldBefore,worldDuring,worldAfter;
+    studyReadDex(&before);assert(!memcmp(&before,expected,sizeof before));
+    unsigned observed=0;
+    for(unsigned i=0;i<STUDY_DEX_BYTES;i++)for(unsigned b=0;b<8;b++)
+        observed+=(before.seen[i]>>b)&1;
+    bool8 multiple=getenv("ATLAS_SIGHTINGS_CONTROLLED")!=NULL;
+    assert(multiple?observed==12:observed<=1); // separate controlled fixture
+    openStartMenu();
+    uint32_t actions=symbol("sCurrentStartMenuActions");
+    uint32_t cursor=symbol("sStartMenuCursorPos");
+    unsigned count=core->busRead8(core,symbol("sNumStartMenuActions")),i;
+    for(i=0;i<count && core->busRead8(core,actions+i)!=18;i++);
+    assert(i==count-2);
+    for(unsigned k=0;k<count+1&&core->busRead8(core,cursor)!=i;k++)press(128);
+    assert(core->busRead8(core,cursor)==i);
+    mapSnapshot(&worldBefore);
+    unsigned breath=core->busRead16(core,symbol("sBreath"));
+    uint32_t save=core->busRead32(core,symbol("gSaveBlock1Ptr"));
+    unsigned x=core->busRead16(core,save),y=core->busRead16(core,save+2);
+    uint32_t seed=core->busRead32(core,symbol("gAtlasWorldSeed"));
+    press(1);
+    uint32_t cb2=symbol("gMain")+4,run=symbol("SightingsRun")|1;
+    for(unsigned t=0;t<600&&core->busRead32(core,cb2)!=run;t++)frames(0,1);
+    assert(core->busRead32(core,cb2)==run);
+    frames(0,16);
+    assert(core->busRead16(core,symbol("sSightingsCount"))==observed);
+    assert(!core->busRead16(core,symbol("sSightingsPage")));
+    uint32_t w=symbol("gWindows");
+    assert(core->busRead8(core,w)==0 && core->busRead8(core,w+3)==28
+        &&core->busRead8(core,w+4)==20 && core->busRead16(core,w+6)==1);
+    if(observed)
+    {
+        unsigned n=observed<10?observed:10;
+        for(unsigned j=0;j<10;j++)
+        {
+            unsigned ink=sightingsBodyInk(8+108*(j%2),35+18*(j/2));
+            assert(j<n?ink>8:!ink);
+        }
+    }
+    shot(image);
+    if(multiple)
+    {
+        unsigned char firstPage[28*20*32],lastPage[28*20*32],again[28*20*32];
+        uint32_t pixels=core->busRead32(core,symbol("gWindows")+8);
+        bytes(pixels,firstPage,sizeof firstPage);
+        press(32);assert(!core->busRead16(core,symbol("sSightingsPage")));
+        press(16);assert(core->busRead16(core,symbol("sSightingsPage"))==1);
+        for(unsigned j=0;j<10;j++)
+        {
+            unsigned ink=sightingsBodyInk(8+108*(j%2),35+18*(j/2));
+            assert(j<2?ink>8:!ink);
+        }
+        bytes(pixels,lastPage,sizeof lastPage);assert(memcmp(firstPage,lastPage,sizeof firstPage));
+        shot("build/atlas-emulator/sightings-controlled-page2.ppm");
+        press(16);press(256);press(1);
+        assert(core->busRead16(core,symbol("sSightingsPage"))==1);
+        bytes(pixels,again,sizeof again);assert(!memcmp(lastPage,again,sizeof again));
+        press(512);assert(!core->busRead16(core,symbol("sSightingsPage")));
+        bytes(pixels,again,sizeof again);assert(!memcmp(firstPage,again,sizeof again));
+        press(32);assert(!core->busRead16(core,symbol("sSightingsPage")));
+        puts("PASS controlled 12 recorded species: rendered 10 then 2 rows, exact page roundtrip, edges and A preserve raster");
+    }
+    else
+    {
+        // A and attempts to page before/after the sole page do nothing.
+        press(1);press(32);press(16);press(512);press(256);
+    }
+    assert(core->busRead32(core,cb2)==run&&!core->busRead16(core,symbol("sSightingsPage")));
+    assert(core->busRead16(core,symbol("sBreath"))==breath);
+    mapSnapshot(&worldDuring);assert(!memcmp(&worldBefore,&worldDuring,sizeof worldBefore));
+    studyReadDex(&after);assert(!memcmp(&before,&after,sizeof before));
+    press(2);
+    for(unsigned t=0;t<600&&!startMenuReady();t++)frames(0,1);
+    assert(startMenuReady());
+    assert(core->busRead16(core,symbol("sBreath"))==breath);
+    studyReadDex(&after);assert(!memcmp(&before,&after,sizeof before));
+    save=core->busRead32(core,symbol("gSaveBlock1Ptr"));
+    assert(core->busRead16(core,save)==x && core->busRead16(core,save+2)==y);
+    assert(core->busRead32(core,symbol("gAtlasWorldSeed"))==seed);
+    mapSnapshot(&worldAfter);
+    assert(!memcmp(&worldDuring,&worldAfter,sizeof worldDuring));
+    press(2);assert(!core->busRead8(core,symbol("sLockFieldControls")));
+    printf("PASS ordinary Sightings: %u observed, real rendered list, A/edge no-ops, B returns, Dex/world/journal unchanged\n",observed);
+}
+
+static void sightingsControlledPageTour(void)
+{
+    // Explicit disposable UI fixture: set only twelve National seen bits.
+    // No species/actor/terrain/trust/location/caught writes, no save action.
+    struct StudyDex original,fixture,restored;
+    studyReadDex(&original);
+    fixture=original;
+    for(unsigned i=0;i<STUDY_DEX_BYTES;i++) assert(!original.seen[i]&&!original.caught[i]);
+    const unsigned ids[]={1,7,25,54,129,193,295,384,500,721,816,1025};
+    for(unsigned j=0;j<sizeof ids/sizeof ids[0];j++)
+        fixture.seen[(ids[j]-1)/8]|=1u<<((ids[j]-1)%8);
+    uint32_t save=core->busRead32(core,symbol("gSaveBlock1Ptr"));
+    for(unsigned i=0;i<STUDY_DEX_BYTES;i++)if(original.seen[i]!=fixture.seen[i])
+        core->busWrite8(core,save+STUDY_SEEN+i,fixture.seen[i]);
+    sightingsNativeProbe(&fixture,"build/atlas-emulator/sightings-controlled-page1.ppm");
+    save=core->busRead32(core,symbol("gSaveBlock1Ptr"));
+    for(unsigned i=0;i<STUDY_DEX_BYTES;i++)if(original.seen[i]!=fixture.seen[i])
+        core->busWrite8(core,save+STUDY_SEEN+i,original.seen[i]);
+    studyReadDex(&restored);assert(!memcmp(&restored,&original,sizeof restored));
+    puts("PASS controlled UI fixture restored every original seen and caught byte, never saved");
+}
 static void studyTour(void)
 {
+    if(getenv("ATLAS_SIGHTINGS_CONTROLLED")){sightingsControlledPageTour();return;}
     if (getenv("ATLAS_STUDY_RESPONSE_REPLAY")) { studyReplayResponse(); return; }
     if (getenv("ATLAS_STUDY_REFUSAL")) { studyRefusalTour(); return; }
     if (getenv("ATLAS_STUDY_GREETING")) { studyGreetingTour(); return; }
@@ -699,6 +827,7 @@ static void studyTour(void)
     struct StudyDex before,first,repeat,restore;
     const unsigned firstText=0xbb+'F'-'A', repeatText=0xbb+'Y'-'A', countText=0xbb+'S'-'A';
     studyReadDex(&before);
+    if(getenv("ATLAS_SIGHTINGS_PROOF"))sightingsNativeProbe(&before,"build/atlas-emulator/sightings-empty.ppm");
     studyOpen();
     assert(studyShownText()==countText);
     studyCheckEmptyHint();
@@ -770,8 +899,10 @@ static void studyTour(void)
     shot("build/atlas-emulator/study-known.ppm");
     studyClose(1);
     printf("PASS repeat recognition and A dismissal, no duplicate or ownership changes\n");
+    if(getenv("ATLAS_SIGHTINGS_PROOF"))sightingsNativeProbe(&first,"build/atlas-emulator/sightings-observed.ppm");
     featureColdContinue(0);
     studyReadDex(&restore);
     assert(!memcmp(&first,&restore,sizeof first));
+    if(getenv("ATLAS_SIGHTINGS_PROOF"))sightingsNativeProbe(&restore,"build/atlas-emulator/sightings-continued.ppm");
     printf("PASS native Save, cold Continue and seed/position/terrain restore including unchanged seen and caught bitmaps\n");
 }

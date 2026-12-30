@@ -2,6 +2,7 @@
 #include "atlas_world.h"
 #include "atlas_geo.h"
 #include "atlas_study.h"
+#include "atlas_sightings.h"
 #include "field_message_box.h"
 #include "atlas_state.h"
 #include "config/save.h"
@@ -77,6 +78,7 @@ enum
     MENU_ACTION_GEO,
     MENU_ACTION_ATLAS_MAP,
     MENU_ACTION_FIELD_STUDY,
+    MENU_ACTION_SIGHTINGS,
 };
 
 // Save status
@@ -116,8 +118,10 @@ static bool8 StartMenuExitCallback(void);
 static bool8 StartMenuGeoCallback(void);
 static bool8 StartMenuAtlasMapCallback(void);
 static bool8 StartMenuFieldStudy(void);
+static bool8 StartMenuSightingsCallback(void);
 static bool8 CloseFieldStudy(void);
 static const u8 sFieldStudyText[] = _("FIELD STUDY");
+static const u8 sSightingsText[] = _("SIGHTINGS");
 static const u8 sAtlasMapText[] = _("WORLD MAP");
 static const u8 sGeoText[] = _("GEO TP");
 static bool8 StartMenuSafariZoneRetireCallback(void);
@@ -222,6 +226,7 @@ static const struct MenuAction sStartMenuItems[] =
     [MENU_ACTION_DEBUG]           = {sText_MenuDebug,   {.u8_void = StartMenuDebugCallback}},
     [MENU_ACTION_DEXNAV]          = {gText_MenuDexNav,  {.u8_void = StartMenuDexNavCallback}},
     [MENU_ACTION_FIELD_STUDY] = {sFieldStudyText,{.u8_void = StartMenuFieldStudy}},
+    [MENU_ACTION_SIGHTINGS] = {sSightingsText,{.u8_void = StartMenuSightingsCallback}},
     [MENU_ACTION_ATLAS_MAP] = {sAtlasMapText, {.u8_void = StartMenuAtlasMapCallback}},
     [MENU_ACTION_GEO]             = {sGeoText, {.u8_void = StartMenuGeoCallback}},
 };
@@ -351,6 +356,7 @@ static void BuildNormalStartMenu(void)
         if (!AtlasWorld_InCave()) AddStartMenuAction(MENU_ACTION_GEO);
 #endif
         AddStartMenuAction(MENU_ACTION_FIELD_STUDY);
+        AddStartMenuAction(MENU_ACTION_SIGHTINGS);
         AddStartMenuAction(MENU_ACTION_EXIT);
         return;
     }
@@ -1576,6 +1582,15 @@ static bool8 StartMenuGeoCallback(void)
         return TRUE;
     }
     return FALSE;
+}
+
+static bool8 StartMenuSightingsCallback(void)
+{
+    if (gPaletteFade.active) return FALSE;
+    RemoveExtraStartMenuWindows();
+    CleanupOverworldWindowsAndTilemaps();
+    SetMainCallback2(CB2_AtlasSightings);
+    return TRUE;
 }
 
 static bool8 StartMenuAtlasMapCallback(void)

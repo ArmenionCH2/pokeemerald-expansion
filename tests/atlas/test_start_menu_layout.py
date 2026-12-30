@@ -37,7 +37,7 @@ int main(void)
         unsigned before=calls;
         assert(AddStartMenuWindow(count,0)==4 && calls==before);
     }
-    for (unsigned count=5;count<=6;count++) {
+    for (unsigned count=5;count<=7;count++) {
         sStartMenuWindowId=WINDOW_NONE;
         assert(AddStartMenuWindow(count,1)==4);
         assert(last[0]==0 && last[2]==1 && last[1]+last[3]==29 && last[5]==15);
@@ -54,4 +54,4 @@ with tempfile.TemporaryDirectory() as temp:
     subprocess.run([os.environ.get('CC', 'cc'), '-std=c99', '-Wall', '-Wextra',
                     '-Werror', '-fsanitize=undefined', str(path), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
-print('PASS actual menu allocation, 9 ordinary layouts and both Atlas layouts (host stub)')
+print('PASS actual menu allocation, 9 ordinary layouts and 3 Atlas layouts (host stub)')

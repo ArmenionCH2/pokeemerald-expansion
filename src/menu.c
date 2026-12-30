@@ -399,7 +399,7 @@ u8 AddStartMenuWindow(u8 numActions, bool8 atlasMenu)
         {
             // FIELD STUDY needs 63px, plus the 8px cursor gutter and
             // breathing room. Keep the right frame at x=232.
-            // The 10x14 maximum uses tiles 8..147, below the map name
+            // The 10x16 maximum uses tiles 8..167, below the map name
             // (0x107) and persistent dialogue window (0x194). Save's
             // information window reuses tile 8 only after this is removed.
             sStartMenuWindowId = AddWindowParameterized(0, 19, 1, 10, (numActions * 2) + 2, 15, 8);

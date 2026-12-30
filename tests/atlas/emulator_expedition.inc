@@ -103,6 +103,13 @@ static int expeditionTour(void)
     expView("repeat underwater sighting");
     studyClose(2);
     printf("PASS Goldeen first and repeat sighting; seen bit 118 only, caught unchanged; %u display frames +90 paused left air %u unchanged\n",openFrames,air);
+    if(getenv("ATLAS_SIGHTINGS_LAYER_PROOF"))
+    {
+        int beforeX=expX(),beforeY=expY();
+        sightingsNativeProbe(&after,"build/atlas-emulator/sightings-underwater.ppm");
+        assert(expAir()&&expX()==beforeX&&expY()==beforeY);
+        puts("PASS actual observed underwater Goldeen can be recalled, breath paused in Sightings, layer/position preserved");
+    }
     const char *loop="WWWWNNNNEEESSSSS";
     unsigned steps=4;
     for(unsigned i=0;loop[i] && expAir()>100;i++)

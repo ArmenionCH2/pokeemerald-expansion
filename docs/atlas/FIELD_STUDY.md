@@ -9,7 +9,7 @@ Study is optional. It has no passive scan, does not reveal a biome's roster, and
 
 - `src/atlas_study.c` inspects at most the three bound native slots on explicit input, never the tracked or distant populations. It considers the nearest visible resident directly ahead, verifies the sprite, world/generation, current layer, collision/grade and clear lane, then checks its species and National Dex entry. A blocked subject is not replaced with a guessed subject behind it. Caves currently have no studyable residents.
 - `src/start_menu.c` adds an entry to the normal Atlas field menu without changing the world map and save positions, ordinary field controls, original non-Atlas menus or developer teleport function.
-- Progress reuses the original Pokédex flags and includes any species already seen by other means. There is no new save allocation or generation change. This is **not** a diary of individuals, dates, locations or behaviors.
+- Progress reuses the original Pokédex flags and includes any species already seen by other means. There is no new save allocation or generation change. The separate SIGHTINGS view can recall those recorded species names; this is **not** a diary of individuals, dates, locations or behaviors.
 - The interaction is deliberately close-range. It does **not** change the distance at which Pokémon can see or react to one another.
 
 ## Reproduce the native regression
@@ -264,3 +264,87 @@ first aid may display **Gave first aid!**, without replacing the pin guide,
 while the existing heart/bar and independent behavior remain. See the
 matched natural evidence and latest-runtime boundary in [field health and
 recovery](WILDLIFE_PLAN.md#give-an-injured-resident-time-to-recover).
+
+## Revisit observed species: SIGHTINGS
+
+**START → SIGHTINGS** is a read-only record of species already seen. It
+is always available, including before the first observation. The initial
+view teaches the head-on 1–3-tile FIELD STUDY gesture. Once a sighting is
+recorded, the list shows its canonical National Dex species name. Browse
+up to ten names per page with the D-pad or L/R; B returns to the ordinary
+Start menu. A has no action. There is no catalogue completion denominator,
+unseen placeholder, known-area map, location prediction, auto-tracking,
+capture requirement or time/date/individual/form history. All stored seen
+bits, including those earned via another valid action, are respected; a
+canonical species identity is all the existing save actually records.
+Save normally to keep discoveries. The list never sets or clears Dex bits.
+
+The Atlas Start branch previously omitted the ordinary Pokédex. Exact
+`34c2feb` native ordinary menu had six rows and no sightings browse action
+(readback via the original native smoke). Opening stock Pokédex would
+also inherit Hoenn/National unlock and unknown numerical gaps/fixed-area
+assumptions. A small separate read-only view uses the existing Atlas map's
+28×20 BG0 modal window and return lifecycle, no new assets or permanent
+storage. Page enumeration calls the existing seen-flag accessor only on
+entry or changed page; never reads wildlife, habitat or hidden locations.
+No new permanent EWRAM; two local u16 screen values are included in the
+8-byte aligned IWRAM growth. The same menu width gives seven debug surface
+rows, six rows without GEO TP (including cave), and tiles 8–167/8–147,
+respectively, below the map popup and dialogue reservations. An extra pause
+menu row costs 640 transient pixel-buffer bytes; full Sightings uses the
+existing map-sized 17,920-byte pixel buffer plus BG tilemap allocation.
+
+**Actual ordinary native result**, Gen54 seed1736181888, RTC1798594501000:
+empty Sightings displayed observed0 and real Study instructions. Normal
+head-on Field Study then identified Roserade (National #407); the exact
+seen bit changed once, all caught bytes unchanged. Sightings displayed
+**Roserade** alone, observed1. A and next/previous beyond the sole page
+were no-ops. B returned to Start, ordinary field controls resumed, both
+complete Dex bitmaps, player position, seed and the entire 1,456-byte Atlas
+state were unchanged by browsing. Repeat Study did not add another entry.
+Normal Save/cold Continue21.866s restored terrain/position/flash and the
+same visible one-species list; this is not an injected collection.
+
+**Actual layers.** On the ordinary free-dive route, native Goldeen (#118)
+first and repeat Study were then visible as the sole Sightings entry under
+water. Breath unchanged while the modal and returned Start menu owned input,
+underwater position/layer and complete save journal preserved; after closing,
+ordinary 18-tile route/ascent proceeded with 90 air remaining at red gauge,
+and surface Save/cold Continue21.632s retained the actual seen bit only.
+The separate existing no-list 19-tile route still passed. On the native
+cave-entry/exit/Remember route, empty Sightings opened and cancelled with
+exact cave position/Dex/Atlas journal unchanged; cave pins and step exit,
+Save/cold Continue18.534s passed. Ordinary greeting/repeat/save also passed
+(21.715s). These are real controller/emulator observations, not physical
+cartridge timing or a claim of increased human enjoyment.
+
+**Controlled pagination only.** In a distinct disposable fresh native save,
+the observer temporarily set twelve specified seen bits, never any caught,
+actor, terrain, trust or position data. Actual screen page1 contained ten
+names (Bulbasaur, Squirtle, Pikachu, Psyduck, Magikarp, Yanma, Exploud,
+Rayquaza, Emboar, Volcanion); page2 exactly Sobble and Pecharunt. Count12,
+page1/2→2/2→1/2, identical first/last raster when revisiting and attempts
+past either edge, A no-op, B return and no world or Dex change from the UI.
+All originally zero seen/caught bytes were restored and no save action
+performed. This verifies real rendering and paging, **not** naturally
+finding twelve species. Deterministic host selector passed 2,563 sparse,
+singleton, cumulative-full, empty and irregular bitmaps (80,184 rank pages),
+no unseen/duplicate identities, invalid count/limit/page and clamped
+navigation; actual menu-allocation host stub passed 9 ordinary and 3 Atlas
+layouts. Six focused host suites plus native spatial/asset/locking checks
+passed. Exact owner-source silent QA link at `34c2feb` + this change:
+EWRAM261292 (unchanged), IWRAM28848 (+8), ROM15912116 (+1440 bytes),
+source/forced-object provenance and only intended menu/Sightings text
+symbol sizes changed. Save/generation schema unchanged.
+
+    python3 dev_scripts/test_atlas.py --case sightings
+    python3 tests/atlas/test_start_menu_layout.py
+    ATLAS_SIGHTINGS_PROOF=1 ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1798594501000
+    ATLAS_SIGHTINGS_CONTROLLED=1 ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1798594501000
+    ATLAS_SIGHTINGS_LAYER_PROOF=1 ATLAS_EXPEDITION=study python3 dev_scripts/test_atlas_emulator.py --tour underwater --underwater-rtc 1744718435000
+    ATLAS_SIGHTINGS_LAYER_PROOF=1 ATLAS_CROP_FEEDBACK_NEGATIVE=1 python3 dev_scripts/test_atlas_emulator.py --tour caves
+
+Use only the launcher’s private disposable save for controlled fixtures.
+The current feature is a species recall list, not the future location-linked
+observation diary. There are no artificial exploration targets or claims of
+where an individual is now.
