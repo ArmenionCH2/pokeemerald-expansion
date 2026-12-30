@@ -51,6 +51,61 @@ static void AppetiteEquivalence(void)
 }
 static bool8 AnyTile(int x,int y) { return TRUE; }
 static bool8 NoStep(const struct AtlasTrack *t,s32 x,s32 y,bool8 trail,void *context) { return FALSE; }
+// Matched actorless meetings use their own facing, not the trainer's
+// details or a knowledge leak from the resident list.
+static void DetachedSight(void)
+{
+    static const s8 dx[]={0,0,0,-1,1},dy[]={0,1,-1,0,0};
+    unsigned checked=0;
+    for(unsigned face=DIR_SOUTH;face<=DIR_EAST;face++)
+    for(unsigned peer=DIR_SOUTH;peer<=DIR_EAST;peer++)
+    {
+        struct AtlasRoam p={0};
+        struct AtlasBonds bonds={0};
+        struct AtlasRelations rel={0};
+        struct AtlasActorSpawnKey k;
+        memset(sFieldMind,0,sizeof(sFieldMind));
+        memset(&sOrchard,0,sizeof(sOrchard));
+        assert(AtlasActor_MakeSpawnKey(&k,0,10,10,SPECIES_ZIGZAGOON,34));
+        struct AtlasTrack *a=AtlasRoam_Attach(&p,&k,10,10);assert(a);a->live=FALSE;
+        assert(AtlasActor_MakeSpawnKey(&k,0,10+dx[peer],10+dy[peer],SPECIES_ZIGZAGOON,34));
+        struct AtlasTrack *b=AtlasRoam_Attach(&p,&k,10+dx[peer],10+dy[peer]);assert(b);b->live=FALSE;
+        AtlasBehavior_RecordFacing(1,face);
+        a->wait=150;
+        AtlasBehavior_Offscreen(&p,a,&bonds,10,10,NoStep,NULL);
+        const bool seen=dx[face]*dx[peer]+dy[face]*dy[peer]>=0;
+        const u8 ids[ATLAS_ACTOR_ROSTER_CAPACITY]={1,2};
+        AtlasBonds_Sync(&bonds,&rel,ids,FALSE);
+        assert(AtlasRelations_Read(&rel,0,1)->calm==(unsigned)seen);
+        assert(!AtlasRelations_Read(&rel,1,0)->calm);
+        assert(a->x==10&&a->y==10&&a->wait==100);
+        checked++;
+    }
+    assert(checked==16);
+    // The direct coarse view may have no reliable facing. Reject every
+    // cardinal adjacent peer without erasing pre-existing memories.
+    for(unsigned peer=DIR_SOUTH;peer<=DIR_EAST;peer++)
+    {
+        struct AtlasRoam p={0};struct AtlasOrchard farm={0};
+        struct AtlasBonds bonds={0};struct AtlasRelations rel={0};
+        struct AtlasActorSpawnKey k;
+        assert(AtlasActor_MakeSpawnKey(&k,0,10,10,SPECIES_ZIGZAGOON,34));
+        struct AtlasTrack *a=AtlasRoam_Attach(&p,&k,10,10);assert(a);a->live=FALSE;
+        assert(AtlasActor_MakeSpawnKey(&k,0,10+dx[peer],10+dy[peer],SPECIES_ZIGZAGOON,34));
+        struct AtlasTrack *b=AtlasRoam_Attach(&p,&k,10+dx[peer],10+dy[peer]);assert(b);b->live=FALSE;
+        AtlasBonds_Observe(&bonds,1,2);
+        a->wait=150;
+        const struct AtlasFarmView unknown={.x=10,.y=10,.layer=ATLAS_LAYER_SURFACE,.facing=DIR_NONE,.clear=AnyTile,.flower=AnyTile,.permit=NoStep};
+        AtlasEcology_Poll(&farm,&p,a,&bonds,&unknown);
+        const u8 ids[ATLAS_ACTOR_ROSTER_CAPACITY]={1,2};
+        AtlasBonds_Sync(&bonds,&rel,ids,FALSE);
+        assert(AtlasRelations_Read(&rel,0,1)->calm==1);
+        assert(!AtlasRelations_Read(&rel,1,0)->calm);
+    }
+    memset(sFieldMind,0,sizeof(sFieldMind));
+    memset(&sOrchard,0,sizeof(sOrchard));
+    puts("PASS detached own-facing 16 ordered cardinal encounters and four unknown-facing existing-memory controls");
+}
 static void LayerEcology(void)
 {
     struct AtlasRoam p={0};
@@ -67,7 +122,7 @@ static void LayerEcology(void)
     k.worldX=11;
     struct AtlasTrack *peer=AtlasRoam_Attach(&p,&k,11,11);
     assert(peer);peer->live=FALSE;
-    struct AtlasFarmView view={.x=10,.y=10,.layer=ATLAS_LAYER_SURFACE,.clear=AnyTile,.flower=AnyTile,.permit=NoStep};
+    struct AtlasFarmView view={.x=10,.y=10,.layer=ATLAS_LAYER_SURFACE,.facing=DIR_EAST,.clear=AnyTile,.flower=AnyTile,.permit=NoStep};
     land->wait=150;
     farm.hunger[0]=1201;
     AtlasEcology_Poll(&farm,&p,land,&bonds,&view);
@@ -119,6 +174,7 @@ int main(void)
     AtlasBehavior_ResetFarm();memset(&sForage,0,sizeof(sForage));
     assert(!AtlasBehavior_Crop(0,0,10,&vx,&vy));
     AppetiteEquivalence();
+    DetachedSight();
     LayerEcology();
     struct AtlasTrack *t=Resident(8,10);
     flower=1;
@@ -160,6 +216,7 @@ int main(void)
     assert(!AtlasOrchard_Pick(&sOrchard,11,10,FALSE));
 
     Resident(10,11);
+    AtlasBehavior_RecordFacing(1,DIR_SOUTH);
     u8 ids[ATLAS_ACTOR_ROSTER_CAPACITY]={1,2};
     for (unsigned n=0;n<FAMILIAR;n++)
     {

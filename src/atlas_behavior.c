@@ -323,7 +323,7 @@ void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
                              AtlasRoamPermit permit, void *context)
 {
     u8 layer=AtlasSwim_Submerged()?ATLAS_LAYER_UNDERWATER:ATLAS_LAYER_SURFACE;
-    const struct AtlasFarmView view={
+    struct AtlasFarmView view={
         .x=x,.y=y,.layer=layer,.reserved=sForage.active,.patchX=sForage.x,.patchY=sForage.y,
         .clear=layer==ATLAS_LAYER_UNDERWATER ? DiveGround : FarmGround,.flower=Flower,
         .water=&sWaterFood,.depth=WaterDepth,.land=&sLandFood,.landHabitat=LandHabitat,.permit=permit,.context=context,
@@ -332,7 +332,15 @@ void AtlasBehavior_Offscreen(struct AtlasRoam *pool, struct AtlasTrack *t,
     bool reacted=t->species && !t->live && sDanger.age && DangerDetached(pool,t,x,y,history,permit,context);
     if (!reacted)
     {
-        if (t->species && !t->live) ObserveDetached(pool,t,x,y);
+        if (t->species && !t->live)
+        {
+            ObserveDetached(pool,t,x,y);
+            // The optical survey may orient this actorless individual. Use
+            // that recorded direction, not the player's view, the peer's
+            // private location or a new field-memory allocation.
+            if (pool->count<=ATLAS_TRACKS && t>=pool->tracks && t<pool->tracks+pool->count)
+                view.facing=sFieldMind[t-pool->tracks].flags&7;
+        }
         AtlasEcology_Poll(&sOrchard,pool,t,history,&view);
     }
     if ((oldX!=t->x || oldY!=t->y) && pool->count && t>=pool->tracks && t<pool->tracks+pool->count)

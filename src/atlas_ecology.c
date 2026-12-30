@@ -17,6 +17,13 @@ static bool8 Available(const struct AtlasFarmView *view, s32 x, s32 y)
 static void Meet(const struct AtlasFarmView *view, struct AtlasRoam *pool, struct AtlasTrack *t,
                  struct AtlasBonds *history)
 {
+    // Same frontal half-plane as native close familiarity. A resident
+    // cannot claim a directed visual meeting merely from roster proximity.
+    // Unknown facing is insufficient evidence; leave existing bonds alone.
+    // Engine cardinal order, also used by AtlasGroup and the host adapter.
+    static const s8 fx[]={0,0,0,-1,1}, fy[]={0,1,-1,0,0};
+    u8 face=view->facing;
+    if (!face || face>4 || !history) return;
     for (unsigned j=0; j<pool->count; j++)
     {
         const struct AtlasTrack *peer=&pool->tracks[j];
@@ -25,6 +32,7 @@ static void Meet(const struct AtlasFarmView *view, struct AtlasRoam *pool, struc
         if (dy < -1 || dy>1) continue;
         int dx=AtlasRoam_Delta(peer->x,t->x);
         if ((dy && dx) || (!dy && dx!=1 && dx!=-1)) continue;
+        if (dx*fx[face]+dy*fy[face]<0) continue;
         if (!view->clear(view->x+dx,view->y+dy)) continue;
         struct AtlasActorSpawnKey key=AtlasRoam_Key(pool,peer);
         if (AtlasDuel_Health(&key).hp<=ATLAS_FIELD_INJURY) continue;

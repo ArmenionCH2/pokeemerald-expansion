@@ -31,6 +31,7 @@ struct AtlasFarmView
     int x,y;
     bool8 reserved;
     u8 layer;
+    u8 facing; // present, independently observed/recorded detached direction
     s32 patchX,patchY;
     bool8 (*clear)(int x,int y);
     bool8 (*flower)(int x,int y);

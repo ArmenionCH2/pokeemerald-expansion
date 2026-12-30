@@ -11,6 +11,7 @@
 #include "atlas_world.h"
 #include "atlas_map_nav.h"
 #include "atlas_field_internal.h"
+#include "atlas_orchard.h"
 
 #define OFFSET(type, field, expected) \
     _Static_assert(__builtin_offsetof(struct type, field) == expected, #type "." #field " ABI drift")
@@ -79,6 +80,24 @@ OFFSET(Relation, calm, 0);
 OFFSET(Relation, wary, 2);
 OFFSET(Relation, greet, 3);
 SIZE(AtlasBonds, 100);
+SIZE(AtlasBond, 6);
+OFFSET(AtlasBond, observer, 0);
+OFFSET(AtlasBond, peer, 1);
+OFFSET(AtlasBond, memory, 2);
+SIZE(AtlasTrack, 24);
+OFFSET(AtlasTrack, homeX, 0);
+OFFSET(AtlasTrack, homeY, 4);
+OFFSET(AtlasTrack, x, 8);
+OFFSET(AtlasTrack, y, 12);
+OFFSET(AtlasTrack, species, 16);
+OFFSET(AtlasTrack, live, 22);
+OFFSET(AtlasRoam, count, 1201);
+OFFSET(AtlasRoam, phase, 1202);
+// The new per-call facing uses an existing alignment byte.
+SIZE(AtlasFarmView, 52);
+OFFSET(AtlasFarmView, facing, 10);
+OFFSET(AtlasFarmView, patchX, 12);
+
 SIZE(AtlasActorHandle, 8);
 SIZE(AtlasAction, 12);
 OFFSET(AtlasAction, steps, 4);
