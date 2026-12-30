@@ -8,7 +8,8 @@
 #include <string.h>
 #include "../../src/atlas_stream.c"
 
-u16 AtlasWorld_Generation(void){return ATLAS_GENERATION_VERSION;}
+static u16 testGeneration=ATLAS_GENERATION_VERSION;
+u16 AtlasWorld_Generation(void){return testGeneration;}
 // Flat-world frontier fixtures have a deterministic seed for the bounded
 // Gen45 column probe. Grove clearance must never be reached on flat cells.
 u32 gAtlasWorldSeed=0;
@@ -135,9 +136,59 @@ static void Check(s32 dx, s32 dy)
     total_failures += failures;
 }
 
+/* Exercise the actual Render tree-stencil path in physical ring layouts,
+ * not an independent recreation of its row/column loop. Each missing
+ * sample (including the selected part) must defer publication, each full
+ * crown preserves the exact row-major part and solid collision. */
+static void TreeStencils(void)
+{
+    static const u8 phase[][2]={{0,0},{48,48},{47,1},{1,47},{23,24},{0,48}};
+    static const s8 anchors[][2]={{-1,1},{0,0},{1,1},{23,24},{46,46},{47,46},{46,47}};
+    static const u16 generations[]={34,45,49,54};
+    static u16 expected[SIDE*SIDE],beforeSemantics[SIDE*SIDE];
+    unsigned tested=0,completed=0,deferred=0;
+    for(unsigned gen=0;gen<sizeof(generations)/sizeof(*generations);gen++)
+    for(unsigned ph=0;ph<sizeof(phase)/sizeof(*phase);ph++)
+    for(unsigned a=0;a<sizeof(anchors)/sizeof(*anchors);a++)
+    for(unsigned style=0;style<2;style++)
+    for(unsigned part=0;part<9;part++)
+    for(unsigned missing=0;missing<=9;missing++)
+    {
+        AtlasStream_Reset();testGeneration=generations[gen];
+        sX=180;sY=-140;sPX=phase[ph][0];sPY=phase[ph][1];
+        s32 ax=sX+anchors[a][0],ay=sY+anchors[a][1];
+        s32 x=ax+(s32)(part%3),y=ay+(s32)(part/3);
+        s32 selected=Index(x,y);
+        if(selected<0||x<=sX||x>=sX+SIDE-1||y<=sY||y>=sY+SIDE-1)continue;
+        u16 first=style?ATLAS_ALT_TREE_FIRST:ATLAS_NATURE_TREE_FIRST;
+        bool8 full=TRUE;
+        for(unsigned i=0;i<9;i++)
+        {
+            s32 at=Index(ax+(s32)(i%3),ay+(s32)(i/3));
+            if(at<0||i==missing){full=FALSE;continue;}
+            u16 v=PACK_ELEVATION(3)|(first+i)|SAMPLED;
+            // A mixture of already-published neighboring parts and raw
+            // proposals must still be interpreted in exact row-major order.
+            if(i!=part&&((i+part+ph)&1))v|=READY|PACK_COLLISION(1);
+            sEntries[at]=v;sSemantics[at]=140u<<8;
+        }
+        memcpy(expected,sEntries,sizeof(expected));memcpy(beforeSemantics,sSemantics,sizeof(beforeSemantics));
+        if(full)expected[selected]|=READY|PACK_COLLISION(1),completed++;
+        else deferred++;
+        Render(x,y);
+        assert(!memcmp(expected,sEntries,sizeof(expected)));
+        assert(!memcmp(beforeSemantics,sSemantics,sizeof(beforeSemantics)));
+        assert(!gAtlasCacheHits&&!gAtlasCacheMisses&&!gAtlasStreamWaits);
+        tested++;
+    }
+    testGeneration=ATLAS_GENERATION_VERSION;
+    printf("PASS: %u real Render tree stencil cases, %u full crowns, %u missing/outside deferred; both tree styles, four generations and six wrap phases\n",tested,completed,deferred);
+}
+
 int main(void)
 {
     unsigned i;
+    TreeStencils();
     Check(0, 0);
     Check(40, 40);
     Check(-40, -40);

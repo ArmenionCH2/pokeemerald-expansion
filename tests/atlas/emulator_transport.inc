@@ -780,8 +780,10 @@ static int transportGroundShoreTour(void)
     puts("PASS ordinary ground-to-water expedition and cold Continue exact dry bank");
     return 0;
 }
+#include "emulator_hill_expedition.inc"
 static int transportGroundTour(bool ramp)
 {
+    if(getenv("ATLAS_HILL_CHOICE"))return hillChoiceTour();
     if(getenv("ATLAS_GROUND_SHORE"))return transportGroundShoreTour();
     assert(core->busRead32(core,symbol("gAtlasWorldSeed"))==2928217779u);
     assert(core->busRead8(core,symbol("sAtlasHabitatFixtureMode"))==0);

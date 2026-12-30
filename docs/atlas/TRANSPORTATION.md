@@ -1028,6 +1028,103 @@ conditional terrain and resident ownership, not add unrestricted cave
 riding or repeatedly rebalance this witnessed bank route. Physical GBA and
 human enjoyment are still unverified.
 
+### A natural foothill route choice and a measured tree-render stall
+
+On the exact Gen54 runtime `1d251346`, fixed RTC 1744718405000 (world
+seed 2928217779), the ordinary GEO inspector staged eight real geographic
+windows (four Low Hills, four Wooded Hills). No habitat fixture, supplied
+save, state writes or forced wildlife. At the fourth Wooded Hills landing
+(25046859,-212831), two actual dry routes reach the same wooded destination
+(25046861,-212841): the shortest qualifying path climbs and descends one
+native grade each (18 tiles); the flatter alternative takes 20 tiles with
+no grades. The read-only planner uses the loaded ready grid and ordinary
+same-material floor receipts; estimated 8-update running, 27-update
+ascent and 16-update descent weights are not wall-clock measurements.
+The real segmented B+D-pad routes preserve native stair displacement
+(-4..+1 ascend, -1..+3 descend). Return on foot along both exact paths,
+then save and cold Continue. These are genuine route alternatives, not a
+universal minimum-energy/fastest-world routing algorithm or developer
+teleport presented as a gameplay ability.
+
+During both ordinary return paths the same southward edge at
+(25046859,-212832) interrupted native field publication. Two parent
+transactions took 362,916 instructions/4 displays and 355,507/3, out of
+511 interrupted transactions. The earlier strict two-display observer
+aborted. The separately named diagnostic records the parent failure, not
+a newly acceptable latency. PC sampling every 256 **stepped instructions**
+(not cycles) on the two longest transactions returned 2,805 samples:
+`Render` 999, `Index` 638, division/remainder helpers 723, LR `Render` 2233;
+only 81 with the wildlife-update marker. Terrain cache hit/miss/wait
+counters did not change. The exact ARM disassembly places 571 signed
+division/remainder samples at `Render`'s tree footprint loop (formerly
+`i%3`, `i/3`, `Index`). `Index` itself already uses bounded conditional
+subtraction, so replacing it with another modulo scheme is not warranted.
+
+The fix replaces only those nine inner stencil coordinate calculations
+with nested row/column increments, preserving identical row-major order,
+`Index` bounds and sampled checks, early returns, both tree styles, existing
+halo, terrain rules, stream work budget and published tile words. No new
+state or changed motion speed. Linked `Render` is +2 text bytes; no other
+text-symbol size changes and aligned EWRAM/IWRAM/ROM are unchanged.
+
+Matched fresh native replays with the final strict observer:
+
+| Receipt | Former | Updated |
+|---|---:|---:|
+| Short 18-tile route, display frames | 445 | 435 |
+| Flat 20-tile route, display frames | 403 | 393 |
+| Longest wooded-edge transaction, instructions | 362,916 | 256,431 |
+| Second path same edge, instructions | 355,507 | 255,005 |
+| Maximum interrupted transaction display frames | 4 | 2 |
+| Transactions exceeding two displays | 2/511 | 0/516 |
+| PC samples of two longest edge transactions | 2,805 | 1,997 |
+| Cold Continue, emulated seconds | 22.603 | 22.402 |
+
+The 29.3% reduction is the worst observed instruction transaction here,
+not a whole-game FPS or physical-device benchmark. Both routes retain the
+same target, ordinary movement, return and flash journal. The loaded
+625-entry terrain/semantic survey, actual peak ascending screenshot and
+cold Continue framebuffer were byte-identical; other screenshots can
+legitimately differ in wildlife/popup timing. Settled on-screen native
+OAM sightings were two individuals (Kricketune, Chespin) on the shorter
+path and four (one Kricketune, three Chespin) on the flatter path before
+and after. The routes occurred sequentially: this is a real observation
+of optional nearby activity, not proof that flatter terrain necessarily
+has more residents.
+
+Host direct renderer controls pass 15,840 cases (1,248 complete crowns,
+14,592 missing/outside deferred), both tree families, six physical wrap
+phases, Gen34/45/49/54; byte-exact full ring entries and semantics. The
+same new controls passed the unmodified renderer first. Existing 405
+frontier cases, 627,884 uniquely sampled new cells and 3,224 bounded
+prewarm retries pass; separate cave45, terrain36 including frozen Gen35,
+terrain_final54, Gen53 grove/coastal and stream-wrap suites pass. Actual
+native cave entry, farthest exploration, map and cold Continue/return,
+plus the natural tree overflight/dry landing/save/Continue control pass.
+ARM ABI syntax and exact source-blob parity passed. Silent QA RAM and ROM:
+261,292/262,144 EWRAM, 28,840/32,768 IWRAM, 15,908,164 linked ROM bytes;
+ROM SHA-256 `07532768e48ad5b312d363b81e35eb746ba17b248527ce9680c5d7f9d511e2a9`, ELF
+`d871a6193e994a0bd3e179c00fbafa1ea43f06cce98c2ead6ba2f8b1947600aa`.
+
+Reproduce the optional native hill expedition with the linked silent QA
+ROM, symbols and `--transport-ramp`, environment `ATLAS_HILL_CHOICE=1
+ATLAS_HILL_PROFILE=1 ATLAS_EXPECT_GENERATION=54`. For the former exact
+parent only use `ATLAS_HILL_BASELINE=1`: it must report its known two
+latency failures. The normal updated regression requires every interrupted
+transaction to complete within two display frames, without changing the
+existing other native observers. The observer writes
+`build/atlas-emulator/hill-edge-pc.tsv`; pass the matching `arm-none-eabi-nm
+-S` symbol listing and that TSV to `python3
+tests/atlas/hill_profile_summary.py` for sampled function/caller counts.
+No protected audio, ROM or assets are part of the source publication.
+
+Further traversal work should add a reason to visit a naturally different
+route (environmental discoveries and Pokémon interactions) rather than
+speed up all movement. The cave's current interior still has no admitted
+wildlife or verified overhead clearance; this surface renderer optimization
+does not establish cave mounts. Physical GBA and human enjoyment remain
+unverified.
+
 ## Local remembered spatial carrying (Gen54 transport increment)
 
 This is the first gameplay teleport adapter, not a GEO shortcut or a

@@ -1626,12 +1626,15 @@ static void Render(s32 x, s32 y)
     {
         u16 floors[9],semantics[9],part=AtlasVegetation_Part(entry);
         s32 ax=x-part%3,ay=y-part/3;
-        for (i=0;i<9;i++)
-        {
-            s32 at=Index(ax+(s32)(i%3),ay+(s32)(i/3));
-            if (at<0 || !(sEntries[at]&SAMPLED)) return;
-            floors[i]=sEntries[at]&0x3FFF;semantics[i]=sSemantics[at];
-        }
+        /* Visit the same nine cells in row-major order without Thumb's
+         * software division/remainder calls for each small stencil index. */
+        for (dy=0,i=0;dy<3;dy++)
+            for (dx=0;dx<3;dx++,i++)
+            {
+                s32 at=Index(ax+dx,ay+dy);
+                if (at<0 || !(sEntries[at]&SAMPLED)) return;
+                floors[i]=sEntries[at]&0x3FFF;semantics[i]=sSemantics[at];
+            }
         bool8 valid=AtlasVegetation_Valid(floors,semantics);
         bool8 coastal=AtlasVegetation_CoastalFootprint53(semantics);
         if((valid && coastal) || (!valid && AtlasVegetation_HillFootprint(floors,semantics)))
