@@ -94,6 +94,7 @@ for modules, cases in groups.items():
         print('PASS:', case, flush=True)
 if not selected or 'map_nav' in selected:
     subprocess.run(['python3', 'tests/atlas/test_pin_shortcut.py'], cwd=R, check=True)
+    subprocess.run(['python3', 'tests/atlas/test_cave_ladder_marker.py'], cwd=R, check=True)
 subprocess.run(['python3', str(R / 'tests/atlas/test_object_script.py')], cwd=R, check=True)
 subprocess.run(['python3', str(R / 'tests/atlas/test_sky_native_space.py')], cwd=R, check=True)
 subprocess.run(['python3', str(R / 'tests/atlas/test_spatial_selector.py')], cwd=R, check=True)

@@ -1561,3 +1561,85 @@ For the independent wrong-layer control also set
 still the default when these variables are absent. The natural observer
 returns an explicit nonpass if live occupancy leaves too few qualifying
 rows; no forced destination is substituted.
+
+### Known cave ladder approach: support intentional exploration
+
+Gen54 exact parent `97866ac5`, fixed RTC 1744718405000, seed
+2928217779, ordinary cave GEO staging at (2087175,3191962) and real
+north-step entrance approach (2087175,3191961). GEO is a test setup,
+not a player transportation unlock. The already existing deterministic
+interior holds 129 open tiles and a 22-step farthest point. Two real
+separate open 3×3 horizontal room cores at local (4,4) and (16,14)
+demonstrate a meaningful optional route: 18 normal steps from the
+ladder to room A, 22 between A and B, then 20 back to the ladder.
+Native display counts 622/746/668 respectively match both builds.
+This establishes only horizontal route choices, not measured ceiling,
+rare geology, new wildlife, hidden treasure or inter-cave connections.
+
+The former known return approach (10,2) was indistinguishable from
+ordinary mapped floor. The exact cave-local map now marks the *walkable
+ladder approach*, never the collision-blocked ladder at (10,1), using
+small pale rails with the existing resident map palette. A narrow
+eligibility check requires the trainer's actually current cave,
+matching native surface anchor, exact retained discovery of that
+approach, local one-tile map projection and no archive/admin view.
+Unknown, coarse, evicted or different-anchor/pinned-only locations
+do not become visible. The cursor subtitle is **Ladder approach**
+only on that exact eligible tile. Without an active Guide the local
+legend explains **Rails: exit**; ordinary pin actions and a real active
+Guide keep their priority. The marker is drawn before the existing
+saved pin center, selected corners, actual player marker and final
+white cursor. It consumes no pin slot and neither sets a destination
+nor discloses a route through fog. The ordinary Guide is still
+geometric, not pathfinding, and portal input remains unchanged.
+
+Matched native mGBA test: remember real room A using ordinary map
+Remember without selecting a destination, walk to room B, inspect the
+known ladder, use the existing Set / guide pin action on its exact
+approach, return by native ordinary steps. The field cue remains
+**Pin NW 13 tiles** (straight-line distance against the actual
+20-walking-tile return), then **Pin reached!**. Native cold Continue
+18.534s restores the same saved cave location, exact terrain, permanent
+pins and reconstructed landmark; the normal held north step exits once
+and all 400 original surface entries return.
+
+The independent native raster oracle reconstructs the exact discovered
+floor/wall cells, fog, saved pins, selected corners, player/cursor and
+marker. Nine actual cave-local windows each match 22,400 map pixel
+positions against both the native BG window and GBA framebuffer per
+build (201,600 positions per build): seven eligible active-cave frames,
+including player/pin/cursor overlap and cold Continue, and two known
+archived-local controls with no live ladder annotation. Actual native
+FONT_SMALL render receipts confirm **Ladder approach** at 73 pixels
+and the no-guide 164-pixel legend; the existing 130/135-pixel Guide
+and 151-pixel surface entrance Guide are unchanged. Surface, underwater,
+archive overview, both archived-local and four field/route framebuffer
+captures and the entire final native flash save are byte-identical
+across the matched builds. No new fog, persistent state or terrain
+generation. Separate native ordinary four-slot surface Remember/revisit
+and wet layer Guide/Save/Continue regressions also pass.
+
+Six scoped host suites (ride trust, spatial memory, spatial footprint,
+state codec, map navigation, discovery), plus the focused actual
+source host test's 3,456 eligibility/cursor cases, 418 projection,
+raster and precedence checks and 11 footer scenarios passed. ARM ABI
+observer syntax passed; 1,544 exact nonaudio source/test blobs merged
+before the five narrowly owned source/test changes and all 84 forced
+linked native units rebuilt from current source. Linked symbol-size
+differences are confined to the map translation unit and its text.
+EWRAM 261,292 bytes (852 available) and IWRAM 28,848 bytes unchanged;
+silent logical ROM 15,912,116 → 15,912,476 bytes (+360).
+ROM SHA-256 `07e1dfa6a50a688e5f5fb1d409dedf8b6e26c478e1d5d1212bfdc627837ffe9e`. These are local quiet QA
+emulator measurements, not full soundtrack release size or physical
+GBA hardware validation.
+
+Replay with
+`ATLAS_CAVE_LADDER=1 python3 dev_scripts/test_atlas_emulator.py --tour caves`
+on a fresh authorized local ROM/ELF. The former unmarked-render
+comparator uses `ATLAS_CAVE_LADDER_BASELINE=1` only against the old
+ROM. Original cave tour still runs with neither option. A future
+explicit cave environmental Study can describe genuinely observed
+open chamber/passage geometry and invite optional Remember/revisit;
+do not infer permanent personal visits from visibility marks, add
+artificial ceiling/food or native wildlife, or invent cave mining
+without a suitable bounded resource/lifecycle design.

@@ -633,8 +633,10 @@ static void caveNorth(uint32_t savePointer,bool entering)
     printf("PASS cave %s by sustained north input, no A and no held-key bounce\n",entering?"entry":"exit");
 }
 
+static void caveLadderTour(uint32_t savePointer);
 static void caveTour(uint32_t savePointer)
 {
+    if (getenv("ATLAS_CAVE_LADDER")) { caveLadderTour(savePointer); return; }
     frames(0,240);
     shot("build/atlas-emulator/mouth.ppm");
     caveStep(savePointer,-20);
@@ -3989,6 +3991,7 @@ presentationReport:;
 #include "emulator_crop_denial.inc"
 #include "emulator_first_aid.inc"
 
+#include "emulator_cave_ladder.inc"
 int main(int argc,char **argv)
 {
     unsigned frame;

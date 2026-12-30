@@ -44,6 +44,7 @@ static const u8 *const sMapLayerNames[] = {COMPOUND_STRING("SURFACE"),COMPOUND_S
 static const u8 *const sZoomNames[] = {COMPOUND_STRING("LOCAL"),COMPOUND_STRING("LOCAL"),COMPOUND_STRING("REGION"),COMPOUND_STRING("REGION"),COMPOUND_STRING("REGION"),COMPOUND_STRING("CONTINENT"),COMPOUND_STRING("CONTINENT"),COMPOUND_STRING("WORLD")};
 static const u8 sApprox[] = _("Archived area - detail unknown");
 static const u8 sCaveName[] = _("Discovered cave");
+static const u8 sLadderApproach[] = _("Ladder approach");
 static const u8 sPinFull[] = _("Pin slots full (4)");
 static const u8 sPinAmbiguous[] = _("Zoom in to choose pin");
 static const u8 sPinRemoved[] = _("Pin removed");
@@ -296,6 +297,36 @@ static bool8 SameLayer(const struct AtlasMapPin *point)
     return sDiscoveryLayer==point->layer
         && (point->layer!=ATLAS_DISCOVERY_CAVE || (LocalCave() && point->caveX==sCaveX && point->caveY==sCaveY));
 }
+/* The ladder's occupied approach was seen during real cave exploration.
+ * Do not display a fixed coordinate in an archived, other, unknown or
+ * coarsely projected cave just because its generator has a ladder. */
+static bool8 KnownCaveLadder(const struct AtlasSaveState *state,const struct AtlasMapPin *player)
+{
+    return LocalCave() && sAtlasMapZoom==0 && player->layer==ATLAS_DISCOVERY_CAVE
+        && player->caveX==sCaveX && player->caveY==sCaveY
+        && AtlasState_Query(state,ATLAS_DISCOVERY_CAVE,ATLAS_CAVE_ENTRY_X,ATLAS_CAVE_ENTRY_Y,
+                            sCaveX,sCaveY)==ATLAS_DISCOVERY_EXACT;
+}
+static bool8 KnownCaveLadderCursor(const struct AtlasSaveState *state)
+{
+    if (sAtlasMapCursorX!=ATLAS_CAVE_ENTRY_X || sAtlasMapCursorY!=ATLAS_CAVE_ENTRY_Y)
+        return FALSE;
+    struct AtlasMapPin player;
+    CurrentPoint(&player);
+    return KnownCaveLadder(state,&player);
+}
+static void DrawCaveLadder(const struct AtlasSaveState *state,const struct AtlasMapPin *player)
+{
+    s32 px,py;
+    if (!KnownCaveLadder(state,player) || !Project(ATLAS_CAVE_ENTRY_X,ATLAS_CAVE_ENTRY_Y,&px,&py))
+        return;
+    // Existing pale palette index and a compact rung/rail shape. Draw
+    // before the actual player, remembered pin and selected pin corners;
+    // the two outer rail pixels remain distinct when those marks coincide.
+    FillWindowPixelRect(0,PIXEL_FILL(5),px*4,TOP+py*4,1,4);
+    FillWindowPixelRect(0,PIXEL_FILL(5),px*4+3,TOP+py*4,1,4);
+    FillWindowPixelRect(0,PIXEL_FILL(5),px*4+1,TOP+py*4+1,2,1);
+}
 static void CursorPoint(struct AtlasMapPin *point)
 {
     memset(point,0,sizeof(*point));
@@ -373,7 +404,8 @@ static void DrawFooter(void)
                 line=buffer;
             }
         }
-        else line=COMPOUND_STRING("Gold: you  Cream: pins  Gray: archive");
+        else line=KnownCaveLadder(state,&player)?COMPOUND_STRING("Gold: you  Cream: pins  Rails: exit")
+                                               :COMPOUND_STRING("Gold: you  Cream: pins  Gray: archive");
     }
     else if (!AtlasWorld_InCave())
     {
@@ -414,7 +446,8 @@ static void Draw(void)
     if (!sAdminView && sDiscoveryLayer==ATLAS_DISCOVERY_CAVE)
     {
         AddTextPrinterParameterized3(0,FONT_SMALL,0,12,sColors,TEXT_SKIP_DRAW,
-          LocalCave()?sCaveName:COMPOUND_STRING("Archive - A opens known cave"));
+          LocalCave()?(KnownCaveLadderCursor(state)?sLadderApproach:sCaveName)
+                     :COMPOUND_STRING("Archive - A opens known cave"));
     }
     else if (!sAdminView && sDiscoveryLayer==ATLAS_DISCOVERY_UNDERWATER && seen==ATLAS_DISCOVERY_EXACT)
         AddTextPrinterParameterized3(0,FONT_SMALL,0,12,sColors,TEXT_SKIP_DRAW,COMPOUND_STRING("Explored water"));
@@ -657,6 +690,7 @@ static void DrawMarkers(void)
     if (!sAdminView)
     {
         struct AtlasSaveState *state=&gSaveBlock3Ptr->atlas;
+        DrawCaveLadder(state,&player);
         for (unsigned i=0;i<ATLAS_MAP_PIN_COUNT;i++)
         {
             struct AtlasMapPin pin;
