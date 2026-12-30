@@ -2032,6 +2032,10 @@ static void Think(struct Brain *b, struct ObjectEvent *a, int dx, int dy, int px
         }
         if (HearAlarm(slot,a) || RivalryAction(b,a,TRUE) || HearRival(slot,a)
          || PeerAction(b,a,TRUE)) return;
+        // A fresh close visual clash already qualifies this timid resident
+        // to give room. Honour that beat before a meal consumes the cue.
+        // Distant/uncertain clashes and other temperaments keep food priority.
+        if (CloseClashNeedsRoom(b,&sNearMind[slot],noticed) && NoticeAction(slot,a,noticed)) return;
         bool dry=AtlasField_Dry(a->currentCoords.x,a->currentCoords.y);
         if (WaterForage(b,a,dx,dy,px,py) || (dry && Forage(b,a,dx,dy,px,py))
          || (dry && LandForage(b,a,dx,dy,px,py)) || HearFood(slot,a)) return;

@@ -97,6 +97,18 @@ static int duelFixtureSpot(struct DuelFixtureSpot *spot,const struct ActorView *
                 // Optional comparison framing only; both versions get the
                 // same legal staging. Never write the witness's reaction.
                 if(getenv("ATLAS_BYSTANDER_SCENE") && (ty<py || ty>py+2 || tx>=px))continue;
+                if(getenv("ATLAS_CLASH_FEED_PROOF")) {
+                    // A healthy natural timid bystander approaches the
+                    // real flower from a perpendicular clear lane.
+                    if (!third || d<2 || d>4 || (tx-x)*sx+(ty-y)*sy || d<=far
+                        || abs(tx-px)+abs(ty-py)<4 || !duelFixtureDry(map,tx,ty)
+                        || !duelFixtureRangeMargin(third,tx,ty)) continue;
+                    int ux=(tx>x)-(tx<x),uy=(ty>y)-(ty<y);
+                    int clear=duelFixtureDry(map,tx+ux,ty+uy);
+                    for(int r=1;r<d;r++) clear &= duelFixtureDry(map,tx-ux*r,ty-uy*r);
+                    if(!clear)continue;
+                    thirdX=tx;thirdY=ty;far=d;continue;
+                }
                 if(d<=5 || d<=far || (tx==px && ty==py)
                    || abs(tx-px)+abs(ty-py)<3 || !duelFixtureDry(map,tx,ty)
                    || (third&&!duelFixtureInRange(third,tx,ty)))continue;
@@ -124,7 +136,7 @@ static int duelFixturePairs(const struct ActorView *v,unsigned pair[2],uint32_t 
 {
     unsigned eligible[3],count=0;
     unsigned opponent=getenv("ATLAS_LEARNED_MOVE")?SPECIES_BIDOOF:SPECIES_ZIGZAGOON;
-    if(mixed && v->mask!=7)return 0;
+    if((mixed || getenv("ATLAS_CLASH_FEED_PROOF")) && v->mask!=7)return 0;
     for(unsigned slot=0;slot<3;slot++)
     {
         unsigned species=core->busRead16(core,rosterAddr+28*slot+12);
@@ -147,6 +159,11 @@ static int duelFixturePairs(const struct ActorView *v,unsigned pair[2],uint32_t 
     {
         unsigned a=eligible[i],b=eligible[j];
         if(mixed && !getenv("ATLAS_FIELD_MIRROR") && core->busRead16(core,rosterAddr+28*a+12)==core->busRead16(core,rosterAddr+28*b+12))continue;
+        if(getenv("ATLAS_CLASH_FEED_PROOF")) {
+            unsigned w=3-a-b;uint8_t key[16];bytes(rosterAddr+28*w,key,16);
+            if(core->busRead8(core,brains+28*w+23)!=0 ||
+               core->busRead8(core,brains+28*w+22) || duelFixtureHP(wounds,key)!=ATLAS_FIELD_MAX_HP)continue;
+        }
         unsigned t=core->busRead8(core,brains+28*a+23),u=core->busRead8(core,brains+28*b+23);
         assert(t<=2 && u<=2);
         unsigned score=1+2*(t!=2)+2*(u!=2)+(t==1)+(u==1);
@@ -329,7 +346,12 @@ static int duelControlledTour(void)
     // Native placement only, both participants at the same range and looking
     // at one another; keep any already admitted third actor outside the arena.
     for(unsigned i=0;i<3;i++)if((first.mask&(1u<<i)) && i!=sideA && i!=sideB)
-        fixtureRelocate(i,spot.thirdX,spot.thirdY,1);
+    {
+        unsigned face=1;
+        if(getenv("ATLAS_CLASH_FEED_PROOF"))
+            face=spot.x>spot.thirdX?4:spot.x<spot.thirdX?3:spot.y>spot.thirdY?1:2;
+        fixtureRelocate(i,spot.thirdX,spot.thirdY,face);
+    }
     fixtureRelocate(sideA,spot.x-spot.sx,spot.y-spot.sy,duelFace[spot.sy]);
     fixtureRelocate(sideB,spot.x+spot.sx,spot.y+spot.sy,duelFace[2+spot.sy]);
     first=actors();
@@ -402,6 +424,96 @@ static int duelControlledTour(void)
            wx,wy,spot.x,spot.y,sideA,sideB,first.generation[sideA],first.generation[sideB],challengerWarning,
            core->busRead8(core,brains+28*sideA+23),core->busRead8(core,brains+28*sideB+23),
            (int16_t)core->busRead16(core,save)+7,(int16_t)core->busRead16(core,save+2)+7);
+
+    const char *clashMeal=getenv("ATLAS_CLASH_FEED_PROOF");
+    if(clashMeal) {
+        // Controlled hunger input only (matched fixed appetite). Actors,
+        // individual temperament and HP come from normal native admission;
+        // warning, movement, cue and any resulting meal are real decisions.
+        assert(!strcmp(clashMeal,"hungry") || !strcmp(clashMeal,"sated"));
+        unsigned hungry=!strcmp(clashMeal,"hungry");
+        uint32_t witness=fixtureObject(third),mind=symbol("sNearMind")+5*third,brain=brains+28*third;
+        assert(thirdHP==ATLAS_FIELD_MAX_HP && !core->busRead8(core,brain+22) && !core->busRead8(core,brain+23));
+        unsigned actualAppetite=core->busRead16(core,patch+8*third);
+        unsigned noticeBefore=core->busRead8(core,mind+2);
+        assert(noticeBefore<=1);
+        unsigned toward=spot.x>spot.thirdX?4:spot.x<spot.thirdX?3:spot.y>spot.thirdY?1:2;
+        unsigned away=toward==4?3:toward==3?4:toward==1?2:1;
+        int ix=spot.thirdX,iy=spot.thirdY,d=abs(ix-spot.x)+abs(iy-spot.y);
+        assert(d>=2 && d<=4);
+        assert(fixtureCall("AtlasField_Legal",(const uint32_t[]){witness,toward},2));
+        assert(fixtureCall("AtlasField_Legal",(const uint32_t[]){witness,away},2));
+        assert(fixtureCall("AtlasField_Sees",(const uint32_t[]){witness,spot.x-ix,spot.y-iy},3));
+        unsigned stock=fixtureCall("AtlasOrchard_Stock",(const uint32_t[]){symbol("sOrchard"),wx,wy},3);
+        assert(stock);
+        core->busWrite16(core,patch+8*third,hungry?900:0);
+        uint32_t body=spritesAddr+0x44*core->busRead8(core,rosterAddr+28*third+21);
+        int ox=(int16_t)core->busRead16(core,body+0x20),oy=(int16_t)core->busRead16(core,body+0x22);
+        printf("CLASH FOOD controlled witness slot=%u life=%u temper=0 HP=%u actual prior appetite=%u control appetite=%u at=%d,%d flower=%d,%d toward=%u away=%u prior notice=%u\n",
+            third,first.generation[third],thirdHP,actualAppetite,hungry?900:0,ix,iy,spot.x,spot.y,toward,away,noticeBefore);
+        unsigned noticed=0,step=0;
+        for(unsigned t=1;t<=100;t++) {
+            frames(0,1);
+            if(core->busRead8(core,updating)||core->busRead8(core,camera))continue;
+            struct ActorView v=actors();
+            if(!(v.mask&(1u<<third))||v.generation[third]!=first.generation[third])return 3;
+            unsigned kind=core->busRead8(core,mind+2),ttl=core->busRead8(core,mind+1);
+            unsigned dir=core->busRead8(core,mind+3),range=core->busRead8(core,mind+4);
+            unsigned appetite=core->busRead16(core,patch+8*third),hp=duelFixtureHP(wounds,thirdKey);
+            unsigned face=core->busRead8(core,witness+0x18)&15;
+            unsigned fear=core->busRead8(core,brain+22);
+            unsigned phase=core->busRead8(core,duel+24),joined=core->busRead8(core,duel+82);
+            if(!noticed&&kind==3&&ttl&&range) {
+                noticed=t;
+                printf("CLASH FOOD cue t=%u kind=%u ttl=%u bearing=%u range=%u face=%u appetite=%u hp=%u phase=%u fear=%u joined=%u\n",
+                    t,kind,ttl,dir,range,face,appetite,hp,phase,fear,joined);
+                if(dir!=toward || range>5 || fear || joined || hp!=12 || phase!=DUEL_WARNING)return 3;
+            }
+            if(noticed && (v.x[third]!=ix || v.y[third]!=iy)) {
+                int delta=abs(v.x[third]-spot.x)+abs(v.y[third]-spot.y)-d;
+                if(!step)printf("CLASH FOOD reservation t=%u native=%d,%d flower distance delta=%d appetite=%u\n",
+                    t,v.x[third],v.y[third],delta,appetite);
+                step=1;
+                int sx=(int16_t)core->busRead16(core,body+0x20)-ox,sy=(int16_t)core->busRead16(core,body+0x22)-oy;
+                if(abs(sx)+abs(sy)>=16) {
+                    unsigned remaining=fixtureCall("AtlasOrchard_Stock",(const uint32_t[]){symbol("sOrchard"),wx,wy},3);
+                    printf("CLASH FOOD completed t=%u native=%d,%d pixels=%d,%d distance delta=%d appetite=%u hp=%u fear=%u joined=%u phase=%u stock=%u->%u\n",
+                        t,v.x[third],v.y[third],sx,sy,delta,appetite,hp,fear,joined,phase,stock,remaining);
+                    if(delta!=1 || hp!=12 || fear || joined || appetite<(hungry?900:0) || stock!=remaining)return 3;
+                    // Observe a bounded continuation without steering the
+                    // witness. A later independent move is useful evidence,
+                    // but not a requirement to manufacture another event.
+                    int lx=v.x[third],ly=v.y[third],lpx=ox+sx,lpy=oy+sy;
+                    int startX=lpx,startY=lpy;unsigned subsequent=0;
+                    uint32_t danger=symbol("sDanger");
+                    for(unsigned more=1;more<=240;more++) {
+                        frames(0,1);
+                        if(core->busRead8(core,updating)||core->busRead8(core,camera))continue;
+                        struct ActorView later=actors();
+                        if(!(later.mask&(1u<<third))||later.generation[third]!=first.generation[third])break;
+                        int xx=later.x[third],yy=later.y[third];
+                        int px2=(int16_t)core->busRead16(core,body+0x20),py2=(int16_t)core->busRead16(core,body+0x22);
+                        int clear=!core->busRead8(core,brain+22) && !core->busRead8(core,duel+82)
+                          && !core->busRead8(core,danger+53) && core->busRead8(core,duel+24)!=DUEL_WARNING
+                          && core->busRead8(core,duel+36)!=DUEL_WARNING && core->busRead8(core,mind+1)<149;
+                        if(xx!=lx || yy!=ly) {
+                            subsequent=clear && abs(xx-lx)+abs(yy-ly)==1?more:0;
+                            startX=lpx;startY=lpy;
+                        }
+                        if(!clear)subsequent=0;
+                        if(subsequent && abs(px2-startX)+abs(py2-startY)==16) {
+                            printf("CLASH FOOD subsequent uncommanded complete stride t=%u..%u native=%d,%d pixels=%d,%d appetite=%u no player fear/support/injury cue\n",
+                                t+subsequent,t+more,xx,yy,px2-startX,py2-startY,core->busRead16(core,patch+8*third));
+                            return 0;
+                        }
+                        lx=xx;ly=yy;lpx=px2;lpy=py2;
+                    }
+                    puts("CLASH FOOD subsequent motion not qualified within bounded observation");return 0;
+                }
+            }
+        }
+        puts("CLASH FOOD unqualified: no complete witness step");return 3;
+    }
 
     if(wanted) {
         // No edits: ask the actual linked native table, not the host mock.

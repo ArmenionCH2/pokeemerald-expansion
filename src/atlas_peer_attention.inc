@@ -110,6 +110,14 @@ static unsigned NativeNoticed(unsigned i,struct ObjectEvent *a,s32 wx,s32 wy)
     return SurveyPeers(&sNearMind[i],&o,i,NULL,sSensingPool,AtlasRoam_X(wx),wy,150);
 }
 
+// A frightened response to *firsthand*, nearby conflict is different
+// from an unfamiliar noise or a distant silhouette. The same rule controls
+// priority and the existing give-room action; hunger does not erase it.
+static bool CloseClashNeedsRoom(const struct Brain *b,const struct PeerMind *m,unsigned kind)
+{
+    return kind==PEER_SEEN_CLASH && b->temper==AR_TIMID && m->distance && m->distance<=5;
+}
+
 static bool NoticeAction(unsigned i,struct ObjectEvent *a,unsigned kind)
 {
     struct Brain *b=&sWild.brains[i];
@@ -119,13 +127,17 @@ static bool NoticeAction(unsigned i,struct ObjectEvent *a,unsigned kind)
     if (kind==PEER_SEEN && (a->facingDirection==m->bearing || (b->temper==AR_BOLD && b->rest))) return FALSE;
     unsigned dir=m->bearing;
     bool walk=FALSE;
-    if (kind==PEER_SEEN_CLASH && b->temper==AR_TIMID && m->distance<=5)
+    bool room=CloseClashNeedsRoom(b,m,kind);
+    if (room)
     {
         unsigned away=dir==DIR_NORTH?DIR_SOUTH:dir==DIR_SOUTH?DIR_NORTH:dir==DIR_EAST?DIR_WEST:DIR_EAST;
         if (AtlasField_Legal(a,away)) { dir=away;walk=TRUE; }
+        // The observer gives one beat of attention rather than claiming a
+        // berry from an old plan. Stock, appetite and prior bonds remain.
+        sForage.actor[i].interest=0;
     }
     if (kind>=PEER_HEARD_CLASH)
-        AtlasField_React(b,kind==PEER_HEARD_CLASH?FOLLOWER_EMOTION_SURPRISE:FOLLOWER_EMOTION_CURIOUS);
+        AtlasField_React(b,room || kind==PEER_HEARD_CLASH?FOLLOWER_EMOTION_SURPRISE:FOLLOWER_EMOTION_CURIOUS);
     AtlasIntent_Offer(&b->intent,INTENT_ALERT,dir,walk);
     b->rest=kind==PEER_SEEN?12:24;
     return TRUE;

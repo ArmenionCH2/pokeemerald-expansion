@@ -306,3 +306,70 @@ Next useful observation: see whether several independently moving familiar
 creatures can react and return to their own routines during an ordinary
 encounter. The controlled test does not establish natural frequency or
 whole-frame cost.
+
+## A hungry witness near a genuine warning
+
+A resident can already see a warning without joining the encounter. Its
+short notice memory prevents incessant reactions. Previously Think recorded
+a fresh visible clash, then a successful food search returned before the
+existing timid close-clash response. The animal took a step toward the food
+and fight, and that same notice was suppressed for 150 field frames.
+
+The existing single give-room beat now takes precedence over foraging for
+a healthy-enough timid observer with fresh direct clash sight at distance 1–5.
+More urgent fear, injury, familiar alarms and rivalry avoidance still own
+their existing priorities. Auditory-only, distant, calm and unknown views
+do not get this exception, and steady/bold observers retain food priority.
+The reaction checks the existing native legal step, signals surprise and
+clears the current berry interest, not stock, appetite, relationships or
+other goals. A blocked observer watches instead of forcing a move. No
+continuous fearing/chasing state or new save/RAM record is allocated.
+
+For the reproducible native comparison:
+
+    ATLAS_CLASH_FEED_PROOF=hungry python3 dev_scripts/test_atlas_emulator.py --tour duel-controlled
+    ATLAS_CLASH_FEED_PROOF=sated python3 dev_scripts/test_atlas_emulator.py --tour duel-controlled
+
+This is a **controlled native** comparison, not a field survey of spontaneous
+argument frequency or active species ranges. The disposable legacy habitat
+fixture admits three actual Geodude. Their original lifetimes, personalities
+and HP are retained; native relocation arranges a real flower and a genuine
+two-participant warning. One starting appetite is set to 900 or 0 (the
+witness's arriving appetite was 95). No reaction, damage, relationship,
+movement intent, stock or subsequent outcome is injected.
+
+| Matched seed 2928217779, witness slot 1 generation 18, timid, HP 12 | Completed first native step |
+| --- | --- |
+| Original 5307aa31, hungry | Reserved west at frame 10, moved 16 pixels toward the fight to (26,18) at frame 25. |
+| Original, sated | Moved 16 pixels east to (28,18) at frame 25. |
+| Fixed, hungry | Reserved east at frame 10, moved 16 pixels away to (28,18) at frame 25. |
+| Fixed, sated | Same established east step to (28,18) at frame 25. |
+
+All four saw the warning at frame 9 (range 4, west bearing, TTL 150).
+The matched hungry runs retained the same flower stock (1→1), appetite 925
+and HP 12, without player fear or joining/helping the fighters. The two
+fixed runs later completed a new uncommanded south stride at frames
+106–121, after the warning, with no player fear, support or active injury
+cue. This is a bounded return to independent motion, not proof of
+spontaneous fights or universal foraging resumption.
+
+The peer_attention host contract covers 18 combinations of three temperaments
+and six ordinary, close-at-4, close-at-5, distant, heard-only and unknown cues.
+Only the two close timid cases must give room; the other 16 retain the food choice. In a separate blocked native-adapter
+mock, the observer does not consume a real leaf site on the alert decision,
+then eats once after the simulated encounter ends; the depletion stays
+exactly 600, with no duplicate receipt. Existing injury/relay, terrain exit,
+mutual familiarity and food-layer tests remain distinct.
+
+The final private silent ARM link against the exact 27a67ebc parent
+(the two behavior sources are unchanged since 5307aa31) is 261,292 B EWRAM,
+28,840 B IWRAM and 15,908,164 B ROM: all three linked totals unchanged in
+this configuration. 1,535 exact Git source blobs and 10 forced relevant
+object rebuild timestamps checked; the text-size comparison changed only
+the behavior tick, notice action and compiler inlining of water/land forage.
+Eleven exact-parent sanitized host suites passed, including crop care and
+previous directed perception/food/schedule contracts. Ordinary native
+Study saved and cold Continued in 21.950 s with the same seen/caught bits,
+terrain, position and seed. The existing two real berry meals retained the
+same native identities and consumed a site just once per receipt.
+Physical GBA and spontaneous frequency remain unverified.
