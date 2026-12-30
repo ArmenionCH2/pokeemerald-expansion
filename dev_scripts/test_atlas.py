@@ -35,6 +35,7 @@ groups = {
     'state weather discovery': ['cave_survey'],
     'state map_nav weather': ['map_nav'],
     'discovery': ['discovery'],
+    'pokemon diet field_notes': ['field_notes','field_notes_legacy'],
     'pokemon': ['atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint', 'volcanic_habitat_legacy'],
     'range': ['range'],
     'pokemon range': ['habitat_ranges', 'volcanic_habitat'],
@@ -84,7 +85,7 @@ for modules, cases in groups.items():
         if case == "encounters": cmd.append("-DATLAS_MEETING_TEST")
         # Historical climate/roster receipts test the released 400-species
         # broad-pool selector, not the new ecological suitability policy.
-        if case in ('atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint', 'volcanic_habitat_legacy'):
+        if case in ('atlas_pokemon', 'atlas_pokemon_boundaries', 'habitat_fingerprint', 'volcanic_habitat_legacy', 'field_notes_legacy'):
             cmd.append('-DATLAS_HABITAT_LEGACY')
         test_text = (R / ('tests/atlas/test_' + case + '.c')).read_text()
         cmd += ['src/atlas_' + name + '.c' for name in modules.split()

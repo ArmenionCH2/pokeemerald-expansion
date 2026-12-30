@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_pokemon.h"
+#include "atlas_field_notes.h"
 #include "atlas_plan.h"
 #include "constants/event_objects.h"
 #include "constants/species.h"
@@ -468,4 +469,79 @@ bool8 AtlasPokemon_SelectBasin(s32 x, s32 y, u32 seed, const struct AtlasCell *c
 bool8 AtlasPokemon_Select(s32 x, s32 y, u32 seed, const struct AtlasCell *cell, struct AtlasPokemonSpawn *out)
 {
     return AtlasPokemon_SelectBasin(x, y, seed, cell, ATLAS_PLAN_SEA, out);
+}
+
+/* Read-only modal guide, same authored spans and nonzero weight. No live
+ * coordinate queries, selector mutation or guarantee. A narrow suitability
+ * rule is returned separately, never invented from a regional roster. */
+AtlasNoteHabitatProfile AtlasPokemon_NoteHabitats(u16 species,u16 generation)
+{
+    AtlasNoteHabitatProfile p={0};
+    if (species==SPECIES_NONE || species>=NUM_SPECIES
+        || generation<ATLAS_GENERATION_LEGACY || generation>ATLAS_GENERATION_VERSION)
+        return p;
+    p.historical=HistoricalHabitat();
+    _Static_assert((int)POOL_GRASSLAND==(int)ATLAS_NOTE_GRASSLAND
+        && (int)POOL_UPLAND==(int)ATLAS_NOTE_UPLAND
+        && ATLAS_NOTE_RIVER-ATLAS_NOTE_SHORE_WATER==ATLAS_RIVER-ATLAS_SEA
+        && ATLAS_NOTE_COLD_WATER-ATLAS_NOTE_SHORE_WATER==ATLAS_COLD_SEA-ATLAS_SEA,
+        "Notes pool ordinal mapping");
+    for (unsigned pool=0;pool<sizeof(sLandPoolStarts)/sizeof(sLandPoolStarts[0]);pool++)
+    {
+#ifndef ATLAS_HABITAT_LEGACY
+        if (!p.historical && !AtlasHabitatCalibration_LandWeight(pool,species))
+            continue;
+#endif
+        const u16 *starts=sLandPoolStarts[pool];
+        for (unsigned tier=0;tier<4;tier++)
+        {
+            for (unsigned i=starts[tier];i<starts[tier+1];i++)
+                if (sLandPools[i]==species) p.habitats|=1u<<pool;
+#ifndef ATLAS_HABITAT_LEGACY
+            if (!p.historical)
+            {
+                unsigned n;
+                const u16 *span=AtlasHabitatSupplement_LandSpan(pool,tier,&n);
+                for (unsigned i=0;i<n;i++)
+                    if (span[i]==species) p.habitats|=1u<<pool;
+                span=AtlasHabitatCalibration_LandSpan(pool,tier,&n);
+                for (unsigned i=0;i<n;i++)
+                    if (span[i]==species) p.habitats|=1u<<pool;
+            }
+#endif
+        }
+    }
+    for (unsigned pool=ATLAS_SEA;pool<sizeof(sWaterPoolStarts)/sizeof(sWaterPoolStarts[0]);pool++)
+    {
+        const u16 *starts=sWaterPoolStarts[pool];
+        unsigned bit=ATLAS_NOTE_SHORE_WATER+pool-ATLAS_SEA;
+        for (unsigned tier=0;tier<4;tier++)
+        {
+            for (unsigned i=starts[tier];i<starts[tier+1];i++)
+                if (sWaterPools[i]==species) p.habitats|=1u<<bit;
+#ifndef ATLAS_HABITAT_LEGACY
+            if (!p.historical)
+            {
+                unsigned n;
+                const u16 *span=AtlasHabitatSupplement_WaterSpan(pool,tier,&n);
+                for (unsigned i=0;i<n;i++)
+                    if (span[i]==species) p.habitats|=1u<<bit;
+            }
+#endif
+        }
+    }
+#ifndef ATLAS_HABITAT_LEGACY
+    if (!p.historical && (p.habitats&ATLAS_NOTE_LAND_MASK))
+    {
+        p.terrainRule=AtlasLandSuitability_Rule(species);
+        if (generation>=54 && species==SPECIES_SLOWPOKE)
+            p.habitats|=ATLAS_NOTE_BIT(ATLAS_NOTE_BANK);
+        if (generation>=13)
+            for (unsigned i=0;i<sizeof(sVolcanicSpecialists)/sizeof(sVolcanicSpecialists[0]);i++)
+                if (sVolcanicSpecialists[i].species==species
+                    && (sVolcanicSpecialists[i].slope || sVolcanicSpecialists[i].crater))
+                    p.habitats|=ATLAS_NOTE_BIT(ATLAS_NOTE_VOLCANIC);
+    }
+#endif
+    return p;
 }

@@ -43,5 +43,17 @@ static inline unsigned AtlasSightings_Collect(unsigned limit, unsigned count,
     return used;
 }
 
+/* Two-column page selection, no jump across missing cells. */
+static inline unsigned AtlasSightings_MoveCell(unsigned used,unsigned cell,int dx,int dy)
+{
+    if (!used || used>ATLAS_SIGHTINGS_PER_PAGE) return 0;
+    if (cell>=used) cell=used-1;
+    if ((dx && dy) || dx<-1 || dx>1 || dy<-1 || dy>1) return cell;
+    int target=(int)cell+2*dy+dx;
+    if ((dx<0 && !(cell&1)) || (dx>0 && (cell&1))
+        || target<0 || target>=(int)used) return cell;
+    return (unsigned)target;
+}
+
 void CB2_AtlasSightings(void);
 #endif

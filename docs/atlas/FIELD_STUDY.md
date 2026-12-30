@@ -9,7 +9,7 @@ Study is optional. It has no passive scan, does not reveal a biome's roster, and
 
 - `src/atlas_study.c` inspects at most the three bound native slots on explicit input, never the tracked or distant populations. It considers the nearest visible resident directly ahead, verifies the sprite, world/generation, current layer, collision/grade and clear lane, then checks its species and National Dex entry. A blocked subject is not replaced with a guessed subject behind it. Caves currently have no studyable residents; the explicit cave Study instead surveys the genuinely visible terrain, as described below.
 - `src/start_menu.c` adds an entry to the normal Atlas field menu without changing the world map and save positions, ordinary field controls, original non-Atlas menus or developer teleport function.
-- Progress reuses the original Pokédex flags and includes any species already seen by other means. There is no new save allocation or generation change. The separate SIGHTINGS view can recall those recorded species names; this is **not** a diary of individuals, dates, locations or behaviors.
+- Progress reuses the original Pokédex flags and includes any species already seen by other means. There is no new save allocation or generation change. The separate SIGHTINGS view can recall those recorded names and optional general ecological clues; this is **not** a diary of individuals, dates, locations or behaviors.
 - The interaction is deliberately close-range. It does **not** change the distance at which Pokémon can see or react to one another.
 
 ## Reproduce the native regression
@@ -271,8 +271,10 @@ recovery](WILDLIFE_PLAN.md#give-an-injured-resident-time-to-recover).
 is always available, including before the first observation. The initial
 view teaches the head-on 1–3-tile FIELD STUDY gesture. Once a sighting is
 recorded, the list shows its canonical National Dex species name. Browse
-up to ten names per page with the D-pad or L/R; B returns to the ordinary
-Start menu. A has no action. There is no catalogue completion denominator,
+up to ten names per page; D-pad selects a recorded name, L/R changes
+pages, A opens its optional FIELD NOTES, B returns to the same list
+selection or from the list to the ordinary Start menu. A on an empty
+list has no action. There is no catalogue completion denominator,
 unseen placeholder, known-area map, location prediction, auto-tracking,
 capture requirement or time/date/individual/form history. All stored seen
 bits, including those earned via another valid action, are respected; a
@@ -285,8 +287,9 @@ The Atlas Start branch previously omitted the ordinary Pokédex. Exact
 also inherit Hoenn/National unlock and unknown numerical gaps/fixed-area
 assumptions. A small separate read-only view uses the existing Atlas map's
 28×20 BG0 modal window and return lifecycle, no new assets or permanent
-storage. Page enumeration calls the existing seen-flag accessor only on
-entry or changed page; never reads wildlife, habitat or hidden locations.
+storage. Page enumeration calls the existing seen-flag accessor on
+entry or redraw; the list never reads live wildlife or hidden locations.
+Only a deliberate Notes selection consults broad authored ecology data.
 No new permanent EWRAM; two local u16 screen values are included in the
 8-byte aligned IWRAM growth. The same menu width gives seven debug surface
 rows, six rows without GEO TP (including cave), and tiles 8–167/8–147,
@@ -294,7 +297,7 @@ respectively, below the map popup and dialogue reservations. An extra pause
 menu row costs 640 transient pixel-buffer bytes; full Sightings uses the
 existing map-sized 17,920-byte pixel buffer plus BG tilemap allocation.
 
-**Actual ordinary native result**, Gen54 seed1736181888, RTC1798594501000:
+**Original sightings-only native result** (before the optional Notes action), Gen54 seed1736181888, RTC1798594501000:
 empty Sightings displayed observed0 and real Study instructions. Normal
 head-on Field Study then identified Roserade (National #407); the exact
 seen bit changed once, all caught bytes unchanged. Sightings displayed
@@ -318,7 +321,7 @@ Save/cold Continue18.534s passed. Ordinary greeting/repeat/save also passed
 (21.715s). These are real controller/emulator observations, not physical
 cartridge timing or a claim of increased human enjoyment.
 
-**Controlled pagination only.** In a distinct disposable fresh native save,
+**Original controlled pagination only (before Notes).** In a distinct disposable fresh native save,
 the observer temporarily set twelve specified seen bits, never any caught,
 actor, terrain, trust or position data. Actual screen page1 contained ten
 names (Bulbasaur, Squirtle, Pikachu, Psyduck, Magikarp, Yanma, Exploud,
@@ -345,9 +348,97 @@ symbol sizes changed. Save/generation schema unchanged.
     ATLAS_SIGHTINGS_LAYER_PROOF=1 ATLAS_CROP_FEEDBACK_NEGATIVE=1 python3 dev_scripts/test_atlas_emulator.py --tour caves
 
 Use only the launcher’s private disposable save for controlled fixtures.
-The current feature is a species recall list, not the future location-linked
-observation diary. There are no artificial exploration targets or claims of
-where an individual is now.
+The original list is species recall; optional general Field Notes below
+extend it, not a location-linked observation diary. There are no
+artificial exploration targets or claims of where an individual is now.
+
+## Optional Field Notes: a reason to choose another habitat
+
+SIGHTINGS remains observed species only. Select a recorded name in the
+two-column grid (D-pad; L/R pages) and press A for the optional FIELD
+NOTES panel. B returns to exactly the selected list cell. Empty A and
+missing final-page cells are no-ops. General authored habitat examples,
+environmental food preferences, and explicitly reviewed group tendencies
+offer a voluntary destination, not a checklist. No new observations,
+navigation targets, exact locations, regional roster reveal, automatic
+tracking, collection denominator, guaranteed encounters or rewards.
+No new save bytes, world sampling, actor states, pins, caught or seen
+writes. Unreviewed observed species say "No reviewed field notes yet.
+Your sighting is still recorded."
+
+Read-only clues reuse actual generated primary, supplemental and
+calibrated positive-weight pool spans, not another species table.
+Zero-weight memberships excluded; existing narrower birth-suitability
+rules are broad constraints, not claims all nearby tiles qualify.
+Slowpoke inland-bank overlay only from Gen54 and volcanic preferences
+from13. Historical isolated pool policy uses actual old primary spans
+(cold lakes rather than current cold seas) and no inferred diet/social
+clue for substituted rosters. Current deep-sea birth pool requires
+submerged layer; ordinary sea/offshore/cold/freshwater remain distinct.
+Existing reviewed diet functions and explicit group definition file
+supply food and company hints. No hidden geographic sampling. Positive
+membership never proves a particular world or nearby region has a
+particular species.
+
+Actual rendered observed Roserade notes wetlands and small invertebrates;
+natural underwater Goldeen river water, bottom-dwelling food, may swim
+with others. Controlled seen-only notes show Passimian jungle regions
+and berry plants (no invented pack), Pachirisu woodland rather than
+zero-weight tundra, Slowpoke coasts and inland riverbanks in Gen54;
+deep sea (dive) and cold seas distinct; recorded Pecharunt honest
+unreviewed fallback. General authored ecology, not canon biology or
+historical behaviors of a particular observed individual.
+
+**Exact current requalification on b716ad4.** An earlier d0 notes
+candidate passed surface/wet/controlled gates but lost pending cave
+proof in a cloud rollback. Its archived source-only recipe was applied
+to actual latest source, the Sightings-specific observer functions were
+byte-identical and later trust hooks kept. All following results are
+fresh current evidence, not old lost artifacts:
+
+- Host all 500 reviewed and 1,072 unknown active species; legacy 400 and
+  1,172. Independent transposed pool-mask oracle, zero-weight/special-rule/
+  old-generation/diet/group/unknown cases, 3,900 grid cases per policy.
+  Eight focused host suites plus native asset/lock/selector checks.
+- Actual fresh world1736181888 RTC1798594501000: empty list, ordinary
+  Roserade407 first/repeat Study, its sole Notes and B returns. Empty A,
+  D-pad/L/R edges, repeat and closing preserve Dex/caught, position,
+  layer, seed and complete 1,456-byte Atlas journal. Normal Save/cold
+  Continue21.866s reopens actual one-species Notes.
+- Controlled disposable 12 seen flags only: IDs 1,7,79,118,170,193,363,
+  417,766,816,1000,1025. Native ten then two rows, six reviewed note
+  views and one unreviewed, edge/missing-cell rejection, B retains
+  selection, exact page raster roundtrip. Restored all original
+  seen/caught bytes, never saved. Not twelve natural sightings.
+- Actual underwater Goldeen118 after ordinary first/repeat Study,
+  readable Notes, B return, breath paused, layer/position/Dex/journal
+  unchanged; 18-tile dive, ascent with reserve91, cold Continue21.632s
+  retains seen only.
+- Previously missing actual cave gate passes: real GEO-assisted cave
+  entry seed2928217779 RTC1744718405000, empty Sightings opens/cancels
+  exact cave pose/Dex/journal unchanged, no spurious A care. Current
+  survey only 3 visible cells, repeat and blocked no writes, cold
+  Continue map raster48 exact changed pixels and ladder/player marker
+  unchanged. Later visible solid-face survey, 22-step route with129
+  reachable floors, 33 writes without eviction, ordinary Remember/pins,
+  cave Save/cold Continue18.534s, step exit and separate archive pass.
+
+Exact staged nonaudio sources, definitions and tests matched QA; four
+forced AtlasPokemon/FieldNotes/Sightings/StartMenu TUs only. Linked text
+size changes only two read-only note functions and Sightings modal
+functions. Prior trust functions and 236-byte land-food classifier
+unchanged. EWRAM261292 unchanged, IWRAM28856 (+8), logical ROM15919340
+(+4176 versus b716). No new save/generation ABI. Emulator/host evidence,
+not physical hardware or measured human enjoyment.
+
+    python3 dev_scripts/test_atlas.py --case field_notes --case field_notes_legacy --case sightings --case land_suitability --case water_suitability --case habitat_weight --case study_motion --case cave_survey
+    ATLAS_SIGHTINGS_PROOF=1 ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1798594501000
+    ATLAS_SIGHTINGS_CONTROLLED=1 ATLAS_STUDY_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1798594501000
+    ATLAS_SIGHTINGS_LAYER_PROOF=1 ATLAS_EXPEDITION=study python3 dev_scripts/test_atlas_emulator.py --tour underwater --underwater-rtc 1744718435000
+    ATLAS_SIGHTINGS_LAYER_PROOF=1 ATLAS_CAVE_SURVEY_PROOF=1 ATLAS_CROP_FEEDBACK_NEGATIVE=1 python3 dev_scripts/test_atlas_emulator.py --tour caves
+    python3 tests/atlas/test_cave_survey_raster.py
+
+Use private disposable saves for explicitly controlled fixtures.
 
 ## Deliberate cave survey: a reason to stop and look
 

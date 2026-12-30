@@ -758,13 +758,36 @@ static void sightingsNativeProbe(const struct StudyDex *expected,const char *ima
         }
     }
     shot(image);
+    uint32_t selection=symbol("sSightingsSelection"),note=symbol("sSightingsNote");
+    assert(!core->busRead8(core,selection)&&!core->busRead8(core,note));
     if(multiple)
     {
         unsigned char firstPage[28*20*32],lastPage[28*20*32],again[28*20*32];
         uint32_t pixels=core->busRead32(core,symbol("gWindows")+8);
         bytes(pixels,firstPage,sizeof firstPage);
-        press(32);assert(!core->busRead16(core,symbol("sSightingsPage")));
-        press(16);assert(core->busRead16(core,symbol("sSightingsPage"))==1);
+        press(512);assert(!core->busRead16(core,symbol("sSightingsPage")));
+        struct { unsigned cell; const char *file; } views[]={
+            {2,"notes-slowpoke.ppm"}, {3,"notes-goldeen.ppm"},
+            {4,"notes-deep.ppm"}, {6,"notes-cold.ppm"},
+            {7,"notes-pachirisu.ppm"}, {8,"notes-passimian.ppm"}
+        };
+        for(unsigned j=0;j<sizeof views/sizeof views[0];j++)
+        {
+            unsigned target=views[j].cell;
+            for(unsigned k=0;k<5&&core->busRead8(core,selection)/2<target/2;k++)press(128);
+            for(unsigned k=0;k<5&&core->busRead8(core,selection)/2>target/2;k++)press(64);
+            if((core->busRead8(core,selection)&1)!=(target&1))press(target&1?16:32);
+            assert(core->busRead8(core,selection)==target);
+            press(1);assert(core->busRead8(core,note)==1);
+            assert(sightingsBodyInk(8,32)>8);
+            char path[128];snprintf(path,sizeof path,"build/atlas-emulator/%s",views[j].file);
+            shot(path);
+            press(128);press(256);press(1);assert(core->busRead8(core,note)==1);
+            assert(!core->busRead16(core,symbol("sSightingsPage"))&&core->busRead8(core,selection)==target);
+            press(2);assert(!core->busRead8(core,note)&&core->busRead8(core,selection)==target);
+        }
+        press(256);assert(core->busRead16(core,symbol("sSightingsPage"))==1);
+        assert(!core->busRead8(core,selection));
         for(unsigned j=0;j<10;j++)
         {
             unsigned ink=sightingsBodyInk(8+108*(j%2),35+18*(j/2));
@@ -772,18 +795,37 @@ static void sightingsNativeProbe(const struct StudyDex *expected,const char *ima
         }
         bytes(pixels,lastPage,sizeof lastPage);assert(memcmp(firstPage,lastPage,sizeof firstPage));
         shot("build/atlas-emulator/sightings-controlled-page2.ppm");
-        press(16);press(256);press(1);
-        assert(core->busRead16(core,symbol("sSightingsPage"))==1);
+        press(128);press(64);press(32);press(256);
+        assert(!core->busRead8(core,selection)&&core->busRead16(core,symbol("sSightingsPage"))==1);
         bytes(pixels,again,sizeof again);assert(!memcmp(lastPage,again,sizeof again));
-        press(512);assert(!core->busRead16(core,symbol("sSightingsPage")));
+        press(16);assert(core->busRead8(core,selection)==1);
+        press(16);press(128);assert(core->busRead8(core,selection)==1);
+        press(1);assert(core->busRead8(core,note)==1);
+        shot("build/atlas-emulator/notes-unreviewed.ppm");
+        press(2);assert(!core->busRead8(core,note)&&core->busRead8(core,selection)==1);
+        press(512);assert(!core->busRead16(core,symbol("sSightingsPage"))&&!core->busRead8(core,selection));
         bytes(pixels,again,sizeof again);assert(!memcmp(firstPage,again,sizeof again));
         press(32);assert(!core->busRead16(core,symbol("sSightingsPage")));
-        puts("PASS controlled 12 recorded species: rendered 10 then 2 rows, exact page roundtrip, edges and A preserve raster");
+        puts("PASS controlled 12 recorded species: exact selectable 10 then 2 rows, 7 field-note views, edge/missing-cell rejection, B/list cursor retention, exact page roundtrip");
+    }
+    else if(observed)
+    {
+        press(1);assert(core->busRead8(core,note)==1);
+        char path[128];assert(strlen(image)>4);
+        snprintf(path,sizeof path,"%.*s-notes.ppm",(int)strlen(image)-4,image);
+        shot(path);
+        press(128);press(16);press(256);press(1);
+        assert(core->busRead8(core,note)==1&&!core->busRead8(core,selection));
+        press(2);assert(!core->busRead8(core,note)&&!core->busRead8(core,selection));
     }
     else
     {
-        // A and attempts to page before/after the sole page do nothing.
-        press(1);press(32);press(16);press(512);press(256);
+        unsigned char empty[28*20*32],again[28*20*32];
+        uint32_t pixels=core->busRead32(core,symbol("gWindows")+8);
+        bytes(pixels,empty,sizeof empty);
+        press(1);press(32);press(16);press(512);press(256);press(128);press(64);
+        assert(!core->busRead8(core,note)&&!core->busRead8(core,selection));
+        bytes(pixels,again,sizeof again);assert(!memcmp(empty,again,sizeof empty));
     }
     assert(core->busRead32(core,cb2)==run&&!core->busRead16(core,symbol("sSightingsPage")));
     assert(core->busRead16(core,symbol("sBreath"))==breath);
@@ -800,7 +842,7 @@ static void sightingsNativeProbe(const struct StudyDex *expected,const char *ima
     mapSnapshot(&worldAfter);
     assert(!memcmp(&worldDuring,&worldAfter,sizeof worldDuring));
     press(2);assert(!core->busRead8(core,symbol("sLockFieldControls")));
-    printf("PASS ordinary Sightings: %u observed, real rendered list, A/edge no-ops, B returns, Dex/world/journal unchanged\n",observed);
+    printf("PASS ordinary Sightings: %u observed, real rendered list, selected notes or empty A no-op, B returns, Dex/world/journal unchanged\n",observed);
 }
 
 static void sightingsControlledPageTour(void)
@@ -811,7 +853,7 @@ static void sightingsControlledPageTour(void)
     studyReadDex(&original);
     fixture=original;
     for(unsigned i=0;i<STUDY_DEX_BYTES;i++) assert(!original.seen[i]&&!original.caught[i]);
-    const unsigned ids[]={1,7,25,54,129,193,295,384,500,721,816,1025};
+    const unsigned ids[]={1,7,79,118,170,193,363,417,766,816,1000,1025};
     for(unsigned j=0;j<sizeof ids/sizeof ids[0];j++)
         fixture.seen[(ids[j]-1)/8]|=1u<<((ids[j]-1)%8);
     uint32_t save=core->busRead32(core,symbol("gSaveBlock1Ptr"));
