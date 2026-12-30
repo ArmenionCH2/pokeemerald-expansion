@@ -168,6 +168,33 @@ static inline struct AtlasTransportResult AtlasMount_SkyPolicy(
     return AtlasTransport_Evaluate(rider,profile,&t,ATLAS_TRANSPORT_SKY);
 }
 
+/* Presentation only: a failed landing above a verified water tile dips
+ * a little, while an actual solid tile calls for a clearing lift. Neither
+ * changes native altitude, ownership, position or collision. The signed
+ * countdown belongs to the copied carrier sprite, not a map/save field.
+ * A dry non-solid landing failure (e.g. occupancy) has no terrain claim. */
+#define ATLAS_MOUNT_LANDING_TICKS 12
+static inline s16 AtlasMount_LandingStart(u16 entry,u16 semantics)
+{
+    return (semantics&3)?ATLAS_MOUNT_LANDING_TICKS:
+        (entry&0xC00)?-ATLAS_MOUNT_LANDING_TICKS:0;
+}
+
+static inline s8 AtlasMount_LandingOffset(s16 *phase,bool8 settled)
+{
+    const s8 shape[]={0,1,2,3,4,4,4,3,2,1,0,0};
+    int p=*phase;
+    if (!settled || p>ATLAS_MOUNT_LANDING_TICKS || p< -ATLAS_MOUNT_LANDING_TICKS)
+    {
+        *phase=0;
+        return 0;
+    }
+    if (!p)return 0;
+    unsigned age=ATLAS_MOUNT_LANDING_TICKS-(p>0?p:-p);
+    *phase=p+(p>0?-1:1);
+    return p>0?shape[age]:-shape[age];
+}
+
 /* Read-only projection of UpdateWalkSlowStairs native sprite data. The
  * exact action guard is shared with its ClearClimbOffset cancellation;
  * no unrelated action may retain a stale offset despite reusing fields. */

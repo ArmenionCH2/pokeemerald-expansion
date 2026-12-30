@@ -901,6 +901,74 @@ EWRAM 261,292 B, IWRAM 28,840 B, silent linked ROM 15,905,844 B,
 unchanged from the exact parent. No additional terrain, save data,
 assets, movement rules or physical hardware qualification.
 
+### Readable aborted landings (Gen54)
+
+An ordinary landing attempt is now physically visible when the current
+verified outdoor projection itself is water or solid terrain. After the
+real settled native release transaction fails, a read-only ready tile
+receipt decides the gesture: water causes a cautious four-pixel dip and
+return, while a solid tile causes a four-pixel clearing lift and return.
+A dry non-solid refusal (for example a temporarily occupied pad or
+resource pressure) does not invent a terrain reason. Missing/stale
+terrain and unsettled/recovery transactions do not start this gesture.
+
+This is presentation, not actual vertical movement or a new collision
+exception. The carrier remains 12–20 pixels above its existing projected
+floor during the gesture and the trainer remains 12 pixels above the
+carrier. The local signed 12-update countdown lives in data[0] of the
+copied carrier sprite, which is cleared at ownership transfer and is
+owned by the mount callback. No new sprite or palette, shared HUD,
+static state, saved field, input lock, movement speed, sound, consent,
+release rule or terrain-generation change. Repeated requests during a
+pulse do not restart it; the first actual moving update clears the
+offset. Successful native release still restores the original ordinary
+trainer and same immutable resident identity.
+
+Independent ordinary new games on the exact integrated parent
+`40c4a11f` and candidate used the same geographic inspection-assisted
+Taiga Corviknight solid crown and Tributary Yanmega water witnesses as
+the previous accepted transport routes. Actual A holds, release, and
+repeat input were used. The parent had zero displacement while still
+refusing the unsafe attempt. The new native observer recorded the
+committed carrier/rider offsets and hardware OAM and checked actual
+tile, pin, carrier identity, menu, save counter, swim and breath state
+throughout. The integrated receipts were:
+
+- Parent crown: actual solid unsafe landing: offset 0..0, starts=0, 40 committed/37 rendered samples, stable tile/ownership/menu/save
+- Parent water: actual water unsafe landing: offset 0..0, starts=0, 40 committed/37 rendered samples, stable tile/ownership/menu/save
+- Candidate crown: actual solid unsafe landing: offset -4..0, starts=1, 40 committed/30 rendered samples, stable tile/ownership/menu/save
+- Candidate water: actual water unsafe landing: offset 0..4, starts=1, 40 committed/29 rendered samples, stable tile/ownership/menu/save
+- Crown resume: ordinary valid movement canceled landing gesture at first committed stride, prior phase=-8, input frames=1
+- Water resume: ordinary valid movement canceled landing gesture at first committed stride, prior phase=8, input frames=1
+
+A reverse-direction water input in the preliminary trial did not claim
+a tile until after the brief pulse elapsed; it was not proof of early
+cancellation. The final forward-ready native air edge instead required
+that the still-active phase clear on its first committed moving
+transaction, followed by the ordinary retreat and actual safe dry
+landing. The former unsafe A/START/SELECT/R+START guards remain active.
+Cold Continues restored the exact dry endpoint, visible terrain, seed
+and flash after both accepted landing witnesses.
+
+The existing native Stantler ramp/cliff, surface Floatzel release and
+ordinary dive, underwater carrier breath rescue, and the real 40-tile
+Yanmega route are the adjacent regressions. Five focused sanitizer
+transport/terrain/consent contracts include 327,967 new classification,
+phase and cancellation comparisons; the ARM observer layout contract
+also passes. Silent link 261,292 B EWRAM, 28,840 B IWRAM, 15,906,620 B linked ROM (+384 B versus parent; RAM unchanged); candidate SHA-256 `a402deaabc7b1af4cf964271eacf2ef564fcf66b1825309bc05c804c52837148`, ELF `936c3b86dd9b1f39f4fd2d0309ba8cf5a80f47948878a7fcc60218d9a6858ba5`.
+No physical GBA or human enjoyment qualification. A similar feedback
+for genuinely blocked ground or water strides and clearance-based cave
+attempts remains separate, not implemented by this batch.
+
+For a native before/after observer, set
+`ATLAS_SKY_LANDING_PROOF=baseline` on the verified prior ROM or
+`ATLAS_SKY_LANDING_PROOF=candidate` on the new ROM, then run
+`python3 dev_scripts/test_atlas_emulator.py --tour transport-sky`
+and `--tour transport-sky-water` with the matching ELF. Do not combine
+this optional observer with `ATLAS_TRIP_CHOICE`. Each run must have an
+independent disposable ROM/save sidecar. The normal uninstrumented
+input sequence remains unchanged when the observer is not selected.
+
 ## Local remembered spatial carrying (Gen54 transport increment)
 
 This is the first gameplay teleport adapter, not a GEO shortcut or a

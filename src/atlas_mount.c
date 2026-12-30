@@ -344,6 +344,11 @@ void AtlasMount_Update(void)
     carrier->subpriority=rider->subpriority<255?rider->subpriority+1:255;
     if (AtlasMount_Sky())
     {
+        // The copied carrier owns its cleared sprite data. This short
+        // aborted-landing presentation never touches a native action,
+        // coordinate or collision. A real movement cancels it immediately.
+        if (carrier->data[0])
+            carrier->y2+=AtlasMount_LandingOffset(&carrier->data[0],Settled(p));
         // Draw above terrain canopy without changing world elevation.
         rider->oam.priority=carrier->oam.priority=0;
         rider->subspriteMode=carrier->subspriteMode=SUBSPRITES_OFF;
@@ -446,12 +451,33 @@ struct AtlasTransportResult AtlasMount_Try(unsigned slot,u32 generation)
     return result;
 }
 
+/* Called only after the ordinary settled release transaction fails.
+ * A known wet/solid current projection has no landing pad here.
+ * A missing/stale measurement or an otherwise dry, non-solid failure
+ * (for example occupancy or resource pressure) makes no terrain claim.
+ * Running and recovery transactions never reach this helper. No extra
+ * sprite, sound or input lock; repeated requests cannot restart a pulse. */
+static void SkyLandingRefusal(const struct ObjectEvent *p)
+{
+    struct Sprite *carrier=Carrier();
+    if (!AtlasMount_Sky() || !SessionField() || !carrier || carrier->data[0])return;
+    u16 entry,semantics;
+    if (AtlasStream_ReadLocalSemantics(gBackupMapLayout.map,p->currentCoords.x,p->currentCoords.y,&entry,&semantics))
+        carrier->data[0]=AtlasMount_LandingStart(entry,semantics);
+}
+
 bool8 AtlasMount_Dismount(void)
 {
     if (!sMount.active)return TRUE;
-    if ((AtlasMount_Sky() && sMount.boundaryRefused==SKY_RECOVERY_PENDING)
-        || !Settled(Player()) || !AtlasWildlife_EndMount(&sMount.key))
+    struct ObjectEvent *p=Player();
+    if ((AtlasMount_Sky() && sMount.boundaryRefused==SKY_RECOVERY_PENDING) || !Settled(p))
     {
+        PlaySE(SE_FAILURE);
+        return FALSE;
+    }
+    if (!AtlasWildlife_EndMount(&sMount.key))
+    {
+        if (AtlasMount_Sky())SkyLandingRefusal(p);
         PlaySE(SE_FAILURE);
         return FALSE; // Keep the exact same carrier and pin until safe.
     }

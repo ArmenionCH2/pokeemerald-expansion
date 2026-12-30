@@ -328,6 +328,46 @@ static unsigned Motion(void)
     return cases;
 }
 
+static unsigned LandingPresentation(void)
+{
+    const s8 expected[]={0,1,2,3,4,4,4,3,2,1,0,0};
+    unsigned count=0;
+    // Surface semantic water takes precedence over the raw walk block bit;
+    // dry solid versus ordinary dry floor has distinct presentation.
+    for(unsigned entry=0;entry<=0xFFFF;entry++)
+    for(unsigned media=0;media<4;media++)
+    {
+        s16 p=AtlasMount_LandingStart(entry,media);
+        assert(p==(media?12:(entry&0xC00)?-12:0));
+        count++;
+    }
+    for(int sign=-1;sign<=1;sign+=2)
+    for(unsigned cancel=0;cancel<=12;cancel++)
+    {
+        s16 p=12*sign;
+        for(unsigned age=0;age<12;age++)
+        {
+            s8 off=AtlasMount_LandingOffset(&p,age!=cancel);
+            assert(off==(age<cancel?expected[age]*sign:0));
+            assert(p==(age<cancel?(11-(int)age)*sign:0));
+            // Projection retains a 12-pixel rider/carrier spacing and
+            // remains above the native floor even at the lowest dip.
+            assert(-16+off<=-12&&-16+off>=-20);
+            count++;
+        }
+        assert(!AtlasMount_LandingOffset(&p,TRUE)&&!p);
+    }
+    // Invalid/stale values cannot carry any displacement into a new stride.
+    for(int p=-32768;p<=32767;p++)
+    if(p<-12||p>12)
+    {
+        s16 phase=p;
+        assert(!AtlasMount_LandingOffset(&phase,TRUE)&&!phase);
+        count++;
+    }
+    return count;
+}
+
 int main(void)
 {
     unsigned policy=Policy(), motion=Motion(), water=WaterPolicy(), dive=DivePolicy(), sky=SkyPolicy();
@@ -335,5 +375,6 @@ int main(void)
     printf("surface mount motion: %u verified water-edge/depth/draft/corridor checks\n",water);
     printf("submerged mount motion: %u independently checked depth and lane envelope cases\n",dive);
     printf("sky mount motion: %u verified air/pad/capability/width cases\n",sky);
+    printf("sky refused landing presentation: %u checked terrain classes, phase bounds and cancellation cases\n",LandingPresentation());
     return 0;
 }

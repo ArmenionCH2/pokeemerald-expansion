@@ -200,6 +200,109 @@ static void skReceipt(unsigned resident,unsigned sid,int x,int y)
     assert(oamMatch(core->busRead16(core,rider),core->busRead16(core,rider+2),core->busRead16(core,rider+4)));
     unsigned e,s;assert(skCell(x,y,&e,&s));
 }
+/* Optional native visual receipt for a refused unsafe sky landing.
+ * Read only: observe actual live transferred sprites and OAM, plus the
+ * native position/ownership invariants. Never write a gesture state. */
+static bool skLandingProof(bool *candidate)
+{
+    const char *mode=getenv("ATLAS_SKY_LANDING_PROOF");
+    if(!mode)return false;
+    assert(!strcmp(mode,"baseline")||!strcmp(mode,"candidate"));
+    *candidate=!strcmp(mode,"candidate");
+    return true;
+}
+static void skLandingProbe(unsigned resident,unsigned sid,int x,int y,bool water)
+{
+    bool candidate=false;if(!skLandingProof(&candidate))return;
+    skReceipt(resident,sid,x,y);
+    const uint32_t sp=spritesAddr+0x44*sid,r=mwRider();
+    const uint32_t main=symbol("gMain"),overworld=symbol("CB2_Overworld")|1u;
+    unsigned saveCounter=core->busRead32(core,symbol("gSaveCounter"));
+    unsigned starts=0,samples=0,visible=0,prev=0,lastActive=0;
+    int min=0,max=0;bool peak=false;
+    shot("build/atlas-emulator/landing-before.ppm");
+    // Hold the first ordinary A, release, then press again while the
+    // prospective presentation pulse is still active. The display
+    // observer must never mistake a partial native camera update.
+    for(unsigned f=0;f<40;f++){
+        frames((f<4||(f>=6&&f<12))?1:0,1);
+        if(mountTestBusy()||!mountTestSettled())continue;
+        int px,py;mountTestWorld(&px,&py);assert(px==x&&py==y);
+        assert(core->busRead8(core,skMount+17)&&core->busRead8(core,skMount+16)==sid&&core->busRead8(core,skPin)==resident);
+        assert(core->busRead32(core,main+4)==overworld&&!startMenuReady());
+        assert(core->busRead32(core,symbol("gSaveCounter"))==saveCounter);
+        assert(!core->busRead8(core,symbol("sSwimming"))&&!core->busRead16(core,layerBreath));
+        int co=(int16_t)core->busRead16(core,sp+0x26),ro=(int16_t)core->busRead16(core,r+0x26);
+        int phase=(int16_t)core->busRead16(core,sp+0x2e);
+        unsigned count=abs(phase);int off=co+16;
+        assert(ro==co-12&&core->busRead16(core,sp+0x20)==core->busRead16(core,r+0x20)
+            &&core->busRead16(core,sp+0x22)==core->busRead16(core,r+0x22));
+        if(candidate){
+            assert(water?(off>=0&&off<=4&&phase>=0):(off<=0&&off>=-4&&phase<=0));
+            if(count&&!prev)starts++;
+            if(count&&prev)assert(count<=prev); // second press cannot restart
+            if(count)lastActive=f;
+        }else assert(!off&&!phase);
+        prev=count;samples++;
+        if(off<min)min=off;if(off>max)max=off;
+        if(presentationOam(sp,symbol("sOamTables_32x32"),core->busRead16(core,sp),core->busRead16(core,sp+2),core->busRead16(core,sp+4))
+           &&oamMatch(core->busRead16(core,r),core->busRead16(core,r+2),core->busRead16(core,r+4))){
+            visible++;
+            if(!peak&&((candidate&&abs(off)==4)||(!candidate&&f>=6))){
+                peak=true;shot("build/atlas-emulator/landing-peak.ppm");
+            }
+        }
+        printf("Landing %s %u phase=%d offset=%d rider=%d rendered=%u\n",water?"water":"solid",f,phase,off,ro,visible);
+    }
+    assert(samples>=20&&visible>=12&&peak);
+    if(candidate){assert(starts==1&&lastActive<24&&(water?(min==0&&max==4):(min==-4&&max==0)));}
+    else assert(!starts&&min==0&&max==0);
+    skReceipt(resident,sid,x,y);
+    assert(!core->busRead16(core,sp+0x2e));
+    shot("build/atlas-emulator/landing-after.ppm");
+    printf("PASS actual %s unsafe landing: offset %d..%d, starts=%u, %u committed/%u rendered samples, stable tile/ownership/menu/save\n",water?"water":"solid",min,max,starts,samples,visible);
+}
+static void skLandingBeginCancel(unsigned sid)
+{
+    bool candidate=false;if(!skLandingProof(&candidate))return;
+    frames(1,2);frames(0,2);
+    s16 phase=(int16_t)core->busRead16(core,spritesAddr+0x44*sid+0x2e);
+    assert(candidate?phase!=0:phase==0);
+}
+/* Check the first actual committed movement, not just an eventual
+ * settled receipt after the short pulse would have expired by itself. */
+static bool skLandingResume(unsigned sid,int direction,int px,int py)
+{
+    bool candidate=false;
+    if(!skLandingProof(&candidate))return mountTestRideStep(direction,px,py);
+    const uint32_t sp=spritesAddr+0x44*sid;
+    for(unsigned f=0;f<32;f++){
+        s16 before=(int16_t)core->busRead16(core,sp+0x2e);
+        frames(mtDirKey[direction],1);
+        if(mountTestBusy()){
+            uint32_t frame=core->frameCounter(core);unsigned count=0;
+            while(mountTestBusy()&&count++<500000){
+                core->step(core);assert(core->frameCounter(core)-frame<=2);
+            }
+            assert(!mountTestBusy());
+            elapsedFrames+=core->frameCounter(core)-frame;
+        }
+        int x,y;mountTestWorld(&x,&y);
+        if(x==px&&y==py)continue;
+        assert(huntDelta(x,px)==mtDx[direction]&&y-py==mtDy[direction]);
+        // The pulse had not expired at admission; the first complete
+        // moving transaction already removes it and restores hover.
+        assert(candidate?before!=0:before==0);
+        assert(!core->busRead16(core,sp+0x2e));
+        assert((int16_t)core->busRead16(core,sp+0x26)==-16);
+        assert((int16_t)core->busRead16(core,mwRider()+0x26)==-28);
+        frames(0,2);mountTestWaitSettled();mountTestWorld(&x,&y);
+        assert(huntDelta(x,px)==mtDx[direction]&&y-py==mtDy[direction]);
+        printf("PASS ordinary valid movement canceled landing gesture at first committed stride, prior phase=%d, input frames=%u\n",before,f+1);
+        return true;
+    }
+    return false;
+}
 /* Native six-update action, observed at actual ARM object/sprite offsets. */
 static void skQuickStride(unsigned resident,unsigned sid,int d,int px,int py)
 {
@@ -473,6 +576,7 @@ static int transportSkyTour(bool waterRoute)
     trInit();for(unsigned i=0;i<skGeoVisits;i++)assert(gvGeo(skGeoType));
     assert(core->busRead32(core,geo)==(uint32_t)skLandingX&&core->busRead32(core,geo+4)==(uint32_t)skLandingY);
     const char *journey=getenv("ATLAS_TRIP_CHOICE");
+    assert(!journey||!getenv("ATLAS_SKY_LANDING_PROOF"));
     assert(!journey||(waterRoute?(!strcmp(journey,"river-swim")||!strcmp(journey,"river-fast")||!strcmp(journey,"river-fly")):(!strcmp(journey,"walk")||!strcmp(journey,"fly"))));
     unsigned acquisitionStart=elapsedFrames;
     if(journey&&(!strcmp(journey,"river-swim")||!strcmp(journey,"river-fast")))return skJourneyRiverSwim(!strcmp(journey,"river-fast"));
@@ -560,6 +664,7 @@ static int transportSkyTour(bool waterRoute)
         skReceipt(resident,sid,x,y);
         shot("build/atlas-emulator/transport-sky-overflight.ppm");
         printf("PASS traversed actual blocked dry native tile %u at %d,%d\n",obstacle&1023,x,y);
+        skLandingProbe(resident,sid,x,y,false);
         unsigned saveCounter=core->busRead32(core,symbol("gSaveCounter"));
         uint32_t main=symbol("gMain"),overworld=symbol("CB2_Overworld")|1u;
         const unsigned unsafe[]={1,8,4,264};
@@ -571,8 +676,9 @@ static int transportSkyTour(bool waterRoute)
         shot("build/atlas-emulator/transport-sky-landing-refusal.ppm");
         puts("PASS A/START/SELECT/R+START cannot land, enter another screen, save or discard carrier above blocked terrain");
         // Continue east across the final raw-solid cell to the opposite side.
+        skLandingBeginCancel(sid);
         assert(skCell(x+1,y,&obstacle,&sem)&&(obstacle&0xc00)&&!(sem&3));
-        assert(mountTestRideStep(4,x,y));x++;skReceipt(resident,sid,x,y);
+        assert(skLandingResume(sid,4,x,y));x++;skReceipt(resident,sid,x,y);
         assert(skDry(x+1,y,NULL));
         assert(mountTestRideStep(4,x,y));x++;skReceipt(resident,sid,x,y);
         assert(x==(int32_t)skBirth.x+6&&y==(int32_t)skBirth.y);
@@ -589,10 +695,23 @@ static int transportSkyTour(bool waterRoute)
             skReceipt(resident,sid,x,y);
         }
         assert(y==4897718&&skCell(x,y,&obstacle,&sem)&&(obstacle&0xc00)&&(sem&3));
+        skLandingProbe(resident,sid,x,y,true);
         frames(1,2);frames(0,15);skReceipt(resident,sid,x,y);
         shot("build/atlas-emulator/transport-sky-water.ppm");
         puts("PASS true river flyover did not switch to swimming or permit unsafe landing");
-        for(unsigned i=0;i<2;i++){
+        bool landingCandidate=false;
+        unsigned returnSteps=2;
+        if(skLandingProof(&landingCandidate)){
+            // The reverse-direction control can consume the entire pulse
+            // before claiming a new tile. Exercise an independently ready
+            // forward air edge during the pulse, then retreat normally.
+            assert(skAirEdge(x,y,2));
+            skLandingBeginCancel(sid);
+            assert(skLandingResume(sid,2,x,y));y--;
+            skReceipt(resident,sid,x,y);
+            returnSteps++;
+        }
+        for(unsigned i=0;i<returnSteps;i++){
             assert(mountTestRideStep(1,x,y));y++;
             skReceipt(resident,sid,x,y);
         }
