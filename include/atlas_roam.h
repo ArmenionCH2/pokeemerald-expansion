@@ -2,7 +2,8 @@
 #define GUARD_ATLAS_ROAM_H
 #include "atlas_actor_identity.h"
 
-enum { ATLAS_TRACKS = 50, ATLAS_RETRACE_TICKS = 180, ATLAS_EXCURSION_ANCHORS = 4 };
+enum { ATLAS_TRACKS = 50, ATLAS_RETRACE_TICKS = 180, ATLAS_EXCURSION_ANCHORS = 4,
+       ATLAS_NATIVE_MEAL_REST = 144, ATLAS_DETACHED_MEAL_REST = 150 };
 struct AtlasTrack
 {
     s32 homeX, homeY;
@@ -11,6 +12,7 @@ struct AtlasTrack
     u8 trail;
     u8 steps:3;
     u8 layer:2;
+    u8 mealRest:1; // only a real meal, not ordinary detached waiting
     u8 wait, age;
     bool8 live;
     u8 turn;
@@ -55,6 +57,14 @@ struct AtlasTrack *AtlasRoam_Find(struct AtlasRoam *pool, const struct AtlasActo
 bool8 AtlasRoam_CanAttach(const struct AtlasRoam *pool, const struct AtlasActorSpawnKey *key, s32 x, s32 y);
 struct AtlasTrack *AtlasRoam_Attach(struct AtlasRoam *pool, const struct AtlasActorSpawnKey *key, s32 x, s32 y);
 void AtlasRoam_Record(struct AtlasTrack *track, s32 x, s32 y);
+/* The fixed 50-slot phase is the common active-field clock. Meal rest uses
+ * wait anchored to that resident's nominal poll boundary, so a native
+ * return restores the remaining pause without allocating another timer.
+ * Native sync is before Next; detached meals occur on the current poll. */
+u8 AtlasRoam_MealRemaining(const struct AtlasRoam *,const struct AtlasTrack *);
+void AtlasRoam_NativeMealRest(struct AtlasRoam *,struct AtlasTrack *,u8 rest);
+void AtlasRoam_DetachedMealRest(struct AtlasTrack *);
+void AtlasRoam_EndMealRest(struct AtlasTrack *);
 // Called for each proposed step. Only a verified trail can cross unloaded tiles.
 typedef bool8 (*AtlasRoamPermit)(const struct AtlasTrack *, s32 x, s32 y, bool8 trail, void *context);
 bool8 AtlasRoam_InRange(const struct AtlasRoam *pool, const struct AtlasTrack *t, s32 x, s32 y);

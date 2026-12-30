@@ -79,7 +79,7 @@ static bool8 Farm(const struct AtlasFarmView *view, struct AtlasRoam *pool, stru
                 if (hungry && AtlasOrchard_Pick(farm,wx,wy,TRUE))
                 {
                     farm->hunger[id-1]=1;
-                    t->wait=150;
+                    AtlasRoam_DetachedMealRest(t);
                     return TRUE;
                 }
                 if (AtlasOrchard_Tend(farm,wx,wy))
@@ -130,7 +130,7 @@ static bool8 WaterMeal(const struct AtlasFarmView *view, struct AtlasTrack *t,
         if (AtlasWaterFood_Pick(view->water,x,y,t->layer,depth,diet,TRUE))
         {
             farm->hunger[id-1]=1;
-            t->wait=150;
+            AtlasRoam_DetachedMealRest(t);
             return TRUE;
         }
     }
@@ -163,7 +163,7 @@ static bool8 LandMeal(const struct AtlasFarmView *view,struct AtlasTrack *t,
                                      t->layer,bestHabitat,t->species,hunger,TRUE))
         return FALSE;
     farm->hunger[id-1]=1;
-    t->wait=150;
+    AtlasRoam_DetachedMealRest(t);
     return TRUE;
 }
 
@@ -173,6 +173,9 @@ void AtlasEcology_Poll(struct AtlasOrchard *farm, struct AtlasRoam *pool, struct
     if (t->live) return;
     struct AtlasActorSpawnKey key=AtlasRoam_Key(pool,t);
     unsigned hp=AtlasDuel_Health(&key).hp;
+    // Poll also supports direct field-adapter host fixtures. Expired meal
+    // phase is not a generic wait (nor a reason to defer injury behavior).
+    if (t->mealRest && (hp<=ATLAS_FIELD_INJURY || t->wait<=ATLAS_TRACKS)) t->mealRest=FALSE;
     if (!hp) return;
     u8 id=1+(t-pool->tracks);
     unsigned hunger=AtlasOrchard_Appetite(farm,id,&key,ATLAS_TRACKS);

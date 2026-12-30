@@ -373,3 +373,68 @@ Study saved and cold Continued in 21.950 s with the same seen/caught bits,
 terrain, position and seed. The existing two real berry meals retained the
 same native identities and consumed a site just once per receipt.
 Physical GBA and spontaneous frequency remain unverified.
+
+## A meal pause belongs to the resident, not the camera
+
+An ordinary return to native detail used to initialize every creature's
+idle pause to 24 frames, even for an individual that had completed a
+real off-screen meal seconds earlier. That could make an untroubled
+creature resume wandering merely because the traveler walked into range.
+
+The resident track now uses one previously unused bit for an explicitly
+earned meal pause. Other detached wait values, including 150, are not
+proof of a meal. Its existing wait byte holds the remaining interval
+anchored to that resident's nominal 50-slot poll boundary. The fixed
+pool phase points at the *next* slot, so elapsed since the previous
+nominal poll is (phase minus (resident index + 1)) modulo 50.
+A detached meal retains its 150-tick pause. A real native meal retains
+its original 144-tick pause, recording the phase for the completed tick
+before Next advances. Re-admission subtracts the elapsed phase (with
+zero saturation), then the existing native tick advances normally.
+The same representation carries the remaining native pause off screen,
+where the existing 50-tick poll and unused-fraction rules still apply.
+
+Only a matching live full birth key and native generation may transfer
+a pause. Replacement, expiry, committed world motion and actual
+transport/spatial relocation clear the phase. Actual changes of goal,
+injury or danger, including an observed detached clash, may interrupt it.
+A genuine care/alert action still precedes ordinary idle; this is not
+sleep, a hard lock or a change to feeding or depletion. Locked field
+updates do not advance the shared phase. No new static storage, global
+timer, saved field or full-population per-frame scan was added.
+
+    ATLAS_MEAL_REST_PROOF=1 python3 dev_scripts/test_atlas_emulator.py --tour wildlife --wildlife-rtc 1744718435000
+
+The same ordinary controller-only outing in seed 1571784640 preserves
+every natural birth and uses no habitat substitutions, teleport calls,
+appetite assignments, terrain edits or synthetic movement. On 1d251346
+the actual returning Wingull, birth (22114243,-5532751), made a detached
+meal at frame 6298 (hunger 1201→1) and re-entered detail at 6343.
+Only 38 active-field ticks had elapsed (45 display frames). The old
+admission overwrote raw wait 150 with 180; the new life 10 had rest 23
+at 6345 and committed an ordinary cardinal stride at 6375–6398, from
+(22114245,-5532754) to (22114245,-5532753). No player noise, sight/fear,
+support or active injury cue justified the early idle.
+
+The corrected native replay on exact 0649875 retained raw 150 and the
+112-tick remainder on admission. Life 10 initialized with rest 111,
+held the exact phase/rest correspondence for 86 coherent native
+samples, and did not take that premature walk. At frame 6449 an actual
+adjacent plant became tended (150-tick acceleration), legitimately
+interrupting the pause into the existing 36-tick tending behavior.
+The same outing also observed an actual native Dwebble meal and cull:
+native rest 111 at departure, remaining detached 110 at frame 6208.
+Native→detached and detached→native both retain individual timing.
+
+The host roam contract covers 10,000 slot/phase/native-to-detached
+timelines and 201 detached return ages, including wrap, expiry,
+pause, movement and eviction. The orchard adapter reproduces a real
+detached berry meal, remainder 112→111 on native return, a second
+cull/return 86→85 across a poll, an urgent interruption and refusal
+to inherit an unrelated birth's timer. Native leaf and both water/land
+ecology controls retain food and stock behavior. Thirteen exact-parent sanitized host suites passed. Ordinary native
+Study, Save and cold Continue (21.950 s) retained the exact seen/caught
+bits, terrain, seed, and position. The exact merged silent ARM link is 261,292 B EWRAM, 28,840 B IWRAM, 15,909,892 B ROM
+(+0 / +0 / +728 versus 0649875), with all 26 affected recovered
+object builds and 1,539 nonaudio source blobs verified. Physical GBA
+and frequency of naturally qualifying returns remain unverified.

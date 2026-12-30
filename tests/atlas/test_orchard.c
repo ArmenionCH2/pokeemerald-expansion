@@ -146,6 +146,57 @@ static void LayerEcology(void)
     assert(!AtlasOrchard_Stock(&farm,10,10) && farm.hunger[0]==1);
     puts("PASS ecology contacts current same layer, underwater cannot harvest surface food");
 }
+static void MealAdapterContinuity(void)
+{
+    AtlasBehavior_LeaveLayer(NULL);AtlasBehavior_ResetFarm();AtlasDuel_Reset();
+    memset(&roster,0,sizeof(roster));memset(gObjectEvents,0,sizeof(gObjectEvents));memset(gSprites,0,sizeof(gSprites));
+    struct AtlasRoam p={0};struct AtlasBonds h={0};struct AtlasActorSpawnKey key;
+    gAtlasWorldSeed=0;sForage.seed=0;openField=flower=1;wall=closed=staleRay=submerged=0;localWeather=WEATHER_SUNNY;
+    assert(AtlasActor_MakeSpawnKey(&key,0,10,10,SPECIES_ZIGZAGOON,34));
+    struct AtlasTrack *t=AtlasRoam_Attach(&p,&key,10,10);assert(t);t->live=FALSE;t->wait=0;
+    sOrchard.hunger[0]=1201;
+    assert(AtlasRoam_Next(&p)==t);
+    AtlasBehavior_Offscreen(&p,t,&h,10,10,NoStep,NULL);
+    assert(t->mealRest && AtlasRoam_MealRemaining(&p,t)==150 && sOrchard.hunger[0]==1);
+    u8 ids[ATLAS_ACTOR_ROSTER_CAPACITY]={0};
+    for(unsigned step=0;step<38;step++){
+        AtlasBehavior_WorldTick(&roster,25,25,&h,ids,&p);
+        assert(AtlasRoam_Next(&p)!=t);
+    }
+    assert(AtlasRoam_MealRemaining(&p,t)==112);
+    assert(AtlasRoam_Attach(&p,&key,10,10)==t);ids[0]=1;
+    roster.slots[0]=(struct AtlasActorAdmissionSlot){.key=key,.generation=1,.state=ATLAS_ACTOR_LIVE,.localId=100,.bound=TRUE,.binding={.objectEventId=1,.spriteId=1}};
+    gObjectEvents[0]=(struct ObjectEvent){.active=1,.isPlayer=1,.currentCoords={25,25}};
+    gObjectEvents[1]=(struct ObjectEvent){.active=1,.localId=100,.spriteId=1,.currentCoords={10,10},.previousCoords={10,10},.facingDirection=DIR_WEST};
+    gSprites[1].inUse=1;gSprites[1].data[0]=1;
+    AtlasBehavior_WorldTick(&roster,25,25,&h,ids,&p);AtlasRoam_Next(&p);
+    assert(sWild.brains[0].rest==111 && t->mealRest && AtlasRoam_MealRemaining(&p,t)==111);
+    // Same birth leaves DETAIL and returns across the nominal poll.
+    memset(&roster.slots[0],0,sizeof(roster.slots[0]));ids[0]=0;t->live=FALSE;
+    for(unsigned step=0;step<25;step++){
+        AtlasBehavior_WorldTick(&roster,25,25,&h,ids,&p);
+        if(AtlasRoam_Next(&p)==t)AtlasBehavior_Offscreen(&p,t,&h,10,10,NoStep,NULL);
+    }
+    assert(AtlasRoam_MealRemaining(&p,t)==86);
+    assert(AtlasRoam_Attach(&p,&key,10,10)==t);ids[0]=1;
+    roster.slots[0]=(struct AtlasActorAdmissionSlot){.key=key,.generation=2,.state=ATLAS_ACTOR_LIVE,.localId=100,.bound=TRUE,.binding={.objectEventId=1,.spriteId=1}};
+    AtlasBehavior_WorldTick(&roster,25,25,&h,ids,&p);AtlasRoam_Next(&p);
+    assert(sWild.brains[0].rest==85 && AtlasRoam_MealRemaining(&p,t)==85 && !AtlasOrchard_Stock(&sOrchard,11,10));
+    // An actual urgent fear interruption invalidates the meal carry. It
+    // does not fake a meal, reset hunger or replenish the depleted site.
+    sWild.brains[0].fear=36;sWild.brains[0].sight=36;
+    AtlasBehavior_WorldTick(&roster,25,25,&h,ids,&p);AtlasRoam_Next(&p);
+    assert(!t->mealRest && !AtlasOrchard_Stock(&sOrchard,11,10));
+    // An unrelated key cannot inherit the resident's flagged timer.
+    AtlasRoam_NativeMealRest(&p,t,75);AtlasRoam_Next(&p);
+    struct AtlasActorSpawnKey wrong;
+    assert(AtlasActor_MakeSpawnKey(&wrong,0,12,10,SPECIES_ZIGZAGOON,34));
+    roster.slots[0].key=wrong;roster.slots[0].generation=3;
+    AtlasBehavior_WorldTick(&roster,25,25,&h,ids,&p);AtlasRoam_Next(&p);
+    assert(sWild.brains[0].rest==23 && t->mealRest && AtlasRoam_MealRemaining(&p,t)==74);
+    puts("PASS actual detached berry, native rebind 112->111, second cull/rebind 86->85, urgent interruption and no wrong-birth carry");
+}
+
 int main(void)
 {
     // Unvisited flowers are not a map overlay. Only a current, in-range,
@@ -240,5 +291,6 @@ int main(void)
     assert(AtlasOrchard_Pick(&sOrchard,21,0,FALSE));
     assert(!AtlasOrchard_Pick(&sOrchard,22,0,FALSE));
     assert(!AtlasOrchard_Stock(&sOrchard,0,0));
+    MealAdapterContinuity();
     return 0;
 }

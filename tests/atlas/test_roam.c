@@ -339,8 +339,67 @@ static void CheckSpatialRelocation(void)
     puts("PASS spatial relocation reservation, wrap, occupied/out-of-range rejection, exact detached identity, no inferred trail and native re-admission");
 }
 
+static void CheckMealPhase(void)
+{
+    // Every resident slot and every nominal poll phase; time advances only
+    // through actual scheduled active-field Next, not observation/pause.
+    unsigned durations[]={1,24,72,144},checks=0;
+    for(unsigned id=0;id<ATLAS_TRACKS;id++)
+    for(unsigned phase=0;phase<ATLAS_TRACKS;phase++)
+    for(unsigned d=0;d<sizeof(durations)/sizeof(durations[0]);d++) {
+        struct AtlasRoam pool={.count=ATLAS_TRACKS,.phase=phase,.seed=7,.version=1};
+        struct AtlasTrack *t=&pool.tracks[id];
+        *t=(struct AtlasTrack){.homeX=16*id,.x=16*id,.species=42,.live=TRUE};
+        unsigned rest=durations[d];
+        AtlasRoam_NativeMealRest(&pool,t,rest);
+        AtlasRoam_Next(&pool); // the real native scheduler finishes its tick
+        assert(t->mealRest && AtlasRoam_MealRemaining(&pool,t)==rest);
+        assert(AtlasRoam_MealRemaining(&pool,t)==rest); // pause/observation
+        t->live=FALSE;
+        for(unsigned elapsed=1;elapsed<=rest+ATLAS_TRACKS;elapsed++){
+            if (AtlasRoam_Next(&pool)==t)
+                AtlasRoam_Step(&pool,t,TRUE,ATLAS_TRACKS,Permit,NULL);
+            assert(AtlasRoam_MealRemaining(&pool,t)==(elapsed<rest?rest-elapsed:0));
+        }
+        assert(!t->mealRest);checks++;
+    }
+    // Actual detached meal on its nominal poll and same-birth transfer at
+    // every possible remaining tick, including past expiry.
+    for(unsigned age=0;age<=ATLAS_DETACHED_MEAL_REST+ATLAS_TRACKS;age++){
+        struct AtlasRoam p={0};struct AtlasActorSpawnKey k=Birth(8);
+        struct AtlasTrack *t=AtlasRoam_Attach(&p,&k,8,0);assert(t);
+        t->live=FALSE;assert(AtlasRoam_Next(&p)==t);
+        AtlasRoam_DetachedMealRest(t);assert(t->wait==150 && t->mealRest);
+        for(unsigned i=0;i<age;i++)if(AtlasRoam_Next(&p)==t)
+            AtlasRoam_Step(&p,t,TRUE,ATLAS_TRACKS,Permit,NULL);
+        unsigned remaining=age<150?150-age:0;
+        assert(AtlasRoam_MealRemaining(&p,t)==remaining);
+        unsigned previousWait=t->wait;
+        assert(AtlasRoam_Attach(&p,&k,8,0)==t);
+        if(remaining)assert(t->mealRest && t->wait==previousWait && AtlasRoam_MealRemaining(&p,t)==remaining);
+        else assert(!t->mealRest && t->wait==ATLAS_RETRACE_TICKS);
+        if(remaining){
+            AtlasRoam_Record(t,9,0);assert(!t->mealRest && t->wait==ATLAS_RETRACE_TICKS);
+        }
+    }
+    // Generic wait (even 150) is not meal memory. An evicted birth does
+    // not confer a meal rest or deadline on an unrelated resident.
+    struct AtlasRoam p={0};struct AtlasActorSpawnKey k=Birth(500);
+    struct AtlasTrack *t=AtlasRoam_Attach(&p,&k,500,0);t->live=FALSE;t->wait=150;
+    assert(AtlasRoam_Attach(&p,&k,500,0)==t && !t->mealRest && t->wait==ATLAS_RETRACE_TICKS);
+    for(unsigned i=1;i<ATLAS_TRACKS;i++){
+        struct AtlasActorSpawnKey a=Birth(500+16*i);assert(AtlasRoam_Attach(&p,&a,a.worldX,0));
+    }
+    t->live=FALSE;AtlasRoam_DetachedMealRest(t);
+    struct AtlasActorSpawnKey other=Birth(20000);
+    assert(AtlasRoam_Attach(&p,&other,20000,0)==t && !t->mealRest && t->wait==ATLAS_RETRACE_TICKS);
+    assert(!AtlasRoam_Find(&p,&k));
+    printf("PASS %u phase/slot/native-to-detached timelines; 201 detached returns, wrap/expiry/pause/move/replacement\n",checks);
+}
+
 int main(void)
 {
+    CheckMealPhase();
     CheckLayerPool();
     CheckExcursions();
     CheckDiveRetirement();

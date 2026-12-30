@@ -23,7 +23,9 @@ int main(void)
     sForage.actor[0].interest=1;assert(!LandForage(&sWild.brains[0],&gObjectEvents[1],15,15,25,25));sForage.actor[0].interest=0;
     roster.slots[0].key.species=SPECIES_LITLEO;assert(!LandForage(&sWild.brains[0],&gObjectEvents[1],15,15,25,25));roster.slots[0].key.species=SPECIES_CATERPIE;
     assert(!foodCues[ATLAS_CUE_LEAF] && !foodCues[ATLAS_CUE_LITTER]);
-    AtlasBehavior_Tick(&roster,25,25,&h,ids);
+    AtlasBehavior_WorldTick(&roster,25,25,&h,ids,&p);
+    AtlasRoam_Next(&p);
+    assert(first->mealRest && AtlasRoam_MealRemaining(&p,first)==144);
     assert(sForage.actor[0].appetite==0&&sOrchard.hunger[0]==1&&sLandFood.sites[0].remaining==600);
     assert(foodCues[ATLAS_CUE_LEAF]==1 && !lastFoodSlot && lastFoodX==10 && lastFoodY==10);
     assert(emote[0]==FOLLOWER_EMOTION_HAPPY+1 && sWild.brains[0].rest==144);

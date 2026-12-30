@@ -71,6 +71,51 @@ static unsigned ResidentId(const struct AtlasRoam *pool, const struct AtlasTrack
     return 0;
 }
 
+// phase is the NEXT fixed resident slot. The previous poll for this
+// resident was index+1 modulo 50; elapsed stays in 0..49 even on wrap.
+static unsigned SincePoll(const struct AtlasRoam *pool,const struct AtlasTrack *t)
+{
+    if (!pool || !t || pool->count>ATLAS_TRACKS || pool->phase>=ATLAS_TRACKS
+        || t<pool->tracks || t>=pool->tracks+pool->count) return ATLAS_TRACKS;
+    unsigned after=1+(t-pool->tracks);
+    if (after==ATLAS_TRACKS) after=0;
+    return pool->phase>=after ? pool->phase-after : pool->phase+ATLAS_TRACKS-after;
+}
+
+u8 AtlasRoam_MealRemaining(const struct AtlasRoam *pool,const struct AtlasTrack *t)
+{
+    unsigned age=SincePoll(pool,t);
+    if (age>=ATLAS_TRACKS || !t->mealRest || t->wait<=age
+        || t->wait-age>ATLAS_DETACHED_MEAL_REST) return 0;
+    return t->wait-age;
+}
+
+void AtlasRoam_NativeMealRest(struct AtlasRoam *pool,struct AtlasTrack *t,u8 rest)
+{
+    unsigned age=SincePoll(pool,t);
+    if (age>=ATLAS_TRACKS || !t->live || !rest || rest>ATLAS_DETACHED_MEAL_REST) return;
+    // Behavior has executed this tick, but Next advances the shared phase
+    // afterward. Store the anchor for the *completed* active-field tick.
+    if (++age==ATLAS_TRACKS) age=0;
+    t->mealRest=TRUE;
+    t->wait=rest+age;
+}
+
+void AtlasRoam_DetachedMealRest(struct AtlasTrack *t)
+{
+    t->mealRest=TRUE;
+    t->wait=ATLAS_DETACHED_MEAL_REST; // current resident's poll, age zero
+}
+
+void AtlasRoam_EndMealRest(struct AtlasTrack *t)
+{
+    if (t->mealRest)
+    {
+        t->mealRest=FALSE;
+        t->wait=ATLAS_RETRACE_TICKS;
+    }
+}
+
 static bool8 ValidPosition(s32 x,s32 y)
 {
     return (u32)x<ATLAS_WORLD_WIDTH && y>=-ATLAS_WORLD_HALF_HEIGHT && y<ATLAS_WORLD_HALF_HEIGHT;
@@ -155,6 +200,8 @@ bool8 AtlasRoam_ExcursionMove(struct AtlasRoam *pool,struct AtlasTrack *t,s32 x,
     if (!IsActive(found) || !t->live || !ValidPosition(x,y)
      || !ValidPosition(t->x,t->y) || Distance(x,y,t->x,t->y)>1) return FALSE;
     struct AtlasExcursionAnchor *a=&pool->excursions[found-pool->excursions];
+    // Actual transport also interrupts the ordinary meal pause.
+    AtlasRoam_EndMealRest(t);
     // Actual transport strides are not an autonomous return path.
     t->x=a->x=x;
     t->y=a->y=y;
@@ -185,7 +232,7 @@ bool8 AtlasRoam_SpatialCommit(struct AtlasRoam *pool,struct AtlasTrack *t,s32 x,
         || AtlasRoam_OccupiedLayer(pool,x,y,t->layer))return FALSE;
     struct AtlasExcursionAnchor *a=&pool->excursions[found-pool->excursions];
     t->x=a->x=x;t->y=a->y=y;
-    t->trail=t->steps=0;t->wait=ATLAS_RETRACE_TICKS;
+    t->trail=t->steps=0;t->wait=ATLAS_RETRACE_TICKS;t->mealRest=FALSE;
     t->live=FALSE;
     a->state=ATLAS_EXCURSION_RETAINED;
     return TRUE;
@@ -264,7 +311,11 @@ struct AtlasTrack *AtlasRoam_Attach(struct AtlasRoam *pool,const struct AtlasAct
         if (pool->tracks[i].age < 255) pool->tracks[i].age++;
     entry->age = 0;
     entry->live = TRUE;
-    entry->wait = ATLAS_RETRACE_TICKS;
+    if (!AtlasRoam_MealRemaining(pool,entry))
+    {
+        entry->mealRest=FALSE;
+        entry->wait=ATLAS_RETRACE_TICKS;
+    }
     return entry;
 }
 
@@ -274,6 +325,7 @@ void AtlasRoam_Record(struct AtlasTrack *t, s32 x, s32 y)
     x = AtlasRoam_X(x);
     int dx = AtlasRoam_Delta(t->x,x), dy = t->y-y;
     if (!dx && !dy) return;
+    AtlasRoam_EndMealRest(t); // committed world movement, not camera recentering
     if ((dx == 0 && (dy == 1 || dy == -1)) || (dy == 0 && (dx == 1 || dx == -1)))
     {
         unsigned dir = dx ? (dx > 0 ? 1 : 0) : (dy > 0 ? 3 : 2);
@@ -303,7 +355,11 @@ struct AtlasTrack *AtlasRoam_Next(struct AtlasRoam *pool)
 {
     unsigned slot = pool->phase;
     pool->phase = slot+1 == ATLAS_TRACKS ? 0 : slot+1;
-    return slot < pool->count ? &pool->tracks[slot] : NULL;
+    struct AtlasTrack *t=slot<pool->count ? &pool->tracks[slot] : NULL;
+    // Detached expiry is evaluated on the same poll as before. Retain the
+    // ordinary wait value for Step's unused-fraction accounting.
+    if (t && !t->live && t->mealRest && t->wait<=ATLAS_TRACKS) t->mealRest=FALSE;
+    return t;
 }
 
 bool8 AtlasRoam_InRange(const struct AtlasRoam *pool,const struct AtlasTrack *t,s32 x,s32 y)
@@ -327,6 +383,7 @@ void AtlasRoam_Step(struct AtlasRoam *pool, struct AtlasTrack *t, bool8 awake,
         t->wait -= elapsed;
         return;
     }
+    t->mealRest=FALSE;
     // Carry the unused fraction of the polling interval into the next step.
     t->wait = ATLAS_RETRACE_TICKS - (elapsed-t->wait) % ATLAS_RETRACE_TICKS;
     bool8 trail = t->steps != 0;

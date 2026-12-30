@@ -159,5 +159,9 @@ static void ObserveDetached(struct AtlasRoam *pool,struct AtlasTrack *t,int x,in
     if (!m.bearing) m.bearing=o.face;
     unsigned response=SurveyPeers(&m,&o,ATLAS_ACTOR_ROSTER_CAPACITY,t,pool,t->x,t->y,4);
     stored->cursor=m.cursor;stored->flags=m.bearing|(m.kind<<3)|(m.ttl<<5);
-    if (response>=PEER_HEARD_CLASH && t->wait<60) t->wait=60; // orient for one extra poll; no move, encounter or injury invented
+    if (response>=PEER_HEARD_CLASH)
+    {
+        t->mealRest=FALSE; // a fresh clash, not continued postmeal attention
+        if (t->wait<60) t->wait=60; // orient for one extra poll; no move, encounter or injury invented
+    }
 }

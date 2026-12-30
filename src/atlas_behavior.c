@@ -138,6 +138,18 @@ _Static_assert(ATLAS_TRACKS<64,"cursor shares a byte with transient danger evide
 static EWRAM_DATA struct PeerMind sNearMind[ATLAS_ACTOR_ROSTER_CAPACITY] = {0};
 static EWRAM_DATA struct DetachedMind sFieldMind[ATLAS_TRACKS] = {0};
 static struct AtlasRoam *sSensingPool;
+// An attached slot number is not identity. Carry only the explicit meal
+// pause for the same live birth, layer, seed and generation's resident.
+static struct AtlasTrack *MealTrack(const struct AtlasActorAdmissionSlot *slot,unsigned id)
+{
+    if (!sSensingPool || !id || sSensingPool->count>ATLAS_TRACKS || id>sSensingPool->count
+        || slot->state!=ATLAS_ACTOR_LIVE) return NULL;
+    struct AtlasTrack *t=&sSensingPool->tracks[id-1];
+    if (!t->live) return NULL;
+    struct AtlasActorSpawnKey key=AtlasRoam_Key(sSensingPool,t);
+    return AtlasActor_SpawnKeyEquals(&key,&slot->key)?t:NULL;
+}
+
 // A real injury creates a transient event, not a target for every resident.
 // A listener retains only evidence grade; bearings live in its ordinary mind.
 enum DangerCue { DANGER_NONE, DANGER_RELAY, DANGER_CRY, DANGER_SIGHT };
@@ -800,7 +812,7 @@ static bool WaterForage(struct Brain *b, struct ObjectEvent *a, int dx, int dy, 
                 AtlasFood_Show(i,b->generation,wx,wy,surface?ATLAS_CUE_SURFACE_AQUATIC:ATLAS_CUE_AQUATIC);
                 sForage.actor[i].appetite=0;
                 sForage.actor[i].quiet=0;
-                b->rest=144;
+                b->rest=ATLAS_NATIVE_MEAL_REST;
                 AtlasField_React(b,FOLLOWER_EMOTION_HAPPY);
                 return TRUE;
             }
@@ -860,7 +872,7 @@ static bool LandForage(struct Brain *b,struct ObjectEvent *a,int dx,int dy,int p
             if (!AtlasLandFood_Pick(&sLandFood,bestX,bestY,key->layer,bestHabitat,key->species,f->appetite,FALSE)) continue;
             unsigned kind=AtlasLandFood_Kind(&sLandFood,bestX,bestY,key->layer,bestHabitat);
             AtlasFood_Show(i,b->generation,bestX,bestY,kind==ATLAS_LAND_FOOD_LEAF ? ATLAS_CUE_LEAF : ATLAS_CUE_LITTER);
-            f->appetite=0;f->quiet=0;b->rest=144;
+            f->appetite=0;f->quiet=0;b->rest=ATLAS_NATIVE_MEAL_REST;
             AtlasField_React(b,FOLLOWER_EMOTION_HAPPY);
             return TRUE;
         }
@@ -1448,7 +1460,7 @@ static void ResolvePatch(struct AtlasActorAdmissionRoster *r, int px, int py)
     AtlasFood_Show(winner,r->slots[winner].generation,sForage.x,sForage.y,ATLAS_CUE_BERRY);
     sForage.actor[winner].appetite = 0;
     sForage.actor[winner].quiet = 0;
-    sWild.brains[winner].rest = 144;
+    sWild.brains[winner].rest = ATLAS_NATIVE_MEAL_REST;
     AtlasField_React(&sWild.brains[winner], FOLLOWER_EMOTION_HAPPY);
     sForage.tie ^= 1;
 
@@ -2230,7 +2242,10 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
             u8 temper=ResidentTemper(k,hash);
             sForage.actor[i] = (struct Forager){.appetite = AtlasOrchard_Appetite(&sOrchard,residents ? residents[i] : 0,k,0),
                 .evidence=AttentionProfile(k->species,hash)};
-            *b = (struct Brain){.generation = slot->generation, .temper = temper, .turn = hash >> 8, .rest = 24};
+            struct AtlasTrack *meal=MealTrack(slot,residents?residents[i]:0);
+            unsigned remaining=meal?AtlasRoam_MealRemaining(sSensingPool,meal):0;
+            *b = (struct Brain){.generation = slot->generation, .temper = temper, .turn = hash >> 8,
+                               .rest = remaining?remaining:24};
         }
         struct Forager *f = &sForage.actor[i];
         if (f->appetite < 1200) f->appetite++;
@@ -2311,7 +2326,22 @@ void AtlasBehavior_Tick(struct AtlasActorAdmissionRoster *r, s32 px, s32 py,
             if (residents[i] && residents[i]<=ATLAS_TRACKS && sWild.brains[i].generation==r->slots[i].generation
              && r->slots[i].state==ATLAS_ACTOR_LIVE
              && r->slots[i].key.layer==(unsigned)AtlasSwim_Submerged())
+            {
                 sOrchard.hunger[residents[i]-1]=1+sForage.actor[i].appetite;
+                if (!sSensingPool || residents[i]>sSensingPool->count) continue;
+                struct AtlasTrack *t=&sSensingPool->tracks[residents[i]-1];
+                struct Brain *b=&sWild.brains[i];
+                bool fresh=b->rest==ATLAS_NATIVE_MEAL_REST && !sForage.actor[i].appetite;
+                if (!fresh && !t->mealRest) continue;
+                if (MealTrack(&r->slots[i],residents[i])!=t) continue;
+                struct ObjectEvent *a=AtlasField_Bound(&r->slots[i]);
+                unsigned remaining=AtlasRoam_MealRemaining(sSensingPool,t);
+                if (a && !NativeStep(a) && b->rest && !b->fear && !AtlasField_Encounter(i)
+                    && AtlasDuel_Health(&r->slots[i].key).hp>ATLAS_FIELD_INJURY
+                    && (fresh || (remaining && b->rest==remaining-1)))
+                    AtlasRoam_NativeMealRest(sSensingPool,t,b->rest);
+                else AtlasRoam_EndMealRest(t);
+            }
     sInTick=FALSE;
     sPublished=FALSE;
 }

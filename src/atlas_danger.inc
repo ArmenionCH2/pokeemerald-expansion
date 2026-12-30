@@ -179,6 +179,7 @@ static bool DangerDetached(struct AtlasRoam *pool,struct AtlasTrack *t,int x,int
     }
     AtlasBehavior_RecordFacing(id+1,dir);
     AtlasOrchard_Appetite(&sOrchard,id+1,&key,ATLAS_TRACKS); // interrupt one activity, not the hunger clock
+    t->mealRest=FALSE; // this decision now owns the ordinary detached hold
     if (t->wait<ATLAS_TRACKS) t->wait=ATLAS_TRACKS;
     return TRUE;
 }
