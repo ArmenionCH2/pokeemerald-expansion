@@ -18,7 +18,9 @@ enum AtlasMapGuideStatus
     // From the surface, bearing to the selected cave's entrance anchor only.
     ATLAS_MAP_GUIDE_ENTRANCE,
     // No usable bearing until the player changes layer or leaves this cave.
-    ATLAS_MAP_GUIDE_OTHER_LAYER, ATLAS_MAP_GUIDE_OTHER_CAVE
+    ATLAS_MAP_GUIDE_OTHER_LAYER, ATLAS_MAP_GUIDE_OTHER_CAVE,
+    // First leg only: the occupied cave's exactly remembered exit approach.
+    ATLAS_MAP_GUIDE_RETURN
 };
 
 struct AtlasMapGuide
@@ -43,7 +45,8 @@ bool8 AtlasMapNav_Select(struct AtlasSaveState *state, u8 slot);
 // Callers wrap longitude before passing a world delta. Not a route length.
 u32 AtlasMapNav_LinearDistance(s32 dx, s32 dy);
 
-// The guide is purely geometric: no terrain reads, discovery writes,
+// Bearings use pin coordinates or an exact, already-read cave journal record.
+// No generated terrain reads, discovery writes,
 // pathfinding, teleportation or promise of traversability.
 bool8 AtlasMapNav_Guide(const struct AtlasSaveState *state, const struct AtlasMapPin *current,
                          struct AtlasMapGuide *out);

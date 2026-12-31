@@ -394,13 +394,16 @@ static void DrawFooter(void)
         {
             if (guide.status==ATLAS_MAP_GUIDE_OTHER_LAYER) line=COMPOUND_STRING("Guide: change layer");
             else if (guide.status==ATLAS_MAP_GUIDE_OTHER_CAVE) line=COMPOUND_STRING("Guide: leave cave first");
+            else if (guide.status==ATLAS_MAP_GUIDE_RETURN && guide.bearing==ATLAS_MAP_BEARING_HERE)
+                line=COMPOUND_STRING("Ladder: walk up");
             else
             {
-                u8 *end=StringCopy(buffer,guide.status==ATLAS_MAP_GUIDE_ENTRANCE?COMPOUND_STRING("Entrance "):COMPOUND_STRING("Guide "));
+                u8 *end=StringCopy(buffer,guide.status==ATLAS_MAP_GUIDE_ENTRANCE?COMPOUND_STRING("Entrance ")
+                    :guide.status==ATLAS_MAP_GUIDE_RETURN?COMPOUND_STRING("Exit "):COMPOUND_STRING("Guide "));
                 end=StringCopy(end,sBearingNames[guide.bearing]);
                 end=StringCopy(end,COMPOUND_STRING(" "));
                 end=ConvertIntToDecimalStringN(end,guide.distance,STR_CONV_MODE_LEFT_ALIGN,8);
-                StringCopy(end,COMPOUND_STRING(" tiles"));
+                StringCopy(end,guide.distance==1?COMPOUND_STRING(" tile"):COMPOUND_STRING(" tiles"));
                 line=buffer;
             }
         }

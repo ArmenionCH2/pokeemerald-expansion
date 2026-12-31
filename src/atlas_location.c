@@ -93,16 +93,20 @@ void AtlasLocation_ObservePin(const struct AtlasDiscoverySite *site)
         StringCopy(sAtlasLocationPopup, COMPOUND_STRING("Pin: change layer"));
     else if (guide.status == ATLAS_MAP_GUIDE_OTHER_CAVE)
         StringCopy(sAtlasLocationPopup, COMPOUND_STRING("Pin: leave cave"));
+    else if (guide.status == ATLAS_MAP_GUIDE_RETURN && guide.bearing == ATLAS_MAP_BEARING_HERE)
+        StringCopy(sAtlasLocationPopup, COMPOUND_STRING("Ladder: walk up"));
     else if (guide.status == ATLAS_MAP_GUIDE_ENTRANCE && guide.bearing == ATLAS_MAP_BEARING_HERE)
         StringCopy(sAtlasLocationPopup, COMPOUND_STRING("At cave entrance"));
     else
     {
         u8 *end = StringCopy(sAtlasLocationPopup, guide.status == ATLAS_MAP_GUIDE_ENTRANCE
-                           ? COMPOUND_STRING("Cave ") : COMPOUND_STRING("Pin "));
+                           ? COMPOUND_STRING("Cave ") : guide.status == ATLAS_MAP_GUIDE_RETURN
+                           ? COMPOUND_STRING("Exit ") : COMPOUND_STRING("Pin "));
         end = StringCopy(end, sGuideDirections[guide.bearing]);
         end = StringCopy(end, COMPOUND_STRING(" "));
         end = ConvertIntToDecimalStringN(end, guide.distance, STR_CONV_MODE_LEFT_ALIGN, 8);
-        StringCopy(end, guide.distance < 100000 ? COMPOUND_STRING(" tiles") : COMPOUND_STRING("t"));
+        StringCopy(end, guide.distance == 1 ? COMPOUND_STRING(" tile")
+                        : guide.distance < 100000 ? COMPOUND_STRING(" tiles") : COMPOUND_STRING("t"));
     }
     ShowMapNamePopupImmediately();
     sGuidePopup = IsMapNamePopupActive() ? event : ATLAS_MAP_CUE_NONE;

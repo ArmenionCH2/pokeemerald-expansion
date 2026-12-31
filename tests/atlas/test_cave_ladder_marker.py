@@ -61,7 +61,8 @@ typedef int32_t s32;
 #define STR_CONV_MODE_LEFT_ALIGN 0
 enum { ATLAS_DISCOVERY_SURFACE, ATLAS_DISCOVERY_UNDERWATER, ATLAS_DISCOVERY_CAVE };
 enum AtlasDiscoveryStatus { ATLAS_DISCOVERY_UNKNOWN, ATLAS_DISCOVERY_COARSE, ATLAS_DISCOVERY_EXACT };
-enum { ATLAS_MAP_GUIDE_DIRECT, ATLAS_MAP_GUIDE_ENTRANCE, ATLAS_MAP_GUIDE_OTHER_LAYER, ATLAS_MAP_GUIDE_OTHER_CAVE };
+enum { ATLAS_MAP_GUIDE_DIRECT, ATLAS_MAP_GUIDE_ENTRANCE, ATLAS_MAP_GUIDE_OTHER_LAYER, ATLAS_MAP_GUIDE_OTHER_CAVE, ATLAS_MAP_GUIDE_RETURN };
+#define ATLAS_MAP_BEARING_HERE 8
 struct AtlasMapPin {s32 x,y,caveX,caveY;u8 layer;};
 struct AtlasMapGuide {s32 dx,dy;u32 distance;u8 bearing,status;};
 struct AtlasSaveState {u32 canary[4];};
@@ -206,6 +207,9 @@ static void footerCases(void)
     Default();guideAvailable=1;guide=(struct AtlasMapGuide){-6,-12,13,7,ATLAS_MAP_GUIDE_DIRECT};selected=1;
     DrawFooter();assert(!strcmp(footer,"Guide NW 13 tiles - Field SEL")&&!queryCalls);
     save1.registeredItem=1;DrawFooter();assert(!strcmp(footer,"Guide NW 13 tiles")&&!queryCalls);
+    guide.status=ATLAS_MAP_GUIDE_RETURN;DrawFooter();assert(!strcmp(footer,"Exit NW 13 tiles")&&!queryCalls);
+    guide.distance=1;DrawFooter();assert(!strcmp(footer,"Exit NW 1 tile")&&!queryCalls);
+    guide.bearing=ATLAS_MAP_BEARING_HERE;DrawFooter();assert(!strcmp(footer,"Ladder: walk up")&&!queryCalls);
     guide.status=ATLAS_MAP_GUIDE_OTHER_CAVE;DrawFooter();assert(!strcmp(footer,"Guide: leave cave first")&&!queryCalls);
     guide.status=ATLAS_MAP_GUIDE_OTHER_LAYER;DrawFooter();assert(!strcmp(footer,"Guide: change layer")&&!queryCalls);
     Default();sActionMsg=COMPOUND_STRING("Pin remembered - guide unchanged");DrawFooter();assert(!strcmp(footer,(const char *)sActionMsg)&&!queryCalls);
@@ -215,7 +219,7 @@ static void footerCases(void)
 int main(void)
 {
     unsigned m=matrix(),r=render();footerCases();
-    printf("PASS actual cave-ladder UI source: %u eligibility/cursor cases, %u raster/precedence/projection checks, 11 footer scenarios; exact save unchanged\n",m,r);
+    printf("PASS actual cave-ladder UI source: %u eligibility/cursor cases, %u raster/precedence/projection checks, 14 footer scenarios; exact save unchanged\n",m,r);
     return 0;
 }
 '''

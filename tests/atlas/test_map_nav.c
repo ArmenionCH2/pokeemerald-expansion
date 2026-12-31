@@ -301,6 +301,60 @@ static void FieldCue(void)
     puts("Field cue: explicit selection, one-shot arrival, moving snapshot cancellation, seam/layers/cave entrance and exact read-only state passed");
 }
 
+static void ReturnLeg(void)
+{
+    struct AtlasSaveState s, before;
+    struct AtlasMapCueTracker tracker={0};
+    struct AtlasMapGuide g;
+    // Remembering the same local tile in a DIFFERENT cave (including the
+    // same coarse macro region) is never evidence for this exit.
+    struct AtlasMapPin here=Cave(-1,5,16,14), foreign=Cave(-2,5,10,2);
+    struct AtlasMapPin targets[]={World(ATLAS_DISCOVERY_SURFACE,7,10),
+        World(ATLAS_DISCOVERY_UNDERWATER,7,10),foreign,Cave(-1,5,16,14)};
+    AtlasState_Init(&s,42);
+    assert(AtlasState_Mark(&s,ATLAS_DISCOVERY_CAVE,10,2,foreign.caveX,foreign.caveY));
+    assert(AtlasState_Mark(&s,ATLAS_DISCOVERY_CAVE,16,14,here.caveX,here.caveY));
+    for(int i=0;i<4;i++)assert(AtlasMapNav_Add(&s,&targets[i])==i);
+    for(int i=0;i<4;i++){
+        assert(AtlasMapNav_Select(&s,i));before=s;
+        assert(AtlasMapNav_Guide(&s,&here,&g));
+        assert(g.status==(i<2?ATLAS_MAP_GUIDE_OTHER_LAYER:i==2?ATLAS_MAP_GUIDE_OTHER_CAVE:ATLAS_MAP_GUIDE_DIRECT));
+        assert(g.bearing==(i==3?ATLAS_MAP_BEARING_HERE:ATLAS_MAP_BEARING_NONE));
+        assert(!memcmp(&before,&s,sizeof s));
+    }
+    assert(AtlasState_Mark(&s,ATLAS_DISCOVERY_CAVE,10,2,here.caveX,here.caveY));
+    for(int i=0;i<4;i++){
+        assert(AtlasMapNav_Select(&s,i));before=s;
+        assert(AtlasMapNav_Guide(&s,&here,&g));
+        assert(g.status==(i==3?ATLAS_MAP_GUIDE_DIRECT:ATLAS_MAP_GUIDE_RETURN));
+        if(i!=3)assert(g.dx==-6 && g.dy==-12 && g.distance==13 && g.bearing==ATLAS_MAP_BEARING_NW);
+        assert(!memcmp(&before,&s,sizeof s));
+    }
+    assert(AtlasMapNav_Select(&s,0));before=s;
+    assert(AtlasMapNav_UpdateCue(&s,&here,FALSE,&tracker,&g)==ATLAS_MAP_CUE_SNAPSHOT);
+    here.x=10;here.y=2;
+    assert(AtlasMapNav_UpdateCue(&s,&here,FALSE,&tracker,&g)==ATLAS_MAP_CUE_SNAPSHOT);
+    assert(g.status==ATLAS_MAP_GUIDE_RETURN&&g.bearing==ATLAS_MAP_BEARING_HERE&&!g.distance);
+    for(int i=0;i<120;i++)assert(AtlasMapNav_UpdateCue(&s,&here,FALSE,&tracker,&g)==ATLAS_MAP_CUE_NONE);
+    here=World(ATLAS_DISCOVERY_SURFACE,7,9);
+    assert(AtlasMapNav_UpdateCue(&s,&here,FALSE,&tracker,&g)==ATLAS_MAP_CUE_SNAPSHOT);
+    assert(g.status==ATLAS_MAP_GUIDE_DIRECT&&g.bearing==ATLAS_MAP_BEARING_S&&g.distance==1);
+    here.y++;
+    assert(AtlasMapNav_UpdateCue(&s,&here,FALSE,&tracker,&g)==ATLAS_MAP_CUE_ARRIVAL);
+    assert(!memcmp(&before,&s,sizeof s));
+    // The user may retain a pin and regional cave history after the small
+    // journal demotes the specific entrance. A former route must go blind.
+    here=Cave(-1,5,16,14);
+    for(unsigned i=0;i<ATLAS_DISCOVERY_MAX_CHUNKS+4;i++)
+        assert(AtlasState_Mark(&s,ATLAS_DISCOVERY_CAVE,1,1,2000+i,5));
+    assert(AtlasState_History(&s,ATLAS_DISCOVERY_CAVE,ATLAS_WORLD_WIDTH-1,5));
+    before=s;
+    assert(AtlasMapNav_Guide(&s,&here,&g));
+    assert(g.status==ATLAS_MAP_GUIDE_OTHER_LAYER&&g.bearing==ATLAS_MAP_BEARING_NONE);
+    assert(AtlasMapNav_Selected(&s)==0&&!memcmp(&before,&s,sizeof s));
+    puts("PASS return bearing only for an exactly remembered local approach; foreign and underwater pins, no false arrival, original pin/whole save untouched");
+}
+
 int main(void)
 {
     Pins();
@@ -308,6 +362,7 @@ int main(void)
     Invalid();
     Guides();
     Geometry();
+    ReturnLeg();
     FieldCue();
     puts("Persistent bounded pins, wrapped coordinates, independent caves/layers and nonrouting guidance passed");
 }

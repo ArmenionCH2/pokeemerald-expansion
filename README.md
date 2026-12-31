@@ -304,7 +304,11 @@ A for pin actions, SELECT to switch discovery layers, START to center on the pla
 and B to return. Eight zoom scales group into World/Continent/Region/Local detail.
 Unexplored terrain stays black, with coarse coastline outlines only at broad zoom.
 Gray history marks indicate approximate prior exploration; four persistent pins
-provide compass direction and straight-line tile distance. See the
+provide compass direction and straight-line tile distance. With an outside
+destination selected, **WORLD MAP** or **SELECT** on foot (no registered item)
+points back to your cave's ladder if you still remember its approach. At the
+ladder, walk north; your original pin stays selected. This is a bearing,
+not a path through walls. See the
 [map design and verification](docs/atlas/MAP_REVAMP.md). Development
 builds allow L+SELECT to toggle the admin map and START to cycle terrain, elevation,
 temperature, humidity, soil moisture, drainage, weather-front, regional-relief and local-relief layers. GEO TP

@@ -135,8 +135,60 @@ static bool clLocalMap(uint32_t save,bool active,const char *footer,const char *
     printf("PASS actual cave-local map 22400 window/hardware pixels: marker=%u active=%u cursor=(%d,%d) Guide=%u\n",marker,active,cx,cy,dest);
     return marker;
 }
+// A pin on the actual surface stays selected while the player walks through
+// a cave. Debug's existing cave site selection is setup only; no game writes,
+// route injection or pin edits. The same controller tour also replays the
+// pre-change ROM so the missing leg is observed, not inferred from code.
+static void clReturnTour(uint32_t save)
+{
+    const bool old=getenv("ATLAS_CAVE_RETURN_BASELINE")!=NULL;
+    struct AtlasSaveState marked,before,after;
+    s32 sx,sy;int start=localPosition(save);
+    frames(0,240);nativeWorldPosition(&sx,&sy,FALSE);
+    mapOpen(ATLAS_DISCOVERY_SURFACE);mapRecenter();
+    mapPinMenu(ATLAS_MAP_PIN_GUIDE);mapSnapshot(&marked);mapClose();
+    assert(marked.journal[ATLAS_DESTINATION_OFFSET]==1
+        &&(s32)readJournal32(marked.journal+ATLAS_PIN_OFFSET)==sx
+        &&(s32)readJournal32(marked.journal+ATLAS_PIN_OFFSET+4)==sy
+        &&readJournal16(marked.journal+ATLAS_PIN_OFFSET+8)==1);
+    caveStep(save,-20);caveNorth(save,true);assert(localPosition(save)==50);
+    nativeWorldPosition(&caveObservedX,&caveObservedY,TRUE);
+    assert(caveObservedX==sx&&caveObservedY==sy-1);
+    for(int i=0;i<400;i++)clWalkable[i]=!(caveTile(i)&0xc00);
+    clFollow(save,296);mapSnapshot(&before);
+    u8 bits[50];clBits(&before,bits);assert(clSeen(bits,50)&&clSeen(bits,296));
+    frames(4,2);frames(0,2);cueWait(3);
+    pinCueText(old?"Pin: change layer":"Exit NW 13 tiles","build/atlas-emulator/return-room-field.ppm");
+    mapOpen(ATLAS_DISCOVERY_CAVE);
+    clLocalMap(save,true,old?"Guide: change layer - Field SEL":"Exit NW 13 tiles - Field SEL",
+        "build/atlas-emulator/return-room-map.ppm");
+    mapSnapshot(&after);mapCheckDiscovery(&before,&after);mapClose();
+    clFollow(save,50);
+    if(old){frames(4,2);frames(0,2);}
+    cueWait(3);pinCueText(old?"Pin: change layer":"Ladder: walk up","build/atlas-emulator/return-approach.ppm");
+    mapOpen(ATLAS_DISCOVERY_CAVE);
+    clLocalMap(save,true,old?"Guide: change layer - Field SEL":"Ladder: walk up - Field SEL",
+        "build/atlas-emulator/return-approach-map.ppm");
+    mapClose();
+    featureColdContinue(48);assert(localPosition(save)==50);
+    mapSnapshot(&after);
+    assert(!memcmp(marked.journal+ATLAS_PIN_OFFSET,after.journal+ATLAS_PIN_OFFSET,
+        ATLAS_JOURNAL_BYTES-ATLAS_PIN_OFFSET));
+    frames(4,2);frames(0,2);cueWait(3);
+    pinCueText(old?"Pin: change layer":"Ladder: walk up","build/atlas-emulator/return-cold-field.ppm");
+    caveNorth(save,false);assert(localPosition(save)==start-20);
+    frames(4,2);frames(0,2);cueWait(3);
+    pinCueText(old?"Pin S 1 tiles":"Pin S 1 tile","build/atlas-emulator/return-surface.ppm");
+    caveStep(save,20);assert(localPosition(save)==start);cueWait(4);
+    pinCueText("Pin reached!","build/atlas-emulator/return-pin.ppm");
+    mapSnapshot(&after);
+    assert(!memcmp(marked.journal+ATLAS_PIN_OFFSET,after.journal+ATLAS_PIN_OFFSET,
+        ATLAS_JOURNAL_BYTES-ATLAS_PIN_OFFSET));
+    printf("PASS %s: 40 native cave strides, field SELECT and Start map, Save/Continue, north-step exit, original surface-pin arrival; no pin changes\n",old?"pre-change control":"known exit leg");
+}
 static void caveLadderTour(uint32_t save)
 {
+    if(getenv("ATLAS_CAVE_RETURN")){clReturnTour(save);return;}
     bool former=getenv("ATLAS_CAVE_LADDER_BASELINE")!=NULL;
     frames(0,240);caveStep(save,-20);int surface=localPosition(save);
     unsigned tiles[400];for(int i=0;i<400;i++)tiles[i]=caveTile(i);

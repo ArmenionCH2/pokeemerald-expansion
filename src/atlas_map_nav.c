@@ -1,5 +1,6 @@
 #include "global.h"
 #include "atlas_world.h"
+#include "atlas_cave.h"
 #include "atlas_map_nav.h"
 
 static s32 WrapX(s32 x)
@@ -141,6 +142,19 @@ static u8 Bearing(s32 dx, s32 dy)
     return dy < 0 ? ATLAS_MAP_BEARING_NE : ATLAS_MAP_BEARING_SE;
 }
 
+// The exit on the map is an occupied approach, not the wall/ladder tile north of it.
+static bool8 OutsideOccupiedCave(const struct AtlasMapPin *from, const struct AtlasMapPin *to)
+{
+    return from->layer == ATLAS_DISCOVERY_CAVE && (to->layer != ATLAS_DISCOVERY_CAVE
+        || to->caveX != from->caveX || to->caveY != from->caveY);
+}
+
+static bool8 KnownExit(const struct AtlasSaveState *state, const struct AtlasMapPin *from)
+{
+    return AtlasState_Query(state, ATLAS_DISCOVERY_CAVE, ATLAS_CAVE_ENTRY_X,
+        ATLAS_CAVE_ENTRY_Y, from->caveX, from->caveY) == ATLAS_DISCOVERY_EXACT;
+}
+
 bool8 AtlasMapNav_Guide(const struct AtlasSaveState *state, const struct AtlasMapPin *current,
                          struct AtlasMapGuide *out)
 {
@@ -149,7 +163,19 @@ bool8 AtlasMapNav_Guide(const struct AtlasSaveState *state, const struct AtlasMa
     *out = (struct AtlasMapGuide){ .bearing = ATLAS_MAP_BEARING_NONE };
     if (!Normalize(current, &from) || !AtlasMapNav_Get(state, AtlasMapNav_Selected(state), &to))
         return FALSE;
-    if (from.layer != to.layer)
+    if (OutsideOccupiedCave(&from, &to))
+    {
+        if (!KnownExit(state, &from))
+        {
+            out->status = to.layer == ATLAS_DISCOVERY_CAVE
+                        ? ATLAS_MAP_GUIDE_OTHER_CAVE : ATLAS_MAP_GUIDE_OTHER_LAYER;
+            return TRUE;
+        }
+        out->status = ATLAS_MAP_GUIDE_RETURN;
+        out->dx = ATLAS_CAVE_ENTRY_X - from.x;
+        out->dy = ATLAS_CAVE_ENTRY_Y - from.y;
+    }
+    else if (from.layer != to.layer)
     {
         if (from.layer == ATLAS_DISCOVERY_SURFACE && to.layer == ATLAS_DISCOVERY_CAVE)
         {
@@ -165,11 +191,6 @@ bool8 AtlasMapNav_Guide(const struct AtlasSaveState *state, const struct AtlasMa
     }
     else if (from.layer == ATLAS_DISCOVERY_CAVE)
     {
-        if (from.caveX != to.caveX || from.caveY != to.caveY)
-        {
-            out->status = ATLAS_MAP_GUIDE_OTHER_CAVE;
-            return TRUE;
-        }
         out->dx = to.x - from.x;
         out->dy = to.y - from.y;
     }
@@ -207,7 +228,10 @@ u8 AtlasMapNav_UpdateCue(const struct AtlasSaveState *state, const struct AtlasM
     bool8 direct = SamePoint(&from, &to);
     bool8 entrance = from.layer == ATLAS_DISCOVERY_SURFACE && to.layer == ATLAS_DISCOVERY_CAVE
                   && from.x == to.caveX && from.y == to.caveY;
-    bool8 atPoint = direct || entrance;
+    // Only the exact approach needs a journal lookup on ordinary movement.
+    bool8 atExit = from.x == ATLAS_CAVE_ENTRY_X && from.y == ATLAS_CAVE_ENTRY_Y
+                && OutsideOccupiedCave(&from, &to) && KnownExit(state, &from);
+    bool8 atPoint = direct || entrance || atExit;
     bool8 arrived = atPoint && (changed || !tracker->atPoint);
     tracker->position = from;
     tracker->target = to;
@@ -217,7 +241,7 @@ u8 AtlasMapNav_UpdateCue(const struct AtlasSaveState *state, const struct AtlasM
     if (changed || requested || arrived || layerChanged)
     {
         if (!AtlasMapNav_Guide(state, &from, guide)) return ATLAS_MAP_CUE_CLEAR;
-        // Arriving at a cave's surface anchor is not arriving at its pin.
+        // An entrance or return approach is a leg, not the selected destination.
         return direct ? ATLAS_MAP_CUE_ARRIVAL : ATLAS_MAP_CUE_SNAPSHOT;
     }
     return moved ? ATLAS_MAP_CUE_MOVED : ATLAS_MAP_CUE_NONE;
